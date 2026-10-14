@@ -1,0 +1,7 @@
+[install]
+# Hoisted (flat) node_modules. @runwisp/ui ships raw .svelte/.ts source that
+# svelte-check follows through the node_modules symlink path; with bun's
+# isolated linker its own deps (ansi-to-html, @runwisp/common, …) sit only
+# beside the store copy and don't resolve from there. Flat layout = one
+# node_modules to walk up to, and a single svelte install.
+linker = "hoisted"

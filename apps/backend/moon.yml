@@ -1,0 +1,102 @@
+# backend: the Go module (cmd/station). System toolchain: tasks run the go
+# already on PATH, from this project dir.
+
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+toolchains:
+  default: "system"
+
+fileGroups:
+  # Go sources that feed the build/test hashes. Scoped to source dirs so the
+  # gitignored dist/ bin/ tmp/ outputs never invalidate the cache.
+  sources:
+    - "cmd/**/*.go"
+    - "internal/**/*.go"
+    - "go.mod"
+    - "go.sum"
+  tests:
+    - "**/testdata/**/*"
+
+tasks:
+  # --- bun deps ----------------------------------------------------------------
+  # build-ui needs node_modules; cached on the lockfile + manifests so an
+  # unchanged tree is a cache hit. CI installs deps itself.
+  install:
+    command: "bun install"
+    inputs:
+      - "/package.json"
+      - "/bun.lock"
+      - "/apps/*/package.json"
+      - "/packages/*/package.json"
+    options:
+      runInCI: false
+
+  # --- build -------------------------------------------------------------------
+  # Builds the dashboard and stages it into internal/platform/webui/dist so the
+  # binary serves its own UI. Not a dep of `build` (it needs bun +
+  # node_modules); without it the binary serves a "not bundled" hint at /.
+  # Full binary: `moon run backend:build-ui backend:build`.
+  # A `bun link`ed @runwisp/ui is not tracked; force a rebuild with --force.
+  build-ui:
+    command: "bash ../../scripts/embed-dash.sh"
+    inputs:
+      - "/apps/dash/src/**/*"
+      - "/apps/dash/static/**/*"
+      - "/apps/dash/svelte.config.js"
+      - "/apps/dash/vite.config.ts"
+      - "/apps/dash/tsconfig.json"
+      - "/apps/dash/package.json"
+      - "/bun.lock"
+      - "/packages/station-ui/src/**/*"
+      - "/packages/station-common/src/**/*"
+    outputs:
+      - "internal/platform/webui/dist/**/*"
+    deps:
+      - "install"
+    options:
+      runInCI: false
+
+  # Starts the dev Postgres container (scripts/dev-db.sh) that `run` and
+  # `test` use when no database URL is set. Idempotent.
+  dev-db:
+    command: "sh ../../scripts/dev-db.sh"
+    options:
+      cache: false
+      runInCI: false
+
+  build:
+    command: "go build -o dist/station ./cmd/station"
+    env:
+      CGO_ENABLED: "0"
+    inputs:
+      - "@group(sources)"
+      - "internal/platform/webui/dist/**/*"
+    outputs:
+      - "dist/station"
+
+  # --- checks ------------------------------------------------------------------
+  lint:
+    script: "bin/golangci-lint run ./..."
+    deps:
+      - "tools"
+    inputs:
+      - "@group(sources)"
+      - "@group(tests)"
+      - ".golangci.yml"
+
+  # Unit tests, including the daemon wire-compat golden frames
+  # (internal/protocol/daemon).
+  # Tests run against RUNWISP_TEST_DATABASE_URL; unset, they use the dev
+  # Postgres container (its `postgres` database, so the dev `station` one
+  # stays clean).
+  test:
+    script: |
+      if [ -z "${RUNWISP_TEST_DATABASE_URL:-}" ]; then
+        sh ../../scripts/dev-db.sh
+        export RUNWISP_TEST_DATABASE_URL="postgres://station:station@127.0.0.1:55432/postgres?sslmode=disable"
+      fi
+      go test ./...
+    inputs:
+      - "@group(sources)"
+      - "@group(tests)"
+

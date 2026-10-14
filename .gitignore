@@ -1,0 +1,68 @@
+# Dependencies
+node_modules
+
+# Local env files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Data directories
+data/
+
+# Testing
+coverage
+
+# Build Outputs
+build
+dist
+.svelte-kit/
+
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Misc
+.DS_Store
+*.pem
+
+# Go backend (apps/backend)
+apps/backend/dist/
+apps/backend/bin/
+apps/backend/tmp/
+apps/backend/coverage/
+*.test
+
+# connect-daemon cache (daemon checkout, built binary, daemon data)
+tmp/connect-daemon/
+
+# readme-screenshot throwaway station + daemons
+tmp/readme-screenshot/
+
+# Managed runwisp daemon clone (scripts/lib/daemon-src.sh)
+.cache/
+
+# moon
+.moon/cache
+.moon/docker
+
+# Dashboard build, staged by scripts/embed-dash.sh into the Go binary.
+# Only the .gitkeep placeholder is tracked (keeps `//go:embed all:dist` compiling).
+# The `dist` rule above excludes the directory itself, and git cannot re-include a
+# file whose parent dir is excluded, so re-include the directory first, then its
+# contents rule, then the placeholder.
+!apps/backend/internal/platform/webui/dist/
+apps/backend/internal/platform/webui/dist/*
+!apps/backend/internal/platform/webui/dist/.gitkeep
+
+# Playwright MCP session output
+.playwright-mcp/
+
+# Local agent state (worktrees, settings)
+.claude/
+
+# Local scratch (dev fleet, screenshots)
+/tmp/

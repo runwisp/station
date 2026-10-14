@@ -1,0 +1,10 @@
+# Build the station image from this checkout instead of pulling a release:
+#   VERSION=$(git describe --tags --always) docker compose -f compose.yml -f compose.dev.yml up -d --build
+# Without VERSION the build is stamped "dev".
+services:
+  station:
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-dev}
+    image: localhost/runwisp-station

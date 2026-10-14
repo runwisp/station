@@ -1,0 +1,8 @@
+# `go build` output when run without -o (moon's build writes to dist/).
+/station
+
+# Tooling installed by `moon run backend:tools` (golangci-lint).
+/bin/
+
+# Default RUNWISP_DATA_DIR when the binary runs from this directory.
+/runwisp-data/

@@ -1,0 +1,46 @@
+# station: root project. Dev-loop tasks and the compose.yml stack.
+# `moon run dev` resolves here (defaultProject in .moon/workspace.yml).
+
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+toolchains:
+  default: "system"
+
+tasks:
+  # --- dev inner loop --------------------------------------------------------
+  # Builds the dashboard, starts the dev Postgres container, then runs the
+  # station on http://localhost:8787 with a seeded dev account (dev@poppycake.eu /
+  # devdevdev). See backend:run.
+  dev:
+    command: "noop"
+    deps:
+      - "backend:run"
+    preset: "server"
+
+  # Connects a real daemon (built from github.com/runwisp/runwisp station) to a
+  # running `moon run dev`, with a random mix of tasks and services. Flags go
+  # after `--`, e.g. `moon run connect-daemon -- --count 8`. See
+  # scripts/connect-daemon.ts.
+  connect-daemon:
+    command: "bun scripts/connect-daemon.ts"
+    preset: "server"
+
+  # Regenerates the README hero (docs/assets/station-overview.webp) from a
+  # throwaway station with made-up data and real daemons. On demand only;
+  # commit the image. Needs `runwisp` on PATH (or RUNWISP_BINARY) and cwebp.
+  # See scripts/readme-screenshot.ts.
+  readme-screenshot:
+    command: "bun scripts/readme-screenshot.ts"
+    deps:
+      - "backend:build-ui"
+    options:
+      cache: false
+      runInCI: false
+
+  # --- setup -----------------------------------------------------------------
+  install:
+    command: "bun install"
+    options:
+      cache: false
+      runInCI: false
+
