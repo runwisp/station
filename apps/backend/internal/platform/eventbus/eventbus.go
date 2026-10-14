@@ -1,0 +1,136 @@
+// Package eventbus is the in-process event bus the api, scheduler and hub
+// modules talk over. It satisfies the internal/core messaging ports and has two
+// layers:
+//
+//   - a best-effort fan-out / named-group / request-reply layer; and
+//   - an in-memory at-least-once work queue for the two queued topic sets
+//     (the dispatch queue and the notification queue).
+//
+// Both layers are pure in-memory and lossy on crash by design: the whole station
+// runs in one process, so a crash takes down every module at once, and the
+// scheduler's restart recovery re-derives any in-flight work (see workQueue).
+// There is deliberately no persisted outbox.
+//
+// Queue capture: any publish whose topic matches a queued topic set is
+// enqueued at-least-once (and still delivered in-memory to live subscribers), so
+// call sites need not track which publisher variant they used.
+//
+// Payloads are msgpack-encoded on publish (internal/platform/wire), so each
+// subscriber decodes its own copy and no mutable value crosses modules.
+package eventbus
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/runwisp/station-backend/internal/core"
+	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/wire"
+)
+
+// Bus is the in-process event bus. It satisfies core.Subscriber, core.Replier,
+// core.Requester, and core.QueueConsumerFactory directly, and exposes the two
+// publisher variants via Publisher()/QueuePublisher().
+type Bus struct {
+	core *coreBus
+	// lanes holds one work queue per queued topic set, so a backlog in one
+	// (an org's flood of notifications) never slows claims in the other.
+	lanes  []lane
+	logger *slog.Logger
+	done   chan struct{}
+}
+
+// Open builds the bus. It takes no external resources: everything is
+// in process memory.
+func Open(logger *slog.Logger) *Bus {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	b := &Bus{
+		core:   newCoreBus(),
+		logger: logger,
+		done:   make(chan struct{}),
+		// The two queued topic sets: any publish matching these is enqueued
+		// at-least-once (the queue-capture rule).
+		lanes: []lane{
+			{tokens(msg.TopicFilterCmdExecutionAll), newWorkQueue(logger)}, // cmd.execution.>
+			{tokens(msg.TopicNotificationRaisedAll), newWorkQueue(logger)}, // events.notification.*.raised
+		},
+	}
+	// Each org raises notifications on a topic of its own: one org's flood
+	// stops at maxQueuedNotifications instead of growing the queue
+	// unbounded. The command lane has no cap: dispatch and stop are one topic
+	// for every org, and a dropped report would never be acked.
+	b.lanes[1].q.maxPerTopic = maxQueuedNotifications
+	// One delivery per org at a time: an org whose channels hang can hold
+	// one notify consumer loop, never all of them (and its own
+	// notifications still go out in order).
+	b.lanes[1].q.maxLeasedPerTopic = 1
+	go b.reapLoop()
+	return b
+}
+
+// Close stops the reaper. Consumer/subscription goroutines are bound to their
+// own ctx and must already be stopping.
+func (b *Bus) Close() {
+	close(b.done)
+}
+
+func (b *Bus) reapLoop() {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-b.done:
+			return
+		case <-ticker.C:
+			for _, l := range b.lanes {
+				l.q.reapOlderThan(queueMaxAge)
+			}
+		}
+	}
+}
+
+// maxQueuedNotifications caps one org's notifications waiting for delivery.
+const maxQueuedNotifications = 1000
+
+// lane is one queued topic set and its work queue.
+type lane struct {
+	filter []string
+	q      *workQueue
+}
+
+// laneFor returns the work queue that captures topic, nil when none does.
+// A consumer's filter is looked up the same way: its wildcards match the
+// lane filter's own.
+func (b *Bus) laneFor(topic string) *workQueue {
+	st := tokens(topic)
+	for _, l := range b.lanes {
+		if match(st, l.filter) {
+			return l.q
+		}
+	}
+	return nil
+}
+
+// --- core.Subscriber / core.Replier / core.Requester ---
+
+// Subscribe implements core.Subscriber.
+func (b *Bus) Subscribe(ctx context.Context, topic, queue string, handler core.MessageHandler) error {
+	return b.core.subscribe(ctx, topic, queue, handler)
+}
+
+// SubscribeReply implements core.Replier.
+func (b *Bus) SubscribeReply(ctx context.Context, topic, queue string, handler core.ReplyHandler) error {
+	return b.core.subscribeReply(ctx, topic, queue, handler)
+}
+
+// Request implements core.Requester.
+func (b *Bus) Request(ctx context.Context, topic string, data []byte, timeout time.Duration) ([]byte, error) {
+	return b.core.request(ctx, topic, data, timeout)
+}
+
+// --- core.QueueConsumerFactory ---
+
