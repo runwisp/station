@@ -111,3 +111,74 @@ func (h *prettyHandler) clone() *prettyHandler {
 	return &c
 }
 
+func (h *prettyHandler) levelLabel(l slog.Level) string {
+	label, code := "[INFO]", ansiInfo
+	switch {
+	case l < slog.LevelInfo:
+		label, code = "[DEBUG]", ansiDim
+	case l >= slog.LevelError:
+		label, code = "[ERROR]", ansiError
+	case l >= slog.LevelWarn:
+		label, code = "[WARN]", ansiWarn
+	}
+	return h.paint(code, label)
+}
+
+// appendAttr writes " key=value", flattening groups into dotted keys.
+func (h *prettyHandler) appendAttr(b *strings.Builder, prefix string, a slog.Attr) {
+	a.Value = a.Value.Resolve()
+	if a.Equal(slog.Attr{}) {
+		return
+	}
+	if a.Value.Kind() == slog.KindGroup {
+		group := a.Value.Group()
+		if len(group) == 0 {
+			return
+		}
+		np := prefix
+		if a.Key != "" {
+			np = prefix + a.Key + "."
+		}
+		for _, ga := range group {
+			h.appendAttr(b, np, ga)
+		}
+		return
+	}
+	b.WriteByte(' ')
+	b.WriteString(h.paint(ansiDim, prefix+a.Key+"="))
+	b.WriteString(quoteIfNeeded(a.Value.String()))
+}
+
+func (h *prettyHandler) paint(code, s string) string {
+	if !h.color {
+		return s
+	}
+	return code + s + ansiReset
+}
+
+// quoteIfNeeded matches slog's TextHandler quoting: bare tokens stay bare,
+// anything with whitespace, '=', quotes, or control bytes gets Go-quoted.
+func quoteIfNeeded(s string) string {
+	if s == "" {
+		return `""`
+	}
+	if strings.ContainsAny(s, " =\"\n\t\r") {
+		return strconv.Quote(s)
+	}
+	return s
+}
+
+// PrintListening writes a short decorated "Running on <url>" line to stderr
+// so an operator can click straight through to the login page. Skipped when
+// format is "json": those consumers get the plain "runwisp starting" slog
+// line instead, which already carries the address.
+func PrintListening(format, url string) {
+	if strings.EqualFold(format, "json") {
+		return
+	}
+	rendered := url
+	if useColor() {
+		rendered = ansiURL + url + ansiReset
+	}
+	_, _ = io.WriteString(os.Stderr, "\n  ➜  Running on "+rendered+"\n\n")
+}
