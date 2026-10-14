@@ -111,3 +111,62 @@ func TestLoadAPIOverrides(t *testing.T) {
 	}
 }
 
+func TestLoadSchedulerWorkerClaimMax(t *testing.T) {
+	clearRunwispEnv(t)
+	def, err := LoadScheduler()
+	if err != nil {
+		t.Fatalf("LoadScheduler: %v", err)
+	}
+	if def.WorkerClaimMax != 1 {
+		t.Errorf("WorkerClaimMax default=%d want 1", def.WorkerClaimMax)
+	}
+	if def.DisconnectGrace != 30*time.Second {
+		t.Errorf("DisconnectGrace default=%v want 30s", def.DisconnectGrace)
+	}
+
+	t.Setenv("RUNWISP_SCHED_WORKER_CLAIM_MAX", "8")
+	over, err := LoadScheduler()
+	if err != nil {
+		t.Fatalf("LoadScheduler override: %v", err)
+	}
+	if over.WorkerClaimMax != 8 {
+		t.Errorf("WorkerClaimMax override=%d want 8", over.WorkerClaimMax)
+	}
+}
+
+func TestSchedulerCheckUpdates(t *testing.T) {
+	clearRunwispEnv(t)
+	for env, want := range map[string]bool{"": true, "false": false, "true": true} {
+		t.Setenv("RUNWISP_CHECK_UPDATES", env)
+		if env == "" {
+			os.Unsetenv("RUNWISP_CHECK_UPDATES")
+		}
+		cfg, err := LoadScheduler()
+		if err != nil {
+			t.Fatalf("LoadScheduler(RUNWISP_CHECK_UPDATES=%q): %v", env, err)
+		}
+		if cfg.CheckUpdates != want {
+			t.Errorf("CheckUpdates(RUNWISP_CHECK_UPDATES=%q) = %v, want %v", env, cfg.CheckUpdates, want)
+		}
+	}
+}
+
+func TestTrustedProxyPrefixes(t *testing.T) {
+	c := HTTPConfig{TrustedProxies: []string{"10.0.0.0/8", " 192.0.2.1 ", "", "fd00::1"}}
+	got, err := c.TrustedProxyPrefixes()
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	want := []string{"10.0.0.0/8", "192.0.2.1/32", "fd00::1/128"}
+	if len(got) != len(want) {
+		t.Fatalf("got %d prefixes, want %d (%v)", len(got), len(want), got)
+	}
+	for i, p := range got {
+		if p.String() != want[i] {
+			t.Errorf("prefix[%d]=%s want %s", i, p, want[i])
+		}
+	}
+	if _, err := (HTTPConfig{TrustedProxies: []string{"not-a-cidr"}}).TrustedProxyPrefixes(); err == nil {
+		t.Fatal("junk entry must error, not silently mistrust the ingress")
+	}
+}
