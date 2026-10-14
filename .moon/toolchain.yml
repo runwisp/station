@@ -1,0 +1,12 @@
+# moon toolchain: intentionally empty.
+#
+# We run moon as a pure task runner over the *system* toolchain: no managed
+# node / bun / go runtimes, no auto-install. This keeps the bun workspace and
+# the Go module setup exactly as they are; moon never touches dependency
+# installs.
+#
+# Every task therefore runs as a plain system command against whatever
+# go / bun / golangci-lint is already on PATH. Do not add a `node`/`bun`/`go`
+# toolchain block here without revisiting that decision.
+
+$schema: "https://moonrepo.dev/schemas/toolchain.json"

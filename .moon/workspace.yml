@@ -1,0 +1,22 @@
+# moon workspace. moon is a pure task runner here: it manages no runtimes
+# (see .moon/toolchain.yml) and runs the go / bun already on PATH.
+
+$schema: "https://moonrepo.dev/schemas/workspace.json"
+
+# Bare task names (`moon run dev`) resolve to the root project.
+defaultProject: "station"
+
+# Explicit project map (no globs) so the root project at "." does not swallow
+# the nested app/package projects.
+projects:
+  station: "."
+  backend: "apps/backend"
+  dash: "apps/dash"
+  station-common: "packages/station-common"
+  station-ui: "packages/station-ui"
+  typescript-config: "packages/typescript-config"
+
+vcs:
+  client: "git"
+  defaultBranch: "main"
+  provider: "github"
