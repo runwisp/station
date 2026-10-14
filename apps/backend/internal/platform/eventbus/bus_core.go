@@ -161,3 +161,61 @@ func (c *coreBus) subscribeReply(ctx context.Context, topic, queue string, handl
 	return nil
 }
 
+// request dispatches to one matching responder and waits for its reply, bounded
+// by timeout and ctx. Returns an error if no responder is registered
+// (no-responders).
+func (c *coreBus) request(ctx context.Context, topic string, data []byte, timeout time.Duration) ([]byte, error) {
+	topicTokens := tokens(topic)
+	c.mu.Lock()
+	var chosen *replierSub
+	groups := map[string][]*replierSub{}
+	for _, r := range c.repliers {
+		if match(topicTokens, r.tokens) {
+			groups[r.queue] = append(groups[r.queue], r)
+		}
+	}
+	for q, members := range groups {
+		idx := int(c.rr["reply:"+q] % uint64(len(members)))
+		c.rr["reply:"+q]++
+		chosen = members[idx]
+		break // a request expects a single reply
+	}
+	c.mu.Unlock()
+
+	if chosen == nil {
+		return nil, errors.New("eventbus: no responders for " + topic)
+	}
+
+	type result struct {
+		data []byte
+		err  error
+	}
+	resCh := make(chan result, 1)
+	go func() {
+		var r []byte
+		e := recovered(topic, func() (err error) {
+			r, err = chosen.handler(core.InboundMessage{Topic: topic, Data: data})
+			return err
+		})
+		resCh <- result{r, e}
+	}()
+
+	reqCtx := ctx
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		reqCtx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	select {
+	case <-reqCtx.Done():
+		return nil, reqCtx.Err()
+	case res := <-resCh:
+		if res.err != nil {
+			return nil, res.err
+		}
+		if len(res.data) == 0 {
+			return nil, errors.New("eventbus: empty reply for " + topic)
+		}
+		return res.data, nil
+	}
+}

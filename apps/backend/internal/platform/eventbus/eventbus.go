@@ -134,3 +134,65 @@ func (b *Bus) Request(ctx context.Context, topic string, data []byte, timeout ti
 
 // --- core.QueueConsumerFactory ---
 
+// NewQueueConsumer implements core.QueueConsumerFactory. The consumer claims
+// entries matching its FilterTopic from the shared in-process work queue; an
+// in-flight claim is held by its goroutine, never persisted.
+func (b *Bus) NewQueueConsumer(_ context.Context, cfg core.QueueConsumerConfig) (core.QueueConsumer, error) {
+	q := b.laneFor(cfg.FilterTopic)
+	if q == nil {
+		return nil, fmt.Errorf("eventbus: no queue captures %q", cfg.FilterTopic)
+	}
+	return &queueConsumer{
+		q:            q,
+		cfg:          cfg,
+		filterTokens: tokens(cfg.FilterTopic),
+	}, nil
+}
+
+// --- publishers ---
+
+// Publisher returns the best-effort publish port (core.EventPublisher).
+func (b *Bus) Publisher() core.EventPublisher { return corePublisher{b} }
+
+// QueuePublisher returns the queued publish port.
+func (b *Bus) QueuePublisher() core.QueuePublisher { return queuePublisher{b} }
+
+type corePublisher struct{ b *Bus }
+
+// Publish delivers to live subscribers and, for a queued topic, also enqueues.
+func (p corePublisher) Publish(_ context.Context, topic string, payload any) error {
+	data, err := wire.Encode(payload)
+	if err != nil {
+		return err
+	}
+	p.b.core.deliver(topic, data)
+	if q := p.b.laneFor(topic); q != nil {
+		q.publish(topic, data)
+	}
+	return nil
+}
+
+type queuePublisher struct{ b *Bus }
+
+// Publish enqueues and also delivers to any live subscribers on the topic.
+func (p queuePublisher) Publish(_ context.Context, topic string, payload any) error {
+	data, err := wire.Encode(payload)
+	if err != nil {
+		return err
+	}
+	q := p.b.laneFor(topic)
+	if q == nil {
+		return fmt.Errorf("eventbus: %q is not a queued topic", topic)
+	}
+	q.publish(topic, data)
+	p.b.core.deliver(topic, data)
+	return nil
+}
+
+// ensure Bus satisfies the consume-side ports at compile time.
+var (
+	_ core.Subscriber           = (*Bus)(nil)
+	_ core.Replier              = (*Bus)(nil)
+	_ core.Requester            = (*Bus)(nil)
+	_ core.QueueConsumerFactory = (*Bus)(nil)
+)
