@@ -78,3 +78,87 @@ func (r *Repo) GetAPITokenByHash(ctx context.Context, hash string) (domain.APITo
 	return toDomainAPIToken(row)
 }
 
+// TouchAPITokenLastUsed stamps last_used_at.
+func (r *Repo) TouchAPITokenLastUsed(ctx context.Context, id string, at time.Time) error {
+	return r.q.TouchAPITokenLastUsed(ctx, platformsqlc.TouchAPITokenLastUsedParams{
+		LastUsedAt: nullableTimeToEpochMS(&at),
+		ID:         id,
+	})
+}
+
+// DeleteAPIToken revokes a token; reports core.ErrNotFound when the id does
+// not exist in orgID.
+func (r *Repo) DeleteAPIToken(ctx context.Context, orgID, id string) error {
+	n, err := r.q.DeleteAPIToken(ctx, platformsqlc.DeleteAPITokenParams{ID: id, OrgID: orgID})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return core.ErrNotFound
+	}
+	return nil
+}
+
+// DeleteAPITokensByCreator revokes every token a user minted in an org (used
+// when the user is removed from it).
+func (r *Repo) DeleteAPITokensByCreator(ctx context.Context, orgID, userID string) error {
+	return r.q.DeleteAPITokensByCreator(ctx, platformsqlc.DeleteAPITokensByCreatorParams{OrgID: orgID, CreatedBy: userID})
+}
+
+// DeleteAPITokensByCreatorAll revokes every token a user minted in any org
+// (used when a password is set: the recovery step must also kill tokens a
+// compromise may have created).
+func (r *Repo) DeleteAPITokensByCreatorAll(ctx context.Context, userID string) error {
+	return r.q.DeleteAPITokensByCreatorAll(ctx, userID)
+}
+
+// DeleteAPITokensByOrg revokes every token of an org (used when the org is
+// deleted).
+func (r *Repo) DeleteAPITokensByOrg(ctx context.Context, orgID string) error {
+	return r.q.DeleteAPITokensByOrg(ctx, orgID)
+}
+
+func toDomainAPIToken(row platformsqlc.ApiToken) (domain.APIToken, error) {
+	perms, err := decodeStringSliceJSON(row.Permissions)
+	if err != nil {
+		return domain.APIToken{}, fmt.Errorf("repo: parse api token permissions: %w", err)
+	}
+	return domain.APIToken{
+		ID:          row.ID,
+		OrgID:       row.OrgID,
+		Name:        row.Name,
+		Hash:        row.Hash,
+		Hint:        row.Hint,
+		CreatedBy:   row.CreatedBy,
+		Permissions: perms,
+		CreatedAt:   epochMSToTime(row.CreatedAt),
+		LastUsedAt:  nullableEpochMS(row.LastUsedAt),
+		ExpiresAt:   nullableEpochMS(row.ExpiresAt),
+	}, nil
+}
+
+// ClearSessionPermissionsForOrg drops orgID from userID's sessions that have
+// it active, permissions included, for a member removed from it or leaving.
+// middleware.ForOrg reads the membership on every request, so this only keeps
+// the dashboard from reopening an org the user left. In the repo (not the
+// session store) so it can share the removal's transaction.
+func (r *Repo) ClearSessionPermissionsForOrg(ctx context.Context, userID, orgID string) error {
+	return r.q.ClearSessionActiveOrg(ctx, platformsqlc.ClearSessionActiveOrgParams{
+		UserID: userID, ActiveOrgID: &orgID,
+	})
+}
+
+// RefreshSessionPermissionsForOrg rewrites the permissions cached on userID's
+// sessions whose active org is orgID. In the repo (not the session store) so
+// it commits with the role or membership change it follows: refreshed after
+// the commit, a failure would leave a demoted user's sessions holding the
+// old permissions.
+func (r *Repo) RefreshSessionPermissionsForOrg(ctx context.Context, userID, orgID string, perms []string) error {
+	p, err := encodeStringSliceJSON(perms)
+	if err != nil {
+		return fmt.Errorf("platformrepo: refresh session permissions: %w", err)
+	}
+	return r.q.RefreshSessionPermissionsForOrg(ctx, platformsqlc.RefreshSessionPermissionsForOrgParams{
+		Permissions: &p, UserID: userID, ActiveOrgID: &orgID,
+	})
+}
