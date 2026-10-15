@@ -276,3 +276,103 @@ type NotifyConfig struct {
 	MailDomains []string `env:"RUNWISP_NOTIFY_MAIL_DOMAINS" envSeparator:","`
 }
 
+// notifySecretLabel is the HKDF info string separating the notify key from any
+// other use of the auth secret. Must match between api (seal) and scheduler
+// (open) or notifier credentials won't decrypt.
+const notifySecretLabel = "runwisp-notify-secrets-v1"
+
+// BuildSecretBox resolves the notifier-credential encryption box. A non-empty
+// SecretKey (base64 32 bytes) wins; otherwise the key is HKDF-derived from
+// authSecret with the notify label. An empty authSecret with no SecretKey
+// yields a disabled box (secret-bearing channels error; in-app still works).
+// Both api and scheduler call this so seal/open use one derivation.
+func (c NotifyConfig) BuildSecretBox(authSecret string) (*secretbox.Box, error) {
+	if c.SecretKey != "" {
+		key, err := base64.StdEncoding.DecodeString(c.SecretKey)
+		if err != nil {
+			return nil, fmt.Errorf("decode RUNWISP_NOTIFY_SECRET_KEY (want base64): %w", err)
+		}
+		return secretbox.New(key)
+	}
+	if authSecret == "" {
+		return secretbox.New(nil) // disabled
+	}
+	key, err := secretbox.DeriveKey([]byte(authSecret), notifySecretLabel)
+	if err != nil {
+		return nil, err
+	}
+	return secretbox.New(key)
+}
+
+// Resolve flattens the (raw, smtpEnabled) state into concrete values.
+// A hard error is returned when the operator demands email verification
+// while SMTP is disabled: that combination cannot deliver a verification
+// link, so the system would silently lock every new user out.
+func (c AccessConfig) Resolve(smtpEnabled bool) (requireVerify bool, signupMode SignupMode, err error) {
+	switch c.RequireEmailVerification {
+	case "", "auto":
+		requireVerify = smtpEnabled
+	case "true", "1", "yes":
+		if !smtpEnabled {
+			return false, "", errors.New("config: RUNWISP_REQUIRE_EMAIL_VERIFICATION=true but RUNWISP_SMTP_HOST is empty (cannot deliver verification email)")
+		}
+		requireVerify = true
+	case "false", "0", "no":
+		requireVerify = false
+	default:
+		return false, "", fmt.Errorf("config: invalid RUNWISP_REQUIRE_EMAIL_VERIFICATION %q (want auto|true|false)", c.RequireEmailVerification)
+	}
+
+	switch c.SignupMode {
+	case "", "auto":
+		// Invite-only regardless of SMTP: configuring email delivery must
+		// not silently open a multi-tenant instance to the internet.
+		signupMode = SignupInviteOnly
+	case string(SignupOpen):
+		signupMode = SignupOpen
+	case string(SignupInviteOnly):
+		signupMode = SignupInviteOnly
+	case string(SignupDisabled):
+		signupMode = SignupDisabled
+	default:
+		return false, "", fmt.Errorf("config: invalid RUNWISP_SIGNUP_MODE %q (want auto|open|invite-only|disabled)", c.SignupMode)
+	}
+	return requireVerify, signupMode, nil
+}
+
+// AuthConfig holds cookie and HMAC settings for the auth layer.
+type AuthConfig struct {
+	SecretKey    string `env:"RUNWISP_AUTH_SECRET_KEY,required"`
+	CookieName   string `env:"RUNWISP_AUTH_COOKIE_NAME"    envDefault:"runwisp_session"`
+	CookieDomain string `env:"RUNWISP_AUTH_COOKIE_DOMAIN"`
+	// CookieSecure is auto (Secure iff the request arrived over HTTPS, see
+	// SecureCookie), true or false.
+	CookieSecure string        `env:"RUNWISP_AUTH_COOKIE_SECURE"  envDefault:"auto"`
+	MagicLinkTTL time.Duration `env:"RUNWISP_AUTH_MAGIC_LINK_TTL" envDefault:"15m"`
+	InviteTTL    time.Duration `env:"RUNWISP_AUTH_INVITE_TTL"     envDefault:"168h"`
+}
+
+// SecureCookie reports whether the session cookie set on a request is marked
+// Secure. auto follows the request: a browser drops a Secure cookie set over
+// plain http:// (other than localhost), so forcing it would leave a LAN
+// install signed out after every login, while over HTTPS it keeps the cookie
+// off any plain-HTTP request. true and false force it either way.
+func (c AuthConfig) SecureCookie(https bool) bool {
+	switch strings.ToLower(strings.TrimSpace(c.CookieSecure)) {
+	case "true", "1", "yes":
+		return true
+	case "false", "0", "no":
+		return false
+	default:
+		return https
+	}
+}
+
+func (c AuthConfig) validate() error {
+	switch strings.ToLower(strings.TrimSpace(c.CookieSecure)) {
+	case "", "auto", "true", "1", "yes", "false", "0", "no":
+		return nil
+	default:
+		return fmt.Errorf("config: RUNWISP_AUTH_COOKIE_SECURE must be auto, true or false, got %q", c.CookieSecure)
+	}
+}
