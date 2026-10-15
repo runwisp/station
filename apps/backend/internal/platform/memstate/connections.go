@@ -226,3 +226,109 @@ func (r *ConnectionRegistry) Get(_ context.Context, orgID, runnerID, connectionI
 	return domain.RunnerConnection{}, false, nil
 }
 
+// ListForOrg returns every live connection for a runner, skipping TTL'd-out
+// records.
+func (r *ConnectionRegistry) ListForOrg(_ context.Context, orgID, runnerID string) ([]domain.RunnerConnection, error) {
+	rk := runnerKey(orgID, runnerID)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m := r.conns[rk]
+	if len(m) == 0 {
+		return nil, nil
+	}
+	now := r.now()
+	out := make([]domain.RunnerConnection, 0, len(m))
+	for id, rec := range m {
+		if now.After(rec.expiresAt) {
+			delete(m, id)
+			continue
+		}
+		out = append(out, rec.conn)
+	}
+	if len(m) == 0 {
+		delete(r.conns, rk)
+	}
+	return out, nil
+}
+
+// SetSystemStats records the latest snapshot of the connection it names
+// (stats.ConnectionID), dropped when that connection isn't live. ReportedAt is
+// stamped from the registry clock.
+func (r *ConnectionRegistry) SetSystemStats(_ context.Context, orgID, runnerID string, stats domain.SystemStats) error {
+	stats.ReportedAt = r.now().UTC()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if rec := r.record(orgID, runnerID, stats.ConnectionID); rec != nil {
+		rec.stats = &stats
+	}
+	return nil
+}
+
+// ListSystemStats returns the latest snapshot of each live connection of the
+// runner that reported one within the TTL, newest connection first.
+func (r *ConnectionRegistry) ListSystemStats(_ context.Context, orgID, runnerID string) ([]domain.SystemStats, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := r.now()
+	var recs []*connRecord
+	for id := range r.conns[runnerKey(orgID, runnerID)] {
+		if rec := r.record(orgID, runnerID, id); rec != nil && rec.stats != nil && !now.After(rec.stats.ReportedAt.Add(r.ttl)) {
+			recs = append(recs, rec)
+		}
+	}
+	slices.SortFunc(recs, func(a, b *connRecord) int {
+		return domain.NewestConnectionFirst(a.conn.ConnectedAt, a.conn.ID, b.conn.ConnectedAt, b.conn.ID)
+	})
+	out := make([]domain.SystemStats, 0, len(recs))
+	for _, rec := range recs {
+		st := *rec.stats
+		if rec.conn.Fingerprint != nil {
+			st.Fingerprint = *rec.conn.Fingerprint
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+// record returns the (non-expired) record for one connection, pruning it if
+// TTL'd out. Caller holds the mutex.
+func (r *ConnectionRegistry) record(orgID, runnerID, connectionID string) *connRecord {
+	m := r.conns[runnerKey(orgID, runnerID)]
+	if m == nil {
+		return nil
+	}
+	rec := m[connectionID]
+	if rec == nil {
+		return nil
+	}
+	if r.now().After(rec.expiresAt) {
+		delete(m, connectionID)
+		return nil
+	}
+	return rec
+}
+
+// LiveMachines lists the daemons connected right now across every org, one
+// entry per connection: core.LiveMachineKey of its fingerprint, or of its id
+// when it sent none. Duplicate fingerprints stay: cloned machines share the one baked into their
+// image and must each count. A daemon reconnecting before its old socket is
+// reaped counts twice for those few seconds, which the hourly p95 absorbs.
+func (r *ConnectionRegistry) LiveMachines() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := r.now()
+	var out []string
+	for _, m := range r.conns {
+		for id, rec := range m {
+			if now.After(rec.expiresAt) {
+				continue
+			}
+			instance := id
+			if fp := rec.conn.Fingerprint; fp != nil && *fp != "" {
+				instance = *fp
+			}
+			out = append(out, core.LiveMachineKey(rec.conn.OrgID, rec.conn.RunnerID, instance))
+		}
+	}
+	return out
+}
