@@ -167,3 +167,69 @@ func (r *Repo) GetUserByEmail(ctx context.Context, email string) (domain.User, e
 	return toDomainUser(row), nil
 }
 
+// UpdateUserPasswordHash updates the bcrypt hash for a user.
+func (r *Repo) UpdateUserPasswordHash(ctx context.Context, userID, hash string) error {
+	now := timeToEpochMS(time.Now().UTC())
+	return r.q.UpdateUserPasswordHash(ctx, platformsqlc.UpdateUserPasswordHashParams{
+		PasswordHash: &hash,
+		UpdatedAt:    now,
+		ID:           userID,
+	})
+}
+
+// UpdateUserProfile rewrites the user-editable profile fields.
+func (r *Repo) UpdateUserProfile(ctx context.Context, user domain.User) error {
+	return r.q.UpdateUserProfile(ctx, platformsqlc.UpdateUserProfileParams{
+		Name:            user.Name,
+		Email:           user.Email,
+		Image:           user.Image,
+		EmailVerifiedAt: nullableTimeToEpochMS(user.EmailVerifiedAt),
+		UpdatedAt:       timeToEpochMS(user.UpdatedAt),
+		ID:              user.ID,
+	})
+}
+
+// CountUsers returns the total number of user rows. Used by the auth
+// service to gate the first-user bootstrap path in invite-only signup mode.
+func (r *Repo) CountUsers(ctx context.Context) (int64, error) {
+	return r.q.CountUsers(ctx)
+}
+
+// UpdateUserEmailVerified marks the user's email verified at the given time,
+// only while it is still email (the address the caller proved).
+func (r *Repo) UpdateUserEmailVerified(ctx context.Context, userID, email string, verifiedAt time.Time) error {
+	ms := verifiedAt.UnixMilli()
+	return r.q.UpdateUserEmailVerified(ctx, platformsqlc.UpdateUserEmailVerifiedParams{
+		EmailVerifiedAt: &ms,
+		UpdatedAt:       timeToEpochMS(time.Now().UTC()),
+		ID:              userID,
+		Email:           email,
+	})
+}
+
+// DeleteUser deletes a user and, with it, their sessions. Their memberships
+// and API tokens must be gone first.
+func (r *Repo) DeleteUser(ctx context.Context, id string) error {
+	return r.q.DeleteUser(ctx, id)
+}
+
+func toDomainUser(row platformsqlc.User) domain.User {
+	return domain.User{
+		ID:              row.ID,
+		Name:            row.Name,
+		Email:           row.Email,
+		Image:           row.Image,
+		PasswordHash:    row.PasswordHash,
+		EmailVerifiedAt: nullableEpochMS(row.EmailVerifiedAt),
+		CreatedAt:       epochMSToTime(row.CreatedAt),
+		UpdatedAt:       epochMSToTime(row.UpdatedAt),
+		OIDCIssuer:      ptr.Deref(row.OidcIssuer),
+		OIDCSubject:     ptr.Deref(row.OidcSubject),
+		LastActiveOrgID: ptr.Deref(row.LastActiveOrgID),
+	}
+}
+
+// SetUserLastActiveOrg records the org userID last switched to.
+func (r *Repo) SetUserLastActiveOrg(ctx context.Context, userID, orgID string) error {
+	return r.q.SetUserLastActiveOrg(ctx, platformsqlc.SetUserLastActiveOrgParams{ID: userID, LastActiveOrgID: &orgID})
+}
