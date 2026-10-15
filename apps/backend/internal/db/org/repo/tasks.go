@@ -232,3 +232,122 @@ func toDisplayedTask(row orgsqlc.Task, displayName string) (domain.Task, error) 
 	return t, err
 }
 
+func toDomainTask(row orgsqlc.Task) (domain.Task, error) {
+	var inputDef domain.InputDefinition
+	if row.InputDefinition != nil && *row.InputDefinition != "" {
+		if err := json.Unmarshal([]byte(*row.InputDefinition), &inputDef); err != nil {
+			return domain.Task{}, fmt.Errorf("decode input_definition: %w", err)
+		}
+	}
+	inputValues, err := jsonStringToMap(row.InputValues)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("decode input_values: %w", err)
+	}
+	env, err := jsonStringToMap(row.Env)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("decode env: %w", err)
+	}
+	overridden, err := jsonStringToSlice(row.OverriddenFields)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("decode overridden_fields: %w", err)
+	}
+	failures, err := jsonStringToSlice(row.Failures)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("decode failures: %w", err)
+	}
+	var retryBackoff *domain.RetryBackoff
+	if row.RetryBackoff != nil {
+		v := domain.RetryBackoff(*row.RetryBackoff)
+		retryBackoff = &v
+	}
+	var restartBackoff *domain.ServiceRestartBackoff
+	if row.RestartBackoff != nil {
+		v := domain.ServiceRestartBackoff(*row.RestartBackoff)
+		restartBackoff = &v
+	}
+	// A NULL kind is a plain task: a runwisp.toml sync only sets kind for
+	// services. Reading it as "" leaked into the DTO (outside its enum), and the
+	// dashboard's save echoed it back and failed validation.
+	kind := domain.KindTask
+	if row.Kind != nil && *row.Kind != "" {
+		kind = domain.TaskKind(*row.Kind)
+	}
+	return domain.Task{
+		Kind:                kind,
+		Instances:           nullableInt64ToInt(row.Instances),
+		Autostart:           row.Autostart != nil && *row.Autostart != 0,
+		RestartDelay:        nullableInt64ToInt(row.RestartDelay),
+		RestartBackoff:      restartBackoff,
+		BackoffResetAfter:   nullableInt64ToInt(row.BackoffResetAfter),
+		DesiredState:        domain.ServiceDesiredState(ptr.Deref(row.DesiredState)),
+		OverriddenFields:    overridden,
+		Failures:            failures,
+		ID:                  row.ID,
+		RunnerID:            row.RunnerID,
+		Name:                row.Name,
+		Group:               ptr.Deref(row.TaskGroup),
+		ComposeService:      ptr.Deref(row.ComposeService),
+		Description:         ptr.Deref(row.Description),
+		Distribution:        domain.Distribution(row.Distribution),
+		ConcurrencyLimit:    nullableInt64ToInt(row.ConcurrencyLimit),
+		ConcurrencyBehavior: domain.ConcurrencyBehavior(row.ConcurrencyBehavior),
+		MaxQueueSize:        nullableInt64ToInt(row.MaxQueueSize),
+		RestartPolicy:       domain.RestartPolicy(row.RestartPolicy),
+		RetryDelay:          nullableInt64ToInt(row.RetryDelay),
+		RetryBackoff:        retryBackoff,
+		MaxRetries:          nullableInt64ToInt(row.MaxRetries),
+		Timeout:             nullableInt64ToInt(row.Timeout),
+		GracefulStop:        nullableInt64ToInt(row.GracefulStop),
+		LogMaxSize:          row.LogMaxSize,
+		LogOnFull:           ptr.Deref(row.LogOnFull),
+		LogStorage:          domain.LogStorage(ptr.Deref(row.LogStorage)),
+		Env:                 env,
+		CatchUp:             domain.MissedRunPolicy(ptr.Deref(row.CatchUp)),
+		MaxCatchUpRuns:      nullableInt64ToInt(row.MaxCatchUpRuns),
+		Jitter:              nullableInt64ToInt(row.Jitter),
+		Priority:            int(row.Priority),
+		Script:              rawStringToJSON(row.Script),
+		ResolvedScript:      rawStringToJSON(row.ResolvedScript),
+		Sync:                row.Sync,
+		Enabled:             int64ToBool(row.Enabled),
+		DeletedAt:           nullableEpochMS(row.DeletedAt),
+		TOMLSnapshot:        rawStringToJSON(row.TomlSnapshot),
+		InputDefinition:     inputDef,
+		InputValues:         domain.InputValues(inputValues),
+		RetentionRuns:       nullableInt64ToInt(row.RetentionRuns),
+		RetentionInterval:   nullableInt64MSToDuration(row.RetentionInterval),
+		UpdatedAt:           epochMSToTime(row.UpdatedAt),
+	}, nil
+}
+
+// ListExpiredTrashedTasks returns up to limit trashed tasks whose deleted_at
+// predates cutoff, with the log archives of their runs.
+// HardDeleteTrashedTasks deletes the rows once the archives are gone.
+func (r *Repo) ListExpiredTrashedTasks(ctx context.Context, cutoffMs int64, limit int) (ids, paths []string, err error) {
+	ids, err = r.q.ListExpiredTrashedTasks(ctx, orgsqlc.ListExpiredTrashedTasksParams{
+		OrgID: r.orgID, Cutoff: cutoffMs, Limit: int64(limit),
+	})
+	if err != nil || len(ids) == 0 {
+		return nil, nil, err
+	}
+	idsJSON, err := json.Marshal(ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	paths, err = r.q.ListLogPathsByTaskIDs(ctx, orgsqlc.ListLogPathsByTaskIDsParams{OrgID: r.orgID, IdsJson: string(idsJSON)})
+	if err != nil {
+		return nil, nil, err
+	}
+	return ids, paths, nil
+}
+
+// HardDeleteTrashedTasks permanently deletes the listed trashed tasks still
+// past cutoff; FK cascades take their schedules, triggers and runs.
+func (r *Repo) HardDeleteTrashedTasks(ctx context.Context, ids []string, cutoffMs int64) error {
+	idsJSON, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	_, err = r.q.HardDeleteTrashedTasks(ctx, orgsqlc.HardDeleteTrashedTasksParams{OrgID: r.orgID, IdsJson: string(idsJSON), Cutoff: cutoffMs})
+	return err
+}
