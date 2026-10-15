@@ -148,3 +148,78 @@ func (r *Repo) StopLostExecution(ctx context.Context, id string, updatedAt time.
 	return r.q.StopLostExecution(ctx, orgsqlc.StopLostExecutionParams{OrgID: r.orgID, ID: id, UpdatedAt: timeToEpochMS(updatedAt)})
 }
 
+// ResumeLostExecution moves runnerID's crashed/connection-lost row back to
+// running on connectionID (its runner reconnected still running it).
+func (r *Repo) ResumeLostExecution(ctx context.Context, id, runnerID, connectionID string, updatedAt time.Time) (int64, error) {
+	return r.q.ResumeLostExecution(ctx, orgsqlc.ResumeLostExecutionParams{
+		OrgID: r.orgID, ID: id, RunnerID: runnerID, RunnerConnectionID: &connectionID, UpdatedAt: timeToEpochMS(updatedAt),
+	})
+}
+
+func (r *Repo) CorrectLostExecution(
+	ctx context.Context,
+	id string,
+	status domain.ExecutionStatus,
+	finishedAt *time.Time,
+	exitCode *int,
+	endReason *domain.EndReason,
+	logPath *string,
+	logSize *int64,
+	report domain.TerminalReport,
+	updatedAt time.Time,
+) (int64, error) {
+	var endReasonStr *string
+	if endReason != nil {
+		s := string(*endReason)
+		endReasonStr = &s
+	}
+	return r.q.CorrectLostExecution(ctx, orgsqlc.CorrectLostExecutionParams{
+		OrgID:           r.orgID,
+		Status:          string(status),
+		FinishedAt:      nullableTimeToEpochMS(finishedAt),
+		ExitCode:        nullableIntToInt64(exitCode),
+		EndReason:       endReasonStr,
+		LogPath:         logPath,
+		LogSize:         logSize,
+		IsFailure:       nullableBoolToInt64(report.IsFailure),
+		PeakMemoryBytes: report.PeakMemoryBytes,
+		CpuTimeMs:       report.CPUTimeMs,
+		UpdatedAt:       timeToEpochMS(updatedAt),
+		ID:              id,
+	})
+}
+
+// AttachExecutionLogArchive sets log_path/log_size on an already-terminal
+// row that has none yet. Backs the daemon's post-upload second terminal
+// update (the one that loses the guarded terminal race by design). Returns
+// rows affected: 0 means the row is still active, already has an archive,
+// or doesn't exist.
+func (r *Repo) AttachExecutionLogArchive(ctx context.Context, id, logPath string, logSize int64, report domain.TerminalReport, updatedAt time.Time) (int64, error) {
+	return r.q.AttachExecutionLogArchive(ctx, orgsqlc.AttachExecutionLogArchiveParams{
+		OrgID:           r.orgID,
+		LogPath:         &logPath,
+		LogSize:         &logSize,
+		IsFailure:       nullableBoolToInt64(report.IsFailure),
+		PeakMemoryBytes: report.PeakMemoryBytes,
+		CpuTimeMs:       report.CPUTimeMs,
+		UpdatedAt:       timeToEpochMS(updatedAt),
+		ID:              id,
+	})
+}
+
+// MarkPendingTerminal ends a still-pending row (status + end_reason) without
+// it ever dispatching. Returns rows affected: 0 means the row is no longer
+// pending (a concurrent dispatch claimed it, or it already ended), and the
+// caller must not emit anything for it.
+func (r *Repo) MarkPendingTerminal(ctx context.Context, id string, status domain.ExecutionStatus, reason domain.EndReason, finishedAt, updatedAt time.Time) (int64, error) {
+	finishedMs := timeToEpochMS(finishedAt)
+	reasonStr := string(reason)
+	return r.q.MarkPendingTerminal(ctx, orgsqlc.MarkPendingTerminalParams{
+		OrgID:      r.orgID,
+		Status:     string(status),
+		FinishedAt: &finishedMs,
+		EndReason:  &reasonStr,
+		UpdatedAt:  timeToEpochMS(updatedAt),
+		ID:         id,
+	})
+}

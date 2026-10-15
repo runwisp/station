@@ -127,3 +127,91 @@ func TestNext_OddGaps(t *testing.T) {
 	}
 }
 
+// Asked from just after the gap (03:10 EDT), the 02:30 tick that fires at
+// 03:30 is still ahead.
+func TestNext_SpringForwardGap_FromAfterGap(t *testing.T) {
+	ny := newYork(t)
+	assertFires(t, fires(t, "30 2 * * *", time.Date(2026, 3, 8, 3, 10, 0, 0, ny), 1),
+		time.Date(2026, 3, 8, 3, 30, 0, 0, ny))
+}
+
+// A wall time the fall-back repeats fires once, at its first occurrence.
+func TestNext_FallBackRepeat(t *testing.T) {
+	ny := newYork(t)
+	from := time.Date(2026, 10, 31, 12, 0, 0, 0, ny)
+	edt := time.FixedZone("EDT", -4*3600)
+
+	assertFires(t, fires(t, "30 1 * * *", from, 2),
+		time.Date(2026, 11, 1, 1, 30, 0, 0, edt),
+		time.Date(2026, 11, 2, 1, 30, 0, 0, ny))
+	// The repeated hour fires nothing a second time: 01:00 and 01:30 EDT, then
+	// 02:00 EST.
+	assertFires(t, fires(t, "*/30 * * * *", time.Date(2026, 11, 1, 0, 45, 0, 0, edt), 3),
+		time.Date(2026, 11, 1, 1, 0, 0, 0, edt),
+		time.Date(2026, 11, 1, 1, 30, 0, 0, edt),
+		time.Date(2026, 11, 1, 2, 0, 0, 0, ny))
+	// Asked from inside the repeat (01:10 EST), 01:30 has already fired.
+	assertFires(t, fires(t, "30 1 * * *", time.Date(2026, 11, 1, 1, 10, 0, 0, time.FixedZone("EST", -5*3600)), 1),
+		time.Date(2026, 11, 2, 1, 30, 0, 0, ny))
+}
+
+// @every is elapsed time: it runs straight through the repeated hour.
+func TestNext_EveryIgnoresDST(t *testing.T) {
+	from := time.Date(2026, 11, 1, 5, 0, 0, 0, time.UTC) // 01:00 EDT
+	assertFires(t, fires(t, "@every 30m", from, 3),
+		from.Add(30*time.Minute), from.Add(60*time.Minute), from.Add(90*time.Minute))
+}
+
+// A CRON_TZ prefix pins the zone whatever tz the schedule row carries.
+func TestNext_CronTZPrefix(t *testing.T) {
+	got, err := NewEvaluator().Next("CRON_TZ=America/New_York 30 2 * * *", "UTC", time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 3, 8, 3, 30, 0, 0, newYork(t)); !got.Equal(want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// The grammar is the daemon's: seconds, descriptors, ORed day fields, the
+// Quartz specials. Never-firing expressions are rejected.
+func TestValidate(t *testing.T) {
+	for _, expr := range []string{"*/5 * * * *", "0 */10 * * * *", "@daily", "@every 1h30m", "0 0 L * *", "0 9 * * FRI#3", "0 0 1 * MON"} {
+		if err := Validate(expr); err != nil {
+			t.Errorf("Validate(%q) = %v, want nil", expr, err)
+		}
+	}
+	for _, expr := range []string{"not a cron", "@manual", "@triggered", "0 0 30 2 *", "61 * * * *"} {
+		if err := Validate(expr); !errors.Is(err, ErrInvalid) {
+			t.Errorf("Validate(%q) = %v, want ErrInvalid", expr, err)
+		}
+	}
+}
+
+// DowOrDom: a restricted day-of-month and day-of-week match on either.
+func TestNext_DayFieldsORed(t *testing.T) {
+	// 2026-06-01 is a Monday; "1st or any Monday" from 2026-06-02 is Mon 06-08.
+	got, err := NewEvaluator().Next("0 0 1 * MON", "UTC", time.Date(2026, 6, 2, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 6, 8, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestNext_InvalidCron(t *testing.T) {
+	e := NewEvaluator()
+	_, err := e.Next("not a cron", "UTC", time.Now())
+	if !errors.Is(err, ErrInvalid) {
+		t.Errorf("expected ErrInvalid, got %v", err)
+	}
+}
+
+func TestNext_InvalidTimezone(t *testing.T) {
+	e := NewEvaluator()
+	_, err := e.Next("0 * * * *", "Mars/Phobos", time.Now())
+	if !errors.Is(err, ErrInvalidTimezone) {
+		t.Errorf("expected ErrInvalidTimezone, got %v", err)
+	}
+}
