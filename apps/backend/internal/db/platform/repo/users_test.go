@@ -107,3 +107,60 @@ func TestUpdateUserEmailVerifiedNeedsTheProvenAddress(t *testing.T) {
 	}
 }
 
+// A single sign-on takeover of an unverified account ends everything its
+// maker could still use, and only while the row still qualifies.
+func TestTakeOverUserOIDC(t *testing.T) {
+	r := New(dbtest.Platform(t), nil)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	if _, err := r.InsertOrganization(ctx, domain.Organization{ID: "o", Name: "o", Status: domain.OrgActive, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	hash := "squatter-hash"
+	insert := func(id, email string, verified *time.Time) {
+		t.Helper()
+		if _, err := r.InsertUser(ctx, domain.User{ID: id, Name: id, Email: email, PasswordHash: &hash, EmailVerifiedAt: verified, CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.InsertAPIToken(ctx, domain.APIToken{ID: id, OrgID: "o", Name: "t", Hash: id, Hint: "x", CreatedBy: id, CreatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.q.InsertSession(ctx, platformsqlc.InsertSessionParams{ID: id, Token: id, UserID: id, CreatedAt: now.UnixMilli(), UpdatedAt: now.UnixMilli(), ExpiresAt: now.Add(time.Hour).UnixMilli()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	intact := func(id string) bool {
+		t.Helper()
+		u, _ := r.GetUserByID(ctx, id)
+		_, tokErr := r.GetAPITokenByHash(ctx, id)
+		sess, _ := r.q.GetSession(ctx, platformsqlc.GetSessionParams{ID: id, UserID: id})
+		return u.PasswordHash != nil && u.OIDCSubject == "" && tokErr == nil && len(sess) == 1
+	}
+	insert("squat", "victim@x.test", nil)
+	insert("real", "real@x.test", &now)
+
+	// The address moved off the row, or the row's address is verified: no-op.
+	if ok, err := r.TakeOverUserOIDC(ctx, "squat", "other@x.test", "iss", "sub", now); ok || err != nil || !intact("squat") {
+		t.Fatalf("takeover for another address = %v, %v", ok, err)
+	}
+	if ok, err := r.TakeOverUserOIDC(ctx, "real", "real@x.test", "iss", "sub", now); ok || err != nil || !intact("real") {
+		t.Fatalf("takeover of a verified account = %v, %v", ok, err)
+	}
+
+	if ok, err := r.TakeOverUserOIDC(ctx, "squat", "victim@x.test", "iss", "sub", now); !ok || err != nil {
+		t.Fatalf("takeover = %v, %v", ok, err)
+	}
+	u, _ := r.GetUserByID(ctx, "squat")
+	if u.PasswordHash != nil || u.EmailVerifiedAt == nil || u.OIDCIssuer != "iss" || u.OIDCSubject != "sub" {
+		t.Errorf("user after takeover = %+v", u)
+	}
+	if _, err := r.GetAPITokenByHash(ctx, "squat"); err == nil {
+		t.Error("the squatter's API token survived")
+	}
+	if sess, _ := r.q.GetSession(ctx, platformsqlc.GetSessionParams{ID: "squat", UserID: "squat"}); len(sess) != 0 {
+		t.Error("the squatter's session survived")
+	}
+	if !intact("real") {
+		t.Error("the takeover touched another account")
+	}
+}
