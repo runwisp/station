@@ -145,3 +145,168 @@ func TestRunnerAuthCacheTTL(t *testing.T) {
 	}
 }
 
+func TestNotifyDedup(t *testing.T) {
+	ctx := context.Background()
+	clk := newClock()
+	d := NewNotifyDedup(clk.now)
+
+	if n, _ := d.Coalesce(ctx, "k", time.Minute); n != 1 {
+		t.Fatalf("first coalesce = %d want 1", n)
+	}
+	if n, _ := d.Coalesce(ctx, "k", time.Minute); n != 2 {
+		t.Fatalf("second coalesce = %d want 2", n)
+	}
+	clk.advance(2 * time.Minute) // window lapses → resets
+	if n, _ := d.Coalesce(ctx, "k", time.Minute); n != 1 {
+		t.Fatalf("coalesce after window = %d want 1", n)
+	}
+
+	if was, _ := d.WasSent(ctx, "s"); was {
+		t.Fatal("sent marker should be absent")
+	}
+	_ = d.MarkSent(ctx, "s", time.Minute)
+	if was, _ := d.WasSent(ctx, "s"); !was {
+		t.Fatal("sent marker should be present")
+	}
+	clk.advance(2 * time.Minute)
+	if was, _ := d.WasSent(ctx, "s"); was {
+		t.Fatal("sent marker should have expired")
+	}
+
+	if ok, _ := d.ClaimSent(ctx, "c", time.Hour); !ok {
+		t.Fatal("first claim should win")
+	}
+	if ok, _ := d.ClaimSent(ctx, "c", time.Hour); ok {
+		t.Fatal("second claim of a live marker should lose")
+	}
+	if was, _ := d.ClearSent(ctx, "c"); !was {
+		t.Fatal("clearing a live marker should report it existed")
+	}
+	if was, _ := d.WasSent(ctx, "c"); was {
+		t.Fatal("cleared marker should be absent")
+	}
+	if was, err := d.ClearSent(ctx, "never-set"); err != nil || was {
+		t.Fatalf("clearing an absent marker must be a no-op: was=%v err=%v", was, err)
+	}
+	_ = d.MarkSent(ctx, "e", time.Minute)
+	clk.advance(2 * time.Minute)
+	if ok, _ := d.ClaimSent(ctx, "e", time.Hour); !ok {
+		t.Fatal("an expired marker should be claimable")
+	}
+}
+
+func TestRateLimiterFixedWindow(t *testing.T) {
+	ctx := context.Background()
+	clk := newClock()
+	r := NewRateLimiter(clk.now)
+	allow := func() bool {
+		ok, _, _ := r.Allow(ctx, "ip", "auth", 2, time.Minute)
+		return ok
+	}
+	if !allow() {
+		t.Fatal("first request should be allowed")
+	}
+	if !allow() {
+		t.Fatal("second request should be allowed")
+	}
+	if allow() {
+		t.Fatal("third request in window should be denied")
+	}
+	clk.advance(time.Minute + time.Second)
+	if !allow() {
+		t.Fatal("request in fresh window should be allowed")
+	}
+}
+
+// TestIdempotencySweepsExpired: one-shot keys are never read again, so only
+// the amortized sweep on Begin reclaims them.
+func TestIdempotencySweepsExpired(t *testing.T) {
+	ctx := context.Background()
+	clk := newClock()
+	s := NewIdempotencyStore(clk.now)
+	for i := range 50 {
+		k := fmt.Sprint("done-", i)
+		_, _, _ = s.Begin(ctx, "u", k)
+		_ = s.Finish(ctx, "u", k, IdempotencyResponse{StatusCode: 200}, true)
+		_, _, _ = s.Begin(ctx, "u", fmt.Sprint("orphan-", i)) // crashed handler
+	}
+	clk.advance(idemInflightTTL + time.Second)
+	_, _, _ = s.Begin(ctx, "u", "new")
+	if n := len(s.entries); n != 51 { // 50 cached responses (24h) + "new"
+		t.Fatalf("after inflight TTL: %d entries, want 51 (orphaned reservations swept)", n)
+	}
+	clk.advance(idemResponseTTL)
+	_, _, _ = s.Begin(ctx, "u", "newer")
+	if n := len(s.entries); n != 1 {
+		t.Fatalf("after response TTL: %d entries, want 1", n)
+	}
+}
+
+// TestNotifyDedupSweepsExpired: per-execution markers and coalesce keys are
+// reclaimed by the write-path sweep, but not more than once per sweepEvery.
+func TestNotifyDedupSweepsExpired(t *testing.T) {
+	ctx := context.Background()
+	clk := newClock()
+	d := NewNotifyDedup(clk.now)
+	for i := range 20 {
+		_ = d.MarkSent(ctx, fmt.Sprint("exec-", i), 10*time.Second)
+		_, _ = d.Coalesce(ctx, fmt.Sprint("fp-", i), 10*time.Second)
+	}
+	clk.advance(30 * time.Second) // expired, but the last sweep was < sweepEvery ago
+	_ = d.MarkSent(ctx, "a", time.Hour)
+	if len(d.sent) != 21 {
+		t.Fatalf("sweep ran before sweepEvery: %d sent markers", len(d.sent))
+	}
+	clk.advance(sweepEvery)
+	if ok, _ := d.ClaimSent(ctx, "b", time.Hour); !ok {
+		t.Fatal("claim should win")
+	}
+	if len(d.sent) != 2 || len(d.coalesce) != 0 {
+		t.Fatalf("after sweep: %d sent, %d coalesce; want 2, 0", len(d.sent), len(d.coalesce))
+	}
+}
+
+func TestRateLimiterSweepsLapsedWindows(t *testing.T) {
+	ctx := context.Background()
+	clk := newClock()
+	r := NewRateLimiter(clk.now)
+
+	// Many one-shot source IPs fill the map within one window.
+	for i := 0; i < 100; i++ {
+		_, _, _ = r.Allow(ctx, fmt.Sprintf("ip-%d", i), "auth", 5, time.Minute)
+	}
+	if len(r.windows) != 100 {
+		t.Fatalf("windows = %d, want 100", len(r.windows))
+	}
+
+	// After the window lapses, a single new request triggers the amortized
+	// sweep and reclaims every lapsed entry: the map must not keep growing.
+	clk.advance(time.Minute + time.Second)
+	_, _, _ = r.Allow(ctx, "ip-new", "auth", 5, time.Minute)
+	if len(r.windows) != 1 {
+		t.Fatalf("windows after sweep = %d, want 1", len(r.windows))
+	}
+}
+
+// A forgotten org starts over: its next cycle is a first cycle again, with a
+// fresh grace and a fresh sweep.
+func TestFirstCyclesForgetStartsOver(t *testing.T) {
+	f := NewFirstCycles()
+	t0 := time.Unix(1000, 0)
+	grace := 30 * time.Second
+	if first, _, sweep := f.Begin("org", t0, grace); !first.Equal(t0) || sweep {
+		t.Fatalf("first Begin = %v sweep %v", first, sweep)
+	}
+	if _, _, sweep := f.Begin("org", t0.Add(grace), grace); !sweep {
+		t.Fatal("no sweep at the end of the grace")
+	}
+	if _, _, sweep := f.Begin("org", t0.Add(2*grace), grace); sweep {
+		t.Fatal("swept twice")
+	}
+	f.Forget("org")
+	t1 := t0.Add(time.Hour)
+	first, reconcileAt, sweep := f.Begin("org", t1, grace)
+	if !first.Equal(t1) || !reconcileAt.Equal(t1.Add(grace)) || sweep {
+		t.Fatalf("after Forget: first %v reconcileAt %v sweep %v", first, reconcileAt, sweep)
+	}
+}
