@@ -135,3 +135,47 @@ func withConnection(row orgsqlc.Runner, capsJSON string, lastSeenMs int64) (doma
 	return runner, nil
 }
 
+// UsageCounts returns the org's registered runner and task totals for the
+// update check's usage ping.
+func (r *Repo) UsageCounts(ctx context.Context) (runners, tasks int64, err error) {
+	row, err := r.q.CountUsage(ctx, r.orgID)
+	return row.Runners, row.Tasks, err
+}
+
+// DeleteRunner removes a runner. FK cascades take down tokens, tasks (and
+// their schedules/triggers/executions) plus runner_connections.
+func (r *Repo) DeleteRunner(ctx context.Context, id string) error {
+	return r.q.DeleteRunner(ctx, orgsqlc.DeleteRunnerParams{OrgID: r.orgID, ID: id})
+}
+
+func toDomainRunner(row orgsqlc.Runner) (domain.Runner, error) {
+	taskNames, err := jsonStringToSlice(row.TaskNames)
+	if err != nil {
+		return domain.Runner{}, fmt.Errorf("decode task_names: %w", err)
+	}
+	return domain.Runner{
+		ID:               row.ID,
+		Enabled:          int64ToBool(row.Enabled),
+		ConcurrencyLimit: nullableInt64ToInt(row.ConcurrencyLimit),
+		TaskNames:        taskNames,
+		UpdatedAt:        epochMSToTime(row.UpdatedAt),
+	}, nil
+}
+
+// RunnerIDs returns the id of every runner of the org, in id order.
+func (r *Repo) RunnerIDs(ctx context.Context) ([]string, error) {
+	return r.q.ListRunnerIDs(ctx, r.orgID)
+}
+
+// SetRunnerTasksHash records the hash of the task catalog the runner's daemon
+// last synced.
+func (r *Repo) SetRunnerTasksHash(ctx context.Context, runnerID, hash string) error {
+	return r.q.SetRunnerTasksHash(ctx, orgsqlc.SetRunnerTasksHashParams{OrgID: r.orgID, ID: runnerID, TasksHash: &hash})
+}
+
+// GetRunnerTasksHash returns the hash of the runner's last synced task
+// catalog, "" when it never synced. core.ErrNotFound for an unknown runner.
+func (r *Repo) GetRunnerTasksHash(ctx context.Context, runnerID string) (string, error) {
+	hash, err := r.q.GetRunnerTasksHash(ctx, orgsqlc.GetRunnerTasksHashParams{OrgID: r.orgID, ID: runnerID})
+	return hash, mapNotFound(err)
+}
