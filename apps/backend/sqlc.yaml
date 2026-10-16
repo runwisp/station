@@ -1,0 +1,35 @@
+version: "2"
+overrides:
+  go:
+    # emit_pointers_for_null_types only applies to the pgx packages; with
+    # database/sql, map the nullable column types to pointers here instead.
+    overrides:
+      - db_type: "text"
+        nullable: true
+        go_type:
+          type: "string"
+          pointer: true
+      - db_type: "pg_catalog.int8"
+        nullable: true
+        go_type:
+          type: "int64"
+          pointer: true
+sql:
+  - engine: postgresql
+    schema: internal/db/schema/platform
+    queries: internal/db/platform/queries
+    gen:
+      go:
+        package: platformsqlc
+        out: internal/db/platform/sqlc
+        sql_package: database/sql
+        emit_json_tags: false
+  - engine: postgresql
+    schema: internal/db/schema/org
+    queries: internal/db/org/queries
+    gen:
+      go:
+        package: orgsqlc
+        out: internal/db/org/sqlc
+        sql_package: database/sql
+        emit_json_tags: false

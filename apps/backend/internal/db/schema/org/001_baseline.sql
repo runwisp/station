@@ -181,3 +181,207 @@ CREATE TABLE task_triggers (
     FOREIGN KEY (org_id, target_task_id) REFERENCES tasks(org_id, id) ON DELETE CASCADE
 );
 
+-- Dispatch lifecycle: `dispatched` sits between `pending` and `running`. The
+-- daemon confirms receipt with execution:ack (daemon_acked_at); until then
+-- the scheduler enforces ack_deadline and re-publishes a bounded number of
+-- times (ack_attempts). ack_deadline doubles as the stop deadline while
+-- status = 'stopping'.
+-- created_at: the queuedAt anchor for the dashboard.
+-- deleted_at: soft delete. Hides a terminal row from the history lists for an
+-- undo window; the hard-delete sweep removes it later.
+-- is_failure (0/1, the task's `failures` verdict), peak_memory_bytes,
+-- cpu_time_ms: what the daemon reports about a finished run; NULL when
+-- unknown.
+-- queued_at: when a pending execution was first deferred for want of a
+-- concurrency slot. Marks the rows a freed slot rewinds
+-- (RewindQueuedByRunner); NULL = never queued.
+-- triggered_by_user_id / stopped_by_user_id: who ran or stopped the execution
+-- by hand. NULL for runs the scheduler started (cron, trigger chain, retry)
+-- and for stops it decided.
+-- service_instance: the instance slot of a service run (0-based), which its
+-- daemon started on its own; NULL for every other run.
+CREATE TABLE executions (
+    org_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    schedule_id TEXT,
+    runner_id TEXT NOT NULL,
+    runner_connection_id TEXT,
+    runner_connection_fingerprint TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    started_at BIGINT,
+    finished_at BIGINT,
+    exit_code BIGINT,
+    end_reason TEXT,
+    log_path TEXT,
+    log_size BIGINT,
+    script TEXT,
+    input_values TEXT,
+    retry_of_execution_id TEXT,
+    retry_attempt BIGINT NOT NULL DEFAULT 0,
+    dispatch_after BIGINT,
+    priority BIGINT NOT NULL DEFAULT 0,
+    triggered_by TEXT NOT NULL,
+    triggered_by_execution_id TEXT,
+    idempotency_key TEXT,
+    updated_at BIGINT NOT NULL,
+    dispatch_attempts BIGINT NOT NULL DEFAULT 0,
+    expected_terminal_by BIGINT,
+    task_counter BIGINT NOT NULL DEFAULT 0,
+    daemon_acked_at BIGINT,
+    ack_deadline BIGINT,
+    ack_attempts BIGINT NOT NULL DEFAULT 0,
+    created_at BIGINT NOT NULL DEFAULT 0,
+    deleted_at BIGINT,
+    is_failure BIGINT,
+    peak_memory_bytes BIGINT,
+    cpu_time_ms BIGINT,
+    queued_at BIGINT,
+    triggered_by_user_id TEXT,
+    stopped_by_user_id TEXT,
+    service_instance BIGINT,
+    PRIMARY KEY (org_id, id),
+    FOREIGN KEY (org_id, task_id) REFERENCES tasks(org_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (org_id, schedule_id) REFERENCES schedules(org_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (org_id, runner_id) REFERENCES runners(org_id, id) ON DELETE CASCADE,
+    -- A retry or trigger child outlives its parent and only loses the link.
+    -- SET NULL names its column: nulling org_id too would break NOT NULL.
+    FOREIGN KEY (org_id, retry_of_execution_id) REFERENCES executions(org_id, id)
+        ON DELETE SET NULL (retry_of_execution_id),
+    FOREIGN KEY (org_id, triggered_by_execution_id) REFERENCES executions(org_id, id)
+        ON DELETE SET NULL (triggered_by_execution_id)
+);
+
+-- Execution indexes are sized for history that is kept forever: every hot
+-- lookup seeks, and no index is paid for on writes without a reader.
+CREATE INDEX idx_executions_task ON executions (org_id, task_id, id);
+CREATE INDEX idx_executions_runner ON executions (org_id, runner_id, id);
+CREATE INDEX idx_executions_runner_pending ON executions (org_id, runner_id, status, runner_connection_id, id);
+
+CREATE INDEX idx_executions_timeout_recon
+    ON executions (org_id, status, expected_terminal_by)
+    WHERE expected_terminal_by IS NOT NULL;
+
+CREATE INDEX idx_executions_ack_deadline
+    ON executions (org_id, status, ack_deadline)
+    WHERE ack_deadline IS NOT NULL;
+
+-- The hot dispatch query (ListPendingDue), every scheduler cycle. Partial, so
+-- it holds only the live pending rows, in the query's ORDER BY: dispatch cost
+-- is O(pending), not O(history).
+CREATE INDEX idx_executions_pending_due
+    ON executions (org_id, priority DESC, dispatch_after NULLS FIRST, id)
+    WHERE status = 'pending';
+
+-- The trash views filter on deleted_at IS NOT NULL, a small minority.
+CREATE INDEX idx_executions_deleted ON executions (org_id, deleted_at) WHERE deleted_at IS NOT NULL;
+
+-- Serves the retention keep-N cutoff (MAX(task_counter) per task) and keeps
+-- the per-task numbers unique. Raw inserts that leave task_counter at 0 (test
+-- fixtures) must set distinct values themselves.
+CREATE UNIQUE INDEX idx_executions_task_counter ON executions (org_id, task_id, task_counter);
+
+-- Retention evicts a task's oldest live executions on every insert; without
+-- this its scan would also walk every soft-deleted row.
+CREATE INDEX idx_executions_task_live
+    ON executions (org_id, task_id, task_counter) WHERE deleted_at IS NULL;
+
+-- The run lists page by keyset in creation order (the primary key,
+-- idx_executions_task, idx_executions_runner) or by duration. These serve the
+-- duration order for the org-wide, task and runner lists; the expression must
+-- match repo runDurationKey, or the planner sorts instead of seeking.
+CREATE INDEX idx_executions_org_duration
+    ON executions (org_id, (COALESCE(finished_at - started_at, -1)), id);
+CREATE INDEX idx_executions_task_duration
+    ON executions (org_id, task_id, (COALESCE(finished_at - started_at, -1)), id);
+CREATE INDEX idx_executions_runner_duration
+    ON executions (org_id, runner_id, (COALESCE(finished_at - started_at, -1)), id);
+
+-- Child lookups of the two self-referencing foreign keys: deleting an
+-- execution finds its retry children (CASCADE) and trigger children (SET
+-- NULL) through these. Partial: most rows are neither.
+CREATE INDEX idx_executions_retry_of ON executions (org_id, retry_of_execution_id)
+    WHERE retry_of_execution_id IS NOT NULL;
+
+CREATE INDEX idx_executions_triggered_by ON executions (org_id, triggered_by_execution_id)
+    WHERE triggered_by_execution_id IS NOT NULL;
+
+-- Only schedule fires carry an idempotency key; NULL keys never conflict.
+CREATE UNIQUE INDEX uq_executions_idempotency ON executions (org_id, task_id, idempotency_key)
+    WHERE idempotency_key IS NOT NULL;
+
+CREATE TABLE runner_connections (
+    org_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    runner_id TEXT NOT NULL,
+    fingerprint TEXT,
+    agent_version TEXT,
+    ip TEXT,
+    capabilities TEXT,
+    concurrency_limit BIGINT,
+    connected_at BIGINT NOT NULL,
+    disconnected_at BIGINT,
+    last_heartbeat BIGINT NOT NULL,
+    PRIMARY KEY (org_id, id),
+    FOREIGN KEY (org_id, runner_id) REFERENCES runners(org_id, id) ON DELETE CASCADE
+);
+
+-- The runner's connection list pages newest first by keyset on
+-- (connected_at, id); the partial index serves the open connections alone.
+CREATE INDEX idx_runner_connections_runner_at
+    ON runner_connections (org_id, runner_id, connected_at, id);
+CREATE INDEX idx_runner_connections_open
+    ON runner_connections (org_id, runner_id, connected_at, id)
+    WHERE disconnected_at IS NULL;
+
+-- Per-execution timeline: one row per lifecycle transition or diagnostic, so
+-- a stuck execution can always explain what it is waiting for.
+CREATE TABLE execution_events (
+    org_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    execution_id TEXT NOT NULL,
+    ts BIGINT NOT NULL,
+    kind TEXT NOT NULL,
+    detail TEXT,
+    PRIMARY KEY (org_id, id),
+    FOREIGN KEY (org_id, execution_id) REFERENCES executions(org_id, id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_execution_events_execution ON execution_events (org_id, execution_id, ts, id);
+
+-- Notification channels. config is a JSON object of non-secret fields
+-- (returned by the API); secret_enc is the secretbox-sealed JSON of the secret
+-- ones (webhook URLs, tokens, passwords), never returned.
+-- last_ok_at / last_error_at / last_error: the outcome of the channel's
+-- latest delivery, so the dashboard can show a channel that keeps failing.
+CREATE TABLE notifiers (
+    org_id       TEXT NOT NULL,
+    id           TEXT NOT NULL,
+    type         TEXT NOT NULL,
+    enabled      BIGINT NOT NULL DEFAULT 1,
+    display_name TEXT NOT NULL DEFAULT '',
+    config       TEXT NOT NULL DEFAULT '{}',
+    secret_enc   TEXT NOT NULL DEFAULT '',
+    created_at   BIGINT NOT NULL,
+    updated_at   BIGINT NOT NULL,
+    last_ok_at   BIGINT,
+    last_error_at BIGINT,
+    last_error   TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (org_id, id)
+);
+
+-- Routing rules: a predicate (kinds / min severity / task glob) -> notifier
+-- IDs. Empty kinds, min_severity or task_glob match everything.
+CREATE TABLE notification_routes (
+    org_id       TEXT NOT NULL,
+    id           TEXT NOT NULL,
+    enabled      BIGINT NOT NULL DEFAULT 1,
+    kinds        TEXT NOT NULL DEFAULT '[]',
+    min_severity TEXT NOT NULL DEFAULT '',
+    task_glob    TEXT NOT NULL DEFAULT '',
+    notifier_ids TEXT NOT NULL DEFAULT '[]',
+    created_at   BIGINT NOT NULL,
+    updated_at   BIGINT NOT NULL,
+    PRIMARY KEY (org_id, id)
+);
+
