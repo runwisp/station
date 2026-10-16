@@ -92,3 +92,100 @@ func TestMarkPendingTerminal_OnlyEndsPendingRows(t *testing.T) {
 	}
 }
 
+// TestAckAndRunningScopedToRunner pins the runner guard on the daemon-driven
+// transitions: another runner's ack or running frame moves nothing, the
+// owner's (or an unscoped one) does.
+func TestAckAndRunningScopedToRunner(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	dbtest.InsertExecution(t, r.db, map[string]any{
+		"id": "e1", "task_id": "task1", "runner_id": "r1", "status": "dispatched", "created_at": int64(0),
+	})
+	now := time.UnixMilli(1_000)
+	for _, step := range []struct {
+		name string
+		run  func(runnerID string) (int64, error)
+	}{
+		{"ack", func(rid string) (int64, error) { return r.MarkExecutionAcked(ctx, "e1", rid, now, now) }},
+		{"running", func(rid string) (int64, error) { return r.MarkExecutionRunning(ctx, "e1", rid, now, now, now) }},
+	} {
+		if n, err := step.run("r2"); err != nil || n != 0 {
+			t.Fatalf("%s from another runner: rows=%d err=%v, want 0", step.name, n, err)
+		}
+		if n, err := step.run("r1"); err != nil || n != 1 {
+			t.Fatalf("%s from the owner: rows=%d err=%v, want 1", step.name, n, err)
+		}
+	}
+	dbtest.InsertExecution(t, r.db, map[string]any{
+		"id": "e2", "task_id": "task1", "runner_id": "r1", "status": "dispatched", "created_at": int64(0),
+	})
+	if n, err := r.MarkExecutionRunning(ctx, "e2", "", now, now, now); err != nil || n != 1 {
+		t.Fatalf("unscoped running: rows=%d err=%v, want 1", n, err)
+	}
+}
+
+// A reconnect rewinds only offline deferrals (and resets their attempts); a
+// row waiting out a retry backoff keeps its time.
+func TestResetPendingDispatchAfter_SkipsRetryBackoff(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	for _, row := range []struct {
+		id       string
+		attempts int64
+	}{{"offline", 3}, {"retry", 0}} {
+		dbtest.InsertExecution(t, r.db, map[string]any{
+			"id": row.id, "status": "pending", "dispatch_after": int64(600_000),
+			"dispatch_attempts": row.attempts, "created_at": int64(0),
+		})
+	}
+	if err := r.ResetPendingDispatchAfter(ctx, "r1", time.UnixMilli(1_000)); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]struct{ after, attempts int64 }{
+		"offline": {1_000, 0},
+		"retry":   {600_000, 0},
+	} {
+		e, err := r.GetExecutionByID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := e.DispatchAfter.UnixMilli(); got != want.after || int64(e.DispatchAttempts) != want.attempts {
+			t.Errorf("%s dispatch_after=%d attempts=%d, want %d/%d", id, got, e.DispatchAttempts, want.after, want.attempts)
+		}
+	}
+}
+
+// TestPendingOfDisabledRunnerWaits pins the pause of a disabled runner: its
+// pending rows are neither listed for dispatch nor a wake candidate, and are
+// back as soon as the runner is enabled again.
+func TestPendingOfDisabledRunnerWaits(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	for _, row := range []struct{ id, runner string }{{"on", "r1"}, {"off", "r2"}} {
+		dbtest.InsertExecution(t, r.db, map[string]any{
+			"id": row.id, "task_id": "task-" + row.runner, "runner_id": row.runner, "status": "pending",
+			"dispatch_after": map[string]int64{"r1": 5_000, "r2": 1_000}[row.runner], "created_at": int64(0),
+		})
+	}
+	setEnabled := func(enabled int) {
+		if _, err := r.db.ExecContext(ctx, `UPDATE runners SET enabled = $1 WHERE org_id = $2 AND id = 'r2'`, enabled, dbtest.OrgID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(wantIDs []string, wantWake int64) {
+		t.Helper()
+		got, err := r.ListPendingDue(ctx, time.UnixMilli(10_000), 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		eq(t, ids(got), wantIDs)
+		c, err := r.WakeCandidates(ctx)
+		if err != nil || c.DispatchAfter == nil || c.DispatchAfter.UnixMilli() != wantWake {
+			t.Fatalf("wake dispatch_after = %v, %v; want %d", c.DispatchAfter, err, wantWake)
+		}
+	}
+	setEnabled(0)
+	check([]string{"on"}, 5_000)
+	setEnabled(1)
+	check([]string{"off", "on"}, 1_000)
+}
