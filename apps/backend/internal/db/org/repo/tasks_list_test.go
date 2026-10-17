@@ -175,3 +175,100 @@ func TestListTaskPageSeeksItsIndex(t *testing.T) {
 	}
 }
 
+// Upcoming fires come soonest first, skip disabled schedules and tasks, and
+// keep to the caller's task scope.
+func TestListUpcoming(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	for _, tk := range []struct{ id, runner string }{{"t1", "r1"}, {"t2", "r1"}, {"t3", "r2"}, {"t4", "r2"}} {
+		dbtest.EnsureTask(t, r.db, tk.id, tk.runner)
+	}
+	if _, err := r.db.ExecContext(ctx, `
+INSERT INTO schedules (org_id, id, task_id, cron, timezone, enabled, next_run_at, updated_at) VALUES
+  ($1, 'sch1', 't1', '* * * * *', 'UTC', 1, 300, 0),
+  ($1, 'sch2', 't2', '* * * * *', 'UTC', 1, 100, 0),
+  ($1, 'sch3', 't3', '* * * * *', 'UTC', 1, 200, 0),
+  ($1, 'sch4', 't3', '* * * * *', 'UTC', 0, 50, 0),
+  ($1, 'sch5', 't4', '* * * * *', 'UTC', 1, 10, 0)`, dbtest.OrgID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.db.ExecContext(ctx, `UPDATE tasks SET enabled = 0 WHERE org_id = $1 AND id = 't4'`, dbtest.OrgID); err != nil {
+		t.Fatal(err)
+	}
+	ids := func(scope *domain.TaskScope, limit int) []string {
+		t.Helper()
+		got, err := r.ListUpcoming(ctx, scope, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]string, len(got))
+		for i, u := range got {
+			out[i] = u.TaskID
+		}
+		return out
+	}
+	eq(t, ids(nil, 10), []string{"t2", "t3", "t1"})
+	eq(t, ids(nil, 2), []string{"t2", "t3"})
+	eq(t, ids(&domain.TaskScope{RunnerIDs: []string{"r2"}}, 10), []string{"t3"})
+	eq(t, ids(&domain.TaskScope{TaskIDs: []string{"t1"}}, 10), []string{"t1"})
+	eq(t, ids(&domain.TaskScope{}, 10), []string{})
+}
+
+// The failing order lists a runner's tasks whose newest run failed first,
+// then the rest, each by name, across pages; a failure an ok run followed
+// doesn't count.
+func TestListTaskPageFailingFirst(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	seedTaskPages(t, r)
+	for _, e := range []struct{ id, task, status string }{
+		{"E01", "T0010", "err"},
+		{"E02", "T0020", "ok"},
+		{"E03", "T0020", "crashed"},
+		{"E04", "T0030", "timeout"},
+		{"E05", "T0030", "ok"},
+		{"E06", "T0201", "err"}, // r2's: outside the runner
+	} {
+		runner := "r1"
+		if e.task == "T0201" {
+			runner = "r2"
+		}
+		dbtest.InsertExecution(t, r.db, map[string]any{"id": e.id, "task_id": e.task, "runner_id": runner, "status": e.status})
+	}
+
+	f := domain.TaskListFilter{Sort: domain.TaskSortFailing, RunnerID: "r1"}
+	var got []domain.Task
+	for len(got) < 1000 {
+		f.Limit = 4
+		page, err := r.ListTaskPage(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		more := len(page) > 3
+		page = page[:min(len(page), 3)]
+		got = append(got, page...)
+		if !more {
+			break
+		}
+		last := page[len(page)-1]
+		lr, err := r.LatestExecByTask(ctx, []string{last.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		k := last.ListKey()
+		k.Failing = lr[last.ID].Status.Failed()
+		f.After = &k
+	}
+	if len(got) != 125 {
+		t.Fatalf("walked %d tasks, want r1's 125", len(got))
+	}
+	if got[0].ID != "T0010" || got[1].ID != "T0020" {
+		t.Fatalf("first = %s, %s; want the failing T0010, T0020", got[0].ID, got[1].ID)
+	}
+	rest := got[2:]
+	if !slices.IsSortedFunc(rest, func(a, b domain.Task) int {
+		return strings.Compare(a.Name+"\x00"+a.ID, b.Name+"\x00"+b.ID)
+	}) {
+		t.Error("the rest are not in name order")
+	}
+}

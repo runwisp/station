@@ -277,3 +277,205 @@ WHERE org_id = sqlc.arg(org_id)
 ORDER BY id ASC
 LIMIT sqlc.arg('limit')::bigint;
 
+-- name: AdoptExecutionsByFingerprint :execrows
+-- A reconnecting daemon keeps running its executions: re-bind the active rows
+-- its earlier connections own (same runner, same daemon fingerprint) to the
+-- new connection, so the old connection's disconnect reconcile finds nothing
+-- of them to crash and stops reach the live socket. runner_id lets
+-- idx_executions_runner_pending seek straight to the runner's live rows.
+UPDATE executions
+SET runner_connection_id = sqlc.arg(connection_id),
+    updated_at           = sqlc.arg(updated_at)
+WHERE org_id = sqlc.arg(org_id)
+  AND runner_id = sqlc.arg(runner_id)
+  AND status IN ('dispatched', 'running', 'stopping')
+  AND runner_connection_fingerprint = sqlc.arg(fingerprint)
+  AND runner_connection_id <> sqlc.arg(connection_id);
+
+-- name: ListAckExpired :many
+-- Unacked dispatches + in-flight stops whose deadline has passed. Acked
+-- rows are excluded because MarkExecutionAcked clears ack_deadline.
+SELECT * FROM executions
+WHERE org_id = sqlc.arg(org_id)
+  AND ack_deadline IS NOT NULL
+  AND ack_deadline <= sqlc.narg(ack_deadline)
+  AND status IN ('dispatched', 'stopping')
+ORDER BY ack_deadline ASC, id ASC
+LIMIT sqlc.arg('limit')::bigint;
+
+-- name: GetExecutionByID :one
+SELECT * FROM executions WHERE org_id = $1 AND id = $2;
+
+-- name: ListRunTasksByIDs :many
+-- Task, task display name and runner of each listed run that is not
+-- soft-deleted (ids_json is a JSON array of execution IDs): org-wide log
+-- search checks and labels a batch of hits with one read.
+SELECT e.id, e.task_id, e.runner_id,
+    task_display_name(t.org_id, t.runner_id, t.id, t.name, t.compose_service)::text AS task_name
+FROM executions e
+JOIN tasks t ON t.org_id = e.org_id AND t.id = e.task_id
+WHERE e.org_id = sqlc.arg(org_id)::text AND e.deleted_at IS NULL
+  AND e.id IN (SELECT jsonb_array_elements_text(sqlc.arg(ids_json)::text::jsonb));
+
+-- name: ListPendingDue :many
+-- A NULL dispatch_after means due now, so it sorts first. The ORDER BY
+-- matches idx_executions_pending_due, which hands the rows over pre-sorted.
+-- A disabled runner is paused: its pending rows wait, untouched, until it is
+-- enabled again (WakeCandidates leaves them out too).
+SELECT e.* FROM executions e
+WHERE e.org_id = sqlc.arg(org_id)
+  AND e.status = 'pending'
+  AND (e.dispatch_after IS NULL OR e.dispatch_after <= sqlc.narg(dispatch_after))
+  AND NOT EXISTS (SELECT 1 FROM runners r
+                  WHERE r.org_id = e.org_id AND r.id = e.runner_id AND r.enabled = 0)
+ORDER BY e.priority DESC, e.dispatch_after ASC NULLS FIRST, e.id ASC
+LIMIT sqlc.arg('limit')::bigint;
+
+-- name: ListRunningExpired :many
+-- Covers dispatched too: an acked-but-never-started execution must not
+-- outlive its overall deadline.
+SELECT * FROM executions
+WHERE org_id = sqlc.arg(org_id)
+  AND status IN ('dispatched', 'running')
+  AND expected_terminal_by IS NOT NULL
+  AND expected_terminal_by <= sqlc.narg(expected_terminal_by)
+ORDER BY expected_terminal_by ASC, id ASC
+LIMIT sqlc.arg('limit')::bigint;
+
+-- name: WakeCandidates :one
+-- Every time-based duty of the scheduler worker for this org, in one round
+-- trip (one DB request where five separate MINs used to be five). Each
+-- column is -1 when that duty has no candidate. Each subquery keeps the WHERE
+-- its index answers (pending_due, timeout_recon, ack_deadline, deleted - see
+-- explain_test), so none of them reads history.
+--   next_run_at       soonest enabled schedule tick
+--   dispatch_after    soonest pending dispatch (NULL coalesces to 0 = now),
+--                     disabled runners' rows left out as in ListPendingDue
+--   run_timeout       soonest dispatched/running overall deadline
+--   ack_deadline      soonest armed ack/stop deadline
+--   oldest_deleted_at oldest trashed run or task (the worker adds the purge grace)
+SELECT
+    (SELECT COALESCE(MIN(next_run_at), -1) FROM schedules
+     WHERE org_id = sqlc.arg(org_id)::text AND enabled = 1 AND next_run_at IS NOT NULL)::bigint AS next_run_at,
+    (SELECT COALESCE(MIN(COALESCE(dispatch_after, 0)), -1) FROM executions
+     WHERE org_id = sqlc.arg(org_id)::text AND status = 'pending'
+       AND NOT EXISTS (SELECT 1 FROM runners r
+                       WHERE r.org_id = executions.org_id AND r.id = executions.runner_id AND r.enabled = 0))::bigint AS dispatch_after,
+    (SELECT COALESCE(MIN(expected_terminal_by), -1) FROM executions
+     WHERE org_id = sqlc.arg(org_id)::text AND status IN ('dispatched', 'running') AND expected_terminal_by IS NOT NULL)::bigint AS run_timeout,
+    (SELECT COALESCE(MIN(ack_deadline), -1) FROM executions
+     WHERE org_id = sqlc.arg(org_id)::text AND ack_deadline IS NOT NULL AND status IN ('dispatched', 'stopping'))::bigint AS ack_deadline,
+    (SELECT COALESCE(MIN(d), -1) FROM (
+        SELECT MIN(deleted_at) AS d FROM executions
+        WHERE org_id = sqlc.arg(org_id)::text AND deleted_at IS NOT NULL
+        UNION ALL
+        SELECT MIN(deleted_at) FROM tasks
+        WHERE org_id = sqlc.arg(org_id)::text AND deleted_at IS NOT NULL
+     ) trashed)::bigint AS oldest_deleted_at;
+
+-- name: MarkPendingTerminal :execrows
+-- Ends a row that never dispatched (skip on a full queue or concurrency
+-- limit, a superseded retry). Guarded on status = 'pending' like every other
+-- transition: a row a concurrent dispatch already claimed holds a slot and
+-- may be running, so it must reach its terminal state through the guarded
+-- terminal path instead. rows = 0 means the caller lost that race and must
+-- emit nothing.
+UPDATE executions
+SET status      = sqlc.arg(status),
+    finished_at = sqlc.arg(finished_at),
+    end_reason  = sqlc.arg(end_reason),
+    updated_at  = sqlc.arg(updated_at)
+WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id) AND status = 'pending';
+
+-- name: FindPendingRetryChild :one
+-- The still-pending retry child a now-crashed parent spawned, if any. Used by
+-- the zombie-cancel path: when a daemon keeps reporting a run the scheduler
+-- already gave up on (and retried), the pending retry must be cancelled so the
+-- task never runs twice concurrently. retry_of_execution_id links child->parent.
+SELECT * FROM executions
+WHERE org_id = $1 AND retry_of_execution_id = $2
+  AND status = 'pending'
+ORDER BY retry_attempt ASC, id ASC
+LIMIT 1;
+
+-- name: IncrementDispatchAttempts :exec
+UPDATE executions
+SET dispatch_attempts = dispatch_attempts + 1,
+    dispatch_after    = $1,
+    updated_at        = $2
+WHERE org_id = $4 AND id = $3 AND status = 'pending';
+
+-- name: DeferQueuePending :exec
+-- Queue-behavior backoff: pushes dispatch_after out by a small delay when a
+-- pending execution can't claim a concurrency slot yet. Unlike offline backoff
+-- this MUST NOT touch dispatch_attempts: a run legitimately waiting behind a
+-- long-running sibling would otherwise accrue attempts and be reaped as
+-- abandoned after MaxAttempts cycles even though the runner is perfectly
+-- healthy. queued_at keeps the first deferral time so a freed slot can find
+-- the row (RewindQueuedByRunner).
+UPDATE executions
+SET dispatch_after = sqlc.arg(dispatch_after),
+    queued_at      = COALESCE(queued_at, sqlc.arg(now)),
+    updated_at     = sqlc.arg(now)
+WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id) AND status = 'pending';
+
+-- name: RewindQueuedByRunner :exec
+-- A concurrency slot on the runner was freed: make its slot-waiting pending
+-- rows due now so the terminal wake bump dispatches them instead of waiting
+-- out the queue fallback. Served by idx_executions_runner_pending.
+UPDATE executions
+SET dispatch_after = sqlc.arg(now),
+    updated_at     = sqlc.arg(now)
+WHERE org_id = sqlc.arg(org_id)
+  AND runner_id = sqlc.arg(runner_id)
+  AND status = 'pending'
+  AND queued_at IS NOT NULL
+  AND dispatch_after > sqlc.arg(now);
+
+-- name: ResetPendingDispatchAfter :exec
+-- Rewinds offline-backoff deferrals for one runner's pending executions so
+-- the backlog becomes due immediately, and resets their attempts: the reap
+-- threshold counts one unbroken outage. Called on runner reconnect; without
+-- it the rows would sit out the rest of their (up to 24h) backoff even
+-- though the runner is online again. Only offline deferrals bump
+-- dispatch_attempts on a pending row, so a row waiting out a retry backoff
+-- (attempts 0) keeps its time.
+UPDATE executions
+SET dispatch_after    = $1,
+    dispatch_attempts = 0,
+    updated_at        = $2
+WHERE org_id = $4
+  AND runner_id = $3
+  AND status = 'pending'
+  AND dispatch_attempts > 0
+  AND dispatch_after > $1;
+
+-- name: DeferOfflinePendingByRunner :execrows
+-- Bulk offline-backoff defer for one runner's entire DUE pending backlog in a
+-- single UPDATE: bumps dispatch_attempts and recomputes dispatch_after via a
+-- CASE that mirrors offlinebackoff.Schedule (epoch-ms ladder
+-- 1m/5m/30m/1h/6h/24h). An offline runner with N pending rows therefore costs
+-- O(1) writes per cycle instead of N IncrementDispatchAttempts calls + N
+-- execution_events inserts. The `dispatch_attempts < @max_attempts` guard
+-- leaves exhausted rows (>= offlinebackoff.MaxAttempts) untouched so the
+-- per-row reap path can terminalize them. The CASE is pinned to the Go ladder
+-- by a guard test (internal/db/org/sqlc), so the two cannot silently drift.
+-- Returns rows affected (the deferred backlog size) for the per-cycle summary
+-- log + dispatch metric.
+UPDATE executions
+SET dispatch_attempts = dispatch_attempts + 1,
+    dispatch_after    = sqlc.arg(now)::bigint + CASE
+        WHEN dispatch_attempts <= 0 THEN 60000
+        WHEN dispatch_attempts = 1 THEN 300000
+        WHEN dispatch_attempts = 2 THEN 1800000
+        WHEN dispatch_attempts = 3 THEN 3600000
+        WHEN dispatch_attempts = 4 THEN 21600000
+        ELSE 86400000
+    END,
+    updated_at        = @now
+WHERE org_id = @org_id
+  AND runner_id = @runner_id
+  AND status = 'pending'
+  AND (dispatch_after IS NULL OR dispatch_after <= @now)
+  AND dispatch_attempts < @max_attempts;
+
