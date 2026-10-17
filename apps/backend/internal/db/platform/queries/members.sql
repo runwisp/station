@@ -124,3 +124,48 @@ SELECT count(*)::bigint FROM (
     LIMIT sqlc.arg('limit')::bigint
 ) AS matched;
 
+-- name: DeleteMembersByOrg :exec
+DELETE FROM members WHERE org_id = $1;
+
+-- name: IsVerifiedMemberEmail :one
+-- Whether email is the verified address of an active member of the org.
+SELECT EXISTS (
+    SELECT 1 FROM members m JOIN users u ON u.id = m.user_id
+    WHERE m.org_id = $1 AND m.status = 'active'
+      AND u.email = $2 AND u.email_verified_at IS NOT NULL
+);
+
+-- name: ListMemberPage :many
+-- One page of the org's members in id (join) order on members_org_id_id_idx,
+-- with the linked user: after is the last id of the previous page ('' on the
+-- first), q a lower-case substring of the user's name or email or the
+-- invited name or email ('' for any), role a role id the member holds ('' for
+-- any).
+SELECT sqlc.embed(m), u.name AS user_name, u.email AS user_email, u.image AS user_image
+FROM members m
+LEFT JOIN users u ON u.id = m.user_id
+WHERE m.org_id = sqlc.arg(org_id)::text
+  AND m.id > sqlc.arg(after)::text
+  AND (sqlc.arg(q)::text = ''
+    OR strpos(lower(COALESCE(u.name, '')), sqlc.arg(q)::text) > 0
+    OR strpos(lower(COALESCE(u.email, '')), sqlc.arg(q)::text) > 0
+    OR strpos(lower(COALESCE(m.invited_name, '')), sqlc.arg(q)::text) > 0
+    OR strpos(lower(COALESCE(m.invited_email, '')), sqlc.arg(q)::text) > 0)
+  AND (sqlc.arg(role)::text = '' OR m.roles::jsonb ? sqlc.arg(role)::text)
+ORDER BY m.id
+LIMIT sqlc.arg('limit')::bigint;
+
+-- name: CountMembers :one
+-- Members matching q and role (as in ListMemberPage), counted up to limit.
+SELECT count(*)::bigint FROM (
+    SELECT 1 FROM members m
+    LEFT JOIN users u ON u.id = m.user_id
+    WHERE m.org_id = sqlc.arg(org_id)::text
+      AND (sqlc.arg(q)::text = ''
+        OR strpos(lower(COALESCE(u.name, '')), sqlc.arg(q)::text) > 0
+        OR strpos(lower(COALESCE(u.email, '')), sqlc.arg(q)::text) > 0
+        OR strpos(lower(COALESCE(m.invited_name, '')), sqlc.arg(q)::text) > 0
+        OR strpos(lower(COALESCE(m.invited_email, '')), sqlc.arg(q)::text) > 0)
+      AND (sqlc.arg(role)::text = '' OR m.roles::jsonb ? sqlc.arg(role)::text)
+    LIMIT sqlc.arg('limit')::bigint
+) AS matched;

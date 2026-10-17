@@ -133,3 +133,114 @@ func (r *Repo) listExecutionsFiltered(ctx context.Context, f domain.ExecutionLis
 	}
 	defer rows.Close()
 
+	out := make([]domain.Execution, 0, f.Limit)
+	for rows.Next() {
+		row, taskName, taskDisplayName, err := scanExecutionRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		e, err := toDomainExecution(row)
+		if err != nil {
+			return nil, err
+		}
+		e.TaskName = taskName
+		e.TaskDisplayName = taskDisplayName
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func runPageQuery(orgID string, f domain.ExecutionListFilter) (string, []any) {
+	var p params
+	where := executionWhere(&p, orgID, f)
+	keys, vals := []string{"id"}, []any{}
+	if f.After != nil {
+		vals = []any{f.After.ID}
+	}
+	if f.Sort == domain.RunSortDuration {
+		keys = []string{runDurationKey, "id"}
+		if f.After != nil {
+			vals = []any{f.After.DurationMs, f.After.ID}
+		}
+	}
+	dir, cmp := " DESC", "<"
+	if f.Asc {
+		dir, cmp = " ASC", ">"
+	}
+	if f.After != nil {
+		ph := make([]string, len(vals))
+		for i, v := range vals {
+			ph[i] = p.add(v)
+		}
+		where += " AND (" + strings.Join(keys, ", ") + ") " + cmp + " (" + strings.Join(ph, ", ") + ")"
+	}
+	order := make([]string, len(keys))
+	for i, k := range keys {
+		order[i] = k + dir
+	}
+	// The task's name and display name ride along per returned row (primary-key
+	// lookups, run only for the rows the limit lets through), so a list can
+	// label its runs. They are two subqueries rather than a join so the
+	// unqualified columns in where and order stay unambiguous.
+	return "SELECT executions.*, (SELECT t.name FROM tasks AS t WHERE t.org_id = executions.org_id AND t.id = executions.task_id)" +
+		", (SELECT task_display_name(t.org_id, t.runner_id, t.id, t.name, t.compose_service) FROM tasks AS t WHERE t.org_id = executions.org_id AND t.id = executions.task_id)" +
+		" FROM executions WHERE " + where + " ORDER BY " + strings.Join(order, ", ") +
+		" LIMIT " + p.add(int64(f.Limit)), p.args
+}
+
+// scanExecutionRow scans one runPageQuery row (every executions column, then
+// the task's name and display name) into the sqlc model.
+// The field order MUST match internal/db/schema/org executions (mirrored by
+// orgsqlc.Execution in models.go and the generated sqlc executions scans);
+// a column added by a migration + sqlc regen requires adding it here too. The
+// executions-filter DB test catches any drift.
+func scanExecutionRow(rows *sql.Rows) (i orgsqlc.Execution, taskName, taskDisplayName string, err error) {
+	var name, displayName *string
+	err = rows.Scan(
+		&i.OrgID,
+		&i.ID,
+		&i.TaskID,
+		&i.ScheduleID,
+		&i.RunnerID,
+		&i.RunnerConnectionID,
+		&i.RunnerConnectionFingerprint,
+		&i.Status,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.ExitCode,
+		&i.EndReason,
+		&i.LogPath,
+		&i.LogSize,
+		&i.Script,
+		&i.InputValues,
+		&i.RetryOfExecutionID,
+		&i.RetryAttempt,
+		&i.DispatchAfter,
+		&i.Priority,
+		&i.TriggeredBy,
+		&i.TriggeredByExecutionID,
+		&i.IdempotencyKey,
+		&i.UpdatedAt,
+		&i.DispatchAttempts,
+		&i.ExpectedTerminalBy,
+		&i.TaskCounter,
+		&i.DaemonAckedAt,
+		&i.AckDeadline,
+		&i.AckAttempts,
+		&i.CreatedAt,
+		&i.DeletedAt,
+		&i.IsFailure,
+		&i.PeakMemoryBytes,
+		&i.CpuTimeMs,
+		&i.QueuedAt,
+		&i.TriggeredByUserID,
+		&i.StoppedByUserID,
+		&i.ServiceInstance,
+		&name,
+		&displayName,
+	)
+	return i, ptr.Deref(name), ptr.Deref(displayName), err
+}
