@@ -197,3 +197,84 @@ func (r *Repo) GetMemberByOrgEmail(ctx context.Context, orgID, email string) (do
 	return toDomainMember(row)
 }
 
+// UpdateMember rewrites the mutable fields of a membership row.
+func (r *Repo) UpdateMember(ctx context.Context, m domain.Member) (domain.Member, error) {
+	rolesJSON, err := encodeStringSliceJSON(m.Roles)
+	if err != nil {
+		return domain.Member{}, fmt.Errorf("encode roles: %w", err)
+	}
+	permsJSON, err := encodeStringSliceJSON(m.Permissions)
+	if err != nil {
+		return domain.Member{}, fmt.Errorf("encode permissions: %w", err)
+	}
+	row, err := r.q.UpdateMember(ctx, platformsqlc.UpdateMemberParams{
+		ID:           m.ID,
+		UserID:       m.UserID,
+		InvitedEmail: m.InvitedEmail,
+		InvitedName:  m.InvitedName,
+		Roles:        rolesJSON,
+		Permissions:  permsJSON,
+		Status:       string(m.Status),
+		UpdatedAt:    timeToEpochMS(m.UpdatedAt),
+	})
+	if err != nil {
+		return domain.Member{}, mapNotFound(err)
+	}
+	return toDomainMember(row)
+}
+
+// DeleteMember removes a membership row.
+func (r *Repo) DeleteMember(ctx context.Context, id string) error {
+	return r.q.DeleteMember(ctx, id)
+}
+
+func toDomainMember(row platformsqlc.Member) (domain.Member, error) {
+	roles, err := decodeStringSliceJSON(row.Roles)
+	if err != nil {
+		return domain.Member{}, fmt.Errorf("decode roles: %w", err)
+	}
+	perms, err := decodeStringSliceJSON(row.Permissions)
+	if err != nil {
+		return domain.Member{}, fmt.Errorf("decode permissions: %w", err)
+	}
+	return domain.Member{
+		ID:           row.ID,
+		OrgID:        row.OrgID,
+		UserID:       row.UserID,
+		InvitedEmail: row.InvitedEmail,
+		InvitedName:  row.InvitedName,
+		InvitedBy:    row.InvitedBy,
+		Roles:        roles,
+		Permissions:  perms,
+		Status:       domain.MemberStatus(row.Status),
+		UpdatedAt:    epochMSToTime(row.UpdatedAt),
+	}, nil
+}
+
+func encodeStringSliceJSON(s []string) (string, error) {
+	if s == nil {
+		s = []string{}
+	}
+	b, err := json.Marshal(s)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+func decodeStringSliceJSON(s string) ([]string, error) {
+	if s == "" {
+		return []string{}, nil
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(s), &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// IsVerifiedMemberEmail reports whether email is the verified address of an
+// active member of the org.
+func (r *Repo) IsVerifiedMemberEmail(ctx context.Context, orgID, email string) (bool, error) {
+	return r.q.IsVerifiedMemberEmail(ctx, platformsqlc.IsVerifiedMemberEmailParams{OrgID: orgID, Email: email})
+}

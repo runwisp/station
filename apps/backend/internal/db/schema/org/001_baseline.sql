@@ -385,3 +385,116 @@ CREATE TABLE notification_routes (
     PRIMARY KEY (org_id, id)
 );
 
+-- In-app inbox. Repeats of one fingerprint within a window fold into one row
+-- (count++, occurrences ring). Read state is per user (notification_reads).
+-- runner_id: the runner a notification is about, so the inbox can link to it;
+-- '' when there is none.
+CREATE TABLE notifications (
+    org_id           TEXT NOT NULL,
+    id               TEXT NOT NULL,
+    fingerprint      TEXT NOT NULL,
+    kind             TEXT NOT NULL,
+    severity         TEXT NOT NULL,
+    task_name        TEXT NOT NULL DEFAULT '',
+    task_id          TEXT NOT NULL DEFAULT '',
+    execution_id     TEXT NOT NULL DEFAULT '',
+    title            TEXT NOT NULL,
+    body             TEXT NOT NULL DEFAULT '',
+    count            BIGINT NOT NULL DEFAULT 1,
+    occurrences      TEXT NOT NULL DEFAULT '[]',
+    created_at       BIGINT NOT NULL,
+    last_occurred_at BIGINT NOT NULL,
+    runner_id        TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (org_id, id)
+);
+
+CREATE INDEX idx_notifications_fingerprint ON notifications (org_id, fingerprint, last_occurred_at DESC);
+-- The inbox pages newest first by keyset on (last_occurred_at, id).
+CREATE INDEX idx_notifications_inbox ON notifications (org_id, last_occurred_at DESC, id DESC);
+
+-- Inbox read state per user: a notification is read for a user once they read
+-- it at or after its last occurrence, so a coalesced repeat re-surfaces it for
+-- everyone without touching these rows.
+CREATE TABLE notification_reads (
+    org_id          TEXT NOT NULL,
+    user_id         TEXT NOT NULL,
+    notification_id TEXT NOT NULL,
+    read_at         BIGINT NOT NULL,
+    PRIMARY KEY (org_id, user_id, notification_id),
+    FOREIGN KEY (org_id, notification_id) REFERENCES notifications (org_id, id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_notification_reads_notification ON notification_reads (org_id, notification_id);
+
+-- Org-wide preferences, one row per org created on first write. log_storage
+-- NULL (or no row) = the deployment default. retention_runs /
+-- audit_retention_days: NULL inherits the station default
+-- (RUNWISP_RETENTION_RUNS, RUNWISP_AUDIT_RETENTION); 0 keeps everything.
+CREATE TABLE org_settings (
+    org_id      TEXT NOT NULL PRIMARY KEY,
+    log_storage TEXT,
+    retention_runs BIGINT,
+    audit_retention_days BIGINT
+);
+
+-- Management actions per org, written after each change commits. actor_kind
+-- is user, api_token or system; actor_user_id is the user behind a session or
+-- an API token; actor_ip the client IP of the request (trusted-proxy aware),
+-- NULL for system events. Rows older than the configured retention are
+-- deleted as new ones are written.
+CREATE TABLE audit_events (
+    org_id        TEXT NOT NULL,
+    id            TEXT NOT NULL,
+    at            BIGINT NOT NULL,
+    actor_user_id TEXT,
+    actor_kind    TEXT NOT NULL,
+    action        TEXT NOT NULL,
+    target_kind   TEXT NOT NULL DEFAULT '',
+    target_id     TEXT NOT NULL DEFAULT '',
+    target_name   TEXT NOT NULL DEFAULT '',
+    details       JSONB NOT NULL DEFAULT '{}',
+    actor_ip      TEXT,
+    PRIMARY KEY (org_id, id)
+);
+
+CREATE INDEX idx_audit_events_at ON audit_events (org_id, at);
+
+-- The index over the log archives stored on the station (internal/logindex).
+--
+-- log_index_entries has one row per archived run. AttachExecutionLogArchive
+-- inserts it with the archive, as the indexer's durable work marker:
+--   pending  staged and shard_id NULL: the sketch is still to be built;
+--   staged   staged holds the run's entry packed as a one-entry shard, until
+--            the org's staged entries are packed into a shard blob;
+--   packed   shard_id names the log_index_shards row whose blob holds it.
+-- bucket_day is the UTC day the run ended, set once the sketch is built.
+--
+-- log_index_shards has one row per shard blob ({org}/index/{day}/{id}.lx).
+-- entries is how many runs the blob holds. A packed entry's row outlives the
+-- packing and cascades with its run on every delete path, so the rows still
+-- naming a shard are its live entries; a shard down to three quarters live
+-- is rewritten without the rest.
+CREATE TABLE log_index_entries (
+    org_id       TEXT NOT NULL,
+    execution_id TEXT NOT NULL,
+    bucket_day   DATE,
+    shard_id     TEXT,
+    staged       BYTEA,
+    PRIMARY KEY (org_id, execution_id),
+    FOREIGN KEY (org_id, execution_id) REFERENCES executions (org_id, id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_log_index_entries_unpacked ON log_index_entries (org_id, bucket_day) WHERE shard_id IS NULL;
+CREATE INDEX idx_log_index_entries_shard ON log_index_entries (org_id, shard_id) WHERE shard_id IS NOT NULL;
+
+CREATE TABLE log_index_shards (
+    org_id     TEXT NOT NULL,
+    id         TEXT NOT NULL,
+    bucket_day DATE NOT NULL,
+    key        TEXT NOT NULL,
+    entries    INTEGER NOT NULL,
+    bytes      BIGINT NOT NULL,
+    PRIMARY KEY (org_id, id)
+);
+
+CREATE INDEX idx_log_index_shards_day ON log_index_shards (org_id, bucket_day);
