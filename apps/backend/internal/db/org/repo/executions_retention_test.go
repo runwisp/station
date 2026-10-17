@@ -106,3 +106,90 @@ func TestSoftDeleteByRetention_AgeOnly(t *testing.T) {
 	}
 }
 
+// TestExpiredSoftDeleted_CutoffBoundary proves the sweep lists and then
+// hard-deletes exactly the rows past the grace cutoff, returning their
+// log_path for the archive delete, and leaves rows on/after the cutoff alone.
+func TestExpiredSoftDeleted_CutoffBoundary(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	cutoff := int64(1_000_000)
+	before := cutoff - 1
+	after := cutoff + 1
+	logPath := "org/task1/expired.log.gz"
+	seedTerminalExec(t, r, "expired", "task1", &before, &logPath)
+	seedTerminalExec(t, r, "survivor", "task1", &after, nil)
+
+	ids, paths, err := r.ListExpiredSoftDeleted(ctx, cutoff, 100)
+	if err != nil {
+		t.Fatalf("ListExpiredSoftDeleted: %v", err)
+	}
+	if len(ids) != 1 || ids[0] != "expired" {
+		t.Fatalf("ids = %v, want [expired]", ids)
+	}
+	if len(paths) != 1 || paths[0] != logPath {
+		t.Fatalf("returned log paths = %v, want [%s]", paths, logPath)
+	}
+	if err := r.HardDeleteExecutionsByIDs(ctx, []string{"expired", "survivor"}, cutoff); err != nil {
+		t.Fatalf("HardDeleteExecutionsByIDs: %v", err)
+	}
+	if _, err := r.GetExecutionByID(ctx, "expired"); err == nil {
+		t.Fatalf("expired row still present after sweep")
+	}
+	if _, err := r.GetExecutionByID(ctx, "survivor"); err != nil {
+		t.Fatalf("survivor row missing after sweep: %v", err)
+	}
+}
+
+// TestWakeCandidates: an empty org has no candidates at all (every -1
+// sentinel maps to nil), and each column lands on its own field.
+func TestWakeCandidates(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	c, err := r.WakeCandidates(ctx)
+	if err != nil || c != (domain.WakeCandidates{}) {
+		t.Fatalf("empty org: got %+v, %v; want all nil", c, err)
+	}
+
+	trashed := int64(2000)
+	seedTerminalExec(t, r, "trashed", "task1", &trashed, nil)
+	dbtest.InsertExecution(t, r.db, map[string]any{
+		"id": "p1", "task_id": "task1", "status": "pending", "dispatch_after": int64(3000),
+		"updated_at": int64(1000), "created_at": int64(1000),
+	})
+	c, err = r.WakeCandidates(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DispatchAfter == nil || c.DispatchAfter.UnixMilli() != 3000 {
+		t.Errorf("DispatchAfter = %v, want 3000ms", c.DispatchAfter)
+	}
+	if c.OldestDeletedAt == nil || c.OldestDeletedAt.UnixMilli() != 2000 {
+		t.Errorf("OldestDeletedAt = %v, want 2000ms", c.OldestDeletedAt)
+	}
+	if c.NextRunAt != nil || c.RunTimeout != nil || c.AckDeadline != nil {
+		t.Errorf("unexpected candidates: %+v", c)
+	}
+}
+
+// Purging a trashed run keeps its never-trashed retry, which only loses the
+// link: it is not deleted with its parent, archive and all.
+func TestPurgeKeepsRetryOfPurgedParent(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	trashed := int64(10)
+	seedTerminalExec(t, r, "parent", "task1", &trashed, nil)
+	dbtest.InsertExecution(t, r.db, map[string]any{
+		"id": "retry", "task_id": "task1", "status": "ok", "retry_of_execution_id": "parent",
+		"retry_attempt": int64(1), "updated_at": int64(1000), "created_at": int64(1000),
+	})
+	if err := r.HardDeleteExecutionsByIDs(ctx, []string{"parent"}, 1_000); err != nil {
+		t.Fatal(err)
+	}
+	retry, err := r.GetExecutionByID(ctx, "retry")
+	if err != nil {
+		t.Fatalf("retry deleted with its parent: %v", err)
+	}
+	if retry.RetryOfExecutionID != nil {
+		t.Errorf("retry_of_execution_id = %v, want NULL", *retry.RetryOfExecutionID)
+	}
+}

@@ -149,3 +149,90 @@ func nullableInt64MSToDuration(ms *int64) *time.Duration {
 	return &d
 }
 
+// jsonStringToMap unmarshals a TEXT-stored JSON object into a map[string]string.
+// Empty input returns an empty map (the column is nullable as `*string`).
+func jsonStringToMap(s *string) (map[string]string, error) {
+	if s == nil || *s == "" {
+		return nil, nil
+	}
+	var out map[string]string
+	if err := json.Unmarshal([]byte(*s), &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// mapToJSONString marshals a string-keyed map to a JSON string. Nil maps
+// emit nil so callers can pass *string through unchanged.
+func mapToJSONString(m map[string]string) (*string, error) {
+	if m == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	s := string(b)
+	return &s, nil
+}
+
+// jsonStringToSlice unmarshals a TEXT-stored JSON array into a string slice.
+func jsonStringToSlice(s *string) ([]string, error) {
+	if s == nil || *s == "" {
+		return nil, nil
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(*s), &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// sliceToJSONString marshals a string slice into a JSON string.
+func sliceToJSONString(v []string) (*string, error) {
+	if v == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	s := string(b)
+	return &s, nil
+}
+
+// rawJSONToString turns a non-empty json.RawMessage into a *string for
+// TEXT-stored JSON columns.
+func rawJSONToString(raw json.RawMessage) *string {
+	if len(raw) == 0 {
+		return nil
+	}
+	s := string(raw)
+	return &s
+}
+
+// rawStringToJSON turns a TEXT-stored JSON column into a json.RawMessage
+// (nil for NULL/empty).
+func rawStringToJSON(s *string) json.RawMessage {
+	if s == nil || *s == "" {
+		return nil
+	}
+	return json.RawMessage(*s)
+}
+
+// jsonAnyToString marshals any value to a *string. Nil-in/empty-marshal
+// produces nil-out so callers can pass *string through unchanged.
+func jsonAnyToString(v any) (*string, error) {
+	if v == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	if string(b) == "null" {
+		return nil, nil
+	}
+	s := string(b)
+	return &s, nil
+}

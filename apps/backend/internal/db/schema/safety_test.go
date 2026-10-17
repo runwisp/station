@@ -86,3 +86,89 @@ var (
 	whitespace    = regexp.MustCompile(`\s+`)
 )
 
+// checkMigration returns one "rule: statement" line per unsafe statement in
+// the Up section of the migration src.
+func checkMigration(src string) []string {
+	noTx := strings.Contains(src, "-- +goose NO TRANSACTION")
+	up := src
+	if i := strings.Index(up, "-- +goose Down"); i >= 0 {
+		up = up[:i]
+	}
+	var problems []string
+	for _, raw := range strings.Split(up, ";") {
+		if allowEscape.MatchString(raw) {
+			continue
+		}
+		stmt := lineComment.ReplaceAllString(raw, " ")
+		stmt = stringLiteral.ReplaceAllString(stmt, "''")
+		stmt = strings.TrimSpace(whitespace.ReplaceAllString(strings.ToUpper(stmt), " "))
+		if stmt == "" {
+			continue
+		}
+		for _, rule := range safetyRules {
+			if rule.bad(stmt, noTx) {
+				problems = append(problems, rule.name+": "+stmt)
+			}
+		}
+	}
+	return problems
+}
+
+func TestMigrationsAreSafe(t *testing.T) {
+	for _, fsys := range []fs.FS{PlatformFS, OrgFS} {
+		files, err := fs.Glob(fsys, "*/*.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range files {
+			if strings.HasSuffix(name, "/001_baseline.sql") {
+				continue
+			}
+			src, err := fs.ReadFile(fsys, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range checkMigration(string(src)) {
+				t.Errorf("%s: %s", name, p)
+			}
+		}
+	}
+}
+
+// The checker itself: each bad statement is caught, its safe form passes.
+func TestCheckMigrationCatchesUnsafeStatements(t *testing.T) {
+	bad := `-- +goose Up
+CREATE INDEX idx_a ON runners (org_id, enabled);
+ALTER TABLE runners ALTER COLUMN type TYPE varchar(20);
+ALTER TABLE runners ADD COLUMN zone TEXT NOT NULL;
+ALTER TABLE tasks ADD CONSTRAINT fk_x FOREIGN KEY (org_id, runner_id) REFERENCES runners (org_id, id);
+ALTER TABLE tasks ADD CONSTRAINT ck_x CHECK (priority >= 0);
+ALTER TABLE tasks RENAME COLUMN name TO title;
+ALTER TABLE tasks ALTER COLUMN script SET NOT NULL;
+VACUUM FULL executions;
+CLUSTER executions USING executions_pkey;
+LOCK TABLE executions IN ACCESS EXCLUSIVE MODE;
+CREATE INDEX CONCURRENTLY idx_b ON runners (org_id, type);
+`
+	if got := checkMigration(bad); len(got) != 11 {
+		t.Errorf("caught %d problems, want 11:\n%s", len(got), strings.Join(got, "\n"))
+	}
+
+	safe := `-- +goose NO TRANSACTION
+-- +goose Up
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_a ON runners (org_id, enabled);
+ALTER TABLE runners ADD COLUMN zone TEXT NOT NULL DEFAULT '', ADD COLUMN note TEXT;
+ALTER TABLE tasks ADD CONSTRAINT fk_x FOREIGN KEY (org_id, runner_id) REFERENCES runners (org_id, id) NOT VALID;
+ALTER TABLE tasks VALIDATE CONSTRAINT fk_x;
+UPDATE tasks SET description = 'rename me' WHERE description IS NULL;
+-- migration-safety: allow org_settings holds one row per org
+ALTER TABLE org_settings ALTER COLUMN log_storage SET NOT NULL;
+
+-- +goose Down
+DROP INDEX CONCURRENTLY idx_a;
+ALTER TABLE tasks RENAME COLUMN title TO name;
+`
+	if got := checkMigration(safe); len(got) != 0 {
+		t.Errorf("flagged safe statements:\n%s", strings.Join(got, "\n"))
+	}
+}
