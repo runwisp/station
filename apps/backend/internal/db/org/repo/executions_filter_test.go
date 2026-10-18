@@ -208,3 +208,97 @@ func TestListExecutionsFiltered(t *testing.T) {
 	})
 }
 
+func TestMarkExecutionTerminalIfActiveStoresReport(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	seedExec(t, r, "e1", "running", 1000, nil)
+	report := domain.TerminalReport{IsFailure: new(false), PeakMemoryBytes: new(int64(4096)), CPUTimeMs: new(int64(250))}
+	rows, err := r.MarkExecutionTerminalIfActive(ctx, "e1", domain.ExecutionStatusErr, nil, new(3), nil, nil, nil, report, time.UnixMilli(2000))
+	if err != nil || rows != 1 {
+		t.Fatalf("mark terminal: rows=%d err=%v", rows, err)
+	}
+	got, err := r.GetExecutionByID(ctx, "e1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.IsFailure == nil || *got.IsFailure || got.PeakMemoryBytes == nil || *got.PeakMemoryBytes != 4096 || got.CPUTimeMs == nil || *got.CPUTimeMs != 250 {
+		t.Fatalf("report = %+v", got.TerminalReport)
+	}
+	listed, err := r.ListExecutionsByTaskID(ctx, "t1", domain.ExecutionListFilter{Limit: 10})
+	if err != nil || len(listed) != 1 || listed[0].TerminalReport.CPUTimeMs == nil {
+		t.Fatalf("list report: %+v err=%v", listed, err)
+	}
+}
+
+// A reconciler that won the terminal race leaves the report NULL; the daemon's
+// late log-attach update fills it in.
+func TestAttachExecutionLogArchiveFillsMissingReport(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	seedExec(t, r, "e1", "running", 1000, nil)
+	if _, err := r.MarkExecutionTerminalIfActive(ctx, "e1", domain.ExecutionStatusTimeout, nil, nil, nil, nil, nil, domain.TerminalReport{}, time.UnixMilli(2000)); err != nil {
+		t.Fatal(err)
+	}
+	report := domain.TerminalReport{IsFailure: new(true), PeakMemoryBytes: new(int64(1 << 20)), CPUTimeMs: new(int64(9))}
+	if rows, err := r.AttachExecutionLogArchive(ctx, "e1", "logs/e1", 10, report, time.UnixMilli(3000)); err != nil || rows != 1 {
+		t.Fatalf("attach: rows=%d err=%v", rows, err)
+	}
+	got, err := r.GetExecutionByID(ctx, "e1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.IsFailure == nil || !*got.IsFailure || got.PeakMemoryBytes == nil || *got.PeakMemoryBytes != 1<<20 || got.CPUTimeMs == nil || *got.CPUTimeMs != 9 {
+		t.Fatalf("report = %+v", got.TerminalReport)
+	}
+}
+
+// A later run page seeks its index past the cursor in every scope and sort:
+// no sort step, no walk from the newest run.
+func TestRunPageSeeksItsIndex(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	seedExec(t, r, "e1", "ok", 1000, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() //nolint:errcheck
+	// The table is small enough that a scan would win on cost; take that
+	// choice away so the plan shows whether an index serves the order.
+	if _, err := tx.ExecContext(ctx, "SET LOCAL enable_seqscan = off; SET LOCAL enable_sort = off"); err != nil {
+		t.Fatal(err)
+	}
+	after := &domain.RunListKey{DurationMs: 100, ID: "e1"}
+	for _, c := range []struct {
+		name  string
+		f     domain.ExecutionListFilter
+		index string
+	}{
+		{"org created", domain.ExecutionListFilter{}, "executions_pkey"},
+		{"task created", domain.ExecutionListFilter{TaskID: "t1"}, "idx_executions_task"},
+		{"runner created", domain.ExecutionListFilter{RunnerID: "r1", Asc: true}, "idx_executions_runner"},
+		{"org duration", domain.ExecutionListFilter{Sort: domain.RunSortDuration}, "idx_executions_org_duration"},
+		{"task duration", domain.ExecutionListFilter{TaskID: "t1", Sort: domain.RunSortDuration}, "idx_executions_task_duration"},
+		{"runner duration", domain.ExecutionListFilter{RunnerID: "r1", Sort: domain.RunSortDuration, Asc: true}, "idx_executions_runner_duration"},
+	} {
+		c.f.After, c.f.Limit = after, 20
+		query, args := runPageQuery(dbtest.OrgID, c.f)
+		rows, err := tx.QueryContext(ctx, "EXPLAIN "+query, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var plan []string
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatal(err)
+			}
+			plan = append(plan, line)
+		}
+		rows.Close()
+		text := strings.Join(plan, "\n")
+		if !strings.Contains(text, c.index+" ") || strings.Contains(text, "Sort") || !strings.Contains(text, "Index Cond") {
+			t.Errorf("%s plan:\n%s", c.name, text)
+		}
+	}
+}
