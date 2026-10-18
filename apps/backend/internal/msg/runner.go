@@ -99,3 +99,69 @@ type RunnerAgentRequest struct {
 	Version  string `json:"version,omitempty"`
 }
 
+// DaemonCommandTimeout is how long Hub waits for each daemon's result to a
+// command the API asked for (restart, upgrade, service control).
+const DaemonCommandTimeout = 20 * time.Second
+
+// Hub-side DaemonResult codes, next to the daemon's own error codes.
+const (
+	// DaemonResultUnsupported: the daemon can't do it (too old, or the
+	// feature is unavailable on its host); Message says why. Not sent.
+	DaemonResultUnsupported = "unsupported"
+	// DaemonResultNoAnswer: sent, but no result came back in time (or the
+	// connection closed first).
+	DaemonResultNoAnswer = "no_answer"
+)
+
+// DaemonResult is one daemon's answer to a command the API asked Hub to send.
+// Code is the daemon's error code (invalid, forbidden, busy, ...) or one of
+// the DaemonResult* codes above; empty when OK.
+type DaemonResult struct {
+	ConnectionID string `json:"connectionId"`
+	OK           bool   `json:"ok"`
+	Code         string `json:"code,omitempty"`
+	Message      string `json:"message,omitempty"`
+}
+
+// DaemonResultsReply answers a request Hub fans out to a runner's daemons:
+// one result per connection it addressed, empty when none was connected. Hub
+// answers once every daemon answered or DaemonCommandTimeout passed, so a
+// requester waits a little longer than that.
+type DaemonResultsReply struct {
+	Results []DaemonResult `json:"results"`
+}
+
+// Disconnect reasons the API asks the hub to close a runner's sockets for.
+const (
+	DisconnectReasonTokenRevoked  = "token-revoked"
+	DisconnectReasonRunnerDeleted = "runner-deleted"
+	DisconnectReasonOrgDeleted    = "org-deleted"
+)
+
+// RunnerDisconnectCmd is the payload of cmd.runner.disconnect.{org}.{runner}:
+// close the runner's connections authenticated with TokenHash (every
+// connection when empty). Reason becomes the disconnect reason.
+type RunnerDisconnectCmd struct {
+	OrgID     string `json:"orgId"`
+	RunnerID  string `json:"runnerId"`
+	TokenHash string `json:"tokenHash,omitempty"`
+	Reason    string `json:"reason"`
+}
+
+// RunnerAuthRequest is Hub → API request-reply at WS auth time, sent before
+// the daemon's hello is read.
+type RunnerAuthRequest struct {
+	Token string `json:"token"`
+	IP    string `json:"ip,omitempty"`
+}
+
+// RunnerAuthReply is the API → Hub answer; if Authorized=false the WS is
+// rejected with Reason (a runnerauth Reason* value). ExpiresAt is
+// informational.
+type RunnerAuthReply struct {
+	Authorized bool      `json:"authorized"`
+	Reason     string    `json:"reason,omitempty"`
+	OrgID      string    `json:"orgId,omitempty"`
+	RunnerID   string    `json:"runnerId,omitempty"`
+	ExpiresAt  time.Time `json:"expiresAt,omitempty"`
+}

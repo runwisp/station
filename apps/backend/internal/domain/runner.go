@@ -128,3 +128,73 @@ type RunnerConnection struct {
 	RunningExecutions int
 }
 
+// Feature reports whether the connection's daemon can use the optional
+// feature name now, and why not when it can't.
+func (c RunnerConnection) Feature(name string) (bool, string) {
+	f, ok := c.Features[name]
+	switch {
+	case !ok:
+		return false, "this daemon version doesn't support it; upgrade runwisp on its host"
+	case f.Available:
+		return true, ""
+	case f.Reason != nil && *f.Reason != "":
+		return false, *f.Reason
+	}
+	return false, "the daemon says it is unavailable"
+}
+
+// NewestConnectionFirst orders a runner's connections newest first: the later
+// ConnectedAt, then the larger ID (connection IDs are ULIDs, which sort by
+// creation time). The hub routes a runner-addressed command to the first
+// connection in this order and the scheduler dispatches to it, so both sort
+// with this one function.
+func NewestConnectionFirst(aAt time.Time, aID string, bAt time.Time, bID string) int {
+	return cmp.Or(bAt.Compare(aAt), strings.Compare(bID, aID))
+}
+
+// SystemStats is the latest live host snapshot a daemon reports
+// (agent:stats), with its identity from the handshake. Station keeps only each connection's most-recent snapshot in the
+// live registry (never the org DB, per the no-per-heartbeat-write cost rule);
+// a runner with several daemons has one per connection. ConnectionID names the
+// connection it came from and Fingerprint (filled in on read) that daemon.
+// Host is the daemon's hostname, InstanceName its `[daemon] name` label (empty
+// when unset). ReportedAt is stamped station-side when the snapshot is
+// written, so the reader can tell how fresh it is independent of the daemon's
+// clock.
+type SystemStats struct {
+	ConnectionID string
+	Fingerprint  string
+	InstanceName string
+	CPUUsage     float64
+	MemUsage     float64
+	MemTotal     int64
+	MemUsed      int64
+	CPUCores     int
+	Uptime       string
+	Version      string
+	Host         string
+	OS           string
+	Arch         string
+	ReportedAt   time.Time
+}
+
+// RunnerToken mirrors the per-org `runner_tokens` row. Only the hash is
+// stored, never the plaintext.
+type RunnerToken struct {
+	Hash       string
+	RunnerID   string
+	Hint       string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+	ExpiresAt  time.Time
+	// CreatedBy is the user who minted it.
+	CreatedBy string
+}
+
+// Token format constants. Kept here so the auth layer and the daemon
+// repo agree on bytes-on-the-wire without circular deps.
+const (
+	RunnerTokenPrefix      = "rwrun_"
+	RunnerTokenVersion     = 1
+	RunnerTokenSecretBytes = 24
+)
