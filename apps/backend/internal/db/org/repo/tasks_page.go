@@ -124,3 +124,85 @@ func taskSortKeys(sort string) []string {
 	return []string{"(task_group IS NULL)", "COALESCE(task_group, '')", "name", "id"}
 }
 
+func taskPageWhere(p *params, orgID string, f domain.TaskListFilter) string {
+	conds := []string{"org_id = " + p.add(orgID)}
+	if f.Deleted {
+		conds = append(conds, "deleted_at IS NOT NULL")
+	} else {
+		conds = append(conds, "deleted_at IS NULL")
+	}
+	if f.RunnerID != "" {
+		conds = append(conds, "runner_id = "+p.add(f.RunnerID))
+	}
+	if f.Group != "" {
+		conds = append(conds, "task_group = "+p.add(f.Group))
+	}
+	if f.Scope != nil {
+		conds = append(conds, scopeCond(p, f.Scope, "id"))
+	}
+	if f.Q != "" {
+		q := p.add(strings.ToLower(f.Q))
+		conds = append(conds, "(strpos(lower(name), "+q+") > 0 OR strpos(lower(runner_id), "+q+") > 0"+
+			" OR strpos(lower(COALESCE(task_group, '')), "+q+") > 0 OR strpos(lower(id), "+q+") > 0)")
+	}
+	return strings.Join(conds, " AND ")
+}
+
+func scanTaskPageRow(rows *sql.Rows) (domain.Task, error) {
+	var (
+		t                  domain.Task
+		group, kind, sync  *string
+		desiredState       *string
+		enabled, updatedAt int64
+		deletedAt          *int64
+		distribution       string
+	)
+	if err := rows.Scan(&t.ID, &t.RunnerID, &t.Name, &t.DisplayName, &group, &kind, &distribution, &sync,
+		&enabled, &deletedAt, &desiredState, &updatedAt); err != nil {
+		return domain.Task{}, err
+	}
+	t.Group = ptr.Deref(group)
+	// A NULL kind is a plain task, as in toDomainTask.
+	t.Kind = domain.KindTask
+	if kind != nil && *kind != "" {
+		t.Kind = domain.TaskKind(*kind)
+	}
+	t.Distribution = domain.Distribution(distribution)
+	t.Sync = sync
+	t.Enabled = int64ToBool(enabled)
+	t.DeletedAt = nullableEpochMS(deletedAt)
+	t.DesiredState = domain.ServiceDesiredState(ptr.Deref(desiredState))
+	t.UpdatedAt = epochMSToTime(updatedAt)
+	return t, nil
+}
+
+// ListUpcoming reads the soonest scheduled fires of enabled tasks, walking
+// idx_schedules_next_run_at; scope narrows them as it does the task list. A
+// task with several schedules may appear once per schedule.
+func (r *Repo) ListUpcoming(ctx context.Context, scope *domain.TaskScope, limit int) ([]domain.UpcomingRun, error) {
+	var p params
+	where := "s.org_id = " + p.add(r.orgID) +
+		" AND s.next_run_at IS NOT NULL AND s.enabled = 1 AND t.enabled = 1 AND t.deleted_at IS NULL"
+	if scope != nil {
+		where += " AND " + scopeCond(&p, scope, "t.id")
+	}
+	rows, err := r.rawDB().QueryContext(ctx,
+		"SELECT t.id, t.runner_id, t.name, task_display_name(t.org_id, t.runner_id, t.id, t.name, t.compose_service), s.next_run_at FROM schedules s"+
+			" JOIN tasks t ON t.org_id = s.org_id AND t.id = s.task_id WHERE "+where+
+			" ORDER BY s.next_run_at, s.id LIMIT "+p.add(int64(limit)), p.args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]domain.UpcomingRun, 0, limit)
+	for rows.Next() {
+		var u domain.UpcomingRun
+		var at int64
+		if err := rows.Scan(&u.TaskID, &u.RunnerID, &u.Name, &u.DisplayName, &at); err != nil {
+			return nil, err
+		}
+		u.At = epochMSToTime(at)
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
