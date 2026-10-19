@@ -85,3 +85,77 @@ func Middleware(
 			fingerprint := r.Method + " " + r.URL.Path + " " + hex.EncodeToString(sum[:])
 			scope := sess.ID
 
+			cached, state, err := store.Begin(r.Context(), scope, key)
+			if err != nil {
+				applog.FromContext(r.Context()).Warn("idempotency: begin failed", "err", err)
+				next.ServeHTTP(w, r)
+				return
+			}
+			switch state {
+			case memstate.BeginReplay:
+				if cached.Fingerprint != "" && cached.Fingerprint != fingerprint {
+					writeProblem(w, http.StatusUnprocessableEntity,
+						"Idempotency-Key was already used for a different request")
+					return
+				}
+				for k, v := range cached.Headers {
+					w.Header().Set(k, v)
+				}
+				w.WriteHeader(cached.StatusCode)
+				_, _ = w.Write(cached.Body)
+				return
+			case memstate.BeginInFlight:
+				writeProblem(w, http.StatusConflict,
+					"a request with this Idempotency-Key is still in flight; retry shortly")
+				return
+			case memstate.BeginProceed:
+			}
+
+			// We hold the reservation. Release it on any path that doesn't
+			// cache - including a handler panic - so the client's retry
+			// re-executes instead of hitting 409 until the in-flight TTL.
+			finished := false
+			defer func() {
+				if !finished {
+					release(r.Context(), store, scope, key)
+				}
+			}()
+
+			cw := newCapturingWriter(w)
+			next.ServeHTTP(cw, r)
+			finished = true
+
+			if cw.status >= 500 || cw.body.Len() > maxCachedBody {
+				release(r.Context(), store, scope, key)
+				return
+			}
+			resp := memstate.IdempotencyResponse{
+				StatusCode:  cw.status,
+				Headers:     cw.capturedHeaders(),
+				Body:        cw.body.Bytes(),
+				Fingerprint: fingerprint,
+			}
+			if err := store.Finish(r.Context(), scope, key, resp, true); err != nil {
+				applog.FromContext(r.Context()).Warn("idempotency: cache failed", "err", err)
+			}
+		})
+	}
+}
+
+func release(ctx context.Context, store *memstate.IdempotencyStore, scope, key string) {
+	if err := store.Finish(ctx, scope, key, memstate.IdempotencyResponse{}, false); err != nil {
+		applog.FromContext(ctx).Warn("idempotency: release failed", "err", err)
+	}
+}
+
+// writeProblem emits the huma-style application/problem+json error envelope.
+func writeProblem(w http.ResponseWriter, status int, detail string) {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	body, _ := json.Marshal(map[string]any{
+		"title":  http.StatusText(status),
+		"status": status,
+		"detail": detail,
+	})
+	_, _ = w.Write(body)
+}
