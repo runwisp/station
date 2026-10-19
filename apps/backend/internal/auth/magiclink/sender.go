@@ -243,3 +243,91 @@ func (s *Sender) VerifyTokenForIdentifier(identifier, fullToken string, expiresA
 	return nil
 }
 
+// OrgInviteIdentifier formats the verifications row identifier for an invite
+// token. Exported so callers that have only the token and want to look up the
+// row by prefix can rebuild the expected identifier after parsing.
+func OrgInviteIdentifier(orgID, email string) string {
+	return "invite:" + orgID + ":" + email
+}
+
+// EmailVerificationTTL is how long an email-verification link stays valid.
+// Longer than the reset links (RUNWISP_AUTH_MAGIC_LINK_TTL): a
+// new user may not open the mail for a while, and the link only proves they
+// own the inbox, it signs nobody in.
+const EmailVerificationTTL = 48 * time.Hour
+
+// SendEmailVerification issues a verification token for userID's email and
+// emails a link to {dashURL}/verify-email?token=...&email=... .
+func (s *Sender) SendEmailVerification(ctx context.Context, userID, email, dashURL string) error {
+	now := s.clock.Now().UTC()
+	fullToken, err := s.issueToken(ctx, "send verify", verifyIdentifier(userID, email), EmailVerificationTTL, now)
+	if err != nil {
+		return err
+	}
+
+	link := emailLink(dashURL, "/verify-email", fullToken, email)
+	// Anyone can put any address on an account they create, so the mail
+	// says so: a recipient who didn't sign up must not confirm the address
+	// for a stranger's account (invites to it would then go to that account).
+	body := fmt.Sprintf("A RunWisp account at %s was signed up with this address, or changed to it.\n\n"+
+		"If that was you, confirm the address:\n\n%s\n\n"+
+		"If it wasn't you, ignore this email and don't open the link. The link expires in 48 hours.", dashURL, link)
+	if err := s.sendMail(email, "Confirm your RunWisp email address", body, ""); err != nil {
+		return fmt.Errorf("magiclink: send verify: smtp: %w", err)
+	}
+	return nil
+}
+
+// SendAccountExists tells the owner of email that someone tried to sign up
+// with it. Signup sends it instead of a verification link when the address
+// already has an account, so the response can't reveal which addresses do.
+func (s *Sender) SendAccountExists(_ context.Context, email, dashURL string) error {
+	body := fmt.Sprintf("Someone tried to create a RunWisp account with this email address, "+
+		"which already has one. If it was you, sign in at %s/login "+
+		"or reset your password at %s/forgot-password. Otherwise you can ignore this email.", dashURL, dashURL)
+	if err := s.sendMail(email, "Your RunWisp account", body, ""); err != nil {
+		return fmt.Errorf("magiclink: send account exists: smtp: %w", err)
+	}
+	return nil
+}
+
+// SendEmailChanged tells an account's previous address that the account moved
+// to newEmail, so a takeover doesn't go unnoticed: password resets go to the
+// new address from now on.
+func (s *Sender) SendEmailChanged(_ context.Context, oldEmail, newEmail string) error {
+	body := fmt.Sprintf("The email address of your RunWisp account was changed from %s to %s. "+
+		"If you didn't change it, someone else has access to your account: "+
+		"contact your RunWisp administrator.", oldEmail, newEmail)
+	if err := s.sendMail(oldEmail, "Your RunWisp email address was changed", body, ""); err != nil {
+		return fmt.Errorf("magiclink: send email changed: smtp: %w", err)
+	}
+	return nil
+}
+
+func (s *Sender) sendMail(to, subject, body, html string) error {
+	if s.smtp.Host == "" {
+		return ErrEmailDisabled
+	}
+	// Not net/smtp.SendMail: it has no timeout, so a relay port the host
+	// silently drops would hang the request (and the inviter's spinner) forever.
+	return notifyx.SendMail(s.smtp.Host, s.smtp.Port, s.smtp.TLS, s.smtp.Username, s.smtp.Password, s.smtp.From, []string{to}, subject, body, html)
+}
+
+// readableTTL words a link lifetime for an email: "15 minutes", "2 hours",
+// "1 hour 30 minutes" (a Duration's own String reads "15m0s").
+func readableTTL(d time.Duration) string {
+	unit := func(n int, one string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %ss", n, one)
+	}
+	h, m := int(d.Hours()), int(d.Minutes())%60
+	switch {
+	case h == 0:
+		return unit(max(m, 1), "minute")
+	case m == 0:
+		return unit(h, "hour")
+	}
+	return unit(h, "hour") + " " + unit(m, "minute")
+}
