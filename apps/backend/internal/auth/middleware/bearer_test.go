@@ -94,3 +94,69 @@ func TestBearerAuth(t *testing.T) {
 	}
 }
 
+// fakeTaskRunners places task "t1" on runner "r1" and "t2" on "r2".
+type fakeTaskRunners struct{}
+
+func (fakeTaskRunners) TaskRunnerID(_ context.Context, _, taskID string) (string, error) {
+	switch taskID {
+	case "t1":
+		return "r1", nil
+	case "t2":
+		return "r2", nil
+	}
+	return "", core.ErrNotFound
+}
+
+func TestRunnerScopedTaskGrant(t *testing.T) {
+	mux := chi.NewRouter()
+	mux.Use(BearerAuth(runnerScopedToken{}))
+	api := humachi.New(mux, huma.DefaultConfig("t", "1"))
+	api.UseMiddleware(Permissions(api, fakeTaskRunners{}, nil, nil))
+
+	type out struct{ Body struct{} }
+	huma.Register(api, huma.Operation{
+		OperationID: "task", Method: http.MethodPost, Path: "/orgs/{orgId}/tasks/{taskId}",
+		Metadata: map[string]any{MetaPermissions: []string{"tasks.run"}},
+	}, func(context.Context, *struct {
+		OrgID  string `path:"orgId"`
+		TaskID string `path:"taskId"`
+	}) (*out, error) {
+		return &out{}, nil
+	})
+	huma.Register(api, huma.Operation{
+		OperationID: "runnerTasks", Method: http.MethodPost, Path: "/orgs/{orgId}/runners/{runnerId}/tasks",
+		Metadata: map[string]any{MetaPermissions: []string{"tasks.run"}},
+	}, func(context.Context, *struct {
+		OrgID    string `path:"orgId"`
+		RunnerID string `path:"runnerId"`
+	}) (*out, error) {
+		return &out{}, nil
+	})
+
+	cases := []struct {
+		path string
+		want int
+	}{
+		{"/orgs/orgA/tasks/t1", 200},
+		{"/orgs/orgA/tasks/t2", 403},
+		{"/orgs/orgA/tasks/missing", 403},
+		{"/orgs/orgA/runners/r1/tasks", 200},
+		{"/orgs/orgA/runners/r2/tasks", 403},
+	}
+	for _, c := range cases {
+		req := httptest.NewRequest(http.MethodPost, c.path, nil)
+		req.Header.Set("Authorization", "Bearer rwapi_runner")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != c.want {
+			t.Errorf("%s: got %d, want %d", c.path, rec.Code, c.want)
+		}
+	}
+}
+
+// runnerScopedToken grants tasks.run on every task of runner "r1" only.
+type runnerScopedToken struct{}
+
+func (runnerScopedToken) AuthenticateAPIToken(context.Context, string) (core.Session, bool, error) {
+	return core.Session{ID: "apikey:2", ActiveOrgID: "orgA", Permissions: []string{"runners.[r1].tasks.run"}, APIToken: true}, true, nil
+}
