@@ -92,3 +92,98 @@ type Deps struct {
 	PublishTimeout time.Duration
 }
 
+// New builds a Forwarder.
+func New(d Deps) *Forwarder {
+	logger := d.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	clock := d.Clock
+	if clock == nil {
+		clock = timex.System()
+	}
+	expiry := d.ViewerExpiry
+	if expiry <= 0 {
+		expiry = DefaultViewerExpiry
+	}
+	pubTimeout := d.PublishTimeout
+	if pubTimeout <= 0 {
+		pubTimeout = DefaultPublishTimeout
+	}
+	return &Forwarder{
+		sender:      d.Sender,
+		publisher:   d.Publisher,
+		reportQueue: d.QueuePublisher,
+		requester:   d.Requester,
+		bus:         d.Bus,
+		logger:      logger,
+		metrics:     d.Metrics,
+		clock:       clock,
+		expiry:      expiry,
+		pubTimeout:  pubTimeout,
+		viewers:     make(map[viewerKey]*execViewers),
+		owners:      make(map[ownerKey]string),
+		orgOwners:   make(map[string]int),
+		greps:       make(map[grepKey]*grepEntry),
+		relays:      make(map[string]int),
+	}
+}
+
+// pubCtx bounds one inbound-forward publish. The parent is
+// context.Background(), not the connection's: an update must still land as
+// the daemon disconnects mid-publish. Callers must invoke the cancel.
+func (f *Forwarder) pubCtx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), f.pubTimeout)
+}
+
+// OnInbound is the wsserver.InboundHandler entry point. Only an
+// execution:update can fail (its durable hand-off); the rest log and drop
+// what they can't use.
+func (f *Forwarder) OnInbound(frame wsserver.InboundFrame) error {
+	switch frame.Type {
+	case daemon.TypeHello:
+		f.handleHello(frame)
+	case daemon.TypeExecutionUpdate:
+		return f.handleExecutionUpdate(frame)
+	case daemon.TypeTasksSync:
+		f.relayTasksSync(frame)
+	case daemon.TypeUploadRequest:
+		f.relayUploadRequest(frame)
+	case daemon.TypeServiceStatus:
+		// Only reaches here when wsserver saw a service enter `fatal` or
+		// `degraded`.
+		f.handleServiceAlert(frame)
+	default:
+		return wsserver.ErrUnhandled
+	}
+	return nil
+}
+
+// handleHello publishes the executions a daemon still owns, from the hello
+// it opened the session with, for the scheduler to crash the ones it lost.
+func (f *Forwarder) handleHello(frame wsserver.InboundFrame) {
+	var hello daemon.Hello
+	if err := json.Unmarshal(frame.Data, &hello); err != nil {
+		f.logger.Warn("forwarder: bad hello", "connId", frame.ConnectionID, "err", err)
+		return
+	}
+	ev := msg.RunnerInventoryEvent{
+		OrgID:        frame.OrgID,
+		RunnerID:     frame.RunnerID,
+		ConnectionID: frame.ConnectionID,
+		ExecutionIDs: make([]string, 0, len(hello.Executions)),
+	}
+	for _, e := range hello.Executions {
+		if !domain.ValidExecutionID(e.ExecutionID) {
+			continue
+		}
+		ev.ExecutionIDs = append(ev.ExecutionIDs, e.ExecutionID)
+		f.noteOwner(frame.OrgID, frame.RunnerID, frame.ConnectionID, e.ExecutionID)
+	}
+	ctx, cancel := f.pubCtx()
+	err := f.publisher.Publish(ctx, msg.TopicRunnerInventory(frame.OrgID, frame.RunnerID), ev)
+	cancel()
+	if err != nil {
+		f.logger.Warn("forwarder: publish inventory", "connId", frame.ConnectionID, "err", err)
+	}
+}
