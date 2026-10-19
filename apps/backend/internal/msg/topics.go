@@ -207,3 +207,127 @@ func TopicExecutionDiagnostic(orgID, executionID string) string {
 	return fmt.Sprintf("events.execution.%s.%s.diagnostic", orgID, executionID)
 }
 
+// TopicExecutionLogResponse is the request-scoped reply topic for a log
+// replay page. The requesting API handler subscribes to
+// the exact requestID before publishing the matching cmd.log.request, then
+// awaits a single message before timeout.
+//
+//	events.execution.log.response.{requestID}
+func TopicExecutionLogResponse(requestID string) string {
+	return "events.execution.log.response." + requestID
+}
+
+// TopicExecutionLogSearchResponse is the request-scoped reply topic for a
+// log search result. Distinct from the replay response topic so a search and a
+// replay in flight together never cross-decode; the requesting API handler subscribes to
+// its own requestID before publishing cmd.log.search.
+//
+//	events.execution.logsearch.response.{requestID}
+func TopicExecutionLogSearchResponse(requestID string) string {
+	return "events.execution.logsearch.response." + requestID
+}
+
+// TopicRunnerConnected is published by Hub on every successful daemon WS
+// auth. Scheduler subscribes to wake up the org.
+//
+//	events.runner.{orgID}.{runnerID}.connected
+func TopicRunnerConnected(orgID, runnerID string) string {
+	return fmt.Sprintf("events.runner.%s.%s.connected", orgID, runnerID)
+}
+
+// TopicRunnerDisconnected is published by Hub when a daemon WS closes.
+//
+//	events.runner.{orgID}.{runnerID}.disconnected
+func TopicRunnerDisconnected(orgID, runnerID string) string {
+	return fmt.Sprintf("events.runner.%s.%s.disconnected", orgID, runnerID)
+}
+
+// TopicRunnerInventory is published by Hub when a daemon lists the
+// executions it still owns in the hello that opens a connection.
+// Scheduler crashes the active rows it no longer has.
+//
+//	events.runner.{orgID}.{runnerID}.inventory
+func TopicRunnerInventory(orgID, runnerID string) string {
+	return fmt.Sprintf("events.runner.%s.%s.inventory", orgID, runnerID)
+}
+
+// TopicRunnerTokenUsed is published by API when a runner token authenticates
+// a daemon's WS upgrade. Scheduler arms the token's expiry warning.
+//
+//	events.runner.{orgID}.{runnerID}.token_used
+func TopicRunnerTokenUsed(orgID, runnerID string) string {
+	return fmt.Sprintf("events.runner.%s.%s.token_used", orgID, runnerID)
+}
+
+// TopicScheduleUpsert is published by API on schedule create/update so
+// Scheduler recomputes wake.
+//
+//	events.schedule.{orgID}.upsert
+func TopicScheduleUpsert(orgID string) string {
+	return fmt.Sprintf("events.schedule.%s.upsert", orgID)
+}
+
+// TopicScheduleDelete is published by API on schedule delete.
+//
+//	events.schedule.{orgID}.delete
+func TopicScheduleDelete(orgID string) string {
+	return fmt.Sprintf("events.schedule.%s.delete", orgID)
+}
+
+// TopicNotificationInbox is published when an in-app notification row is
+// written (created or coalesced) by the delivery consumer. The API subscribes
+// to the wildcard form (TopicNotificationInboxAll) to push live inbox updates
+// to dashboard SSE viewers; orgID is a ULID, so it never contains a dot and the
+// topic stays four tokens deep.
+//
+//	events.notification.{orgID}.inbox
+func TopicNotificationInbox(orgID string) string {
+	return fmt.Sprintf("events.notification.%s.inbox", orgID)
+}
+
+// TopicNotificationInboxAll is the wildcard the API subscribes to so one
+// subscription serves every org's viewers (demultiplexed by the event's orgId).
+const TopicNotificationInboxAll = "events.notification.*.inbox"
+
+// TopicNotificationRaised is queued by the scheduler terminal path on each
+// terminal execution: it is the only topic of the notification queue, so a
+// published event is held until the delivery consumer acks it.
+//
+//	events.notification.{orgID}.raised
+func TopicNotificationRaised(orgID string) string {
+	return fmt.Sprintf("events.notification.%s.raised", orgID)
+}
+
+// TopicNotificationRaisedAll is the wildcard topic set of the notification queue
+// and the filter of the ConsumerNotifyDelivery consumer, demultiplexed by
+// the payload's orgId. (events.notification.*.inbox is a separate best-effort
+// topic and is NOT captured by this queue: it ends in a different token.)
+const TopicNotificationRaisedAll = "events.notification.*.raised"
+
+// TopicServiceStatus is published by Hub right after it records a daemon
+// service:status snapshot in the state store. The API subscribes to the wildcard form
+// (TopicServiceStatusAll) and pushes live patches to dashboard SSE viewers, so
+// the service-detail page updates without polling. orgID is a ULID (no dot),
+// so the topic stays four tokens deep.
+//
+//	events.service.{orgID}.status
+func TopicServiceStatus(orgID string) string {
+	return fmt.Sprintf("events.service.%s.status", orgID)
+}
+
+// TopicServiceStatusAll is the wildcard the API subscribes to so one
+// subscription serves every org's viewers (demultiplexed by the event's orgId,
+// then filtered to the requested task by the SSE handler).
+const TopicServiceStatusAll = "events.service.*.status"
+
+// TopicServiceAlert is published by Hub when a service transitions into the
+// supervisor's `fatal` or `degraded` state (see ServiceAlertEvent). The
+// scheduler subscribes to the wildcard form and raises a notification.
+//
+//	events.service.{orgID}.alert
+func TopicServiceAlert(orgID string) string {
+	return fmt.Sprintf("events.service.%s.alert", orgID)
+}
+
+// TopicServiceAlertAll is the scheduler's wildcard for TopicServiceAlert.
+const TopicServiceAlertAll = "events.service.*.alert"
