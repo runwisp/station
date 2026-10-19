@@ -74,3 +74,78 @@ type InputDefinition map[string]TaskParam
 // parameter name.
 type InputValues map[string]string
 
+// Validate checks the definition itself: every parameter's Kind and Type (if
+// set) must be known, and Choices, when present, must be non-empty.
+func (d InputDefinition) Validate() error {
+	for name, p := range d {
+		if p.Kind != "" && !p.Kind.Valid() {
+			return fmt.Errorf("parameter %q: invalid kind %q", name, p.Kind)
+		}
+		if p.Type != "" && !p.Type.Valid() {
+			return fmt.Errorf("parameter %q: invalid type %q", name, p.Type)
+		}
+		if p.Choices != nil && len(p.Choices) == 0 {
+			return fmt.Errorf("parameter %q: choices must be non-empty when set", name)
+		}
+	}
+	return nil
+}
+
+// ValidateValues checks a value map against the definition: for every key
+// that has a declaration, a "number" typed value must parse as a float, and
+// a value must be in Choices unless AllowCustom is set. A key with no
+// declaration is left alone: InputDefinition is optional metadata layered
+// onto InputValues, not an exhaustive schema every value must match (a task
+// may declare none at all), so an undeclared key is not an error.
+func (d InputDefinition) ValidateValues(values InputValues) error {
+	for name, v := range values {
+		p, ok := d[name]
+		if !ok {
+			continue
+		}
+		if p.Type == TaskParamTypeNumber {
+			if _, err := strconv.ParseFloat(v, 64); err != nil {
+				return fmt.Errorf("parameter %q: %q is not a number", name, v)
+			}
+		}
+		if len(p.Choices) > 0 && !p.AllowCustom && !slices.Contains(p.Choices, v) {
+			return fmt.Errorf("parameter %q: %q is not one of the allowed choices", name, v)
+		}
+	}
+	return nil
+}
+
+// MissingRequired reports the names of required parameters absent from
+// values with no default to fall back on. Callers should merge task defaults
+// into values (see MergeInputValues) before calling this, so a required
+// parameter satisfied by the task's own default isn't flagged.
+func (d InputDefinition) MissingRequired(values InputValues) []string {
+	var missing []string
+	for name, p := range d {
+		if !p.Required {
+			continue
+		}
+		if _, ok := values[name]; ok {
+			continue
+		}
+		if p.Default != nil {
+			continue
+		}
+		missing = append(missing, name)
+	}
+	return missing
+}
+
+// MergeInputValues layers override onto base per key, override winning. Used
+// wherever a task's own InputValues defaults need combining with a specific
+// run's caller-supplied overrides (manual dispatch, schedule fires). Returns
+// nil, not an empty map, when both sides are empty.
+func MergeInputValues(base, override InputValues) InputValues {
+	if len(base) == 0 && len(override) == 0 {
+		return nil
+	}
+	merged := make(InputValues, len(base)+len(override))
+	maps.Copy(merged, base)
+	maps.Copy(merged, override)
+	return merged
+}

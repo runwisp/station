@@ -241,3 +241,180 @@ type ServiceStatus struct {
 // TaskTriggerCondition selects when a target task is fired by a source task.
 type TaskTriggerCondition string
 
+const (
+	TaskTriggerOnSuccess TaskTriggerCondition = "success"
+	TaskTriggerOnFailure TaskTriggerCondition = "failure"
+	TaskTriggerAlways    TaskTriggerCondition = "always"
+)
+
+// TaskTrigger mirrors the per-org `task_triggers` row. A trigger fires the
+// target task whenever the source task transitions into the matching state.
+type TaskTrigger struct {
+	SourceTaskID string
+	TargetTaskID string
+	Condition    TaskTriggerCondition
+}
+
+// Task mirrors the per-org `tasks` row.
+type Task struct {
+	ID       string
+	RunnerID string
+	Name     string
+	// Group and Description are task-organisation metadata mirroring the
+	// daemon's model.Task fields. Description arrives on runner sync; both are
+	// editable for station-authored tasks. Empty string means unset.
+	Group       string
+	Description string
+	// ComposeService is the compose service a runner's runwisp.toml imported
+	// the task from ([compose.<alias>]); empty for any other task. Runner sync
+	// sets it, nothing else writes it.
+	ComposeService string
+	// DisplayName is the name users see: ComposeService unless that is
+	// ambiguous on the runner, else Name (see the task_display_name SQL
+	// function). Set by the reads that select it; writes ignore it.
+	DisplayName         string
+	Distribution        Distribution
+	ConcurrencyLimit    *int
+	ConcurrencyBehavior ConcurrencyBehavior
+	MaxQueueSize        *int
+	RestartPolicy       RestartPolicy
+	RetryDelay          *int
+	RetryBackoff        *RetryBackoff
+	MaxRetries          *int
+	Timeout             *int
+	// Per-run execution knobs carried through dispatch as
+	// ExecutionPayload.taskConfig and honored by the daemon on the dynamically
+	// built station task. Env is overlaid on the run's process env (the only way
+	// a station shell run sets env); GracefulStop is the SIGTERM→SIGKILL window
+	// in milliseconds (mirrors Timeout); LogMaxSize caps per-run log bytes;
+	// LogOnFull (drop_new/drop_old/kill) is the overflow policy. Nil/empty
+	// means "use the daemon default".
+	Env          map[string]string
+	GracefulStop *int
+	LogMaxSize   *int64
+	LogOnFull    string
+	// LogStorage is where this task's execution logs go; "" inherits the
+	// org setting (see LogStorage).
+	LogStorage LogStorage
+	// Failures is the task's `failures` classification (runwisp.toml grammar:
+	// reason names, exit codes/ranges, output:<regex>, bare or +/- deltas),
+	// carried in the dispatch taskConfig. Station-created tasks only: a
+	// runner-synced task is classified by its runwisp.toml. Empty = the
+	// daemon's built-in default; deltas adjust that built-in default too. A
+	// runner's [defaults] never reaches a Station task (no other knob inherits it
+	// either), so one task classifies runs the same on every runner.
+	Failures []string
+	// Missed-cron-tick policy (station owns scheduling). CatchUp empty means the
+	// daemon default (latest); MaxCatchUpRuns nil means the default 100, and
+	// only applies when CatchUp == all. See MissedRunPolicy.
+	CatchUp        MissedRunPolicy
+	MaxCatchUpRuns *int
+	// Jitter caps how far a scheduled fire may slip, in milliseconds. The
+	// scheduler adds a bounded random offset in [0, Jitter] to each computed
+	// next_run_at so cron tasks sharing a fire time spread out instead of
+	// stampeding. Nil/0 means no jitter. Station-side scheduling only (never in
+	// the dispatch payload); manual "run now" is never jittered. Mirrors the
+	// daemon's model.Task.Jitter (which is nanoseconds; station is milliseconds
+	// like every other duration knob).
+	Jitter *int
+	// Always-on service fields. Kind=="service" makes this a
+	// supervised service the daemon keeps Instances copies of alive; station
+	// declares it via service:apply rather than scheduling it. Autostart brings
+	// it up the moment it is applied. RestartDelay is the base backoff before
+	// each instance restart in milliseconds; RestartBackoff is the curve;
+	// BackoffResetAfter is the healthy-run threshold in milliseconds after which
+	// an instance's restart counter resets. Nil/empty means "use the daemon
+	// default". These mirror the daemon's model.Task service fields.
+	Kind              TaskKind
+	Instances         *int
+	Autostart         bool
+	RestartDelay      *int
+	RestartBackoff    *ServiceRestartBackoff
+	BackoffResetAfter *int
+	// DesiredState is the Station's persisted desired running/stopped record for a
+	// service, seeded from Autostart on create and flipped by ControlService.
+	// Empty for non-service tasks. Drives autostart on reconcile-on-connect.
+	DesiredState ServiceDesiredState
+	// OverriddenFields is the set of canonical field keys an operator has edited
+	// on this runner-synced task (e.g. "instances", "script", "env"). For each
+	// key present, buildSyncedTask keeps the station value across re-sync instead
+	// of overlaying the daemon's TOML snapshot: the station stays sticky per-field
+	// until the key is cleared via the clear-override endpoint. Nil/empty means
+	// fully TOML-tracked. The running/stopped dimension is owned separately by
+	// DesiredState (implicitly always-sticky) and never appears here.
+	OverriddenFields []string
+	Priority         int
+	Script           json.RawMessage
+	// ResolvedScript is the daemon's fully-resolved execution def, stored on
+	// every sync. It is server-derived and read-only: the canonical Script
+	// for a synced task is a config reference; ResolvedScript powers the
+	// dashboard's resolved-execution preview + "Convert to Editable Task".
+	ResolvedScript json.RawMessage
+	// Sync is the marker of the runner sync that last wrote this task; non-nil
+	// means the task comes from the runner's runwisp.toml, nil that it was
+	// authored in Station.
+	Sync    *string
+	Enabled bool
+	// DeletedAt is when a TOML task dropped out of its runner's runwisp.toml:
+	// trashed, hidden from the task list, never fired or dispatched, revived
+	// if the TOML declares it again, purged after the trash grace.
+	DeletedAt *time.Time
+	// TOMLSnapshot is the task's entry from the latest runner sync (an
+	// opaque JSON copy taskmgmt reads back), the value an override resets to.
+	TOMLSnapshot      json.RawMessage
+	InputDefinition   InputDefinition
+	InputValues       InputValues
+	RetentionRuns     *int
+	RetentionInterval *time.Duration
+	UpdatedAt         time.Time
+}
+
+// Trashed reports whether the task dropped out of its runner's runwisp.toml.
+func (t Task) Trashed() bool { return t.DeletedAt != nil }
+
+// Override keys (OverriddenFields) that dispatch reads; taskmgmt declares the
+// rest of the set.
+const (
+	OverrideScript       = "script"
+	OverrideTimeout      = "timeout"
+	OverrideEnv          = "env"
+	OverrideGracefulStop = "gracefulStop"
+	OverrideLogMaxSize   = "logMaxSize"
+	OverrideLogOnFull    = "logOnFull"
+	OverrideFailures     = "failures"
+)
+
+// HasOverride reports whether key is in the task's override set.
+func (t Task) HasOverride(key string) bool { return slices.Contains(t.OverriddenFields, key) }
+
+// DaemonKnobs is t with only the per-run knobs (timeout, env, graceful stop,
+// log cap, failures) the daemon should apply on top of its own definition. A
+// TOML task's daemon runs it from its runwisp.toml, so only the station's
+// overrides are sent; an echoed TOML env would also trip the daemon's
+// station-dispatch gate for env. A Station task, or a TOML task whose
+// script the station overrode (the daemon then builds the run from the
+// dispatch alone), sends them all.
+func (t Task) DaemonKnobs() Task {
+	if t.Sync == nil || t.HasOverride(OverrideScript) {
+		return t
+	}
+	if !t.HasOverride(OverrideTimeout) {
+		t.Timeout = nil
+	}
+	if !t.HasOverride(OverrideEnv) {
+		t.Env = nil
+	}
+	if !t.HasOverride(OverrideGracefulStop) {
+		t.GracefulStop = nil
+	}
+	if !t.HasOverride(OverrideLogMaxSize) {
+		t.LogMaxSize = nil
+	}
+	if !t.HasOverride(OverrideLogOnFull) {
+		t.LogOnFull = ""
+	}
+	if !t.HasOverride(OverrideFailures) {
+		t.Failures = nil
+	}
+	return t
+}

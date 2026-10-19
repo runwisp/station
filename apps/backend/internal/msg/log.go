@@ -116,3 +116,49 @@ type LogReplayCmd struct {
 	Daemon      RunDaemon `json:"daemon"`
 }
 
+// LogSearchCmd asks the daemon (via Hub) to grep one execution's on-disk log
+// for lines matching Query. FromLine resumes a paginated scan (skip lines whose
+// absolute number is <= FromLine).
+type LogSearchCmd struct {
+	OrgID         string    `json:"orgId"`
+	RunnerID      string    `json:"runnerId"`
+	ExecutionID   string    `json:"executionId"`
+	RequestID     string    `json:"requestId"`
+	Query         string    `json:"query"`
+	Regex         bool      `json:"regex,omitempty"`
+	CaseSensitive bool      `json:"caseSensitive,omitempty"`
+	Limit         int64     `json:"limit,omitempty"`
+	FromLine      int64     `json:"fromLine,omitempty"`
+	Daemon        RunDaemon `json:"daemon"`
+}
+
+// LogSearchChunkEvent is Hub's reply to a LogSearchCmd: the daemon's
+// log:search result forwarded onto the request-scoped search-response topic.
+// Hits are ordered by ascending line number within the execution. Exhausted is
+// true when the daemon scanned the whole on-disk log; otherwise NextLine is the
+// resume cursor (pass back as FromLine).
+type LogSearchChunkEvent struct {
+	RequestID   string    `json:"requestId"`
+	OrgID       string    `json:"orgId"`
+	ExecutionID string    `json:"executionId"`
+	Hits        []LogLine `json:"hits"`
+	NextLine    int64     `json:"nextLine,omitempty"`
+	Exhausted   bool      `json:"exhausted,omitempty"`
+	// Error says why the daemon couldn't search; Hits is empty then.
+	Error string `json:"error,omitempty"`
+}
+
+// LogReplayChunkEvent is Hub's reply to a LogReplayCmd: the lines of a
+// one-shot log:subscribe (no follow) and its result, on a request-scoped
+// topic so the requesting API handler can match by RequestID without seeing
+// other requests' traffic. Final is only true when the page reaches the end
+// AND the run is finished.
+type LogReplayChunkEvent struct {
+	RequestID   string    `json:"requestId"`
+	OrgID       string    `json:"orgId"`
+	ExecutionID string    `json:"executionId"`
+	Lines       []LogLine `json:"lines"`
+	Final       bool      `json:"final,omitempty"`
+	// Error says why the daemon couldn't read the page; Lines is empty then.
+	Error string `json:"error,omitempty"`
+}
