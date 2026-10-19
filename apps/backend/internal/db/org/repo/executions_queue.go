@@ -34,6 +34,17 @@ func (r *Repo) DeferQueuePending(ctx context.Context, id string, dispatchAfter, 
 	})
 }
 
+// RewindQueuedByRunner makes runnerID's slot-waiting (queued_at set) pending
+// executions due at now. Called when a concurrency slot on the runner frees.
+func (r *Repo) RewindQueuedByRunner(ctx context.Context, runnerID string, now time.Time) error {
+	nowMs := timeToEpochMS(now)
+	return r.q.RewindQueuedByRunner(ctx, orgsqlc.RewindQueuedByRunnerParams{
+		OrgID:    r.orgID,
+		Now:      &nowMs,
+		RunnerID: runnerID,
+	})
+}
+
 // AdoptExecutionsByFingerprint re-binds runnerID's active executions whose
 // daemon fingerprint is fingerprint to connectionID, returning how many moved.
 // Called when a daemon reconnects, so its runs follow it to the new socket.

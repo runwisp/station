@@ -38,6 +38,17 @@ func (r *Repo) GetOrganizationByID(ctx context.Context, id string) (domain.Organ
 	return toDomainOrganization(row), nil
 }
 
+// FindProvisioningOrganization fetches a 'provisioning' org named name that
+// userID is an active member of (its creator), for CreateOrg to resume.
+// Returns core.ErrNotFound when there is none.
+func (r *Repo) FindProvisioningOrganization(ctx context.Context, name, userID string) (domain.Organization, error) {
+	row, err := r.q.FindProvisioningOrganization(ctx, platformsqlc.FindProvisioningOrganizationParams{Name: name, UserID: &userID})
+	if err != nil {
+		return domain.Organization{}, mapNotFound(err)
+	}
+	return toDomainOrganization(row), nil
+}
+
 // SetOrganizationStatus flips an org's provisioning lifecycle status (e.g.
 // provisioning -> active once its schema + migrations + seed succeed).
 func (r *Repo) SetOrganizationStatus(ctx context.Context, id string, status domain.OrgStatus, updatedAt time.Time) error {
