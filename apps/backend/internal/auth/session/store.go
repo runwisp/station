@@ -148,3 +148,128 @@ func (s *DBStore) Lookup(ctx context.Context, token string) (core.Session, bool,
 	return sess, true, nil
 }
 
+// SetOIDC records a single sign-on session's sealed refresh token (nil when
+// the provider gave none) and when it is next checked with the provider.
+func (s *DBStore) SetOIDC(ctx context.Context, token string, refreshToken *string, revalidateAt time.Time) error {
+	userID, suffix, ok := ParseToken(token)
+	if !ok {
+		return fmt.Errorf("session: set oidc: malformed token")
+	}
+	at := revalidateAt.UnixMilli()
+	if err := s.q.SetSessionOIDC(ctx, platformsqlc.SetSessionOIDCParams{
+		OidcRefreshToken: refreshToken,
+		OidcRevalidateAt: &at,
+		ID:               suffix,
+		UserID:           userID,
+	}); err != nil {
+		return fmt.Errorf("session: set oidc: %w", err)
+	}
+	return nil
+}
+
+// OIDC reads what SetOIDC stored. ok=false when the session is gone or was
+// not started by single sign-on.
+func (s *DBStore) OIDC(ctx context.Context, token string) (refreshToken *string, revalidateAt time.Time, ok bool, err error) {
+	userID, suffix, valid := ParseToken(token)
+	if !valid {
+		return nil, time.Time{}, false, nil
+	}
+	rows, err := s.q.GetSessionOIDC(ctx, platformsqlc.GetSessionOIDCParams{ID: suffix, UserID: userID})
+	if err != nil {
+		return nil, time.Time{}, false, fmt.Errorf("session: oidc: %w", err)
+	}
+	if len(rows) == 0 || rows[0].OidcRevalidateAt == nil {
+		return nil, time.Time{}, false, nil
+	}
+	return rows[0].OidcRefreshToken, time.UnixMilli(*rows[0].OidcRevalidateAt).UTC(), true, nil
+}
+
+// Touch slides the session's expiry forward from now, unconditionally, unlike
+// Lookup's own refresh, which is throttled to TouchEvery.
+func (s *DBStore) Touch(ctx context.Context, token string) error {
+	userID, suffix, ok := ParseToken(token)
+	if !ok {
+		return fmt.Errorf("session: touch: malformed token")
+	}
+	now := s.now().UTC()
+	return s.q.TouchSession(ctx, platformsqlc.TouchSessionParams{
+		UpdatedAt: now.UnixMilli(),
+		ExpiresAt: now.Add(TTL).UnixMilli(),
+		ID:        suffix,
+		UserID:    userID,
+	})
+}
+
+// Revoke deletes a single session.
+func (s *DBStore) Revoke(ctx context.Context, token string) error {
+	userID, suffix, ok := ParseToken(token)
+	if !ok {
+		return fmt.Errorf("session: revoke: malformed token")
+	}
+	if err := s.q.DeleteSession(ctx, platformsqlc.DeleteSessionParams{ID: suffix, UserID: userID}); err != nil {
+		return fmt.Errorf("session: revoke: %w", err)
+	}
+	return nil
+}
+
+// RevokeAllForUser deletes every session for a user.
+func (s *DBStore) RevokeAllForUser(ctx context.Context, userID string) error {
+	if err := s.q.DeleteSessionsForUser(ctx, userID); err != nil {
+		return fmt.Errorf("session: revoke all: %w", err)
+	}
+	return nil
+}
+
+// RefreshPermissions rewrites the cached permission slice on every session for
+// a user.
+func (s *DBStore) RefreshPermissions(ctx context.Context, userID string, perms []string) error {
+	permsJSON, err := json.Marshal(perms)
+	if err != nil {
+		return fmt.Errorf("session: refresh perms: marshal: %w", err)
+	}
+	if err := s.q.RefreshSessionPermissions(ctx, platformsqlc.RefreshSessionPermissionsParams{
+		Permissions: new(string(permsJSON)),
+		UserID:      userID,
+	}); err != nil {
+		return fmt.Errorf("session: refresh perms: %w", err)
+	}
+	return nil
+}
+
+// RefreshPermissionsForOrg rewrites permissions only on sessions whose active
+// org matches orgID.
+func (s *DBStore) RefreshPermissionsForOrg(ctx context.Context, userID, orgID string, perms []string) error {
+	permsJSON, err := json.Marshal(perms)
+	if err != nil {
+		return fmt.Errorf("session: refresh perms for org: marshal: %w", err)
+	}
+	if err := s.q.RefreshSessionPermissionsForOrg(ctx, platformsqlc.RefreshSessionPermissionsForOrgParams{
+		Permissions: new(string(permsJSON)),
+		UserID:      userID,
+		ActiveOrgID: new(orgID),
+	}); err != nil {
+		return fmt.Errorf("session: refresh perms for org: %w", err)
+	}
+	return nil
+}
+
+// UpdateActiveOrg sets the active org and refreshes permissions on one session.
+func (s *DBStore) UpdateActiveOrg(ctx context.Context, sessionID, orgID string, perms []string) error {
+	userID, suffix, ok := ParseToken(sessionID)
+	if !ok {
+		return fmt.Errorf("session: update active org: malformed token")
+	}
+	permsJSON, err := json.Marshal(perms)
+	if err != nil {
+		return fmt.Errorf("session: update active org: marshal perms: %w", err)
+	}
+	if err := s.q.UpdateSessionActiveOrg(ctx, platformsqlc.UpdateSessionActiveOrgParams{
+		ActiveOrgID: new(orgID),
+		Permissions: new(string(permsJSON)),
+		ID:          suffix,
+		UserID:      userID,
+	}); err != nil {
+		return fmt.Errorf("session: update active org: %w", err)
+	}
+	return nil
+}

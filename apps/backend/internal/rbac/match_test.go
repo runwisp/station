@@ -105,3 +105,102 @@ func TestDefaultOrgRoles(t *testing.T) {
 	}
 }
 
+func TestHasPermissionRunnerTasks(t *testing.T) {
+	const req = "runners.[r1].tasks.run"
+	cases := []struct {
+		name    string
+		granted []string
+		want    bool
+	}{
+		{"exact grant", []string{"runners.[r1].tasks.run"}, true},
+		{"runner tasks wildcard", []string{"runners.[r1].tasks.*"}, true},
+		{"global task verb", []string{"tasks.run"}, true},
+		{"tasks group", []string{"tasks.*"}, true},
+		{"owner", []string{"*"}, true},
+		{"other runner", []string{"runners.[r2].tasks.run"}, false},
+		{"other verb", []string{"runners.[r1].tasks.read"}, false},
+		{"runners group does not cover tasks", []string{"runners.*"}, false},
+		{"runner manage does not cover tasks", []string{"runners.[r1].manage"}, false},
+		{"scoped runner wildcard does not cover tasks", []string{"runners.[r1].*"}, false},
+		{"single task grant", []string{"tasks.[t1].run"}, false},
+	}
+	for _, c := range cases {
+		if got := HasPermission(c.granted, req); got != c.want {
+			t.Errorf("%s: HasPermission(%v, %q) = %v, want %v", c.name, c.granted, req, got, c.want)
+		}
+	}
+}
+
+func TestTaskScope(t *testing.T) {
+	if s := TaskScope([]string{"tasks.*"}, "tasks.read"); s != nil {
+		t.Fatalf("global grant scoped to %+v", s)
+	}
+	if s := TaskScope([]string{"tasks.[t1].run", "tasks.[t2].run.start"}, "tasks.run.stop"); !slices.Equal(s.TaskIDs, []string{"t1"}) {
+		t.Fatalf("parent grant scope = %+v", s)
+	}
+	s := TaskScope([]string{"tasks.[t1].read", "tasks.[t2].*", "tasks.[t3].run", "runners.[r1].tasks.read", "runners.[r2].tasks.run"}, "tasks.read")
+	if !slices.Equal(s.TaskIDs, []string{"t1", "t2"}) || !slices.Equal(s.RunnerIDs, []string{"r1"}) {
+		t.Fatalf("scope = %+v", s)
+	}
+	if !s.Allows("t9", "r1") || s.Allows("t3", "r2") {
+		t.Fatal("Allows disagrees with the scope")
+	}
+	if !TaskScope([]string{"runners.*"}, "tasks.read").Empty() {
+		t.Fatal("runners.* granted task scope")
+	}
+}
+
+func TestLogReadTasks(t *testing.T) {
+	for _, global := range [][]string{{"logs.read"}, {"*.read"}, {"logs.*"}} {
+		if all, ids := LogReadTasks(global); !all || ids != nil {
+			t.Fatalf("%v: all=%v ids=%v", global, all, ids)
+		}
+	}
+	all, ids := LogReadTasks([]string{"logs.[t1].read", "logs.[t2].*", "logs.[t3].write", "tasks.[t4].read", "tasks.read"})
+	if all || !slices.Equal(ids, []string{"t1", "t2"}) {
+		t.Fatalf("all=%v ids=%v", all, ids)
+	}
+}
+
+func TestNotificationScope(t *testing.T) {
+	for _, global := range [][]string{{"*.read"}, {"tasks.read", "runners.*"}, {"*"}} {
+		if s := NotificationScope(global); s != nil {
+			t.Fatalf("%v scoped to %+v", global, s)
+		}
+	}
+	s := NotificationScope([]string{"notifications.read", "tasks.[t1].read", "runners.[r1].tasks.read", "runners.[r2].read", "runners.[r3].*", "runners.[r4].tasks.*"})
+	if s == nil || !slices.Equal(s.Tasks.TaskIDs, []string{"t1"}) || s.AllRunners || !slices.Equal(s.RunnerIDs, []string{"r2", "r3"}) {
+		t.Fatalf("scope = %+v", s)
+	}
+	for _, c := range []struct {
+		task, runner string
+		want         bool
+	}{
+		{"t1", "rx", true}, {"t2", "r1", true}, {"t2", "r2", false}, {"", "r2", true},
+		{"", "r1", false}, {"", "r4", false}, {"", "", true},
+	} {
+		if got := s.Allows(c.task, c.runner); got != c.want {
+			t.Fatalf("Allows(%q, %q) = %v, want %v", c.task, c.runner, got, c.want)
+		}
+	}
+	// Reading every runner but no task still hides task rows.
+	if s := NotificationScope([]string{"runners.read"}); s == nil || !s.AllRunners || s.Allows("t1", "r1") || !s.Allows("", "r1") {
+		t.Fatalf("runners.read scope = %+v", s)
+	}
+}
+
+func TestPermissionLabel(t *testing.T) {
+	for in, want := range map[string]string{
+		"*":                  "Owner (every permission)",
+		"members.manage":     "Manage members",
+		"tasks.run.*":        "Control runs",
+		"tasks.run.stop":     "Stop runs and services",
+		"tasks.*":            "every Tasks permission",
+		"tasks.[01ABC].run":  "tasks.[01ABC].run",
+		"notifications.read": "View notifications",
+	} {
+		if got := PermissionLabel(in); got != want {
+			t.Errorf("PermissionLabel(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

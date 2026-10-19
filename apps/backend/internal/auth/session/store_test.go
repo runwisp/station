@@ -158,3 +158,158 @@ func TestDBSessionCap(t *testing.T) {
 	}
 }
 
+func TestDBSessionRevoke(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newDBStore(t)
+	user := domain.User{ID: "u"}
+	t1, _ := s.Create(ctx, user, "", "", "", nil)
+	t2, _ := s.Create(ctx, user, "", "", "", nil)
+
+	if err := s.Revoke(ctx, t1); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.Lookup(ctx, t1); ok {
+		t.Fatal("revoked session should be gone")
+	}
+	if _, ok, _ := s.Lookup(ctx, t2); !ok {
+		t.Fatal("other session should survive")
+	}
+
+	if err := s.RevokeAllForUser(ctx, "u"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.Lookup(ctx, t2); ok {
+		t.Fatal("revoke-all should clear remaining sessions")
+	}
+}
+
+func TestDBSessionPermissionRefresh(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newDBStore(t)
+
+	tokA, _ := s.Create(ctx, domain.User{ID: "u"}, "orgA", "", "", []string{"old"})
+	tokB, _ := s.Create(ctx, domain.User{ID: "u"}, "orgB", "", "", []string{"old"})
+
+	// Per-org refresh touches only orgA's session.
+	if err := s.RefreshPermissionsForOrg(ctx, "u", "orgA", []string{"new"}); err != nil {
+		t.Fatal(err)
+	}
+	a, _, _ := s.Lookup(ctx, tokA)
+	b, _, _ := s.Lookup(ctx, tokB)
+	if len(a.Permissions) != 1 || a.Permissions[0] != "new" {
+		t.Fatalf("orgA perms = %v want [new]", a.Permissions)
+	}
+	if len(b.Permissions) != 1 || b.Permissions[0] != "old" {
+		t.Fatalf("orgB perms = %v want [old]", b.Permissions)
+	}
+
+	// Global refresh touches both.
+	if err := s.RefreshPermissions(ctx, "u", []string{"all"}); err != nil {
+		t.Fatal(err)
+	}
+	a, _, _ = s.Lookup(ctx, tokA)
+	b, _, _ = s.Lookup(ctx, tokB)
+	if a.Permissions[0] != "all" || b.Permissions[0] != "all" {
+		t.Fatalf("global refresh = %v %v", a.Permissions, b.Permissions)
+	}
+}
+
+func TestDBSessionUpdateActiveOrg(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newDBStore(t)
+	tok, _ := s.Create(ctx, domain.User{ID: "u"}, "orgA", "", "", []string{"a"})
+
+	if err := s.UpdateActiveOrg(ctx, tok, "orgB", []string{"b"}); err != nil {
+		t.Fatal(err)
+	}
+	sess, ok, _ := s.Lookup(ctx, tok)
+	if !ok || sess.ActiveOrgID != "orgB" || sess.Permissions[0] != "b" {
+		t.Fatalf("after update = %+v", sess)
+	}
+}
+
+func TestDBSessionOIDC(t *testing.T) {
+	ctx := context.Background()
+	s, clk := newDBStore(t)
+	token, err := s.Create(ctx, domain.User{ID: "user1"}, "", "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess, _, _ := s.Lookup(ctx, token); !sess.RevalidateAt.IsZero() {
+		t.Fatalf("password session has a revalidation time %v", sess.RevalidateAt)
+	}
+	if _, _, ok, err := s.OIDC(ctx, token); ok || err != nil {
+		t.Fatalf("OIDC on a password session = %v, %v", ok, err)
+	}
+
+	at := clk.now().Add(time.Hour).Truncate(time.Millisecond)
+	rt := "v1:sealed"
+	if err := s.SetOIDC(ctx, token, &rt, at); err != nil {
+		t.Fatal(err)
+	}
+	sess, ok, err := s.Lookup(ctx, token)
+	if err != nil || !ok || !sess.RevalidateAt.Equal(at) {
+		t.Fatalf("lookup = %+v %v %v, want RevalidateAt %v", sess, ok, err, at)
+	}
+	gotRT, gotAt, ok, err := s.OIDC(ctx, token)
+	if err != nil || !ok || gotRT == nil || *gotRT != rt || !gotAt.Equal(at) {
+		t.Fatalf("OIDC = %v %v %v %v", gotRT, gotAt, ok, err)
+	}
+	if err := s.SetOIDC(ctx, token, nil, at); err != nil {
+		t.Fatal(err)
+	}
+	if gotRT, _, ok, _ := s.OIDC(ctx, token); !ok || gotRT != nil {
+		t.Fatalf("cleared refresh token = %v (ok %v)", gotRT, ok)
+	}
+}
+
+// A session whose active org was deleted has no active org, and no
+// permissions, from the next lookup on.
+func TestDBSessionDropsDeletedActiveOrg(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Platform(t)
+	if _, err := db.ExecContext(ctx, `INSERT INTO users (id, name, email) VALUES ('u', 'u', 'u');
+		INSERT INTO organizations (id, name, status) VALUES ('acme', 'Acme', 'deleting')`); err != nil {
+		t.Fatal(err)
+	}
+	s := NewDBStore(platformsqlc.New(db), time.Now)
+	tok, err := s.Create(ctx, domain.User{ID: "u"}, "acme", "", "", []string{"*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, ok, err := s.Lookup(ctx, tok)
+	if err != nil || !ok || sess.ActiveOrgID != "" || len(sess.Permissions) != 0 {
+		t.Fatalf("lookup = %+v, %v, %v; want the session without its deleted org", sess, ok, err)
+	}
+}
+
+// A member removed from their active org loses it, not just its permissions:
+// middleware.ForOrg admits a session for its active org without a
+// membership read.
+func TestDBSessionClearActiveOrg(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Platform(t)
+	if _, err := db.ExecContext(ctx, `INSERT INTO users (id, name, email) VALUES ('u', 'u', 'u')`); err != nil {
+		t.Fatal(err)
+	}
+	q := platformsqlc.New(db)
+	s := NewDBStore(q, time.Now)
+	gone, err := s.Create(ctx, domain.User{ID: "u"}, "acme", "", "", []string{"*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.Create(ctx, domain.User{ID: "u"}, "beta", "", "", []string{"*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	org := "acme"
+	if err := q.ClearSessionActiveOrg(ctx, platformsqlc.ClearSessionActiveOrgParams{UserID: "u", ActiveOrgID: &org}); err != nil {
+		t.Fatal(err)
+	}
+	if sess, ok, err := s.Lookup(ctx, gone); err != nil || !ok || sess.ActiveOrgID != "" || len(sess.Permissions) != 0 {
+		t.Fatalf("lookup = %+v, %v, %v; want no active org", sess, ok, err)
+	}
+	if sess, _, _ := s.Lookup(ctx, other); sess.ActiveOrgID != "beta" || len(sess.Permissions) != 1 {
+		t.Fatalf("another org's session changed: %+v", sess)
+	}
+}
