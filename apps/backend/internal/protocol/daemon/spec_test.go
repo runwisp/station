@@ -1,0 +1,65 @@
+// SPDX-FileCopyrightText: PoppyCake, s.r.o.
+// SPDX-License-Identifier: Apache-2.0
+
+package daemon
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// Every spec in the fixtures survives being stored and sent back out.
+func TestSpecStoredRoundTrip(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "v1", "tasks_sync.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env struct{ Data TasksSync }
+	if err := json.Unmarshal(raw, &env); err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range env.Data.Tasks {
+		if got := WireSpec(StoredScript(task.Spec)); !jsonEqual(got, task.Spec) {
+			t.Errorf("%s: round trip\n got %s\nwant %s", task.Name, got, task.Spec)
+		}
+	}
+}
+
+// The editor's bookkeeping, disabled blocks and an empty body stay home.
+func TestWireSpecFromEditor(t *testing.T) {
+	for _, c := range []struct{ stored, want string }{
+		{
+			`{"type":"container","script":"x","baseImage":"alpine",
+			  "blocks":[{"id":"b1","label":"on","dockerfile":"RUN a","enabled":true,"pinned":true},{"label":"off","dockerfile":"RUN b","enabled":false}],
+			  "env":[{"key":"A","value":"1"},{"key":"A","value":"2"}],
+			  "volumes":[{"host":"/h","container":"/c","readonly":true}]}`,
+			`{"type":"container","script":"x","baseImage":"alpine","blocks":[{"label":"on","dockerfile":"RUN a"}],
+			  "env":{"A":"2"},"volumes":[{"host":"/h","container":"/c","readOnly":true}]}`,
+		},
+		{
+			`{"type":"http","method":"GET","url":"https://x","body":{"kind":"none"}}`,
+			`{"type":"http","method":"GET","url":"https://x"}`,
+		},
+		{
+			`{"type":"http","method":"POST","url":"https://x","body":{"kind":"formData","fields":[{"key":"a","value":"1"}]}}`,
+			`{"type":"http","method":"POST","url":"https://x","body":{"kind":"form","fields":[{"key":"a","value":"1"}]}}`,
+		},
+		{`{"type":"shell","script":"x"}`, `{"type":"shell","script":"x"}`},
+	} {
+		if got := WireSpec(json.RawMessage(c.stored)); !jsonEqual(got, json.RawMessage(c.want)) {
+			t.Errorf("WireSpec(%s)\n got %s\nwant %s", c.stored, got, c.want)
+		}
+	}
+}
+
+func jsonEqual(a, b json.RawMessage) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	ja, _ := json.Marshal(x)
+	jb, _ := json.Marshal(y)
+	return string(ja) == string(jb)
+}

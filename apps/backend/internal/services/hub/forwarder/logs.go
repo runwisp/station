@@ -345,3 +345,101 @@ func (f *Forwarder) cancelGreps(requestID, orgID, runnerID string) {
 	}
 }
 
+func (f *Forwarder) grepLive(key grepKey, g *grepEntry) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.greps[key] == g
+}
+
+// dropGrep forgets g and reports whether it was still in flight.
+func (f *Forwarder) dropGrep(key grepKey, g *grepEntry) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.greps[key] != g {
+		return false
+	}
+	delete(f.greps, key)
+	return true
+}
+
+// literalTerm matches text anywhere on a line.
+func literalTerm(text string) daemon.LogSearchTerm {
+	return daemon.LogSearchTerm{Parts: []string{text}, Start: daemon.TermAnchorAny, End: daemon.TermAnchorAny}
+}
+
+func termAnchor(word bool) daemon.TermAnchor {
+	if word {
+		return daemon.TermAnchorWord
+	}
+	return daemon.TermAnchorAny
+}
+
+func buildGrep(cmd msg.LogGrepCmd) daemon.LogSearch {
+	terms := make([]daemon.LogSearchTerm, len(cmd.Terms))
+	for i, t := range cmd.Terms {
+		terms[i] = daemon.LogSearchTerm{Parts: t.Parts, Start: termAnchor(t.WordStart), End: termAnchor(t.WordEnd)}
+	}
+	return daemon.LogSearch{
+		Terms:         terms,
+		CaseSensitive: cmd.CaseSensitive,
+		Tasks:         cmd.Tasks,
+		Since:         cmd.Since,
+		Until:         cmd.Until,
+		Context:       cmd.Context,
+		MaxHits:       cmd.MaxHits,
+		MaxBytes:      cmd.MaxBytes,
+		TimeoutMs:     int(cmd.Timeout.Milliseconds()),
+	}
+}
+
+// toGrepHits converts wire hits, dropping any without a line.
+func toGrepHits(in []daemon.LogSearchHit) []msg.LogGrepHit {
+	out := make([]msg.LogGrepHit, 0, len(in))
+	for _, h := range in {
+		if h.Line == nil {
+			continue
+		}
+		out = append(out, msg.LogGrepHit{
+			ExecutionID: h.ExecutionID,
+			Line:        toLine(*h.Line),
+			Before:      toLines(h.Before),
+			After:       toLines(h.After),
+		})
+	}
+	return out
+}
+
+func toGrepProgress(p *daemon.LogSearchProgress) msg.LogGrepProgress {
+	if p == nil {
+		return msg.LogGrepProgress{}
+	}
+	return msg.LogGrepProgress{RunsScanned: p.RunsScanned, RunsTotal: p.RunsTotal, BytesScanned: p.BytesScanned}
+}
+
+func (f *Forwarder) publishResponse(topic string, ev any) {
+	ctx, cancel := f.pubCtx()
+	defer cancel()
+	if err := f.publisher.Publish(ctx, topic, ev); err != nil {
+		f.logger.Warn("forwarder: publish log response", "topic", topic, "err", err)
+	}
+}
+
+func toLines(in []daemon.LogLine) []msg.LogLine {
+	out := make([]msg.LogLine, len(in))
+	for i, l := range in {
+		out[i] = toLine(l)
+	}
+	return out
+}
+
+// toLine converts a wire log line. An unknown stream (a newer daemon)
+// renders as stdout, the least surprising choice.
+func toLine(l daemon.LogLine) msg.LogLine {
+	stream := l.Stream
+	switch stream {
+	case daemon.LogStreamStdout, daemon.LogStreamStderr, daemon.LogStreamSystem:
+	default:
+		stream = daemon.LogStreamStdout
+	}
+	return msg.LogLine{N: l.N, Ts: l.Ts, Stream: string(stream), Text: l.Text, Continued: l.Continued}
+}
