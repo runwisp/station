@@ -74,3 +74,111 @@ func sameInstance(a, b *WSConn) bool {
 	return a.Fingerprint != nil && b.Fingerprint != nil && *a.Fingerprint == *b.Fingerprint
 }
 
+// remove drops conn from the station's connection maps. The runner's other
+// connections stay.
+func (s *Server) remove(conn *WSConn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.connections[conn.ID]; ok {
+		delete(s.connections, conn.ID)
+		if s.metrics != nil {
+			s.metrics.HubWSConnections.Dec()
+		}
+		if s.orgConns[conn.OrgID]--; s.orgConns[conn.OrgID] <= 0 {
+			delete(s.orgConns, conn.OrgID)
+			// The done reports are best-effort publishes, so a full
+			// mailbox can lose one and leave its count behind for good;
+			// enough of those would hold the org's read loops forever.
+			// With no connection left nothing waits on the count: start
+			// it over (reports still in flight only drive it to zero).
+			delete(s.unapplied, conn.OrgID)
+		}
+	}
+	rk := runnerKey(conn.OrgID, conn.RunnerID)
+	if m := s.byRunner[rk]; m != nil {
+		delete(m, conn.ID)
+		if len(m) == 0 {
+			delete(s.byRunner, rk)
+		}
+	}
+}
+
+// lookup finds a connection by id (returns nil if absent).
+func (s *Server) lookup(connectionID string) *WSConn {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.connections[connectionID]
+}
+
+// runnerConns returns every live connection of a runner, newest first
+// (domain.NewestConnectionFirst).
+func (s *Server) runnerConns(orgID, runnerID string) []*WSConn {
+	s.mu.RLock()
+	conns := slices.Collect(maps.Values(s.byRunner[runnerKey(orgID, runnerID)]))
+	s.mu.RUnlock()
+	// ID and ConnectedAt never change after add, so sorting outside the lock
+	// is safe.
+	slices.SortFunc(conns, func(a, b *WSConn) int {
+		return domain.NewestConnectionFirst(a.ConnectedAt, a.ID, b.ConnectedAt, b.ID)
+	})
+	return conns
+}
+
+// RunnerConns returns the IDs of every live connection of a runner, newest
+// first; nil when the runner is not connected.
+func (s *Server) RunnerConns(orgID, runnerID string) []string {
+	var ids []string
+	for _, c := range s.runnerConns(orgID, runnerID) {
+		ids = append(ids, c.ID)
+	}
+	return ids
+}
+
+// FingerprintConn returns the newest live connection of a runner from the
+// daemon install with this fingerprint (its instance id). A daemon keeps it
+// across reconnects, so this finds the daemon that ran an execution after its
+// connection changed.
+func (s *Server) FingerprintConn(orgID, runnerID, fingerprint string) (string, bool) {
+	for _, c := range s.runnerConns(orgID, runnerID) {
+		if c.Fingerprint != nil && *c.Fingerprint == fingerprint {
+			return c.ID, true
+		}
+	}
+	return "", false
+}
+
+// CloseOrg closes every open connection of orgID, for an org that was
+// deleted. Each handler's deferred cleanup then unregisters it as usual.
+func (s *Server) CloseOrg(orgID string) {
+	s.mu.RLock()
+	var conns []*WSConn
+	for _, c := range s.connections {
+		if c.OrgID == orgID {
+			conns = append(conns, c)
+		}
+	}
+	s.mu.RUnlock()
+	for _, c := range conns {
+		go s.closeWith(c, revoked("this runner's organization was deleted"), msg.DisconnectReasonOrgDeleted)
+	}
+}
+
+// CloseRunner closes runnerID's connections that authenticated with
+// tokenHash (all of them when tokenHash is empty), for a revoked token or a
+// deleted runner. The daemon is told not to come back with that token. Each
+// handler's deferred cleanup unregisters it with reason.
+func (s *Server) CloseRunner(orgID, runnerID, tokenHash, reason string) {
+	s.mu.RLock()
+	conns := slices.Collect(maps.Values(s.byRunner[runnerKey(orgID, runnerID)]))
+	s.mu.RUnlock()
+	for _, c := range conns {
+		if tokenHash != "" && c.tokenHash != tokenHash {
+			continue
+		}
+		go s.closeWith(c, revoked("this runner token was revoked or its runner deleted"), reason)
+	}
+}
+
+func revoked(message string) daemon.Goodbye {
+	return daemon.Goodbye{Code: daemon.GoodbyeCodeRevoked, Message: message}
+}

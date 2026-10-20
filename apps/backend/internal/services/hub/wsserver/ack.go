@@ -146,3 +146,133 @@ func (s *Server) orgUnapplied(orgID string) int {
 	return s.unapplied[orgID]
 }
 
+// ackState tracks which received updates are done, in arrival order.
+type ackState struct {
+	mu      sync.Mutex
+	waiting []int64            // seqs awaiting apply, arrival order
+	applied map[int64]struct{} // waiting seqs already done
+	ready   int64              // every update up to here is done
+}
+
+// received records an update; done says it needs no apply.
+func (a *ackState) received(seq int64, done bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if done && len(a.waiting) == 0 {
+		a.ready = max(a.ready, seq)
+		return
+	}
+	a.waiting = append(a.waiting, seq)
+	if done {
+		a.markLocked(seq)
+	}
+	a.drainLocked()
+}
+
+// done marks a waiting update applied; it reports whether that moved ready.
+func (a *ackState) done(seq int64) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	before := a.ready
+	a.markLocked(seq)
+	a.drainLocked()
+	return a.ready != before
+}
+
+func (a *ackState) markLocked(seq int64) {
+	if a.applied == nil {
+		a.applied = make(map[int64]struct{})
+	}
+	a.applied[seq] = struct{}{}
+}
+
+func (a *ackState) drainLocked() {
+	for len(a.waiting) > 0 {
+		head := a.waiting[0]
+		if _, ok := a.applied[head]; !ok {
+			return
+		}
+		delete(a.applied, head)
+		a.waiting = a.waiting[1:]
+		a.ready = max(a.ready, head)
+	}
+}
+
+func (a *ackState) pending() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.waiting)
+}
+
+func (a *ackState) readySeq() int64 {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.ready
+}
+
+// kickAck wakes the ack loop.
+func (w *WSConn) kickAck() {
+	select {
+	case w.ackKick <- struct{}{}:
+	default:
+	}
+}
+
+// ackLoop sends at most one ack per ackDelay, and only after an update was
+// applied, so an idle connection never wakes up for it.
+func (s *Server) ackLoop(ctx context.Context, conn *WSConn) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-conn.ackKick:
+		}
+		timer := s.clock.NewTimer(s.ackDelay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C():
+		}
+		s.flushAck(conn)
+	}
+}
+
+// flushAck queues ack{seq} for the highest applied seq not acked yet.
+func (s *Server) flushAck(conn *WSConn) {
+	frame, prev, seq := conn.takeAck()
+	if frame == nil {
+		return
+	}
+	if err := s.enqueue(conn.ID, frame); err != nil {
+		s.logger.Debug("wsserver: send ack", "connId", conn.ID, "err", err)
+		// Not sent: un-mark it and try again after the next ackDelay, or a
+		// connection that goes idle never acks its last updates and the
+		// daemon holds (and later resends) them. A newer ack taken meanwhile
+		// covers this one, so the swap then does nothing.
+		if conn.ackSent.CompareAndSwap(seq, prev) {
+			conn.kickAck()
+		}
+	}
+}
+
+// takeAck returns the ack frame covering every applied update not acked yet,
+// nil when there is none (or acks stopped), and marks it sent: ackSent moves
+// from prev to seq. Acks only ever grow on a connection.
+func (w *WSConn) takeAck() (frame []byte, prev, seq int64) {
+	if w.ackBroken.Load() {
+		return nil, 0, 0
+	}
+	seq = w.acks.readySeq()
+	for {
+		prev = w.ackSent.Load()
+		if seq <= prev {
+			return nil, 0, 0
+		}
+		if w.ackSent.CompareAndSwap(prev, seq) {
+			break
+		}
+	}
+	frame, _ = encodeFrame(daemon.Envelope{Type: daemon.TypeAck}, daemon.Ack{Seq: seq})
+	return frame, prev, seq
+}

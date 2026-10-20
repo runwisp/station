@@ -1,0 +1,180 @@
+// Package schedulerapp is the scheduler module's composition root: it wires
+// the worker, statewriter, dispatch path, queue consumers, and the wake seeder
+// against already-opened provider ports, then runs until ctx is done.
+package schedulerapp
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
+
+	orgrepo "github.com/runwisp/station-backend/internal/db/org/repo"
+
+	"github.com/runwisp/station-backend/internal/app/appstate"
+	"github.com/runwisp/station-backend/internal/core"
+	platformrepo "github.com/runwisp/station-backend/internal/db/platform/repo"
+	"github.com/runwisp/station-backend/internal/logindex/bloomshard"
+	"github.com/runwisp/station-backend/internal/logobject"
+	"github.com/runwisp/station-backend/internal/platform/config"
+	"github.com/runwisp/station-backend/internal/platform/cron"
+	"github.com/runwisp/station-backend/internal/platform/dashurl"
+	"github.com/runwisp/station-backend/internal/platform/metrics"
+	"github.com/runwisp/station-backend/internal/platform/notifyx"
+	"github.com/runwisp/station-backend/internal/platform/providers"
+	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/platform/update"
+	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
+	"github.com/runwisp/station-backend/internal/services/scheduler/licensing"
+	"github.com/runwisp/station-backend/internal/services/scheduler/logindexer"
+	"github.com/runwisp/station-backend/internal/services/scheduler/notifydelivery"
+	"github.com/runwisp/station-backend/internal/services/scheduler/orgpurge"
+	"github.com/runwisp/station-backend/internal/services/scheduler/orgrepos"
+	"github.com/runwisp/station-backend/internal/services/scheduler/rebuild"
+	"github.com/runwisp/station-backend/internal/services/scheduler/retention"
+	"github.com/runwisp/station-backend/internal/services/scheduler/statewriter"
+	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
+	"github.com/runwisp/station-backend/internal/services/scheduler/worker"
+)
+
+// Infra is the set of already-opened provider ports Scheduler consumes. The
+// host owns their lifecycle and closes them.
+type Infra struct {
+	Metrics    *metrics.Registry
+	Stores     appstate.SchedulerStores
+	MQ         *providers.Messaging
+	Storage    *providers.Storage
+	PlatformDB *sql.DB
+	OrgOpener  core.OrgDBOpener
+	// DashURL is the dashboard origin for links in notifications.
+	DashURL *dashurl.URL
+	// License reports the machine count to the update check.
+	License core.License
+	// Updates is the update check, run here with the scheduler's repos; nil
+	// while it's off.
+	Updates *update.Checker
+	// Meter is the built-in license, sampled and renewed here; nil when the
+	// host provides its own License.
+	Meter *licensing.Service
+	// LogIndex decides which orgs' archived logs are indexed; nil allows
+	// every org.
+	LogIndex core.LogIndexGate
+}
+
+// Run assembles Scheduler against in and serves until ctx is done.
+func Run(ctx context.Context, logger *slog.Logger, cfg config.SchedulerConfig, in Infra) error {
+	mx := in.Metrics
+
+	clock := timex.System()
+	publisher := in.MQ.Publisher
+	// Queue publisher: the notification-raised event targets the notification
+	// queue and dispatch/stop target the dispatch queue, all held until a consumer
+	// acks them, so a momentarily-busy consumer does not drop the message (a
+	// best-effort publish would). Everything else stays on `publisher`.
+	queuePublisher := in.MQ.QueuePublisher
+
+	platformRepo := platformrepo.New(in.PlatformDB, mx)
+
+	wake := in.Stores.Wake
+	conc := in.Stores.Concurrency
+
+	term := terminalize.New(terminalize.Deps{
+		Concurrency: conc,
+		Publisher:   publisher,
+		Notifier:    queuePublisher,
+		Stops:       queuePublisher,
+		Clock:       clock,
+		Logger:      logger,
+		Metrics:     mx,
+	})
+
+	// Every capped insert (cron fire, manual enqueue, trigger chain) raises
+	// run.queue_full through the org repo bundle's retention inserter.
+	queueFull := &retention.QueueFullAlert{Raise: term.Raise, Flags: in.Stores.NotifyDedup}
+	repoFactory := orgrepos.New(orgrepos.Deps{
+		Opener:        in.OrgOpener,
+		Clock:         clock,
+		Logger:        logger,
+		Metrics:       mx,
+		RetentionRuns: cfg.RetentionRuns,
+		QueueFull:     queueFull,
+	})
+
+	registry := in.Stores.Registry
+
+	disp := dispatch.New(dispatch.Deps{
+		Concurrency:       conc,
+		Publisher:         publisher,
+		DispatchPublisher: queueDispatchPublisher{pub: queuePublisher},
+		LogUploads:        in.Storage.Store != nil,
+		DefaultLogStorage: cfg.LogStorage.Default,
+		Terminalizer:      term,
+		Clock:             clock,
+		Logger:            logger,
+		Registry:          registry,
+	})
+
+	rn := &runnerNotifier{
+		raise: term.Raise,
+		flags: in.Stores.NotifyDedup,
+		clock: clock,
+		log:   logger,
+	}
+	unseen := &unseenConnections{
+		repos: repoFactory, reg: registry, term: term, rn: rn,
+		grace: cfg.DisconnectGrace, clock: clock, log: logger,
+	}
+	purger := orgpurge.New(orgpurge.Deps{
+		Platform:  platformRepo,
+		Repos:     orgrepo.NewFor[orgpurge.OrgRepo](in.OrgOpener, mx),
+		Blobs:     in.Storage.Deleter,
+		Wake:      wake,
+		Publisher: publisher,
+		Clock:     clock,
+		Logger:    logger,
+	})
+	archives := logobject.Archives{Deleter: in.Storage.Deleter, Lister: in.Storage.Store, Logger: logger}
+	// The index over stored archives: a sketch built as each archive lands
+	// (statewriter), kept in step with purges (worker). Without storage no
+	// archive lands, so it never touches the store.
+	indexer := logindexer.New(logindexer.Deps{
+		Repos: orgrepo.NewFor[logindexer.Repo](in.OrgOpener, mx),
+		Store: struct {
+			providers.LogStore
+			providers.Deleter
+		}{in.Storage.Store, in.Storage.Deleter},
+		Index:  &bloomshard.Index{},
+		Gate:   in.LogIndex,
+		Orgs:   platformRepo,
+		Clock:  clock,
+		Logger: logger,
+	})
+	go indexer.Run(ctx)
+	if err := indexer.Load(ctx); err != nil {
+		logger.Warn("log indexer: re-queue pending runs", "err", err)
+	}
+	w := worker.New(worker.Deps{
+		Archives:               archives,
+		Wake:                   wake,
+		Concurrency:            conc,
+		Publisher:              publisher,
+		Repos:                  repoFactory,
+		Dispatcher:             disp,
+		Terminalizer:           term,
+		Cron:                   cron.NewEvaluator(),
+		Clock:                  clock,
+		Logger:                 logger,
+		Metrics:                mx,
+		ClaimMax:               cfg.WorkerClaimMax,
+		DisconnectGrace:        cfg.DisconnectGrace,
+		FirstCycles:            in.Stores.FirstCycles,
+		SweepUnseenConnections: unseen.sweep,
+		PurgeOrg:               purger.PurgeIfPending,
+		LogIndexCheck:          indexer.Check,
+	})
+	go func() {
+		if err := w.Run(ctx); err != nil {
+			logger.Error("worker exited", "err", err)
+		}
+	}()
+

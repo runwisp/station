@@ -125,3 +125,94 @@ func (s *Server) handleOther(conn *WSConn, env daemon.Envelope) {
 	}
 }
 
+// forward hands the frame to the installed inbound handler, filling in the
+// connection it came from. ErrUnhandled when none is installed.
+func (s *Server) forward(conn *WSConn, f InboundFrame) error {
+	h := s.inbound.Load()
+	if h == nil {
+		return ErrUnhandled
+	}
+	f.ConnectionID, f.OrgID, f.RunnerID = conn.ID, conn.OrgID, conn.RunnerID
+	if conn.Fingerprint != nil {
+		f.Fingerprint = *conn.Fingerprint
+	}
+	return (*h)(f)
+}
+
+// classifyReadError turns a readLoop error into a disconnect reason, telling
+// routine lifecycle from genuine faults.
+func (s *Server) classifyReadError(err error) string {
+	if s.closed.Load() {
+		return "server-shutdown"
+	}
+	switch websocket.CloseStatus(err) {
+	case websocket.StatusNormalClosure, websocket.StatusGoingAway:
+		return "client-closed"
+	}
+	return "read-error"
+}
+
+func (s *Server) writeLoop(ctx context.Context, conn *WSConn) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case data := <-conn.send:
+			writeCtx, cancel := context.WithTimeout(ctx, DefaultWriteTimeout)
+			err := conn.ws.Write(writeCtx, websocket.MessageText, data)
+			cancel()
+			if err != nil {
+				conn.setReason("write-error")
+				return
+			}
+		}
+	}
+}
+
+// watchdog closes a connection silent for longer than the heartbeat timeout
+// (the daemon pings every heartbeat interval, so a live one never is) or
+// whose runner token has expired, and expires commands whose result is
+// overdue.
+func (s *Server) watchdog(ctx context.Context, conn *WSConn) {
+	timer := s.clock.NewTimer(s.watchdogInterval)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C():
+			now := s.clock.Now()
+			conn.expirePending(now)
+			if !conn.tokenExpires.IsZero() && !now.Before(conn.tokenExpires) {
+				s.closeWith(conn, daemon.Goodbye{Code: daemon.GoodbyeCodeUnauthorized, Message: "runner token rejected: expired"}, "token-expired")
+				return
+			}
+			idle := now.Sub(time.UnixMilli(conn.lastReceivedMs.Load()))
+			if idle > s.session.HeartbeatTimeout {
+				s.logger.Warn("wsserver: daemon silent past the heartbeat timeout, closing",
+					"connId", conn.ID, "runnerId", conn.RunnerID, "orgId", conn.OrgID, "idle", idle)
+				conn.setReason("ping-timeout")
+				// CloseNow: a peer this quiet won't answer a close handshake.
+				_ = conn.ws.CloseNow()
+				return
+			}
+			timer.Reset(s.watchdogInterval)
+		}
+	}
+}
+
+// closeWith sends the last ack and gb to the connection and closes it,
+// recording reason. The writes are bounded, so a stuck peer only gets the
+// close. They bypass the send queue, whose frames the close drops.
+func (s *Server) closeWith(conn *WSConn, gb daemon.Goodbye, reason string) {
+	conn.setReason(reason)
+	ctx, cancel := context.WithTimeout(context.Background(), goodbyeWriteTimeout)
+	defer cancel()
+	if ack, _, _ := conn.takeAck(); ack != nil {
+		_ = conn.ws.Write(ctx, websocket.MessageText, ack)
+	}
+	if frame, err := encodeFrame(daemon.Envelope{Type: daemon.TypeGoodbye}, gb); err == nil {
+		_ = conn.ws.Write(ctx, websocket.MessageText, frame)
+	}
+	_ = conn.ws.CloseNow()
+}
