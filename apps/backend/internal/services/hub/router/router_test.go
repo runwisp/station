@@ -238,3 +238,80 @@ func TestMalformedAckAndDrop(t *testing.T) {
 	}
 }
 
+func TestStop_CommandAndResult(t *testing.T) {
+	sender := newFakeSender()
+	sender.addRunner("org-1", "rnr-1", "c-1")
+	r, pub := newRouterForTest(sender)
+	stop := msg.ExecutionStopCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-1", Reason: "user"}
+	if err := r.stopBytes(encode(t, stop)); err != nil {
+		t.Fatal(err)
+	}
+	s := sender.only(t)
+	if d := s.cmd.Data.(daemon.ExecutionStop); s.cmd.Type != daemon.TypeExecutionStop || d.ExecutionID != "exe-1" {
+		t.Fatalf("stop = %+v", s.cmd)
+	}
+	s.cmd.OnResult(nil, nil)
+	s.cmd.OnResult(nil, &daemon.ErrorInfo{Code: daemon.ErrorCodeBusy})
+	s.cmd.OnResult(nil, &daemon.ErrorInfo{Code: daemon.ErrorCodeNotFound})
+	if len(pub.events) != 2 || pub.events[0].(msg.ExecutionDiagnosticEvent).Fatal || !pub.events[1].(msg.ExecutionDiagnosticEvent).Fatal {
+		t.Fatalf("published %+v", pub.events)
+	}
+}
+
+func TestStop_NotConnectedOrBufferFullNAKs(t *testing.T) {
+	r, _ := newRouterForTest(newFakeSender())
+	if err := r.stopBytes(encode(t, msg.ExecutionStopCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-1"})); err == nil {
+		t.Fatal("offline runner must NAK")
+	}
+	sender := newFakeSender()
+	sender.addRunner("org-1", "rnr-1", "c-1")
+	sender.sendErr = wsserver.ErrSendBufferFull
+	r, _ = newRouterForTest(sender)
+	if err := r.stopBytes(encode(t, msg.ExecutionStopCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-1"})); err == nil {
+		t.Fatal("full buffer must NAK")
+	}
+}
+
+func TestStopTarget(t *testing.T) {
+	cases := []struct {
+		named string
+		conns []string
+		want  string
+		ok    bool
+	}{
+		{"c-old", []string{"c-new", "c-old"}, "c-old", true},
+		{"", []string{"c-new", "c-old"}, "c-new", true},
+		{"c-gone", []string{"c-only"}, "c-only", true},
+		{"c-gone", []string{"c-a", "c-b"}, "", false},
+	}
+	for _, tc := range cases {
+		got, ok := stopTarget(msg.ExecutionStopCmd{ConnectionID: tc.named}, tc.conns)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("%q in %v: %q %v", tc.named, tc.conns, got, ok)
+		}
+	}
+}
+
+// A daemon's refusal text is clipped before it is logged and stored: a frame
+// can carry megabytes, written again on every retry.
+func TestDiagnoseClipsDaemonText(t *testing.T) {
+	r, pub := newRouterForTest(newFakeSender())
+	r.diagnose("org-1", "rnr-1", "c-1", "exe-1", strings.Repeat("c", 500), strings.Repeat("é", 4000), false)
+	ev := pub.events[0].(msg.ExecutionDiagnosticEvent)
+	if len(ev.Message) > maxDiagnosticBytes || !utf8.ValidString(ev.Message) || len(ev.Code) > 64 {
+		t.Fatalf("message %d bytes (valid UTF-8 %v), code %d bytes", len(ev.Message), utf8.ValidString(ev.Message), len(ev.Code))
+	}
+}
+
+func TestLogUpload(t *testing.T) {
+	for s, want := range map[domain.LogStorage]daemon.LogUpload{
+		domain.LogStorageStream:  daemon.LogUploadStream,
+		domain.LogStorageArchive: daemon.LogUploadArchive,
+		domain.LogStorageRunner:  daemon.LogUploadNone,
+		"":                       daemon.LogUploadArchive,
+	} {
+		if got := logUpload(s); got != want {
+			t.Errorf("logUpload(%q) = %q, want %q", s, got, want)
+		}
+	}
+}

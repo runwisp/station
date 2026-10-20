@@ -136,3 +136,119 @@ func TestExecutionUpdate_UnsequencedDropped(t *testing.T) {
 	}
 }
 
+// One org's flood of updates stops at its best-effort budget, so the state
+// writer's shared mailbox still has room for other orgs; its sequenced
+// updates still reach the queue.
+func TestExecutionUpdate_BestEffortBudgetPerOrg(t *testing.T) {
+	pub, queue := &recPublisher{}, &recPublisher{}
+	clk := timex.NewFake()
+	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: discardLogger(), Clock: clk})
+	running := daemon.ExecutionUpdate{Seq: 1, ExecutionID: "exe-1", Status: daemon.ExecutionStatusRunning}
+	for range updatesPerSecond + 10 {
+		_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", running))
+	}
+	if n := len(pub.snapshot()); n != updatesPerSecond {
+		t.Fatalf("published %d best-effort, want %d", n, updatesPerSecond)
+	}
+	if n := len(queue.snapshot()); n != updatesPerSecond+10 {
+		t.Fatalf("queued %d, want every update", n)
+	}
+	other := frame(daemon.TypeExecutionUpdate, "c-2", running)
+	other.OrgID = "org-2"
+	_ = f.OnInbound(other)
+	clk.Advance(time.Second)
+	_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", running))
+	if n := len(pub.snapshot()); n != updatesPerSecond+2 {
+		t.Fatalf("published %d, want another org's and the next second's too", n)
+	}
+}
+
+// The log key is a trust boundary: one outside this execution's own key is
+// dropped with its size and chunks, and the execution still finishes.
+func TestExecutionUpdate_RejectsForeignLogKey(t *testing.T) {
+	pub := &recPublisher{}
+	f := newForwarder(newSender(nil), pub)
+	up := finished("succeeded", new(false))
+	up.Log = &daemon.LogArchive{Key: logobject.LogObjectKey("org-2", "exe-1", time.Now()), Bytes: 99, Chunks: new(2)}
+	_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up))
+	if ev := onlyEvent(t, pub); ev.LogPath != "" || ev.LogSize != 0 || ev.LogChunks != nil || ev.Status != "ok" {
+		t.Fatalf("event = %+v", ev)
+	}
+}
+
+// A running update waits on the queue publish: its failure fails the
+// hand-off, so the update is not acked and the daemon resends it.
+func TestExecutionUpdate_HandOffFailure(t *testing.T) {
+	queue := &recPublisher{err: errors.New("queue down")}
+	f := New(Deps{Sender: newSender(nil), Publisher: &recPublisher{}, QueuePublisher: queue, Logger: discardLogger()})
+	err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", daemon.ExecutionUpdate{
+		Seq: 2, ExecutionID: "exe-1", Status: daemon.ExecutionStatusRunning,
+	}))
+	if err == nil {
+		t.Fatal("a failed queue publish must fail the hand-off")
+	}
+}
+
+// Updates that can never apply are handed off (acked) all the same.
+func TestExecutionUpdate_UnapplicableAcked(t *testing.T) {
+	pub := &recPublisher{}
+	f := newForwarder(newSender(nil), pub)
+	for _, data := range []any{
+		"not an object",
+		daemon.ExecutionUpdate{Seq: 3, Status: daemon.ExecutionStatusRunning},
+		daemon.ExecutionUpdate{Seq: 4, ExecutionID: "exe-1", Status: "paused"},
+		// Acceptance is the dispatch's result, never an update.
+		daemon.ExecutionUpdate{Seq: 6, ExecutionID: "exe-1", Status: daemon.ExecutionStatusAccepted},
+		// A daemon names its service runs: an ID that could climb out of
+		// its org's blob folder never gets past the hub.
+		daemon.ExecutionUpdate{Seq: 5, ExecutionID: "../../org-2/2026-05", TaskID: "web", Status: daemon.ExecutionStatusRunning},
+	} {
+		if err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", data)); err != nil {
+			t.Fatalf("%v: %v", data, err)
+		}
+	}
+	if n := len(pub.snapshot()); n != 0 {
+		t.Fatalf("published %d events for unusable updates", n)
+	}
+}
+
+func TestHello_PublishesInventory(t *testing.T) {
+	pub := &recPublisher{}
+	f := newForwarder(newSender(nil), pub)
+	_ = f.OnInbound(frame(daemon.TypeHello, "c-1", daemon.Hello{InstanceID: "i", Executions: []daemon.InventoryEntry{
+		{ExecutionID: "exe-1", Status: daemon.ExecutionStatusRunning},
+		{ExecutionID: "exe-2", Status: daemon.ExecutionStatusFinished},
+	}}))
+	calls := pub.snapshot()
+	ev, ok := calls[0].payload.(msg.RunnerInventoryEvent)
+	if len(calls) != 1 || !ok || calls[0].topic != msg.TopicRunnerInventory("org-1", "rnr-1") ||
+		ev.ConnectionID != "c-1" || len(ev.ExecutionIDs) != 2 {
+		t.Fatalf("published %+v", calls)
+	}
+	// An empty inventory is still published: it crashes what the daemon lost.
+	pub = &recPublisher{}
+	f = newForwarder(newSender(nil), pub)
+	_ = f.OnInbound(frame(daemon.TypeHello, "c-1", daemon.Hello{InstanceID: "i"}))
+	if ev := pub.snapshot()[0].payload.(msg.RunnerInventoryEvent); ev.ExecutionIDs == nil {
+		t.Fatal("nil execution ids")
+	}
+}
+
+func TestOnInbound_UnknownTypeUnhandled(t *testing.T) {
+	f := newForwarder(newSender(nil), &recPublisher{})
+	if err := f.OnInbound(frame("future:thing", "c-1", nil)); !errors.Is(err, wsserver.ErrUnhandled) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// Every reason the spec lists maps to a status or an end reason; one that
+// maps to neither would silently fall back to isFailure.
+func TestEveryEndReasonMapped(t *testing.T) {
+	for _, r := range daemon.EndReasonValues {
+		_, st := reasonStatus[r]
+		_, er := reasonEndReason[r]
+		if !st && !er {
+			t.Errorf("end reason %q maps to nothing", r)
+		}
+	}
+}

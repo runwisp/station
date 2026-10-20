@@ -1,0 +1,120 @@
+package forwarder
+
+import (
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/protocol/daemon"
+)
+
+func TestServiceApply_Mapped(t *testing.T) {
+	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1", "c-2"}})
+	sender.grant("c-1", "exec.shell")
+	f := newForwarder(sender, &recPublisher{})
+
+	f.handleServiceApply(msg.ServiceApplyCmd{
+		OrgID: "org-1", RunnerID: "rnr-1", TaskID: "tsk-7",
+		Script:    json.RawMessage(`{"type":"shell","script":"sleep 1"}`),
+		Instances: 3, Running: true, RestartDelay: new(1500), RestartBackoff: "exponential",
+		BackoffResetAfter: new(60000), Env: map[string]string{"K": "v"}, GracefulStop: new(4000),
+		LogMaxSize: new(int64(2048)), LogOnFull: "drop_old", Failures: []string{"exit != 0"},
+	})
+	// c-2 lacks exec.shell: refused up front, nothing sent there.
+	cmds := sender.sent(daemon.TypeServiceApply)
+	if len(cmds) != 1 || cmds[0].connID != "c-1" || cmds[0].cmd.Requires[0] != "exec.shell" {
+		t.Fatalf("sent = %+v", cmds)
+	}
+	a := cmds[0].cmd.Data.(daemon.ServiceApply)
+	s := a.Settings
+	if a.TaskID != "tsk-7" || a.State != daemon.DesiredStateRunning || s.Instances != 3 || *s.RestartDelayMs != 1500 ||
+		s.RestartBackoff != "exponential" || *s.BackoffResetAfterMs != 60000 || a.Options.Env["K"] != "v" ||
+		*a.Options.GracefulStopMs != 4000 || a.Options.LogMaxBytes != 2048 || a.Options.LogOnFull != "drop_old" || a.Options.Failures[0] != "exit != 0" {
+		t.Fatalf("apply = %+v %+v %+v", a, a.Settings, a.Options)
+	}
+}
+
+// No spec keeps the daemon's own command: nothing is required, and no
+// options means none are sent.
+func TestServiceApply_NoSpecNoOptions(t *testing.T) {
+	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
+	f := newForwarder(sender, &recPublisher{})
+	f.handleServiceApply(msg.ServiceApplyCmd{OrgID: "org-1", RunnerID: "rnr-1", TaskID: "web", Instances: 1, Script: json.RawMessage("null")})
+	cmds := sender.sent(daemon.TypeServiceApply)
+	a := cmds[0].cmd.Data.(daemon.ServiceApply)
+	if len(cmds[0].cmd.Requires) != 0 || a.Spec != nil || a.Options != nil {
+		t.Fatalf("sent %+v", cmds[0].cmd)
+	}
+	raw, _ := json.Marshal(a)
+	if string(raw) != `{"taskId":"web","settings":{"instances":1},"state":"stopped"}` {
+		t.Fatalf("wire = %s", raw)
+	}
+}
+
+func TestServiceControl_TargetsAndActions(t *testing.T) {
+	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1", "c-2"}})
+	sender.answer = func(c sentCommand) (json.RawMessage, error) { return okResult(nil), nil }
+	f := newForwarder(sender, &recPublisher{})
+
+	reply := msg.DaemonResultsReply{}
+	if c, ok := f.serviceControl(msg.ServiceControlCmd{OrgID: "org-1", RunnerID: "rnr-1", TaskID: "t", Action: "restart"}); ok {
+		reply = f.fanOut("org-1", "rnr-1", "c-2", c)
+	}
+	if len(reply.Results) != 1 || reply.Results[0].ConnectionID != "c-2" || !reply.Results[0].OK {
+		t.Fatalf("reply = %+v", reply)
+	}
+	if c, _ := f.serviceControl(msg.ServiceControlCmd{RunnerID: "rnr-1", TaskID: "t", Action: "remove"}); c.Type != daemon.TypeServiceRemove {
+		t.Fatalf("remove = %+v", c)
+	}
+	if _, ok := f.serviceControl(msg.ServiceControlCmd{RunnerID: "rnr-1", TaskID: "t", Action: "explode"}); ok {
+		t.Fatal("unknown action accepted")
+	}
+	if _, ok := f.serviceControl(msg.ServiceControlCmd{RunnerID: "rnr-1", Action: "stop"}); ok {
+		t.Fatal("no task accepted")
+	}
+}
+
+func TestServiceAlert_Published(t *testing.T) {
+	pub := &recPublisher{}
+	f := newForwarder(newSender(nil), pub)
+	_ = f.OnInbound(frame(daemon.TypeServiceStatus, "c-1", daemon.ServiceStatus{
+		TaskID: "01HXYZ", State: daemon.ServiceStateFatal,
+		Instances: []daemon.ServiceInstance{
+			{Index: 0, State: daemon.ServiceInstanceStateStopped},
+			{Index: 1, State: daemon.ServiceInstanceStateFatal, RestartCount: 5, LastExitCode: new(3)},
+		},
+	}))
+	calls := pub.snapshot()
+	ev, ok := calls[0].payload.(msg.ServiceAlertEvent)
+	if len(calls) != 1 || !ok || calls[0].topic != msg.TopicServiceAlert("org-1") ||
+		ev.TaskID != "01HXYZ" || ev.State != "fatal" || *ev.LastExitCode != 3 {
+		t.Fatalf("published %+v", calls)
+	}
+}
+
+// A full send buffer (a reconnect re-declaring many services at once) delays
+// the command instead of dropping it.
+func TestServiceApply_WaitsOutFullBuffer(t *testing.T) {
+	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
+	sender.full = 2
+	clock := timex.NewFake()
+	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: discardLogger(), Clock: clock})
+	done := make(chan struct{})
+	go func() {
+		f.handleServiceApply(msg.ServiceApplyCmd{OrgID: "org-1", RunnerID: "rnr-1", TaskID: "web", Instances: 1})
+		close(done)
+	}()
+	for {
+		select {
+		case <-done:
+			if got := len(sender.sent(daemon.TypeServiceApply)); got != 1 {
+				t.Fatalf("applies sent = %d, want 1", got)
+			}
+			return
+		case <-time.After(time.Millisecond):
+			clock.Advance(sendRetryDelay)
+		}
+	}
+}

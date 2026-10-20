@@ -129,3 +129,39 @@ func Start(ctx context.Context, logger *slog.Logger, cfg config.HubConfig, in In
 		return nil, fmt.Errorf("subscribe org deleted: %w", err)
 	}
 
+	// The daemon's update is acked once the state writer has applied it.
+	if err := in.MQ.Subscriber.Subscribe(ctx, msg.TopicExecutionReportDone, "", func(m core.InboundMessage) {
+		var done msg.ExecutionReportDone
+		if err := wire.Decode(m.Data, &done); err != nil {
+			logger.Warn("hub: bad report done", "err", err)
+			return
+		}
+		server.ReportDone(done.OrgID, done.ConnectionID, done.Seq, done.Failed)
+	}); err != nil {
+		return nil, fmt.Errorf("subscribe report done: %w", err)
+	}
+
+	// A revoked token or a deleted runner drops the sockets it authenticated.
+	if err := in.MQ.Subscriber.Subscribe(ctx, msg.TopicFilterCmdRunnerDisconnect, "", func(m core.InboundMessage) {
+		var cmd msg.RunnerDisconnectCmd
+		if err := wire.Decode(m.Data, &cmd); err != nil {
+			logger.Warn("hub: bad runner disconnect", "err", err)
+			return
+		}
+		server.CloseRunner(cmd.OrgID, cmd.RunnerID, cmd.TokenHash, cmd.Reason)
+	}); err != nil {
+		return nil, fmt.Errorf("subscribe runner disconnect: %w", err)
+	}
+
+	rtr := router.New(in.MQ.Consumers, server, publisher, cfg.Hub.CmdAckWait, logger, mx)
+	go func() {
+		if err := rtr.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			logger.Error("router exited", "err", err)
+		}
+	}()
+
+	mux := chi.NewRouter()
+	mux.Use(mx.Instrument())
+	mux.Method(http.MethodGet, WSPath, server.Handler())
+	return &Hub{Handler: mux, ws: server}, nil
+}

@@ -83,6 +83,11 @@ func TestAuth_InvalidSession(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "runwisp_session", Value: "bogus.sessionid"})
 	h.ServeHTTP(httptest.NewRecorder(), req)
 
+	if injected {
+		t.Error("session should not be injected for unknown session ID")
+	}
+}
+
 func TestAuth_ValidSession(t *testing.T) {
 	sess := testSession()
 	store := newFakeStore(map[string]core.Session{sess.ID: sess})
