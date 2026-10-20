@@ -98,3 +98,68 @@ func (f *Forwarder) handleExecutionUpdate(frame wsserver.InboundFrame) error {
 	return wsserver.ErrAwaitApply
 }
 
+// applyLog copies the archive coordinates of a finished update onto ev. The
+// key is a trust boundary: only this execution's own archive or chunk prefix
+// may be recorded, or a compromised runner could point later downloads and
+// retention deletes at another organization's objects. A rejected key is
+// dropped with its size and chunk count; the execution still finishes.
+func (f *Forwarder) applyLog(frame wsserver.InboundFrame, up daemon.ExecutionUpdate, ev *msg.ExecutionUpdateEvent) {
+	if up.Log == nil || up.Log.Key == "" {
+		return
+	}
+	if !logobject.OwnsExecutionKey(frame.OrgID, up.ExecutionID, up.Log.Key) {
+		f.logger.Warn("forwarder: rejecting log key outside the execution's object key",
+			"connId", frame.ConnectionID, "orgId", frame.OrgID, "executionId", up.ExecutionID)
+		return
+	}
+	ev.LogPath = up.Log.Key
+	ev.LogSize = max(up.Log.Bytes, 0)
+	// A negative chunk count would make the statewriter's delete list
+	// allocation panic. Only a positive count is meaningful.
+	if up.Log.Chunks != nil && *up.Log.Chunks >= 0 {
+		ev.LogChunks = up.Log.Chunks
+	}
+}
+
+// reasonStatus maps the end reasons that mean something other than a plain
+// pass or fail onto their domain status. The reason is an open set: one not
+// listed here falls back to isFailure (finishedStatus).
+var reasonStatus = map[daemon.EndReason]domain.ExecutionStatus{
+	daemon.EndReasonSucceeded:     domain.ExecutionStatusOK,
+	daemon.EndReasonFailed:        domain.ExecutionStatusErr,
+	daemon.EndReasonStopped:       domain.ExecutionStatusStopped,
+	daemon.EndReasonDaemonStopped: domain.ExecutionStatusStopped,
+	daemon.EndReasonTimeout:       domain.ExecutionStatusTimeout,
+	daemon.EndReasonSkipped:       domain.ExecutionStatusSkip,
+	daemon.EndReasonDstSkipped:    domain.ExecutionStatusSkip,
+	daemon.EndReasonQueueFull:     domain.ExecutionStatusSkip,
+	daemon.EndReasonMissed:        domain.ExecutionStatusSkip,
+}
+
+// reasonEndReason keeps the daemon reasons that explain a run beyond its
+// status. A fixed map, not a pass-through: the end reason is a metric label
+// (terminalize) and must stay a bounded set. Plain succeeded / failed /
+// stopped / timeout say nothing the status doesn't.
+var reasonEndReason = map[daemon.EndReason]domain.EndReason{
+	daemon.EndReasonStartFailed:   domain.EndReasonStartFailed,
+	daemon.EndReasonSkipped:       domain.EndReasonConcurrencyLimit,
+	daemon.EndReasonQueueFull:     domain.EndReasonQueueLimit,
+	daemon.EndReasonCrashed:       domain.EndReasonCrashed,
+	daemon.EndReasonLogOverflow:   domain.EndReasonLogOverflow,
+	daemon.EndReasonUnhealthy:     domain.EndReasonUnhealthy,
+	daemon.EndReasonDaemonStopped: domain.EndReasonDaemonStopped,
+	daemon.EndReasonMissed:        domain.EndReasonMissed,
+	daemon.EndReasonDstSkipped:    domain.EndReasonDSTSkipped,
+}
+
+// finishedStatus is the domain status of a finished execution: its reason's
+// when known, else ok or err by isFailure (err when the daemon didn't say).
+func finishedStatus(reason daemon.EndReason, isFailure *bool) domain.ExecutionStatus {
+	if st, ok := reasonStatus[reason]; ok {
+		return st
+	}
+	if isFailure != nil && !*isFailure {
+		return domain.ExecutionStatusOK
+	}
+	return domain.ExecutionStatusErr
+}
