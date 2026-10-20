@@ -116,3 +116,74 @@ func (w *WSConn) peekPending(id string) *pending {
 	return w.pending[id]
 }
 
+// expirePending fails the commands whose deadline passed.
+func (w *WSConn) expirePending(now time.Time) {
+	w.mu.Lock()
+	var expired []*pending
+	for id, p := range w.pending {
+		if !p.deadline.IsZero() && now.After(p.deadline) {
+			expired = append(expired, p)
+			delete(w.pending, id)
+		}
+	}
+	w.mu.Unlock()
+	for _, p := range expired {
+		p.finish(nil, ErrCommandTimeout)
+	}
+}
+
+// failPending fails every waiting command and refuses new ones: the
+// connection is gone.
+func (w *WSConn) failPending() {
+	w.mu.Lock()
+	all := w.pending
+	w.pending = nil
+	w.mu.Unlock()
+	for _, p := range all {
+		p.finish(nil, ErrConnectionClosed)
+	}
+}
+
+func (p *pending) finish(data json.RawMessage, err error) {
+	if p.onResult != nil {
+		p.onResult(data, err)
+	}
+}
+
+// resolve hands a result frame to the command it answers. A result for an
+// unknown command (timed out already, or never sent) is dropped.
+func (s *Server) resolve(conn *WSConn, env daemon.Envelope) {
+	p := conn.takePending(env.ReplyTo)
+	if p == nil {
+		s.logger.Debug("wsserver: result for an unknown command", "connId", conn.ID, "replyTo", env.ReplyTo)
+		return
+	}
+	if env.Error != nil {
+		if s.metrics != nil {
+			s.metrics.HubDaemonErrors.WithLabelValues(metrics.NormalizeDaemonErrorCode(string(env.Error.Code))).Inc()
+		}
+		p.finish(nil, env.Error)
+		return
+	}
+	p.finish(env.Data, nil)
+}
+
+// stream hands a frame carrying replyTo (log:lines) to its command.
+func (s *Server) stream(conn *WSConn, env daemon.Envelope) {
+	p := conn.peekPending(env.ReplyTo)
+	if p == nil || p.onFrame == nil {
+		s.logger.Debug("wsserver: stream frame for an unknown command", "connId", conn.ID, "type", env.Type, "replyTo", env.ReplyTo)
+		return
+	}
+	p.onFrame(env.Type, env.Data)
+}
+
+// unsupported answers a daemon command the station can't act on.
+func (s *Server) unsupported(conn *WSConn, env daemon.Envelope, why string) {
+	_ = s.Reply(conn.ID, env.ID, nil, Refusal(daemon.ErrorCodeUnsupported, why, false))
+}
+
+// Refusal is the error of a result refusing a command.
+func Refusal(code daemon.ErrorCode, message string, retryable bool) *daemon.ErrorInfo {
+	return &daemon.ErrorInfo{Code: code, Message: message, Retryable: retryable}
+}

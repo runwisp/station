@@ -1,0 +1,112 @@
+package wsserver
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/coder/websocket"
+	"github.com/oklog/ulid/v2"
+
+	"github.com/runwisp/station-backend/internal/auth/runnertoken"
+	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/wire"
+	"github.com/runwisp/station-backend/internal/protocol/daemon"
+)
+
+const subprotocol = daemon.Subprotocol
+
+// maxHelloBytes caps the hello, whatever MaxFrameBytes is: the protocol
+// promises a daemon 1 MiB for it (identity plus an inventory of at most 4096
+// runs at ~60 bytes each).
+const maxHelloBytes = 1 << 20
+
+// typeHello is the InboundFrame type the hello is forwarded under once its
+// connection is registered (for the inventory it carries).
+const typeHello = daemon.TypeHello
+
+// Retry delays the goodbyes ask for. A daemon adds jitter to each, and waits
+// a random part of drainRetryAfter, so a fleet spreads out.
+const (
+	overloadedRetryAfter = 5_000
+	drainRetryAfter      = 2_000
+	duplicateRetryAfter  = 30_000
+)
+
+// handshake reads the daemon's hello, authenticates it and builds its
+// connection. ok=false means the socket was refused (goodbye sent and
+// closed). tasksKnown is welcome.tasksHashKnown.
+func (s *Server) handshake(ctx context.Context, c *websocket.Conn, r *http.Request) (conn *WSConn, tasksKnown, ok bool) {
+	if c.Subprotocol() != subprotocol {
+		_ = c.Close(websocket.StatusPolicyViolation, "unsupported protocol")
+		return nil, false, false
+	}
+	token, err := runnertoken.FromAuthorization(r.Header.Get("Authorization"))
+	if err != nil {
+		s.refuse(ctx, c, daemon.Goodbye{Code: daemon.GoodbyeCodeUnauthorized, Message: "missing or malformed runner token"})
+		return nil, false, false
+	}
+	// The token is checked before a byte of the hello is read. Reading
+	// buffers the whole (decompressed) message, so an unauthenticated socket
+	// could otherwise hold ~1 MiB of station memory for the hello timeout
+	// from a ~1 KB deflated, never-finished frame, and enough of them take
+	// the station down. Its token arrives in the upgrade's header, so a
+	// stranger now costs one auth check and no read.
+	reply, err := s.authenticate(ctx, token, r)
+	if gb, refused := authGoodbye(reply, err); refused {
+		if err != nil {
+			s.logger.Warn("ws auth: request error", "err", err)
+		}
+		s.refuse(ctx, c, gb)
+		return nil, false, false
+	}
+	// The hello still gets its own cap rather than the session frames'.
+	c.SetReadLimit(maxHelloBytes)
+	hello, raw, err := s.readHello(ctx, c)
+	if err != nil {
+		s.logger.Info("wsserver: no usable hello", "err", err)
+		gb := daemon.Goodbye{Code: daemon.GoodbyeCodeProtocolError, Message: err.Error(), Retry: true, RetryAfterMs: overloadedRetryAfter}
+		if errors.Is(err, errReadBudget) {
+			gb = overloaded(errReadBudget.Error())
+		}
+		s.refuse(ctx, c, gb)
+		return nil, false, false
+	}
+	c.SetReadLimit(int64(s.session.MaxFrameBytes))
+	conn = s.buildConn(c, reply, hello, r)
+	conn.tokenHash = runnertoken.Hash(token)
+	conn.hello = raw
+	return conn, s.tasksHashKnown(ctx, conn, hello.TasksHash), true
+}
+
+// readHello reads the first frame, which must be a hello naming its install.
+// A read that times out closes the socket (the WebSocket library's rule), so
+// a peer that never says hello gets no goodbye, just the close.
+func (s *Server) readHello(ctx context.Context, c *websocket.Conn) (daemon.Hello, json.RawMessage, error) {
+	rctx, cancel := context.WithTimeout(ctx, s.helloTimeout)
+	defer cancel()
+	typ, data, held, err := s.readFrame(rctx, c)
+	if err != nil {
+		return daemon.Hello{}, nil, fmt.Errorf("read hello: %w", err)
+	}
+	// What is kept of the hello is a copy (json.RawMessage copies).
+	defer s.readBudget.Release(held)
+	var env daemon.Envelope
+	if typ != websocket.MessageText || json.Unmarshal(data, &env) != nil || env.Type != daemon.TypeHello {
+		return daemon.Hello{}, nil, errors.New("the first frame must be a hello")
+	}
+	var hello daemon.Hello
+	if err := json.Unmarshal(env.Data, &hello); err != nil {
+		return daemon.Hello{}, nil, fmt.Errorf("decode hello: %w", err)
+	}
+	if hello.InstanceID == "" || len(hello.InstanceID) > maxInstanceIDLen {
+		return daemon.Hello{}, nil, errors.New("hello has no usable instanceId")
+	}
+	if identitySize(hello.Agent, hello.Features) > maxIdentityBytes {
+		return daemon.Hello{}, nil, errors.New("hello's agent info and features are too large")
+	}
+	return hello, env.Data, nil
+}
+

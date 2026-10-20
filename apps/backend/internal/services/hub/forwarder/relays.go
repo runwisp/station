@@ -182,3 +182,67 @@ func (f *Forwarder) answer(frame wsserver.InboundFrame, data any, failure *daemo
 	}
 }
 
+// runnerTask flattens a v1 task definition for the API. Zero numbers are
+// "not set" on the wire, so they stay nil here.
+func runnerTask(t daemon.TaskDefinition) msg.RunnerTask {
+	rt := msg.RunnerTask{
+		Name:           t.Name,
+		Kind:           string(t.Kind),
+		Group:          t.Group,
+		Description:    t.Description,
+		Enabled:        true, // a daemon's tasks have no disabled state
+		Script:         daemon.StoredScript(t.Spec),
+		Timeout:        positive(t.TimeoutMs),
+		MaxConcurrent:  positive(t.MaxConcurrent),
+		OnOverlap:      string(t.OnOverlap),
+		RestartPolicy:  string(t.RestartPolicy),
+		MaxRetries:     positive(t.MaxRetries),
+		RetryDelay:     t.RetryDelayMs,
+		RetryBackoff:   string(t.RetryBackoff),
+		Jitter:         t.JitterMs,
+		CatchUp:        string(t.CatchUp),
+		MaxCatchUpRuns: positive(t.MaxCatchUpRuns),
+	}
+	if o := t.Options; o != nil {
+		rt.Env = o.Env
+		rt.GracefulStop = o.GracefulStopMs
+		if o.LogMaxBytes > 0 {
+			size := o.LogMaxBytes
+			rt.LogMaxSize = &size
+		}
+		rt.LogOnFull = string(o.LogOnFull)
+	}
+	for _, s := range t.Schedules {
+		rt.Schedules = append(rt.Schedules, msg.RunnerTaskSchedule{Cron: s.Cron, Timezone: s.Timezone, Enabled: s.Enabled})
+	}
+	if len(t.Params) > 0 {
+		rt.Params = make(map[string]msg.RunnerTaskParam, len(t.Params))
+		for name, p := range t.Params {
+			if p == nil {
+				continue
+			}
+			rt.Params[name] = msg.RunnerTaskParam{
+				Kind: string(p.Kind), Type: string(p.Type), Required: p.Required, Default: p.Default,
+				Choices: p.Choices, AllowCustom: p.AllowCustom, Description: p.Description,
+			}
+		}
+	}
+	if c := t.Compose; c != nil {
+		rt.ComposeService = c.Service
+	}
+	if s := t.Service; s != nil {
+		rt.Instances = positive(s.Instances)
+		rt.Autostart = &t.Autostart
+		rt.RestartDelay = s.RestartDelayMs
+		rt.RestartBackoff = string(s.RestartBackoff)
+		rt.BackoffResetAfter = s.BackoffResetAfterMs
+	}
+	return rt
+}
+
+func positive(v int) *int {
+	if v <= 0 {
+		return nil
+	}
+	return &v
+}
