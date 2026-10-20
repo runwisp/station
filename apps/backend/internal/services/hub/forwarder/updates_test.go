@@ -1,0 +1,138 @@
+package forwarder
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/runwisp/station-backend/internal/platform/ptr"
+
+	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/logobject"
+	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/protocol/daemon"
+	"github.com/runwisp/station-backend/internal/services/hub/wsserver"
+)
+
+func finished(reason daemon.EndReason, isFailure *bool) daemon.ExecutionUpdate {
+	return daemon.ExecutionUpdate{Seq: 7, ExecutionID: "exe-1", Status: daemon.ExecutionStatusFinished, Reason: reason, IsFailure: isFailure}
+}
+
+func onlyEvent(t *testing.T, pub *recPublisher) msg.ExecutionUpdateEvent {
+	t.Helper()
+	calls := pub.snapshot()
+	if len(calls) == 0 {
+		t.Fatal("nothing published")
+	}
+	ev, ok := calls[0].payload.(msg.ExecutionUpdateEvent)
+	if !ok {
+		t.Fatalf("payload %T", calls[0].payload)
+	}
+	return ev
+}
+
+func TestExecutionUpdate_ReasonMapping(t *testing.T) {
+	cases := []struct {
+		reason    daemon.EndReason
+		isFailure *bool
+		want      domain.ExecutionStatus
+	}{
+		{"succeeded", new(false), domain.ExecutionStatusOK},
+		{"failed", new(true), domain.ExecutionStatusErr},
+		{"stopped", new(true), domain.ExecutionStatusStopped},
+		{"timeout", new(true), domain.ExecutionStatusTimeout},
+		{"skipped", new(false), domain.ExecutionStatusSkip},
+		{"dst_skipped", new(false), domain.ExecutionStatusSkip},
+		// Reasons with no status of their own, and ones this build has
+		// never heard of, fall back to isFailure.
+		{"crashed", new(true), domain.ExecutionStatusErr},
+		{"log_overflow", new(false), domain.ExecutionStatusOK},
+		{"brand_new_reason", new(false), domain.ExecutionStatusOK},
+		{"brand_new_reason", new(true), domain.ExecutionStatusErr},
+		{"brand_new_reason", nil, domain.ExecutionStatusErr},
+	}
+	for _, tc := range cases {
+		pub := &recPublisher{}
+		f := newForwarder(newSender(nil), pub)
+		if err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", finished(tc.reason, tc.isFailure))); !errors.Is(err, wsserver.ErrAwaitApply) {
+			t.Fatalf("%s: %v", tc.reason, err)
+		}
+		if ev := onlyEvent(t, pub); ev.Status != string(tc.want) || ptr.Deref(ev.IsFailure) != ptr.Deref(tc.isFailure) {
+			t.Errorf("%s/%v: status %q, want %q", tc.reason, ptr.Deref(tc.isFailure), ev.Status, tc.want)
+		}
+	}
+}
+
+// The daemon reasons that explain a run are kept as its end reason; plain
+// outcomes and unknown reasons leave it empty (it is a bounded metric label).
+func TestExecutionUpdate_EndReason(t *testing.T) {
+	cases := map[daemon.EndReason]domain.EndReason{
+		"start_failed":     domain.EndReasonStartFailed,
+		"skipped":          domain.EndReasonConcurrencyLimit,
+		"queue_full":       domain.EndReasonQueueLimit,
+		"crashed":          domain.EndReasonCrashed,
+		"log_overflow":     domain.EndReasonLogOverflow,
+		"unhealthy":        domain.EndReasonUnhealthy,
+		"daemon_stopped":   domain.EndReasonDaemonStopped,
+		"missed":           domain.EndReasonMissed,
+		"dst_skipped":      domain.EndReasonDSTSkipped,
+		"failed":           "",
+		"stopped":          "",
+		"brand_new_reason": "",
+	}
+	for reason, want := range cases {
+		pub := &recPublisher{}
+		f := newForwarder(newSender(nil), pub)
+		_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", finished(reason, new(true))))
+		if got := onlyEvent(t, pub).EndReason; got != string(want) {
+			t.Errorf("%s: endReason %q, want %q", reason, got, want)
+		}
+	}
+}
+
+func TestExecutionUpdate_FinishedCarriesReport(t *testing.T) {
+	pub := &recPublisher{}
+	queue := &recPublisher{}
+	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: discardLogger()})
+	start, end := time.Unix(100, 0).UTC(), time.Unix(160, 0).UTC()
+	up := finished("failed", new(true))
+	up.StartedAt, up.FinishedAt, up.ExitCode = start.UnixMilli(), end.UnixMilli(), new(3)
+	up.Usage = &daemon.ExecutionUsage{PeakMemoryBytes: new(int64(1024)), CpuTimeMs: new(int64(50))}
+	key := logobject.LogObjectKey("org-1", "exe-1", start)
+	up.Log = &daemon.LogArchive{Key: key, Bytes: 99, Chunks: new(2)}
+
+	// Queued for the state writer: the daemon is acked once it's applied.
+	if err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up)); !errors.Is(err, wsserver.ErrAwaitApply) {
+		t.Fatalf("err = %v, want ErrAwaitApply", err)
+	}
+	ev := onlyEvent(t, pub)
+	if ev.Status != "err" || *ev.ExitCode != 3 || !ev.StartedAt.Equal(start) || !ev.FinishedAt.Equal(end) ||
+		*ev.PeakMemoryBytes != 1024 || *ev.CPUTimeMs != 50 || ev.LogPath != key ||
+		ev.LogSize != 99 || *ev.LogChunks != 2 || ev.RunnerID != "rnr-1" {
+		t.Fatalf("event = %+v", ev)
+	}
+	calls := queue.snapshot()
+	if len(calls) != 1 || calls[0].topic != msg.TopicExecutionReport("org-1") {
+		t.Fatalf("queued = %+v", calls)
+	}
+	if q, _ := calls[0].payload.(msg.ExecutionUpdateEvent); q.ConnectionID != "c-1" || q.Seq != 7 {
+		t.Fatalf("queued report names %q/%d, want c-1/7", q.ConnectionID, q.Seq)
+	}
+}
+
+// An update without a seq is never sent by a real daemon, so it reaches
+// neither path to the state writer every org shares.
+func TestExecutionUpdate_UnsequencedDropped(t *testing.T) {
+	pub, queue := &recPublisher{}, &recPublisher{}
+	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: discardLogger()})
+	up := finished("succeeded", new(false))
+	up.Seq = 0
+	if err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up)); err != nil {
+		t.Fatalf("err = %v, want nil", err)
+	}
+	if n := len(pub.snapshot()) + len(queue.snapshot()); n != 0 {
+		t.Fatalf("published %d times", n)
+	}
+}
+

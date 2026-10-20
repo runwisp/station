@@ -120,3 +120,84 @@ const (
 	sendRetryDelay = 50 * time.Millisecond
 )
 
+// serviceApply maps the flat ServiceApplyCmd onto service:apply. TaskID is
+// the station task ULID, which the daemon reports the service under. Every knob
+// past Instances is sent only when set, so an omitted one leaves the daemon
+// default (a runwisp.toml service's own value). A spec requires its exec feature.
+func serviceApply(cmd msg.ServiceApplyCmd) wsserver.Command {
+	apply := daemon.ServiceApply{
+		TaskID: cmd.TaskID,
+		Spec:   nullIfEmpty(daemon.WireSpec(cmd.Script)),
+		Settings: &daemon.ServiceSettings{
+			Instances:           cmd.Instances,
+			RestartDelayMs:      cmd.RestartDelay,
+			BackoffResetAfterMs: cmd.BackoffResetAfter,
+		},
+		Options: runOptions(cmd.Env, cmd.GracefulStop, cmd.LogMaxSize, cmd.LogOnFull, cmd.Failures),
+		State:   daemon.DesiredStateStopped,
+	}
+	if cmd.Running {
+		apply.State = daemon.DesiredStateRunning
+	}
+	if rb := daemon.Backoff(cmd.RestartBackoff); slices.Contains(daemon.BackoffValues, rb) {
+		apply.Settings.RestartBackoff = rb
+	}
+	c := wsserver.Command{Type: daemon.TypeServiceApply, Data: apply}
+	if feature := daemon.SpecFeature(apply.Spec); feature != "" {
+		c.Requires = []string{feature}
+	}
+	return c
+}
+
+// runOptions assembles the per-run knobs, nil when none is set.
+func runOptions(env map[string]string, gracefulStop *int, logMaxSize *int64, logOnFull string, failures []string) *daemon.RunOptions {
+	o := &daemon.RunOptions{
+		Env:            env,
+		GracefulStopMs: gracefulStop,
+		LogMaxBytes:    max(ptr.Deref(logMaxSize), 0),
+		LogOnFull:      daemon.LogOnFull(logOnFull),
+		Failures:       failures,
+	}
+	if len(o.Env) == 0 && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" && len(o.Failures) == 0 {
+		return nil
+	}
+	return o
+}
+
+func nullIfEmpty(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	return raw
+}
+
+// handleServiceAlert publishes events.service.{orgId}.alert for a
+// service:status wsserver flagged as a transition into `fatal` or
+// `degraded`. Best-effort publish (see msg.ServiceAlertEvent).
+func (f *Forwarder) handleServiceAlert(frame wsserver.InboundFrame) {
+	var st daemon.ServiceStatus
+	if err := json.Unmarshal(frame.Data, &st); err != nil {
+		f.logger.Warn("forwarder: bad service:status", "connId", frame.ConnectionID, "err", err)
+		return
+	}
+	ev := msg.ServiceAlertEvent{
+		OrgID:    frame.OrgID,
+		RunnerID: frame.RunnerID,
+		TaskID:   st.TaskID,
+		State:    string(st.State),
+		At:       f.clock.Now().UnixMilli(),
+	}
+	// The exit code of an instance that is down: the fatal one, or for a
+	// degraded service one that is restarting.
+	for _, in := range st.Instances {
+		if in.State != daemon.ServiceInstanceStateRunning && in.LastExitCode != nil {
+			ev.LastExitCode = in.LastExitCode
+			break
+		}
+	}
+	ctx, cancel := f.pubCtx()
+	defer cancel()
+	if err := f.publisher.Publish(ctx, msg.TopicServiceAlert(frame.OrgID), ev); err != nil {
+		f.logger.Warn("forwarder: publish service alert", "orgId", frame.OrgID, "taskId", ev.TaskID, "err", err)
+	}
+}

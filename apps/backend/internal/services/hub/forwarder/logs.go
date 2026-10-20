@@ -207,3 +207,141 @@ func (f *Forwarder) onSearch(cmd msg.LogSearchCmd) {
 	}
 }
 
+// A run's search keeps at most maxSearchHits hits (the REST endpoint's
+// limit ceiling) and stops on the daemon after runSearchTimeout, inside the
+// api's 5 s wait, so a slow scan still answers with where it got to.
+const (
+	maxSearchHits    = 1000
+	runSearchTimeout = 4 * time.Second
+)
+
+// runSearch is the log:search of one run's log. A plain query is one term
+// of one literal part: a substring match, case-folded unless caseSensitive.
+func runSearch(cmd msg.LogSearchCmd, limit int) daemon.LogSearch {
+	q := daemon.LogSearch{
+		CaseSensitive: cmd.CaseSensitive,
+		ExecutionID:   cmd.ExecutionID,
+		FromLine:      cmd.FromLine,
+		MaxHits:       limit,
+		TimeoutMs:     int(runSearchTimeout.Milliseconds()),
+	}
+	switch {
+	case cmd.Regex:
+		q.Regex = cmd.Query
+	case cmd.CaseSensitive:
+		q.Terms = []daemon.LogSearchTerm{literalTerm(cmd.Query)}
+	default:
+		q.Terms = []daemon.LogSearchTerm{literalTerm(strings.ToLower(cmd.Query))}
+	}
+	return q
+}
+
+// grepKey names one daemon's part of an org-wide log search.
+type grepKey struct{ requestID, connID string }
+
+// grepEntry is a many-run log:search in flight, from its command until its result or
+// the search's cancel. id is set once the command is queued. A frame or
+// result whose entry is gone (cancelled) is not forwarded: nobody listens.
+type grepEntry struct {
+	orgID, runnerID string
+	id              string
+}
+
+// grepMsg is either payload of cmd.log.grep: a LogGrepCmd, or with Cancel
+// set a LogGrepCancel, whose fields LogGrepCmd shares.
+type grepMsg struct {
+	msg.LogGrepCmd
+	Cancel bool `json:"cancel"`
+}
+
+func (f *Forwarder) onGrepMsg(m grepMsg) {
+	switch {
+	case m.RequestID == "":
+	case m.Cancel:
+		f.cancelGreps(m.RequestID, m.OrgID, m.RunnerID)
+	default:
+		f.onGrep(m.LogGrepCmd)
+	}
+}
+
+// onGrep sends a many-run log:search to the daemon the command names and forwards each
+// hits frame and the result as LogGrepEvents. A command that can't be sent
+// is answered with a Done event too, so the search never waits for it.
+func (f *Forwarder) onGrep(cmd msg.LogGrepCmd) {
+	topic := msg.TopicLogGrepEvents(cmd.RequestID)
+	done := func(ev msg.LogGrepEvent) {
+		ev.RunnerID, ev.ConnectionID, ev.Done = cmd.RunnerID, cmd.ConnectionID, true
+		f.publishResponse(topic, ev)
+	}
+	if !slices.Contains(f.sender.RunnerConns(cmd.OrgID, cmd.RunnerID), cmd.ConnectionID) {
+		done(msg.LogGrepEvent{Err: "the daemon is not connected"})
+		return
+	}
+	key := grepKey{cmd.RequestID, cmd.ConnectionID}
+	g := &grepEntry{orgID: cmd.OrgID, runnerID: cmd.RunnerID}
+	f.mu.Lock()
+	f.greps[key] = g
+	f.mu.Unlock()
+	id, err := f.sender.Command(cmd.ConnectionID, wsserver.Command{
+		Type:    daemon.TypeLogSearch,
+		Data:    buildGrep(cmd),
+		Timeout: -1, // ends with its result: done, a cap, its own timeout, or cancelled
+		OnFrame: func(typ string, data json.RawMessage) {
+			var batch daemon.LogSearchHits
+			if typ != daemon.TypeLogSearchHits || json.Unmarshal(data, &batch) != nil || !f.grepLive(key, g) {
+				return
+			}
+			f.publishResponse(topic, msg.LogGrepEvent{
+				RunnerID: cmd.RunnerID, ConnectionID: cmd.ConnectionID,
+				Hits: toGrepHits(batch.Hits), Progress: toGrepProgress(batch.Progress),
+			})
+		},
+		OnResult: func(data json.RawMessage, err error) {
+			if !f.dropGrep(key, g) {
+				return
+			}
+			var ev msg.LogGrepEvent
+			if err != nil {
+				ev.Err = err.Error()
+			} else {
+				var r daemon.LogSearchResult
+				_ = json.Unmarshal(data, &r)
+				ev.Progress, ev.Stopped = toGrepProgress(r.Progress), string(r.Stopped)
+			}
+			done(ev)
+		},
+	})
+	if err != nil {
+		f.dropGrep(key, g)
+		done(msg.LogGrepEvent{Err: err.Error()})
+		return
+	}
+	f.mu.Lock()
+	g.id = id
+	cancelled := f.greps[key] != g // or already done: a cancel is then ignored
+	f.mu.Unlock()
+	if cancelled {
+		f.cancel(cmd.ConnectionID, id)
+	}
+}
+
+// cancelGreps ends the runner's greps of a search: each daemon gets
+// cancel, and their entries go so later frames are dropped.
+func (f *Forwarder) cancelGreps(requestID, orgID, runnerID string) {
+	type target struct{ connID, id string }
+	var targets []target
+	f.mu.Lock()
+	for k, g := range f.greps {
+		if k.requestID == requestID && g.orgID == orgID && g.runnerID == runnerID {
+			delete(f.greps, k)
+			targets = append(targets, target{k.connID, g.id})
+		}
+	}
+	f.mu.Unlock()
+	for _, t := range targets {
+		if t.id != "" { // else onGrep sends it once the id is known
+			f.cancel(t.connID, t.id)
+		}
+	}
+}
+

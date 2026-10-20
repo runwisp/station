@@ -263,3 +263,118 @@ func (r *Router) stopBytes(data []byte) error {
 		return nil
 	}
 
+	conns := r.sender.RunnerConns(cmd.OrgID, cmd.RunnerID)
+	if len(conns) == 0 {
+		// NAK so the queue redelivers: the daemon keeps its runs across a
+		// reconnect, and dropping the stop now would leave the run going. If
+		// it never comes back, the stop deadline ends the row.
+		r.logger.Info("router: stop deferred (runner not connected)",
+			"orgId", cmd.OrgID, "runnerId", cmd.RunnerID, "executionId", cmd.ExecutionID)
+		return fmt.Errorf("router: runner %s/%s not connected", cmd.OrgID, cmd.RunnerID)
+	}
+	connID, ok := stopTarget(cmd, conns)
+	if !ok {
+		r.logger.Info("router: stop drop (connection gone)",
+			"orgId", cmd.OrgID, "runnerId", cmd.RunnerID, "connId", cmd.ConnectionID,
+			"executionId", cmd.ExecutionID)
+		return nil
+	}
+
+	if _, err := r.sender.Command(connID, wsserver.Command{
+		Type:     daemon.TypeExecutionStop,
+		Data:     daemon.ExecutionStop{ExecutionID: cmd.ExecutionID},
+		OnResult: func(_ json.RawMessage, err error) { r.stopResult(cmd, connID, err) },
+	}); err != nil {
+		r.logger.Warn("router: stop send failed",
+			"connId", connID, "executionId", cmd.ExecutionID, "err", err)
+		// A full send buffer is transient: NAK so the queue redelivers. The
+		// stop is sent once, and acking it here would leave the run going
+		// while the stop deadline frees its slot.
+		if errors.Is(err, wsserver.ErrSendBufferFull) {
+			return err
+		}
+	}
+	return nil
+}
+
+// stopTarget picks the connection a stop goes to among the runner's live
+// connections (newest first): the one the command names, or the newest when it
+// names none. A named connection that is gone still gets the stop through the
+// runner's only connection, if it has exactly one: a daemon keeps its runs
+// across a reconnect, so a lone connection is almost always the same daemon
+// and dropping the stop would leave the run going. With several, a guess could
+// reach a daemon that never had the execution, so the stop is dropped and the
+// stop deadline reconciles the row.
+func stopTarget(cmd msg.ExecutionStopCmd, conns []string) (string, bool) {
+	switch {
+	case cmd.ConnectionID != "" && slices.Contains(conns, cmd.ConnectionID):
+		return cmd.ConnectionID, true
+	case cmd.ConnectionID == "" && len(conns) > 0, len(conns) == 1:
+		return conns[0], true
+	default:
+		return "", false
+	}
+}
+
+// buildDispatch maps an ExecutionDispatchCmd to execution:dispatch. Script
+// is the task's script as stored, sent as its wire spec. Timeout always goes:
+// 0 is no timeout, over a runwisp.toml task's own too, so an override to none
+// holds. TriggeredBy is station bookkeeping the daemon doesn't need. No notAfter: a dispatch has no
+// natural deadline past the ack-deadline sweep, which re-dispatches what was
+// never accepted.
+func buildDispatch(cmd msg.ExecutionDispatchCmd) daemon.ExecutionDispatch {
+	inputs := cmd.InputValues
+	if inputs == nil {
+		inputs = map[string]string{}
+	}
+	return daemon.ExecutionDispatch{
+		ExecutionID: cmd.ExecutionID,
+		TaskID:      cmd.TaskID,
+		Spec:        daemon.WireSpec(cmd.Script),
+		Inputs:      inputs,
+		TimeoutMs:   max(cmd.Timeout, 0),
+		Options:     buildOptions(cmd),
+		LogUpload:   logUpload(cmd.LogStorage),
+	}
+}
+
+// logUpload is what the daemon uploads of a run's log kept in storage s.
+func logUpload(s domain.LogStorage) daemon.LogUpload {
+	switch s {
+	case domain.LogStorageStream:
+		return daemon.LogUploadStream
+	case domain.LogStorageRunner:
+		return daemon.LogUploadNone
+	default:
+		return daemon.LogUploadArchive
+	}
+}
+
+// buildOptions assembles the optional per-run knobs, nil when none is set.
+func buildOptions(cmd msg.ExecutionDispatchCmd) *daemon.RunOptions {
+	o := &daemon.RunOptions{Env: cmd.Env, Failures: cmd.Failures}
+	if cmd.GracefulStop != nil && *cmd.GracefulStop >= 0 {
+		o.GracefulStopMs = cmd.GracefulStop
+	}
+	if cmd.LogMaxSize != nil && *cmd.LogMaxSize > 0 {
+		o.LogMaxBytes = *cmd.LogMaxSize
+	}
+	if onFull := daemon.LogOnFull(cmd.LogOnFull); slices.Contains(daemon.LogOnFullValues, onFull) {
+		o.LogOnFull = onFull
+	}
+	if len(o.Env) == 0 && len(o.Failures) == 0 && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" {
+		return nil
+	}
+	return o
+}
+
+// clip cuts s to at most n bytes without splitting a UTF-8 sequence.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
