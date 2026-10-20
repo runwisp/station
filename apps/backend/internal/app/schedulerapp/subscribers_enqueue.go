@@ -138,3 +138,30 @@ func handleEnqueue(ctx context.Context, data []byte, repos worker.RepoFactory, w
 	return nil
 }
 
+// recordQueueLimitSkip keeps a row for a run the queue cap dropped whose ID
+// the API already handed out (a manual or bulk run), ended skipped with
+// queue-limit, so the dashboard's run page shows why instead of a 404.
+// dispatch_after is pushed out so no cycle can dispatch the row in the
+// moment it is pending; a failed skip is retried by redelivery up to the
+// dedup lookup, which then finds the row and stops, leaving it pending for an
+// hour (one run over the cap, the rare cost of a failed write).
+func recordQueueLimitSkip(ctx context.Context, bundle worker.OrgRepos, exec domain.Execution, task domain.Task, now time.Time, logger *slog.Logger) error {
+	later := now.Add(time.Hour)
+	exec.DispatchAfter = &later
+	if _, err := bundle.Inserter.Insert(ctx, exec, task); err != nil {
+		if errors.Is(err, core.ErrConflict) {
+			return nil
+		}
+		return fmt.Errorf("insert queue-limit skip: %w", err)
+	}
+	reason := domain.EndReasonQueueLimit
+	rows, err := bundle.Executions.MarkPendingTerminal(ctx, exec.ID, domain.ExecutionStatusSkip, reason, now, now)
+	if err != nil {
+		return fmt.Errorf("mark queue-limit skip: %w", err)
+	}
+	if rows == 1 {
+		terminalize.RecordEvent(ctx, logger, bundle.Executions, exec.ID, now, domain.ExecutionEventSkipped,
+			domain.EventDetail("endReason", string(reason)))
+	}
+	return nil
+}

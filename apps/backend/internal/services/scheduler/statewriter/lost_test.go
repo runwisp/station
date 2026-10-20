@@ -140,3 +140,58 @@ func (r *testExecRepo) StopLostExecution(_ context.Context, id string, _ time.Ti
 	return 1, nil
 }
 
+// A user stops a run the disconnect consumer crashed, whose runner may still
+// be running it: the row takes the stopped/abandoned guess, the crash's retry
+// is skipped and the stop goes to the runner over the row's connection.
+func TestHandle_StoppingConnectionLostSendsStop(t *testing.T) {
+	exec := crashedParentWithRetry()
+	conn := "c1"
+	exec.parent.RunnerConnectionID = &conn
+	stops := &recPub{}
+	w := newStopWriter(exec, &multiTaskRepo{}, &testTriggerRepo{}, stops, &recPub{}, &recPub{})
+	stop := msg.ExecutionUpdateEvent{OrgID: "org1", ExecutionID: "p1", Status: string(domain.ExecutionStatusStopping)}
+	if err := w.handle(context.Background(), stop); err != nil {
+		t.Fatal(err)
+	}
+	if exec.parent.Status != domain.ExecutionStatusStopped || exec.parent.EndReason == nil || *exec.parent.EndReason != domain.EndReasonAbandoned {
+		t.Fatalf("parent = %s/%v, want stopped/abandoned", exec.parent.Status, exec.parent.EndReason)
+	}
+	if len(stops.payloads) != 1 {
+		t.Fatalf("stop cmds = %d, want 1", len(stops.payloads))
+	}
+	if cmd := stops.payloads[0].(msg.ExecutionStopCmd); cmd.ExecutionID != "p1" || cmd.ConnectionID != "c1" || cmd.RunnerID != "r1" {
+		t.Errorf("stop cmd = %+v", cmd)
+	}
+	superseded := false
+	for _, s := range exec.skipped {
+		superseded = superseded || (s.id == "p1-retry" && s.reason == domain.EndReasonSuperseded)
+	}
+	if !superseded {
+		t.Errorf("skipped = %+v, want the retry superseded", exec.skipped)
+	}
+
+	// A second stop finds a stopped row: nothing more is sent.
+	if err := w.handle(context.Background(), stop); err != nil {
+		t.Fatal(err)
+	}
+	if len(stops.payloads) != 1 {
+		t.Errorf("stop cmds after a repeat = %d, want 1", len(stops.payloads))
+	}
+}
+
+// Both copies of the stop intent (queued report, best-effort event) can load
+// the crashed row before either moves it: only one sends the stop.
+func TestStopLost_RacingCopiesSendOnce(t *testing.T) {
+	exec := crashedParentWithRetry()
+	snapshot := exec.parent
+	stops := &recPub{}
+	w := newStopWriter(exec, &multiTaskRepo{}, &testTriggerRepo{}, stops, &recPub{}, &recPub{})
+	for range 2 {
+		if err := w.stopLost(context.Background(), exec, "org1", snapshot, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(stops.payloads) != 1 {
+		t.Errorf("stop cmds = %d, want 1", len(stops.payloads))
+	}
+}

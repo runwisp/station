@@ -107,3 +107,61 @@ func TestServer_DegradedHeldThroughStartupGrace(t *testing.T) {
 	}
 }
 
+// A status whose task name, state or frame is oversized is dropped, and an
+// instance carrying a malformed run ID is left out.
+func TestServer_ServiceStatusSizeBounded(t *testing.T) {
+	srv, reg, _ := alertHarness(timex.System())
+	conn := &WSConn{ID: "c1", OrgID: "org-1", RunnerID: "rnr-1", ConnectedAt: time.Now()}
+	long := strings.Repeat("x", maxServiceFieldLen+1)
+	for _, f := range [][]byte{
+		statusFrame(long, "running"),
+		statusFrame("svc", long),
+		fmt.Appendf(nil, `{"type":"service:status","data":{"taskId":"svc","state":"running","pad":%q}}`, strings.Repeat("x", maxServiceStatusBytes)),
+	} {
+		srv.handleFrame(context.Background(), conn, f)
+	}
+	if len(reg.svcStatus) != 0 {
+		t.Fatalf("recorded oversized statuses: %d", len(reg.svcStatus))
+	}
+	srv.handleFrame(context.Background(), conn, []byte(`{"type":"service:status","data":{"taskId":"svc","state":"running","instances":[{"index":0,"state":"running","executionId":"../x"},{"index":1,"state":"restarting","executionId":"01JH8Z6Q4V3N2M1K0P9R8S7T6W"}]}}`))
+	if len(reg.svcStatus) != 1 || len(reg.svcStatus[0].Instances) != 1 || reg.svcStatus[0].Instances[0].Index != 1 {
+		t.Fatalf("recorded %+v, want only instance 1", reg.svcStatus)
+	}
+	// The counts come from every instance reported, the dropped one included.
+	if st := reg.svcStatus[0]; st.DesiredInstances != 2 || st.RunningInstances != 1 {
+		t.Fatalf("counts = %d desired, %d running; want 2, 1", st.DesiredInstances, st.RunningInstances)
+	}
+}
+
+// A daemon flipping services in and out of fatal can't queue notifications
+// faster than maxAlertsPerMinute per connection.
+func TestServer_ServiceAlertsCappedPerConnection(t *testing.T) {
+	clock := timex.NewFakeAt(time.UnixMilli(1_700_000_000_000))
+	srv, _, forwarded := alertHarness(clock)
+	conn := &WSConn{ID: "c1", OrgID: "org-1", RunnerID: "rnr-1", ConnectedAt: clock.Now()}
+	for round := range 3 {
+		for i := range maxAlertsPerMinute * 2 {
+			task := fmt.Sprintf("svc-%d", i)
+			srv.handleFrame(context.Background(), conn, statusFrame(task, "running"))
+			srv.handleFrame(context.Background(), conn, statusFrame(task, "fatal"))
+		}
+		if want := maxAlertsPerMinute * (round + 1); len(*forwarded) != want {
+			t.Fatalf("round %d: forwarded %d alerts, want %d", round, len(*forwarded), want)
+		}
+		clock.Advance(time.Minute)
+	}
+}
+
+// A removed service is forgotten on the connection: it's recorded as removed,
+// raises no alert, and coming back fatal is a first sighting again.
+func TestServer_ServiceRemovedForgotten(t *testing.T) {
+	clock := timex.NewFakeAt(time.UnixMilli(1_700_000_000_000))
+	srv, reg, forwarded := alertHarness(clock)
+	conn := &WSConn{ID: "c1", OrgID: "org-1", RunnerID: "rnr-1", ConnectedAt: clock.Now()}
+	for _, f := range [][]byte{statusFrame("B", "running"), statusFrame("B", "removed"), statusFrame("B", "fatal")} {
+		srv.handleFrame(context.Background(), conn, f)
+	}
+	if len(*forwarded) != 0 || len(conn.serviceStates) != 1 || reg.svcStatus[1].State != "removed" {
+		t.Fatalf("forwarded %v, states %v, recorded %+v", *forwarded, conn.serviceStates, reg.svcStatus)
+	}
+}
