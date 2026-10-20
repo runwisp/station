@@ -188,3 +188,142 @@ func (w *Writer) Subscribe(ctx context.Context, bus core.Subscriber) error {
 	})
 }
 
+// HandleReport applies one queued report from the cmd.execution.report.>
+// consumer: a running, stopping or terminal update (see
+// msg.TopicExecutionReport for who publishes which). It is the same apply the
+// best-effort events.execution.*.update path runs, and every one of them is a
+// guarded UPDATE (running: status='dispatched'; stopping: pending, then
+// dispatched/running; terminal: still active), so consuming both the (lossy,
+// fast) event and this (queued) copy converges: whichever lands first writes,
+// the other is a no-op.
+//
+// Returns nil to ACK (handled, or a no-op the redelivery can't improve:
+// malformed payload, a row that already moved on); a non-nil error to NAK so
+// the queue redelivers a transient DB failure (MaxDeliver caps the loop).
+// Takes raw bytes rather than a queue message so the consumer (schedulerapp)
+// owns the ack/nak.
+func (w *Writer) HandleReport(ctx context.Context, data []byte) error {
+	var ev msg.ExecutionUpdateEvent
+	if err := wire.Decode(data, &ev); err != nil {
+		// Poison payload: redelivery won't fix it. Drop (ack).
+		w.logger.Warn("statewriter: drop malformed queued report", "err", err)
+		return nil
+	}
+	// Acks never ride the queue (the ack deadline sweep covers a lost one),
+	// and nothing else is a valid report: ack and drop it rather than run
+	// state machinery off a payload no producer sends.
+	status := domain.ExecutionStatus(ev.Status)
+	if ev.DaemonAck || (status != domain.ExecutionStatusRunning && status != domain.ExecutionStatusStopping && !status.IsTerminal()) {
+		w.logger.Warn("statewriter: drop unexpected queued report",
+			"orgId", ev.OrgID, "executionId", ev.ExecutionID, "status", ev.Status, "daemonAck", ev.DaemonAck)
+		return nil
+	}
+	return w.handle(ctx, ev)
+}
+
+func (w *Writer) handle(ctx context.Context, ev msg.ExecutionUpdateEvent) error {
+	if ev.OrgID == "" || ev.ExecutionID == "" {
+		return fmt.Errorf("statewriter: missing org or execution id")
+	}
+	if ev.Reconciled {
+		// Synthesized by a scheduler-side reconciler after it already
+		// committed the transition: consuming it again would just lose the
+		// guarded-UPDATE race. It exists for SSE viewers only.
+		return nil
+	}
+
+	now := w.clock.Now()
+	if ev.Service != nil && !ev.DaemonAck {
+		if err := w.recordServiceRun(ctx, ev, now); err != nil {
+			return err
+		}
+	}
+	status := domain.ExecutionStatus(ev.Status)
+	switch {
+	case ev.DaemonAck:
+		return w.applyAck(ctx, ev, now)
+	case status == domain.ExecutionStatusRunning:
+		return w.applyRunning(ctx, ev, now)
+	case status == domain.ExecutionStatusStopping:
+		return w.applyStopping(ctx, ev, now)
+	case status.IsTerminal():
+		return w.applyTerminal(ctx, ev, now)
+	default:
+		w.logger.Warn("statewriter: drop update with unknown status",
+			"orgId", ev.OrgID, "executionId", ev.ExecutionID, "status", ev.Status)
+		return nil
+	}
+}
+
+// withExecRepo opens the per-org execution repo, runs fn against it, and
+// closes it: the open / err-wrap / defer-close idiom every single-repo apply
+// path shares. Terminal paths use finishTerminal instead.
+func (w *Writer) withExecRepo(ctx context.Context, orgID string, fn func(ExecutionRepo) error) error {
+	r, closeFn, err := w.repos.OpenWriter(ctx, orgID)
+	defer closeFn()
+	if err != nil {
+		return fmt.Errorf("open org db: %w", err)
+	}
+	return fn(r.Executions)
+}
+
+// applyAck records the daemon's ok dispatch result: clears the ack deadline so
+// the sweep stops counting down. The expected_terminal_by reaper remains the
+// backstop for an acked execution that never starts.
+func (w *Writer) applyAck(ctx context.Context, ev msg.ExecutionUpdateEvent, now time.Time) error {
+	return w.withExecRepo(ctx, ev.OrgID, func(execs ExecutionRepo) error {
+		rows, err := execs.MarkExecutionAcked(ctx, ev.ExecutionID, ev.RunnerID, now, now)
+		if err != nil {
+			return fmt.Errorf("mark acked: %w", err)
+		}
+		if rows == 0 {
+			// Late or duplicate ack: the row already started or terminalized
+			// (or another runner's frame named it).
+			w.logger.Debug("statewriter: ack ignored (row moved on)",
+				"orgId", ev.OrgID, "executionId", ev.ExecutionID)
+			return nil
+		}
+		// No daemon-acked timeline write: the API synthesizes it from
+		// daemon_acked_at (dispatchmgmt.withRowEvents).
+		return nil
+	})
+}
+
+// applyRunning flips dispatched → running. When the running update lands
+// before the dispatch's ok result this doubles as the implicit ack.
+func (w *Writer) applyRunning(ctx context.Context, ev msg.ExecutionUpdateEvent, now time.Time) error {
+	r, closeFn, err := w.repos.OpenWriter(ctx, ev.OrgID)
+	defer closeFn()
+	if err != nil {
+		return fmt.Errorf("open org db: %w", err)
+	}
+	execs, tasks := r.Executions, r.Tasks
+	startedAt := now
+	if ev.StartedAt != nil {
+		startedAt = *ev.StartedAt
+	}
+	rows, err := execs.MarkExecutionRunning(ctx, ev.ExecutionID, ev.RunnerID, startedAt, now, now)
+	if err != nil {
+		return fmt.Errorf("mark running: %w", err)
+	}
+	if rows == 0 {
+		// Already running (reconnect snapshot), stopping, or terminal. The
+		// terminal sub-case can be a zombie: the scheduler gave the run up for
+		// dead on a disconnect and spawned a retry, but the daemon is evidently
+		// still alive and running it. Cancel the pending retry so the task
+		// never runs twice. Best-effort: a failure here just leaves the
+		// (rare) double-run possibility the timeout reaper later cleans up.
+		if err := w.zombieCancelIfResurrected(ctx, execs, ev.OrgID, ev.ExecutionID, ev.RunnerID, ev.ConnectionID, now); err != nil {
+			w.logger.Warn("statewriter: zombie-cancel check",
+				"orgId", ev.OrgID, "executionId", ev.ExecutionID, "err", err)
+		}
+		w.logger.Debug("statewriter: running update ignored (row not dispatched)",
+			"orgId", ev.OrgID, "executionId", ev.ExecutionID)
+		return nil
+	}
+	// No running timeline write: the API synthesizes it from started_at
+	// (dispatchmgmt.withRowEvents).
+	w.raiseStarted(ctx, execs, tasks, ev.OrgID, ev.ExecutionID, startedAt)
+	return nil
+}
+
