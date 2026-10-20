@@ -100,3 +100,93 @@ tasks:
       - "@group(sources)"
       - "@group(tests)"
 
+  # --- code generation -----------------------------------------------------------
+  gen:
+    command: "noop"
+    deps:
+      - "gen-sqlc"
+      - "gen-daemon"
+      - "gen-openapi"
+    options:
+      runInCI: false
+
+  gen-sqlc:
+    command: "go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate"
+    options:
+      cache: false
+      runInCI: false
+
+  # Regenerates internal/protocol/daemon from the daemon's AsyncAPI spec
+  # (RUNWISP_DIR, else a managed clone of github.com/runwisp/runwisp station; see
+  # scripts/lib/daemon-src.sh). CI's protocol-drift job runs this.
+  gen-daemon:
+    command: "sh scripts/gen-daemon-types.sh"
+    options:
+      cache: false
+      runInCI: false
+
+  gen-openapi:
+    command: "go run ./cmd/gen-openapi api/openapi.yaml"
+    outputs:
+      - "api/openapi.yaml"
+    options:
+      cache: false
+      runInCI: false
+
+  # --- tooling -------------------------------------------------------------------
+  # Installs golangci-lint into ./bin. Bump the version to reinstall.
+  tools:
+    script: "mkdir -p bin && GOBIN=\"$PWD/bin\" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0"
+    outputs:
+      - "bin/golangci-lint"
+
+  # --- dev inner loop --------------------------------------------------------------
+  # DEV ONLY: hardcoded auth secret, non-secure cookies, throwaway data dir.
+  # Uses RUNWISP_DATABASE_URL, else the dev Postgres container
+  # (scripts/dev-db.sh), and needs the staged dashboard.
+  # Serves http://localhost:8787; the seed (scripts/dev-seed.mjs) creates
+  # dev@poppycake.eu / devdevdev with a sample org, runners, tasks and execution
+  # history on an empty database and leaves an existing one untouched. A seed
+  # failure is logged, not fatal; Ctrl-C stops the server.
+  run:
+    script: |
+      trap 'kill 0' INT TERM
+      if [ -z "${RUNWISP_DATABASE_URL:-}" ]; then
+        sh ../../scripts/dev-db.sh
+        export RUNWISP_DATABASE_URL="postgres://station:station@127.0.0.1:55432/station?sslmode=disable"
+      fi
+      go run ./cmd/station &
+      SERVER_PID=$!
+      bun ../../scripts/dev-seed.mjs || echo "dev-seed: skipped/failed (non-fatal)"
+      wait $SERVER_PID
+    deps:
+      - "build-ui"
+    env:
+      RUNWISP_DATA_DIR: "tmp/runwisp-data"
+      RUNWISP_AUTH_SECRET_KEY: "dev-secret-change-me-dev-secret-change-me"
+      RUNWISP_AUTH_COOKIE_SECURE: "false"
+      # The seed creates the dev account with this pinned setup token (the
+      # first account needs one in every mode); open signup lets the e2e
+      # specs sign up their own users after it.
+      RUNWISP_SETUP_TOKEN: "dev-setup"
+      RUNWISP_SIGNUP_MODE: "open"
+    preset: "server"
+
+  # Wipes and regenerates the sample execution history against a running
+  # `backend:run`, even when the dev account already exists.
+  dev-seed:
+    script: |
+      : "${RUNWISP_DATABASE_URL:=postgres://station:station@127.0.0.1:55432/station?sslmode=disable}"
+      export RUNWISP_DATABASE_URL
+      bun ../../scripts/dev-seed.mjs
+    env:
+      RUNWISP_SEED_FORCE: "1"
+    options:
+      cache: false
+      runInCI: false
+
+  clean:
+    command: "rm -rf dist tmp"
+    options:
+      cache: false
+      runInCI: false

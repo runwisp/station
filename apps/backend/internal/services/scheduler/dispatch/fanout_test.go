@@ -131,3 +131,137 @@ func TestDecide_FanOut_InsertFailureReleasesSlot(t *testing.T) {
 	}
 }
 
+func TestDecide_FanOut_RetryRunsOnce(t *testing.T) {
+	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
+	reg := liveRegistry(domain.RunnerConnection{ID: "c1"}, domain.RunnerConnection{ID: "c2"}, domain.RunnerConnection{ID: "c3"})
+	repo := &fakeRepo{}
+	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, &fakeDispatchPublisher{}, clk)
+
+	parent := "x0"
+	exec := domain.Execution{ID: "x1", Script: []byte(`{}`), RetryOfExecutionID: &parent, RetryAttempt: 1}
+	task := domain.Task{ID: "t1", Enabled: true, Distribution: domain.DistributionFanOut}
+	if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", exec, task, domain.Runner{ID: "r1"}, PostEffectsRepos{}); err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	if len(repo.dispatched) != 1 || len(repo.inserted) != 0 {
+		t.Errorf("dispatched=%v inserted=%d, want one dispatch and no siblings", repo.dispatched, len(repo.inserted))
+	}
+}
+
+func TestDecide_LoadBalanced_DoesNotFanOut(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	clk := timex.NewFakeAt(now)
+	reg := liveRegistry(
+		domain.RunnerConnection{ID: "c1"},
+		domain.RunnerConnection{ID: "c2"},
+	)
+	conc := memstate.NewConcurrencyChecker(nil)
+	pub := &fakePublisher{}
+	dp := &fakeDispatchPublisher{}
+	repo := &fakeRepo{}
+	d := newDispatcherWithQueue(reg, conc, pub, dp, clk)
+
+	task := domain.Task{ID: "t1", Enabled: true, Distribution: domain.DistributionLoadBalanced}
+	if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1", Script: []byte(`{}`)}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{}); err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	if len(repo.dispatched) != 1 {
+		t.Errorf("dispatched=%v, want 1", repo.dispatched)
+	}
+	if len(repo.inserted) != 0 {
+		t.Errorf("inserted=%d, want 0", len(repo.inserted))
+	}
+}
+
+func TestDecide_LoadBalanced_SpreadsOverConnections(t *testing.T) {
+	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
+	reg := liveRegistry(domain.RunnerConnection{ID: "c1"}, domain.RunnerConnection{ID: "c2"})
+	dp := &fakeDispatchPublisher{}
+	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, dp, clk)
+	task := domain.Task{ID: "t1", Enabled: true, Distribution: domain.DistributionLoadBalanced}
+	for i := range 20 {
+		repo := &fakeRepo{}
+		exec := domain.Execution{ID: fmt.Sprintf("x%d", i), Script: []byte(`{}`)}
+		if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", exec, task, domain.Runner{ID: "r1"}, PostEffectsRepos{}); err != nil {
+			t.Fatalf("Decide: %v", err)
+		}
+	}
+	used := map[string]int{}
+	for _, c := range dp.calls {
+		used[c.cmd.ConnectionID]++
+	}
+	if used["c1"] == 0 || used["c2"] == 0 {
+		t.Errorf("connections used %v, want runs on both", used)
+	}
+}
+
+// The re-dispatch goes to the runner's newest connection, the one the hub
+// routes to, whatever order the registry lists them in.
+func TestRedispatchUnacked_RepublishesToNewestConn(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	clk := timex.NewFakeAt(now)
+	reg := liveRegistry(
+		domain.RunnerConnection{ID: "c-old", ConnectedAt: now.Add(-time.Hour)},
+		domain.RunnerConnection{ID: "c-new", ConnectedAt: now.Add(-time.Minute)},
+	)
+	dp := &fakeDispatchPublisher{}
+	repo := &fakeRepo{}
+	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, dp, clk)
+
+	exec := domain.Execution{ID: "x1", Status: domain.ExecutionStatusDispatched, AckAttempts: 1}
+	handled, err := d.RedispatchUnacked(context.Background(), repo, "org1", exec, domain.Task{ID: "t1", Enabled: true}, domain.Runner{ID: "r1"})
+	if err != nil {
+		t.Fatalf("RedispatchUnacked: %v", err)
+	}
+	if !handled {
+		t.Fatal("expected handled=true")
+	}
+	if len(repo.redispatched) != 1 || repo.redispatched[0] != "x1" {
+		t.Errorf("redispatched=%v", repo.redispatched)
+	}
+	if got := repo.dispatchedTo["x1"]; got != "c-new" {
+		t.Errorf("re-targeted connection=%q want c-new", got)
+	}
+	if len(dp.calls) != 1 || dp.calls[0].cmd.ConnectionID != "c-new" {
+		t.Errorf("dispatch publish=%+v", dp.calls)
+	}
+}
+
+func TestRedispatchUnacked_NoConnection(t *testing.T) {
+	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	reg := liveRegistry() // offline
+	repo := &fakeRepo{}
+	d := newDispatcher(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, clk)
+
+	handled, err := d.RedispatchUnacked(context.Background(), repo, "org1",
+		domain.Execution{ID: "x1", Status: domain.ExecutionStatusDispatched}, domain.Task{ID: "t1", Enabled: true}, domain.Runner{ID: "r1"})
+	if err != nil {
+		t.Fatalf("RedispatchUnacked: %v", err)
+	}
+	if handled {
+		t.Error("expected handled=false when runner offline")
+	}
+	if len(repo.redispatched) != 0 {
+		t.Errorf("unexpected redispatch: %v", repo.redispatched)
+	}
+}
+
+func TestRedispatchUnacked_RowMovedOn(t *testing.T) {
+	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	dp := &fakeDispatchPublisher{}
+	repo := &fakeRepo{redispatchNoRows: true} // acked/terminalized concurrently
+	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, dp, clk)
+
+	handled, err := d.RedispatchUnacked(context.Background(), repo, "org1",
+		domain.Execution{ID: "x1", Status: domain.ExecutionStatusDispatched}, domain.Task{ID: "t1", Enabled: true}, domain.Runner{ID: "r1"})
+	if err != nil {
+		t.Fatalf("RedispatchUnacked: %v", err)
+	}
+	if !handled {
+		t.Error("expected handled=true when the row moved on")
+	}
+	if len(dp.calls) != 0 {
+		t.Errorf("must not re-publish after losing the race: %+v", dp.calls)
+	}
+}
