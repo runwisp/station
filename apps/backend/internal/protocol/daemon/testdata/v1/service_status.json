@@ -1,0 +1,26 @@
+{
+  "type": "service:status",
+  "data": {
+    "taskId": "01JC8Y7W5K3M9P2Q4R6S8T0V1X",
+    "state": "degraded",
+    "instances": [
+      {
+        "index": 0,
+        "state": "running",
+        "pid": 4242,
+        "startedAt": 1794477480000,
+        "restartCount": 0,
+        "startFails": 0,
+        "executionId": "01JC8Y9A2B3C4D5E6F7G8H9J0K"
+      },
+      {
+        "index": 1,
+        "state": "restarting",
+        "restartCount": 3,
+        "startFails": 2,
+        "lastExitCode": 137,
+        "executionId": "01JC8Y9B2B3C4D5E6F7G8H9J0K"
+      }
+    ]
+  }
+}

@@ -116,3 +116,48 @@ func TestUploadRequest_Relayed(t *testing.T) {
 	_ = f.OnInbound(frame(daemon.TypeUploadRequest, "c-1", daemon.UploadRequest{
 		ExecutionID: "exe-1", Purpose: daemon.UploadPurposeLogChunk, FromSeq: 3, Count: 2}))
 
+	var out daemon.UploadRequestResult
+	if res := decodeResult(t, sender.waitReply(t), &out); res != nil || len(out.Uploads) != 2 {
+		t.Fatalf("result = %+v %+v", res, out)
+	}
+	if got.Purpose != "log.chunk" || got.FromSeq != 3 || got.Count != 2 || got.ExecutionID != "exe-1" || got.RunnerID != "rnr-1" {
+		t.Fatalf("request = %+v", got)
+	}
+	a, b := out.Uploads[0], out.Uploads[1]
+	if a.URL != "https://station.test/storage/put/a?sig=x" || a.Method != "PUT" || a.Headers == nil || a.Seq != 3 ||
+		b.Headers["X-A"] != "1" || b.URL != "https://bucket.test/b" {
+		t.Fatalf("uploads = %+v", out.Uploads)
+	}
+}
+
+func TestUploadRequest_UnknownPurposeUnsupported(t *testing.T) {
+	sender := newSender(nil)
+	f := relayForwarder(sender, fakeAPI{answer: func(string, []byte) (any, error) {
+		t.Fatal("unknown purpose reached the API")
+		return nil, nil
+	}})
+	_ = f.OnInbound(frame(daemon.TypeUploadRequest, "c-1", daemon.UploadRequest{ExecutionID: "exe-1", Purpose: "artifact"}))
+	if res := decodeResult(t, sender.waitReply(t), nil); res == nil || res.Code != daemon.ErrorCodeUnsupported {
+		t.Fatalf("result = %+v", res)
+	}
+}
+
+// While a connection has maxRelaysPerConn relays awaiting the API, the next
+// one is answered busy (retryable) at once instead of holding a goroutine.
+func TestRelays_BoundedPerConnection(t *testing.T) {
+	sender := newSender(nil)
+	release := make(chan struct{})
+	f := relayForwarder(sender, fakeAPI{answer: func(string, []byte) (any, error) {
+		<-release
+		return msg.LogUploadReply{}, nil
+	}})
+	defer close(release)
+	up := daemon.UploadRequest{ExecutionID: "exe-1", Purpose: daemon.UploadPurposeLogChunk}
+	for range maxRelaysPerConn + 1 {
+		_ = f.OnInbound(frame(daemon.TypeUploadRequest, "c-1", up))
+	}
+	res := decodeResult(t, sender.waitReply(t), nil)
+	if res == nil || res.Code != daemon.ErrorCodeBusy || !res.Retryable {
+		t.Fatalf("result = %+v, want a retryable busy", res)
+	}
+}

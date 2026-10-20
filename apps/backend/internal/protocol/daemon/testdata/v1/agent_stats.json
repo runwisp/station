@@ -1,0 +1,14 @@
+{
+  "type": "agent:stats",
+  "data": {
+    "host": {
+      "load1": 0.5,
+      "memTotalBytes": 8589934592,
+      "memUsedBytes": 3539053052,
+      "cpuCores": 4
+    },
+    "daemon": {
+      "uptimeMs": 86400000
+    }
+  }
+}

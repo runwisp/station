@@ -1,0 +1,31 @@
+{
+  "type": "execution:dispatch",
+  "id": "s22",
+  "requires": [
+    "exec.shell"
+  ],
+  "data": {
+    "executionId": "ex_01JC8Y5T",
+    "taskId": "tsk_01JC8Y6V",
+    "spec": {
+      "type": "shell",
+      "script": "pg_dump app > /backups/app.sql",
+      "shell": "/bin/bash",
+      "workingDir": "/srv/app"
+    },
+    "inputs": {
+      "TARGET": "schema"
+    },
+    "timeoutMs": 3600000,
+    "options": {
+      "env": {
+        "PGHOST": "db.internal"
+      },
+      "gracefulStopMs": 5000,
+      "failures": [
+        "+timeout"
+      ]
+    },
+    "logUpload": "stream"
+  }
+}

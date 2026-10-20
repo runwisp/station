@@ -1,0 +1,9 @@
+{
+  "type": "goodbye",
+  "data": {
+    "code": "draining",
+    "message": "station restarting",
+    "retry": true,
+    "retryAfterMs": 30000
+  }
+}

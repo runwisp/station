@@ -110,3 +110,115 @@ func (s *Server) readHello(ctx context.Context, c *websocket.Conn) (daemon.Hello
 	return hello, env.Data, nil
 }
 
+func (s *Server) authenticate(ctx context.Context, token string, r *http.Request) (msg.RunnerAuthReply, error) {
+	req := msg.RunnerAuthRequest{Token: token, IP: s.clientIP(r)}
+	var reply msg.RunnerAuthReply
+	if err := s.request(ctx, msg.TopicReqRunnerAuth, req, &reply); err != nil {
+		return msg.RunnerAuthReply{}, fmt.Errorf("auth: %w", err)
+	}
+	return reply, nil
+}
+
+// tasksHashKnown asks the API whether the station holds the task catalog
+// with this hash for the runner. Any failure says no: the daemon then syncs,
+// which is always safe.
+func (s *Server) tasksHashKnown(ctx context.Context, conn *WSConn, hash string) bool {
+	if hash == "" {
+		return false
+	}
+	var reply msg.RunnerTasksHashReply
+	if err := s.request(ctx, msg.TopicReqRunnerTasksHash, msg.RunnerTasksHashRequest{
+		OrgID: conn.OrgID, RunnerID: conn.RunnerID, Hash: hash,
+	}, &reply); err != nil {
+		s.logger.Warn("wsserver: tasks hash lookup", "connId", conn.ID, "err", err)
+		return false
+	}
+	return reply.Known
+}
+
+// request is one request-reply round trip to the API.
+func (s *Server) request(ctx context.Context, topic string, req, reply any) error {
+	encoded, err := wire.Encode(req)
+	if err != nil {
+		return fmt.Errorf("encode: %w", err)
+	}
+	data, err := s.requester.Request(ctx, topic, encoded, s.authRequestTimeout)
+	if err != nil {
+		return err
+	}
+	return wire.Decode(data, reply)
+}
+
+// authGoodbye turns the auth outcome into the goodbye refusing the daemon,
+// refused=false when it is admitted. retry is what the daemon acts on: a bad
+// token stays bad until its operator changes it, everything else passes.
+func authGoodbye(reply msg.RunnerAuthReply, err error) (gb daemon.Goodbye, refused bool) {
+	switch {
+	case err != nil, !reply.Authorized && reply.Reason == "internal_error":
+		return overloaded("the station couldn't check the runner token"), true
+	case !reply.Authorized:
+		return daemon.Goodbye{Code: daemon.GoodbyeCodeUnauthorized, Message: "runner token rejected: " + reply.Reason}, true
+	}
+	return daemon.Goodbye{}, false
+}
+
+func overloaded(message string) daemon.Goodbye {
+	return daemon.Goodbye{Code: daemon.GoodbyeCodeOverloaded, Message: message, Retry: true, RetryAfterMs: overloadedRetryAfter}
+}
+
+func draining() daemon.Goodbye {
+	return daemon.Goodbye{Code: daemon.GoodbyeCodeDraining, Message: "the station is restarting", Retry: true, RetryAfterMs: drainRetryAfter}
+}
+
+// refuse sends gb on a socket that never became a connection and closes it.
+func (s *Server) refuse(ctx context.Context, c *websocket.Conn, gb daemon.Goodbye) {
+	if frame, err := encodeFrame(daemon.Envelope{Type: daemon.TypeGoodbye}, gb); err == nil {
+		_ = writeFrame(ctx, c, frame)
+	}
+	status := websocket.StatusPolicyViolation
+	if gb.Retry {
+		status = websocket.StatusTryAgainLater
+	}
+	_ = c.Close(status, string(gb.Code))
+}
+
+// welcome is the frame that opens the session.
+func (s *Server) welcome(conn *WSConn, tasksKnown bool) []byte {
+	w := daemon.Welcome{
+		ConnectionID: conn.ID,
+		Features:     []string{},
+		Heartbeat: &daemon.Heartbeat{
+			IntervalMs: int(s.session.HeartbeatInterval.Milliseconds()),
+			TimeoutMs:  int(s.session.HeartbeatTimeout.Milliseconds()),
+		},
+		StatsIntervalMs: int(s.session.StatsInterval.Milliseconds()),
+		MaxFrameBytes:   s.session.MaxFrameBytes,
+		TasksSync:       daemon.TasksSyncModeFull,
+	}
+	if tasksKnown {
+		w.TasksSync = daemon.TasksSyncModeNone
+	}
+	frame, _ := encodeFrame(daemon.Envelope{Type: daemon.TypeWelcome}, w)
+	return frame
+}
+
+func (s *Server) buildConn(c *websocket.Conn, reply msg.RunnerAuthReply, hello daemon.Hello, r *http.Request) *WSConn {
+	now := s.clock.Now().UTC()
+	instance := hello.InstanceID
+	conn := &WSConn{
+		ID:           ulid.Make().String(),
+		OrgID:        reply.OrgID,
+		RunnerID:     reply.RunnerID,
+		Fingerprint:  &instance,
+		IP:           nilIfBlank(s.clientIP(r)),
+		ConnectedAt:  now,
+		tokenExpires: reply.ExpiresAt,
+		origin:       s.origin(r),
+		ws:           c,
+		send:         make(chan []byte, s.sendBufferSize),
+		pending:      map[string]*pending{},
+		ackKick:      make(chan struct{}, 1),
+	}
+	conn.identify(hello.Agent, hello.Features)
+	return conn
+}

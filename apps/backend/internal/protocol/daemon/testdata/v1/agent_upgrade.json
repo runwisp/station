@@ -1,0 +1,10 @@
+{
+  "type": "agent:upgrade",
+  "id": "s20",
+  "requires": [
+    "agent.upgrade"
+  ],
+  "data": {
+    "version": "v1.12.1"
+  }
+}

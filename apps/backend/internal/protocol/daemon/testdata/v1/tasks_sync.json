@@ -1,0 +1,141 @@
+{
+  "type": "tasks:sync",
+  "id": "d7",
+  "data": {
+    "hash": "9b1c4e7f20a3d5c8",
+    "tasks": [
+      {
+        "name": "backup",
+        "kind": "task",
+        "group": "db",
+        "description": "Nightly dump",
+        "spec": {
+          "type": "shell",
+          "script": "pg_dump app > /backups/app.sql",
+          "shell": "/bin/bash",
+          "workingDir": "/srv/app"
+        },
+        "timeoutMs": 3600000,
+        "options": {
+          "env": {
+            "PGHOST": "localhost"
+          },
+          "gracefulStopMs": 10000,
+          "logMaxBytes": 10485760,
+          "logOnFull": "drop_old",
+          "failures": [
+            "+timeout"
+          ]
+        },
+        "maxConcurrent": 1,
+        "onOverlap": "skip",
+        "restartPolicy": "never",
+        "maxRetries": 2,
+        "retryDelayMs": 60000,
+        "retryBackoff": "exponential",
+        "schedules": [
+          {
+            "cron": "0 3 * * *",
+            "timezone": "Europe/Bratislava",
+            "enabled": true
+          }
+        ],
+        "jitterMs": 30000,
+        "catchUp": "latest",
+        "params": {
+          "TARGET": {
+            "kind": "env",
+            "type": "string",
+            "required": true,
+            "default": "full",
+            "choices": [
+              "full",
+              "schema"
+            ],
+            "allowCustom": true,
+            "description": "What to dump"
+          }
+        }
+      },
+      {
+        "name": "web",
+        "kind": "service",
+        "spec": {
+          "type": "shell",
+          "script": "node server.js"
+        },
+        "autostart": true,
+        "service": {
+          "instances": 2,
+          "restartDelayMs": 1000,
+          "restartBackoff": "exponential",
+          "backoffResetAfterMs": 60000
+        },
+        "compose": {
+          "file": "compose.yaml",
+          "projectName": "shop",
+          "service": "web"
+        }
+      },
+      {
+        "name": "report",
+        "kind": "task",
+        "spec": {
+          "type": "container",
+          "script": "python report.py",
+          "baseImage": "python:3.13-alpine",
+          "blocks": [
+            {
+              "label": "deps",
+              "dockerfile": "RUN pip install requests"
+            }
+          ],
+          "env": {
+            "LANG": "C.UTF-8"
+          },
+          "volumes": [
+            {
+              "host": "/srv/reports",
+              "container": "/out",
+              "readOnly": true
+            }
+          ],
+          "ports": [
+            {
+              "host": 8080,
+              "container": 80,
+              "protocol": "tcp"
+            }
+          ]
+        }
+      },
+      {
+        "name": "ping",
+        "kind": "task",
+        "spec": {
+          "type": "http",
+          "method": "POST",
+          "url": "https://example.com/hook",
+          "headers": [
+            {
+              "key": "Authorization",
+              "value": "Bearer x"
+            }
+          ],
+          "body": {
+            "kind": "form",
+            "fields": [
+              {
+                "key": "a",
+                "value": "1"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "services": [
+      "01JC8Y7W5K3M9P2Q4R6S8T0V1X"
+    ]
+  }
+}

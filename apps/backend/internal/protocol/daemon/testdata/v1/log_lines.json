@@ -1,0 +1,25 @@
+{
+  "type": "log:lines",
+  "replyTo": "s24",
+  "data": {
+    "lines": [
+      {
+        "n": 100,
+        "ts": 1762916400123,
+        "stream": "stdout",
+        "text": "dumping table orders"
+      },
+      {
+        "n": 101,
+        "ts": 1762916400456,
+        "stream": "stderr",
+        "text": "warning: slow query",
+        "continued": true
+      }
+    ],
+    "gap": {
+      "from": 60,
+      "to": 100
+    }
+  }
+}
