@@ -178,3 +178,103 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.SchedulerConfig, i
 		}
 	}()
 
+	sw := statewriter.New(statewriter.Deps{
+		Archives:        archives,
+		Repos:           repoFactory,
+		Concurrency:     conc,
+		Wake:            wake,
+		Nudge:           w.Nudge,
+		Terminalizer:    term,
+		Publisher:       publisher,
+		OnArchiveLanded: indexer.ArchiveLanded,
+		Clock:           clock,
+		Logger:          logger,
+		Metrics:         mx,
+	})
+	if err := sw.Subscribe(ctx, in.MQ.Subscriber); err != nil {
+		return fmt.Errorf("statewriter subscribe: %w", err)
+	}
+
+	// Notification delivery consumer: subscribes to the raised events the
+	// statewriter emits above, matches each org's routes, coalesces, and fans
+	// out to the configured channels (in-app + outbound).
+	notifyBox, err := cfg.Notify.BuildSecretBox(cfg.AuthSecretKey)
+	if err != nil {
+		return fmt.Errorf("notify secret box: %w", err)
+	}
+	notifySender := notifyx.NewSender(cfg.Notify.SendmailPath, cfg.Notify.AllowPrivate, cfg.SMTP)
+	notifySender.SetMailPolicy(cfg.Notify.MailDomains, platformRepo.IsVerifiedMemberEmail)
+	notifyConsumer := notifydelivery.New(notifydelivery.Deps{
+		Repos:     orgrepo.NewFor[notifydelivery.Repo](in.OrgOpener, mx),
+		Box:       notifyBox,
+		Coalescer: in.Stores.NotifyDedup,
+		Deliverer: notifySender,
+		Sent:      in.Stores.NotifyDedup,
+		Publisher: publisher,
+		Clock:     clock,
+		Logger:    logger,
+		DashURL:   in.DashURL,
+	})
+	if err := subscribeNotifications(ctx, in.MQ.Consumers, notifyConsumer, logger); err != nil {
+		return fmt.Errorf("notify delivery subscribe: %w", err)
+	}
+
+	if err := subscribeServiceAlerts(ctx, in.MQ.Subscriber, repoFactory, term.Raise, logger); err != nil {
+		return fmt.Errorf("service alert subscribe: %w", err)
+	}
+	if err := newTokenExpiry(term.Raise, clock, logger).subscribe(ctx, in.MQ.Subscriber); err != nil {
+		return fmt.Errorf("token expiry subscribe: %w", err)
+	}
+	if err := subscribeWakeEvents(ctx, in.MQ.Subscriber, repoFactory, wake, term, registry, cfg.DisconnectGrace, rn, w.Nudge, clock, logger); err != nil {
+		return fmt.Errorf("wake subscribers: %w", err)
+	}
+
+	if err := subscribeOrgDeleted(ctx, in.MQ.Subscriber, purger, w.Nudge, logger); err != nil {
+		return fmt.Errorf("org deleted subscribe: %w", err)
+	}
+	if err := purger.Load(ctx); err != nil {
+		return err
+	}
+
+	if err := subscribeEnqueue(ctx, in.MQ.Consumers, repoFactory, wake, w.Nudge, clock, logger); err != nil {
+		return fmt.Errorf("enqueue subscribe: %w", err)
+	}
+
+	if err := subscribeReports(ctx, in.MQ.Consumers, sw, publisher, logger); err != nil {
+		return fmt.Errorf("report subscribe: %w", err)
+	}
+
+	seeder := &rebuild.Seeder{Orgs: platformRepo, Wake: wake, Clock: clock, Logger: logger}
+	go func() {
+		if err := seeder.Run(ctx); err != nil {
+			logger.Error("wake seeder exited", "err", err)
+		}
+	}()
+
+	if in.Meter != nil {
+		go func() {
+			if err := in.Meter.Run(ctx); err != nil {
+				logger.Error("license meter exited", "err", err)
+			}
+		}()
+	}
+
+	if in.Updates != nil {
+		logger.Info(update.Disclosure)
+		src := update.Source{
+			Platform: platformRepo,
+			Orgs:     repoFactory,
+			Machines: func() int { return in.License.Status().Machines },
+		}
+		go func() {
+			if err := in.Updates.Run(ctx, src); err != nil {
+				logger.Error("update check exited", "err", err)
+			}
+		}()
+	}
+
+	logger.Info("subscribers ready")
+	<-ctx.Done()
+	logger.Info("scheduler stopped")
+	return nil
+}

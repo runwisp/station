@@ -162,3 +162,46 @@ func (s *Server) alertAllowed(conn *WSConn, taskID string) bool {
 	return true
 }
 
+// serviceStartupGrace is how long after a daemon connects a service may sit
+// in degraded before it alerts: the daemon starts every instance on connect.
+const serviceStartupGrace = 60 * time.Second
+
+// flushStartupAlerts raises the degraded alerts held during conn's startup
+// grace for services still degraded once it is over. It runs from the read
+// loop on every frame (the daemon's pings keep coming), so conn's alert state
+// stays single-goroutine.
+func (s *Server) flushStartupAlerts(conn *WSConn) {
+	if len(conn.startupAlerts) == 0 || s.clock.Since(conn.ConnectedAt) < serviceStartupGrace {
+		return
+	}
+	for taskID, data := range conn.startupAlerts {
+		if conn.serviceStates[taskID] == string(domain.ServiceStateDegraded) {
+			_ = s.forward(conn, InboundFrame{Type: daemon.TypeServiceStatus, Data: data})
+		}
+	}
+	conn.startupAlerts = nil
+}
+
+// serviceReporter identifies conn's daemon across reconnects by its
+// fingerprint (its connection id without one). The registry labels it by the
+// host conn's pings report.
+func serviceReporter(conn *WSConn) domain.ServiceReporter {
+	key := conn.ID
+	if conn.Fingerprint != nil && *conn.Fingerprint != "" {
+		key = *conn.Fingerprint
+	}
+	return domain.ServiceReporter{Key: key, ConnectionID: conn.ID}
+}
+
+// serviceAlertEdge reports whether a service moving from prev to cur alerts:
+// into fatal from anything else, into degraded from anything but fatal (that
+// is a recovery under way, not a new problem).
+func serviceAlertEdge(prev, cur domain.ServiceState) bool {
+	switch cur {
+	case domain.ServiceStateFatal:
+		return prev != domain.ServiceStateFatal
+	case domain.ServiceStateDegraded:
+		return prev != domain.ServiceStateDegraded && prev != domain.ServiceStateFatal
+	}
+	return false
+}

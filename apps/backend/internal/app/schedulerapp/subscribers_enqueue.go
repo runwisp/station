@@ -1,0 +1,140 @@
+package schedulerapp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/runwisp/station-backend/internal/platform/ptr"
+
+	"github.com/oklog/ulid/v2"
+
+	"github.com/runwisp/station-backend/internal/core"
+	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/platform/wire"
+	"github.com/runwisp/station-backend/internal/services/scheduler/orgrepos"
+	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
+	"github.com/runwisp/station-backend/internal/services/scheduler/worker"
+)
+
+// subscribeEnqueue listens for cmd.execution.enqueue.> on the dispatch
+// queue, inserts a pending row in the org DB, and bumps the wake. nudge
+// (nil-safe) wakes the worker so the fresh pending dispatches immediately.
+func subscribeEnqueue(ctx context.Context, consumers core.QueueConsumerFactory, repos *orgrepos.Factory, wake *memstate.WakeIndex, nudge func(), clock timex.Clock, logger *slog.Logger) error {
+	consumer, err := consumers.NewQueueConsumer(ctx, core.QueueConsumerConfig{
+		Consumer:    msg.ConsumerScheduler,
+		FilterTopic: msg.TopicFilterCmdExecutionEnqueue,
+		Batch:       8,
+		MaxDeliver:  5,
+		AckWait:     30 * time.Second,
+	})
+	if err != nil {
+		return fmt.Errorf("create enqueue consumer: %w", err)
+	}
+	go func() {
+		if err := consumer.Run(ctx, func(c context.Context, m core.InboundMessage) error {
+			return handleEnqueue(c, m.Data, repos, wake, nudge, clock, logger)
+		}); err != nil && !errors.Is(err, context.Canceled) {
+			logger.Error("enqueue consumer exited", "err", err)
+		}
+	}()
+	return nil
+}
+
+// handleEnqueue takes the raw payload + the worker.RepoFactory interface
+// (rather than a bus message + *orgrepos.Factory) so tests can drive it
+// without a queue or a real org DB.
+func handleEnqueue(ctx context.Context, data []byte, repos worker.RepoFactory, wake *memstate.WakeIndex, nudge func(), clock timex.Clock, logger *slog.Logger) error {
+	var cmd msg.ExecutionEnqueueCmd
+	if err := wire.Decode(data, &cmd); err != nil {
+		logger.Warn("enqueue: malformed payload", "err", err)
+		// Ack-and-drop bad payloads; redelivery won't fix them.
+		return nil
+	}
+	bundle, closeFn, err := repos.Open(ctx, cmd.OrgID)
+	if err != nil {
+		return fmt.Errorf("open org db: %w", err)
+	}
+	defer closeFn()
+
+	// Dedup redeliveries: the API mints ExecutionID, so a lost ack
+	// re-delivers a cmd whose row already exists. Drop it before the queue-cap
+	// check (a redelivery must never skip/terminate sibling pendings, or
+	// itself). A cmd without an ExecutionID can't be deduped: each delivery
+	// inserts a row under a fresh ULID.
+	if cmd.ExecutionID != "" {
+		if _, err := bundle.Executions.GetExecutionByID(ctx, cmd.ExecutionID); err == nil {
+			logger.Info("enqueue: duplicate delivery, row exists",
+				"orgId", cmd.OrgID, "executionId", cmd.ExecutionID)
+			return nil
+		} else if !errors.Is(err, core.ErrNotFound) {
+			return fmt.Errorf("dedup lookup: %w", err)
+		}
+	}
+
+	now := clock.Now()
+	task, err := bundle.Tasks.GetTaskByID(ctx, cmd.TaskID)
+	if err != nil {
+		// FK is gone; ack and drop.
+		logger.Warn("enqueue: missing task", "orgId", cmd.OrgID, "taskId", cmd.TaskID, "err", err)
+		return nil
+	}
+
+	execID := cmd.ExecutionID
+	if execID == "" {
+		execID = ulid.Make().String()
+	}
+	tc := domain.TriggerType(cmd.TriggeredBy).Encode()
+	exec := domain.Execution{
+		ID:             execID,
+		TaskID:         task.ID,
+		RunnerID:       task.RunnerID,
+		Script:         task.Script,
+		InputValues:    cmd.InputValues,
+		Priority:       cmd.Priority,
+		TriggeredBy:    tc,
+		IdempotencyKey: ptr.NilIfZero(cmd.IdempotencyKey),
+		// Rides on the insert the run needs anyway: no extra write.
+		TriggeredByUserID: ptr.NilIfZero(cmd.UserID),
+		UpdatedAt:         now,
+	}
+	if cmd.ScheduleID != "" {
+		s := cmd.ScheduleID
+		exec.ScheduleID = &s
+	}
+	// The queue cap shared with the cron and trigger paths
+	// (skip/terminate/queue) may drop the row; nothing to wake for then.
+	// The new row is never dispatched, but the run the API answered with
+	// still gets a row (recordQueueLimitSkip).
+	_, inserted, err := bundle.Inserter.InsertCapped(ctx, exec, task)
+	if err != nil {
+		if errors.Is(err, core.ErrConflict) {
+			// The row already exists under another execution ID (same
+			// idempotency key). Redelivery can never succeed - ack and drop
+			// instead of NAK-looping a poison message through the queue.
+			logger.Info("enqueue: duplicate idempotency key, row exists",
+				"orgId", cmd.OrgID, "taskId", cmd.TaskID, "executionId", execID)
+			return nil
+		}
+		return fmt.Errorf("insert pending: %w", err)
+	}
+	if !inserted {
+		if cmd.ExecutionID != "" {
+			return recordQueueLimitSkip(ctx, bundle, exec, task, now, logger)
+		}
+		return nil
+	}
+	if err := wake.Bump(ctx, cmd.OrgID, now.UnixMilli()); err != nil {
+		logger.Warn("enqueue: wake bump", "orgId", cmd.OrgID, "err", err)
+	}
+	if nudge != nil {
+		nudge()
+	}
+	return nil
+}
+

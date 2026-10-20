@@ -242,3 +242,102 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handlers.Add(1)
 	defer s.handlers.Done()
 
+	// Into the hub's maps before Register announces the connection: the
+	// scheduler dispatches to it by ID as soon as the registry lists it. A
+	// frame queued before the write loop starts goes out after welcome.
+	// remove is deferred first, so it runs after Unregister (LIFO).
+	if !s.add(conn) {
+		s.refuse(ctx, c, overloaded("this runner or its organization has too many live connections"))
+		return
+	}
+	defer s.remove(conn)
+
+	if err := s.registry.Register(ctx, conn.snapshot()); err != nil {
+		s.logger.Warn("registry register", "err", err)
+		s.refuse(ctx, c, overloaded("the station couldn't register the connection"))
+		return
+	}
+	defer func() {
+		reason := conn.reason()
+		conn.failPending()
+		_ = s.registry.Unregister(context.Background(), conn.OrgID, conn.RunnerID, conn.ID, reason)
+		// A clean close (the hub draining, the daemon leaving) logs at Info;
+		// Warn is for disconnects that might signal a fault.
+		logClosed := s.logger.Warn
+		switch reason {
+		case "server-shutdown", "client-closed", "client-goodbye", "duplicate-instance":
+			logClosed = s.logger.Info
+		}
+		logClosed("wsserver: connection closed",
+			"orgId", conn.OrgID, "runnerId", conn.RunnerID, "connId", conn.ID, "reason", reason)
+	}()
+
+	// The hello's inventory goes out before welcome, so the scheduler sees
+	// what the daemon still owns before anything it resends after welcome.
+	s.forward(conn, InboundFrame{Type: typeHello, Data: conn.hello})
+	conn.hello = nil
+
+	if err := writeFrame(ctx, c, s.welcome(conn, tasksKnown)); err != nil {
+		conn.setReason("send-welcome")
+		_ = c.CloseNow()
+		return
+	}
+	s.logger.Info("wsserver: connection registered",
+		"orgId", conn.OrgID, "runnerId", conn.RunnerID, "connId", conn.ID)
+
+	// Shutdown sets closed before snapshotting the connections map, so
+	// either the snapshot saw this conn (and closes it) or this check fires.
+	// Both may: this check then says goodbye too, since a bare close racing
+	// ahead of Shutdown's goodbye would leave the daemon without its
+	// reconnect delay. A daemon acts on the first goodbye it reads.
+	if s.closed.Load() {
+		s.closeWith(conn, draining(), "server-shutdown")
+	}
+
+	conn.lastReceivedMs.Store(s.clock.Now().UnixMilli())
+
+	// Run the loops; the first to finish cancels the others.
+	g, loopCtx := errgroup.WithContext(ctx)
+	g.Go(func() error { s.readLoop(loopCtx, conn); return errStop })
+	g.Go(func() error { s.writeLoop(loopCtx, conn); return errStop })
+	g.Go(func() error { s.watchdog(loopCtx, conn); return errStop })
+	g.Go(func() error { s.ackLoop(loopCtx, conn); return errStop })
+	_ = g.Wait()
+	_ = c.Close(websocket.StatusNormalClosure, "")
+}
+
+// Shutdown tells every daemon to reconnect shortly (goodbye draining),
+// closes its socket, and waits (bounded by ctx) for the per-connection
+// handlers to finish, including their deferred Unregister, which stamps
+// disconnected_at on the runner_connections audit row. websocket.Accept
+// hijacks the conn, so http.Server.Shutdown neither closes nor waits for
+// these handlers.
+func (s *Server) Shutdown(ctx context.Context) {
+	s.closed.Store(true)
+
+	s.mu.RLock()
+	conns := make([]*WSConn, 0, len(s.connections))
+	for _, conn := range s.connections {
+		conns = append(conns, conn)
+	}
+	s.mu.RUnlock()
+
+	// Each goodbye write is bounded by goodbyeWriteTimeout, so a slow peer
+	// can't hold the drain up.
+	var wg sync.WaitGroup
+	for _, conn := range conns {
+		wg.Go(func() { s.closeWith(conn, draining(), "server-shutdown") })
+	}
+	wg.Wait()
+
+	done := make(chan struct{})
+	go func() {
+		s.handlers.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		s.logger.Warn("wsserver: shutdown timed out waiting for handlers", "open", len(conns))
+	}
+}
