@@ -1,0 +1,1668 @@
+components:
+  schemas:
+    APITokenDTO:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        createdBy:
+          type: string
+        expiresAt:
+          format: date-time
+          type: string
+        hint:
+          type: string
+        id:
+          type: string
+        lastUsedAt:
+          format: date-time
+          type: string
+        name:
+          type: string
+        permissions:
+          items:
+            type: string
+          type: array
+      required:
+        - id
+        - name
+        - hint
+        - createdBy
+        - permissions
+        - createdAt
+      type: object
+    AcceptInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/AcceptInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        token:
+          minLength: 1
+          type: string
+      required:
+        - token
+      type: object
+    AcceptOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/AcceptOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        org:
+          $ref: "#/components/schemas/OrgStruct"
+      required:
+        - org
+      type: object
+    AuditEventDTO:
+      additionalProperties: false
+      properties:
+        action:
+          description: <target kind>.<verb>, e.g. task.update
+          type: string
+        actorIp:
+          description: the client IP the change came from; absent for system events and older events
+          type: string
+        actorKind:
+          enum:
+            - user
+            - api_token
+            - system
+          type: string
+        actorName:
+          description: that user's name; empty when the user no longer exists
+          type: string
+        actorUserId:
+          description: the user behind the session or API token
+          type: string
+        at:
+          format: date-time
+          type: string
+        details:
+          additionalProperties: {}
+          type: object
+        id:
+          type: string
+        targetId:
+          type: string
+        targetKind:
+          type: string
+        targetName:
+          type: string
+      required:
+        - id
+        - at
+        - actorKind
+        - action
+      type: object
+    AuthConfigOIDC:
+      additionalProperties: false
+      properties:
+        enabled:
+          description: Single sign-on is configured (GET /api/v1/auth/oidc/start)
+          type: boolean
+        name:
+          description: "Label for the sign-in button: Sign in with <name>"
+          type: string
+        needsLicense:
+          description: "The provider is an enterprise identity provider and no license key is in force: sign-in through it is paused, and only the installation operator may sign in with a password"
+          type: boolean
+      required:
+        - enabled
+        - name
+        - needsLicense
+      type: object
+    AuthConfigOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/AuthConfigOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        emailEnabled:
+          description: Email delivery is configured (password reset and verification links can be sent)
+          type: boolean
+        needsSetup:
+          description: No account exists yet; the first one needs the setup link from the station's log
+          type: boolean
+        oidc:
+          $ref: "#/components/schemas/AuthConfigOIDC"
+          description: Single sign-on (OpenID Connect)
+        passwordLogin:
+          description: Password sign-in and signup are offered; false when only single sign-on is allowed. True while oidc.needsLicense, so the operator can sign in
+          type: boolean
+        requireEmailVerification:
+          description: New accounts must verify their email before signing in
+          type: boolean
+        signupMode:
+          description: Who may sign up
+          enum:
+            - open
+            - invite-only
+            - disabled
+          type: string
+      required:
+        - emailEnabled
+        - signupMode
+        - requireEmailVerification
+        - needsSetup
+        - oidc
+        - passwordLogin
+      type: object
+    BackendCapabilityDTO:
+      additionalProperties: false
+      properties:
+        available:
+          type: boolean
+        reason:
+          type: string
+      required:
+        - available
+      type: object
+    BulkInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/BulkInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        runIds:
+          description: Run IDs to operate on
+          items:
+            type: string
+          maxItems: 500
+          minItems: 1
+          type: array
+      required:
+        - runIds
+      type: object
+    BulkItemDTO:
+      additionalProperties: false
+      properties:
+        newRunId:
+          description: "rerun only: the freshly-enqueued run"
+          type: string
+        outcome:
+          enum:
+            - ok
+            - skipped
+            - not_found
+            - forbidden
+          type: string
+        runId:
+          type: string
+      required:
+        - runId
+        - outcome
+      type: object
+    BulkOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/BulkOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        applied:
+          description: How many runs the operation actually changed
+          format: int64
+          type: integer
+        results:
+          items:
+            $ref: "#/components/schemas/BulkItemDTO"
+          type: array
+      required:
+        - applied
+        - results
+      type: object
+    CapabilitiesDTO:
+      additionalProperties: false
+      properties:
+        compose:
+          $ref: "#/components/schemas/BackendCapabilityDTO"
+        config:
+          $ref: "#/components/schemas/BackendCapabilityDTO"
+        container:
+          $ref: "#/components/schemas/BackendCapabilityDTO"
+        http:
+          $ref: "#/components/schemas/BackendCapabilityDTO"
+        shell:
+          $ref: "#/components/schemas/BackendCapabilityDTO"
+      required:
+        - shell
+        - container
+        - http
+        - config
+      type: object
+    ChangePasswordInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ChangePasswordInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        currentPassword:
+          minLength: 1
+          type: string
+        newPassword:
+          maxLength: 72
+          minLength: 8
+          type: string
+      required:
+        - currentPassword
+        - newPassword
+      type: object
+    ClearOverridesInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ClearOverridesInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        fields:
+          description: override field keys to revert; empty reverts all
+          items:
+            type: string
+          type: array
+      type: object
+    ClearOverridesOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ClearOverridesOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        task:
+          $ref: "#/components/schemas/TaskWithChildrenDTO"
+      required:
+        - task
+      type: object
+    ControlServiceInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ControlServiceInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        action:
+          enum:
+            - start
+            - stop
+            - restart
+          type: string
+      required:
+        - action
+      type: object
+    CreateAPITokenInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CreateAPITokenInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        expiresInDays:
+          format: int64
+          maximum: 3650
+          minimum: 0
+          type: integer
+        name:
+          maxLength: 64
+          minLength: 1
+          type: string
+        permissions:
+          items:
+            type: string
+          minItems: 1
+          type: array
+      required:
+        - name
+        - permissions
+      type: object
+    CreateAPITokenOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CreateAPITokenOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        record:
+          $ref: "#/components/schemas/APITokenDTO"
+        token:
+          type: string
+      required:
+        - token
+        - record
+      type: object
+    CreateOrgInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CreateOrgInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        name:
+          maxLength: 128
+          minLength: 1
+          type: string
+      required:
+        - name
+      type: object
+    CreateOrgOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CreateOrgOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        org:
+          $ref: "#/components/schemas/OrganizationDTO"
+      required:
+        - org
+      type: object
+    CreateRoleInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CreateRoleInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        description:
+          type: string
+        name:
+          maxLength: 64
+          minLength: 1
+          type: string
+        permissions:
+          items:
+            type: string
+          type: array
+      required:
+        - name
+        - permissions
+      type: object
+    CreateRoleOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CreateRoleOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        role:
+          $ref: "#/components/schemas/RoleDTO"
+      required:
+        - role
+      type: object
+    CreateRunnerInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CreateRunnerInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        concurrencyLimit:
+          format: int64
+          type: integer
+        enabled:
+          type: boolean
+        id:
+          description: Letters, digits and dashes.
+          maxLength: 32
+          minLength: 1
+          pattern: ^[A-Za-z0-9-]+$
+          type: string
+      required:
+        - id
+      type: object
+    CreateRunnerOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CreateRunnerOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        runner:
+          $ref: "#/components/schemas/RunnerDTO"
+      required:
+        - runner
+      type: object
+    CreateTaskInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CreateTaskInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        autostart:
+          description: "for services: bring instances up the moment the service is applied"
+          type: boolean
+        backoffResetAfter:
+          description: "for services: healthy-run threshold in milliseconds that resets the restart counter"
+          format: int64
+          minimum: 0
+          type: integer
+        catchUp:
+          description: missed-cron-tick policy
+          enum:
+            - latest
+            - all
+            - skip
+          type: string
+        concurrencyBehavior:
+          enum:
+            - queue
+            - skip
+            - terminate
+          type: string
+        concurrencyLimit:
+          format: int64
+          type: integer
+        description:
+          type: string
+        distribution:
+          enum:
+            - load-balanced
+            - fan-out
+          type: string
+        enabled:
+          type: boolean
+        env:
+          additionalProperties:
+            type: string
+          type: object
+        failures:
+          description: failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply
+          items:
+            type: string
+          maxItems: 64
+          type: array
+        gracefulStop:
+          description: SIGTERM→SIGKILL window in milliseconds
+          format: int64
+          minimum: 0
+          type: integer
+        group:
+          maxLength: 100
+          type: string
+        inputDefinition:
+          additionalProperties:
+            $ref: "#/components/schemas/TaskParam"
+          type: object
+        inputValues:
+          additionalProperties:
+            type: string
+          type: object
+        instances:
+          description: "for services: desired number of always-running instances"
+          format: int64
+          minimum: 1
+          type: integer
+        jitter:
+          description: cap on how far a scheduled fire may slip, in milliseconds, to spread tasks sharing a fire time
+          format: int64
+          minimum: 0
+          type: integer
+        kind:
+          description: task (scheduled/manual) or service (always-on)
+          enum:
+            - task
+            - service
+          type: string
+        logMaxSize:
+          description: per-run log cap in bytes
+          format: int64
+          minimum: 0
+          type: integer
+        logOnFull:
+          enum:
+            - drop_new
+            - drop_old
+            - kill
+          type: string
+        logStorage:
+          description: "where this task's run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand), or inherit (the org setting); omitted means inherit"
+          enum:
+            - inherit
+            - archive
+            - stream
+            - runner
+          type: string
+        maxCatchUpRuns:
+          description: cap on catch-up runs when catchUp=all
+          format: int64
+          minimum: 1
+          type: integer
+        maxQueueSize:
+          description: cap on queued runs per runner; unset = 1, 0 = unlimited
+          format: int64
+          minimum: 0
+          type: integer
+        maxRetries:
+          format: int64
+          type: integer
+        name:
+          minLength: 1
+          type: string
+        priority:
+          format: int64
+          type: integer
+        restartBackoff:
+          description: "for services: restart backoff curve"
+          enum:
+            - constant
+            - linear
+            - exponential
+          type: string
+        restartDelay:
+          description: "for services: base backoff before each instance restart, in milliseconds"
+          format: int64
+          minimum: 0
+          type: integer
+        restartPolicy:
+          enum:
+            - never
+            - always
+            - on-failure
+          type: string
+        retentionInterval:
+          description: retention age clamp in milliseconds
+          format: int64
+          minimum: 1
+          type: integer
+        retentionRuns:
+          format: int64
+          minimum: 1
+          type: integer
+        retryBackoff:
+          enum:
+            - linear
+            - exponential
+          type: string
+        retryDelay:
+          format: int64
+          type: integer
+        runnerId:
+          minLength: 1
+          type: string
+        schedules:
+          items:
+            $ref: "#/components/schemas/ScheduleInputDTO"
+          type: array
+        script: {}
+        timeout:
+          format: int64
+          type: integer
+        triggers:
+          items:
+            $ref: "#/components/schemas/TriggerInputDTO"
+          type: array
+      required:
+        - runnerId
+        - name
+        - kind
+      type: object
+    CreateTaskOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CreateTaskOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        task:
+          $ref: "#/components/schemas/TaskWithChildrenDTO"
+      required:
+        - task
+      type: object
+    DaemonResultDTO:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        connectionId:
+          type: string
+        message:
+          type: string
+        ok:
+          type: boolean
+      required:
+        - connectionId
+        - ok
+      type: object
+    DaemonResults:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/DaemonResults.json
+          format: uri
+          readOnly: true
+          type: string
+        delivered:
+          type: boolean
+        reason:
+          description: Why no daemon accepted the command, when the runner is online.
+          type: string
+        results:
+          items:
+            $ref: "#/components/schemas/DaemonResultDTO"
+          type: array
+      required:
+        - delivered
+        - results
+      type: object
+    DeleteAccountInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/DeleteAccountInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        password:
+          type: string
+      type: object
+    DeleteBlockerDTO:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
+    DeleteBlockersOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/DeleteBlockersOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        orgs:
+          description: Orgs where the caller is the last owner and others are members; the delete is refused while any remain
+          items:
+            $ref: "#/components/schemas/DeleteBlockerDTO"
+          type: array
+      required:
+        - orgs
+      type: object
+    DeleteOrgInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/DeleteOrgInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        password:
+          type: string
+      type: object
+    DispatchInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/DispatchInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        inputValues:
+          additionalProperties:
+            type: string
+          type: object
+        priority:
+          format: int64
+          type: integer
+      type: object
+    DispatchOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/DispatchOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        accepted:
+          type: boolean
+        runId:
+          description: Pre-minted run row ID; the row appears once the scheduler processes the enqueue
+          type: string
+      required:
+        - accepted
+        - runId
+      type: object
+    ErrorDetail:
+      additionalProperties: false
+      properties:
+        location:
+          description: Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'
+          type: string
+        message:
+          description: Error message text
+          type: string
+        value:
+          description: The value at the given location
+      type: object
+    ErrorModel:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ErrorModel.json
+          format: uri
+          readOnly: true
+          type: string
+        detail:
+          description: A human-readable explanation specific to this occurrence of the problem.
+          examples:
+            - Property foo is required but is missing.
+          type: string
+        errors:
+          description: Optional list of individual error details
+          items:
+            $ref: "#/components/schemas/ErrorDetail"
+          type: array
+        instance:
+          description: A URI reference that identifies the specific occurrence of the problem.
+          examples:
+            - https://example.com/error-log/abc123
+          format: uri
+          type: string
+        status:
+          description: HTTP status code
+          examples:
+            - 400
+          format: int64
+          type: integer
+        title:
+          description: A short, human-readable summary of the problem type. This value should not change between occurrences of the error.
+          examples:
+            - Bad Request
+          type: string
+        type:
+          default: about:blank
+          description: A URI reference to human-readable documentation for the error.
+          examples:
+            - https://example.com/errors/example
+          format: uri
+          type: string
+      type: object
+    ForgotPasswordInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ForgotPasswordInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        email:
+          format: email
+          type: string
+      required:
+        - email
+      type: object
+    GetMemberOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GetMemberOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        emailEnabled:
+          description: whether the server can email invites (SMTP configured)
+          type: boolean
+        member:
+          $ref: "#/components/schemas/MemberDTO"
+      required:
+        - member
+        - emailEnabled
+      type: object
+    GetOrgOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GetOrgOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        org:
+          $ref: "#/components/schemas/OrganizationDTO"
+      required:
+        - org
+      type: object
+    GetRoleOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GetRoleOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        role:
+          $ref: "#/components/schemas/RoleDTO"
+      required:
+        - role
+      type: object
+    GetRunnerOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GetRunnerOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        runner:
+          $ref: "#/components/schemas/RunnerDTO"
+        tasks:
+          $ref: "#/components/schemas/RunnerTasksDTO"
+      required:
+        - runner
+        - tasks
+      type: object
+    GetServiceStatusOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GetServiceStatusOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        available:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/ServiceStatusDTO"
+      required:
+        - available
+      type: object
+    GetSystemStatsOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GetSystemStatsOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        daemons:
+          items:
+            $ref: "#/components/schemas/SystemStatsDTO"
+          type: array
+      required:
+        - daemons
+      type: object
+    GetTaskOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GetTaskOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        task:
+          $ref: "#/components/schemas/TaskWithChildrenDTO"
+      required:
+        - task
+      type: object
+    GetTaskRunOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GetTaskRunOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        run:
+          $ref: "#/components/schemas/RunDTO"
+      required:
+        - run
+      type: object
+    InstanceDTO:
+      additionalProperties: false
+      properties:
+        emailEnabled:
+          description: Email delivery is configured (RUNWISP_SMTP_HOST)
+          type: boolean
+        grants:
+          description: The licensed features the license in force unlocks; empty under Community
+          items:
+            enum:
+              - audit_log
+              - custom_roles
+              - member_permissions
+              - enterprise_sso
+            type: string
+          type: array
+        hasPassword:
+          description: The current user has a password; accounts created through single sign-on don't
+          type: boolean
+        latestVersion:
+          description: A Station release newer than this one, when the update check found one
+          type: string
+        licensed:
+          description: A license is in force; grants lists what it unlocks
+          type: boolean
+        licensee:
+          description: Who the station's license key is issued to; absent without a valid key
+          type: string
+        operator:
+          description: The current user is the installation operator (the account that claimed the setup), who sees GET /api/v1/instance
+          type: boolean
+        publicUrl:
+          description: The station's public origin (RUNWISP_DASH_URL, else the address the instance operator last signed in through); absent while unknown
+          type: string
+        sendmailEnabled:
+          description: The sendmail notification channel is available (RUNWISP_NOTIFY_SENDMAIL_PATH)
+          type: boolean
+        untrustedProxy:
+          description: "Operator only: the address of a proxy this request came through whose forwarding headers are ignored because it isn't in RUNWISP_HTTP_TRUSTED_PROXIES"
+          type: string
+        updateCheckEnabled:
+          description: The update check (RUNWISP_CHECK_UPDATES) is on
+          type: boolean
+      required:
+        - sendmailEnabled
+        - emailEnabled
+        - updateCheckEnabled
+        - hasPassword
+        - licensed
+        - grants
+        - operator
+      type: object
+    InstanceLicenseDTO:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/InstanceLicenseDTO.json
+          format: uri
+          readOnly: true
+          type: string
+        connectedNow:
+          description: daemons connected right now, one per connection
+          format: int64
+          type: integer
+        earlyAccessEndsAt:
+          description: when an Early Access key stops working on this release; updating to a newer Early Access release moves it. Absent unless kind is early_access
+          format: date-time
+          type: string
+        expiresAt:
+          format: date-time
+          type: string
+        inUseElsewhere:
+          description: the key is active on another station; moving it takes it over
+          type: boolean
+        keySource:
+          description: "where the key comes from: none, RUNWISP_LICENSE_KEY, or set from the dashboard"
+          enum:
+            - ""
+            - env
+            - settings
+          type: string
+        kind:
+          enum:
+            - community
+            - pro
+            - trial
+            - noncommercial
+            - enterprise
+            - early_access
+          type: string
+        leaseUntil:
+          description: when the lease runs out unless renewed
+          format: date-time
+          type: string
+        licensee:
+          type: string
+        limit:
+          description: machines the license is sized for, 0 for unlimited
+          format: int64
+          type: integer
+        machines:
+          description: "machines counted: the 95th percentile of hourly connected daemons over the last 30 days"
+          format: int64
+          type: integer
+        online:
+          description: the key is leased from the license server and renewed daily
+          type: boolean
+        over:
+          description: more machines are connected than the license is sized for; only a notice
+          type: boolean
+        renewError:
+          description: why the last renewal failed
+          type: string
+        renewedAt:
+          format: date-time
+          type: string
+        server:
+          description: the license server free Early Access keys are requested from; absent when this installation has none
+          type: string
+        users:
+          description: accounts on the station
+          format: int64
+          type: integer
+      required:
+        - kind
+        - limit
+        - machines
+        - connectedNow
+        - over
+        - users
+        - keySource
+        - online
+        - inUseElsewhere
+      type: object
+    InstanceOrgDTO:
+      additionalProperties: false
+      properties:
+        createdAt:
+          description: absent for orgs created before it was recorded
+          format: date-time
+          type: string
+        id:
+          type: string
+        members:
+          format: int64
+          type: integer
+        name:
+          type: string
+        runners:
+          format: int64
+          type: integer
+      required:
+        - id
+        - name
+        - members
+        - runners
+      type: object
+    InstanceOrgsOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/InstanceOrgsOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        orgs:
+          items:
+            $ref: "#/components/schemas/InstanceOrgDTO"
+          type: array
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - orgs
+      type: object
+    InstanceOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/InstanceOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        emailEnabled:
+          description: email delivery is configured (RUNWISP_SMTP_HOST)
+          type: boolean
+        license:
+          $ref: "#/components/schemas/InstanceLicenseDTO"
+        oidcEnabled:
+          description: single sign-on is configured
+          type: boolean
+        oidcNeedsLicense:
+          description: "the provider is an enterprise identity provider and no license key is in force: sign-in through it is paused, and only the operator may sign in with a password"
+          type: boolean
+        oidcOnly:
+          description: password sign-in is off (RUNWISP_OIDC_ONLY)
+          type: boolean
+        signupMode:
+          enum:
+            - open
+            - invite-only
+            - disabled
+          type: string
+        updateCheckEnabled:
+          description: the update check (RUNWISP_CHECK_UPDATES) is on
+          type: boolean
+      required:
+        - signupMode
+        - emailEnabled
+        - oidcEnabled
+        - oidcOnly
+        - oidcNeedsLicense
+        - updateCheckEnabled
+        - license
+      type: object
+    InstanceUserDTO:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        email:
+          type: string
+        id:
+          type: string
+        lastActiveAt:
+          description: newest session activity; absent when the user has no session left
+          format: date-time
+          type: string
+        name:
+          type: string
+        verified:
+          description: the email address is verified
+          type: boolean
+      required:
+        - id
+        - email
+        - name
+        - createdAt
+        - verified
+      type: object
+    InstanceUsersOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/InstanceUsersOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+        users:
+          items:
+            $ref: "#/components/schemas/InstanceUserDTO"
+          type: array
+      required:
+        - users
+      type: object
+    InviteLinkOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/InviteLinkOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        inviteUrl:
+          description: accept link to send to the invitee; root-relative while the station knows no dashboard URL
+          type: string
+      required:
+        - inviteUrl
+      type: object
+    InviteMemberInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/InviteMemberInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        email:
+          format: email
+          type: string
+        name:
+          type: string
+        permissions:
+          items:
+            type: string
+          type: array
+        roles:
+          items:
+            type: string
+          type: array
+        timeZone:
+          description: inviter's IANA time zone, used to print the expiry in the email; UTC when empty or unknown
+          type: string
+      required:
+        - email
+      type: object
+    InviteMemberOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/InviteMemberOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        inviteUrl:
+          description: accept link to send to the invitee; present only when the server could not email it (SMTP not configured)
+          type: string
+      type: object
+    LicenseOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/LicenseOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        connectedNow:
+          description: daemons connected right now across every org, one per connection; only for the installation operator
+          format: int64
+          type: integer
+        earlyAccessEndsAt:
+          description: when an Early Access key stops working on this release; updating to a newer Early Access release moves it. Absent unless kind is early_access
+          format: date-time
+          type: string
+        expiresAt:
+          description: when the license expires; absent on Community
+          format: date-time
+          type: string
+        kind:
+          description: community when no valid key is set
+          enum:
+            - community
+            - pro
+            - trial
+            - noncommercial
+            - enterprise
+            - early_access
+          type: string
+        leaseUntil:
+          description: when the license lease runs out unless renewed; only for the installation operator
+          format: date-time
+          type: string
+        licensee:
+          type: string
+        limit:
+          description: machines the license is sized for, 0 for unlimited; only for the installation operator
+          format: int64
+          type: integer
+        machines:
+          description: 95th percentile of hourly connected daemons over the last 30 days, across every org; only for the installation operator
+          format: int64
+          type: integer
+        over:
+          description: more machines are connected than the license is sized for; only a notice, nothing is refused
+          type: boolean
+        renewError:
+          description: why the last lease renewal failed; only for the installation operator
+          type: string
+        users:
+          description: accounts on the station; only for the installation operator
+          format: int64
+          type: integer
+      required:
+        - kind
+        - over
+      type: object
+    ListAPITokensOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListAPITokensOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        tokens:
+          items:
+            $ref: "#/components/schemas/APITokenDTO"
+          type: array
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - tokens
+      type: object
+    ListConnectionsOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListConnectionsOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        connections:
+          items:
+            $ref: "#/components/schemas/RunnerConnectionDTO"
+          type: array
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - connections
+      type: object
+    ListInboxOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListInboxOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
+          type: string
+        notifications:
+          items:
+            $ref: "#/components/schemas/NotificationDTO"
+          type: array
+        unreadCount:
+          format: int64
+          type: integer
+      required:
+        - notifications
+        - unreadCount
+        - nextCursor
+      type: object
+    ListLiveConnectionsOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListLiveConnectionsOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        connections:
+          items:
+            $ref: "#/components/schemas/LiveConnectionDTO"
+          type: array
+      required:
+        - connections
+      type: object
+    ListMembersOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListMembersOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        members:
+          items:
+            $ref: "#/components/schemas/MemberDTO"
+          type: array
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - members
+      type: object
+    ListMineOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListMineOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        invites:
+          items:
+            $ref: "#/components/schemas/MyInviteDTO"
+          type: array
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - invites
+      type: object
+    ListMyOrgsOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListMyOrgsOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        orgs:
+          items:
+            $ref: "#/components/schemas/OrgDTO"
+          type: array
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - orgs
+      type: object
+    ListNotifiersOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListNotifiersOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        notifiers:
+          items:
+            $ref: "#/components/schemas/NotifierDTO"
+          type: array
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - notifiers
+      type: object
+    ListOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        events:
+          items:
+            $ref: "#/components/schemas/AuditEventDTO"
+          type: array
+        nextCursor:
+          description: pass as after for the next page; absent on the last page
+          type: string
+      required:
+        - events
+      type: object
+    ListRolesOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListRolesOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        roles:
+          items:
+            $ref: "#/components/schemas/RoleDTO"
+          type: array
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - roles
+      type: object
+    ListRoutesOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListRoutesOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
