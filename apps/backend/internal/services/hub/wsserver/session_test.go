@@ -177,3 +177,154 @@ func TestServer_AckBatching(t *testing.T) {
 	}
 }
 
+// An update queued for the state writer is acked only once applied, and only
+// as part of a run of done updates in arrival order. A failed apply closes
+// the session so the daemon resends.
+func TestServer_AckWaitsForApply(t *testing.T) {
+	h := newHarness(t, admitAll(), func(c *Config) { c.AckDelay = 20 * time.Millisecond })
+	h.setHandler(func(f InboundFrame) error {
+		if f.Type != daemon.TypeExecutionUpdate {
+			return ErrUnhandled
+		}
+		return ErrAwaitApply
+	})
+	c, welcome := h.connect(t, testHello("inst-1"))
+	connID := welcome.ConnectionID
+
+	for seq := int64(1); seq <= 3; seq++ {
+		writeEnv(t, c, update(t, seq))
+	}
+	// Wait until all three are recorded before completing them.
+	waitFor(t, time.Second, func() bool {
+		conn := h.srv.lookup(connID)
+		if conn == nil {
+			return false
+		}
+		conn.acks.mu.Lock()
+		defer conn.acks.mu.Unlock()
+		return len(conn.acks.waiting) == 3
+	})
+	h.srv.ReportDone("org-1", connID, 2, false) // 1 is still pending: no ack yet
+	h.srv.ReportDone("org-1", connID, 1, false)
+	var a daemon.Ack
+	ack := readEnv(t, c)
+	_ = json.Unmarshal(ack.Data, &a)
+	if ack.Type != daemon.TypeAck || a.Seq != 2 {
+		t.Fatalf("ack = %+v %s, want seq 2", ack, ack.Data)
+	}
+	h.srv.ReportDone("org-1", connID, 3, true)
+	if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeOverloaded || !gb.Retry {
+		t.Fatalf("goodbye = %+v", gb)
+	}
+}
+
+func TestServer_PingStatsAndAgentUpdate(t *testing.T) {
+	h := newHarness(t, admitAll(), nil)
+	c, _ := h.connect(t, testHello("inst-1"))
+
+	writeEnv(t, c, daemon.Envelope{Type: daemon.TypePing})
+	if env := readEnv(t, c); env.Type != daemon.TypePong {
+		t.Fatalf("got %s, want pong", env.Type)
+	}
+	writeEnv(t, c, daemon.Envelope{Type: daemon.TypeAgentStats, Data: mustJSON(t, daemon.AgentStats{
+		Host:   &daemon.HostStats{Load1: new(2.0), MemTotalBytes: 1 << 30, CpuCores: 8},
+		Daemon: &daemon.DaemonStats{UptimeMs: 93_784_000},
+	})})
+	writeEnv(t, c, daemon.Envelope{Type: daemon.TypeAgentUpdate, Data: mustJSON(t, daemon.AgentUpdate{
+		Features: map[string]*daemon.FeatureStatus{"exec.shell": {State: daemon.FeatureStateAvailable}, "agent.restart": {State: daemon.FeatureStateAvailable}},
+	})})
+	var stats []domain.SystemStats
+	waitFor(t, time.Second, func() bool {
+		stats, _ = h.reg.ListSystemStats(context.Background(), "org-1", "rnr-1")
+		return len(stats) == 1
+	})
+	if st := stats[0]; st.Uptime != "1d 2h" || st.CPUCores != 8 || st.CPUUsage != 25 || st.Version != "1.10.0" || st.Host != "box" {
+		t.Fatalf("stats = %+v", st)
+	}
+	// agent:update republishes the live record with the new features.
+	waitFor(t, time.Second, func() bool {
+		live := h.reg.live()
+		if len(live) != 1 {
+			return false
+		}
+		ok, _ := live[0].Feature(domain.FeatureAgentRestart)
+		return ok
+	})
+}
+
+// A daemon silent past the heartbeat timeout is closed.
+func TestServer_SilentDaemonClosed(t *testing.T) {
+	h := newHarness(t, admitAll(), func(c *Config) {
+		c.WatchdogInterval = 10 * time.Millisecond
+		c.Session.HeartbeatTimeout = 100 * time.Millisecond
+	})
+	c, _ := h.connect(t, testHello("inst-1"))
+	// Pings keep it open past several timeouts.
+	for range 4 {
+		writeEnv(t, c, daemon.Envelope{Type: daemon.TypePing})
+		time.Sleep(50 * time.Millisecond)
+	}
+	h.reg.read(func() {
+		if len(h.reg.reasons) != 0 {
+			t.Fatalf("a pinging daemon was closed")
+		}
+	})
+	waitFor(t, 2*time.Second, func() bool {
+		var ok bool
+		h.reg.read(func() { ok = len(h.reg.reasons) == 1 && h.reg.reasons[0] == "ping-timeout" })
+		return ok
+	})
+}
+
+func TestServer_StreamFramesReachTheirCommand(t *testing.T) {
+	h := newHarness(t, admitAll(), nil)
+	c, _ := h.connect(t, testHello("inst-1"))
+	connID := h.onlyConn(t)
+
+	frames := make(chan string, 4)
+	done := make(chan error, 1)
+	if _, err := h.srv.Command(connID, Command{
+		Type:     daemon.TypeLogSubscribe,
+		Timeout:  -1,
+		OnFrame:  func(typ string, _ json.RawMessage) { frames <- typ },
+		OnResult: func(_ json.RawMessage, err error) { done <- err },
+	}); err != nil {
+		t.Fatalf("command: %v", err)
+	}
+	cmd := readEnv(t, c)
+	writeEnv(t, c, daemon.Envelope{Type: daemon.TypeLogLines, ReplyTo: cmd.ID, Data: mustJSON(t, daemon.LogLines{})})
+	writeEnv(t, c, daemon.Envelope{Type: daemon.TypeResult, ReplyTo: cmd.ID})
+	if err := <-done; err != nil {
+		t.Fatalf("result err = %v", err)
+	}
+	if got := <-frames; got != daemon.TypeLogLines {
+		t.Fatalf("frame = %s", got)
+	}
+	// After the result, stream frames for it are dropped.
+	writeEnv(t, c, daemon.Envelope{Type: daemon.TypeLogLines, ReplyTo: cmd.ID, Data: mustJSON(t, daemon.LogLines{})})
+	writeEnv(t, c, daemon.Envelope{Type: daemon.TypePing})
+	_ = readEnv(t, c)
+	select {
+	case typ := <-frames:
+		t.Fatalf("frame after the result: %s", typ)
+	default:
+	}
+}
+
+// A socket outlives no runner token: when the token it authenticated with
+// expires, the daemon is told so and the socket closes, pings or not.
+func TestServer_ExpiredTokenClosed(t *testing.T) {
+	api := &fakeAPI{auth: func(msg.RunnerAuthRequest) (msg.RunnerAuthReply, error) {
+		return msg.RunnerAuthReply{Authorized: true, OrgID: "org-1", RunnerID: "rnr-1", ExpiresAt: time.Now().Add(150 * time.Millisecond)}, nil
+	}}
+	h := newHarness(t, api, func(c *Config) { c.WatchdogInterval = 10 * time.Millisecond })
+	c, _ := h.connect(t, testHello("inst-1"))
+	if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeUnauthorized {
+		t.Fatalf("goodbye = %+v, want unauthorized", gb)
+	}
+	waitFor(t, 2*time.Second, func() bool {
+		var ok bool
+		h.reg.read(func() { ok = len(h.reg.reasons) == 1 && h.reg.reasons[0] == "token-expired" })
+		return ok
+	})
+}

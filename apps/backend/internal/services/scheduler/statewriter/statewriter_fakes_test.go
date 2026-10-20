@@ -227,3 +227,110 @@ func newStopWriter(exec *testExecRepo, tasks *multiTaskRepo, trs *testTriggerRep
 	})
 }
 
+// recordingSub delivers through the real in-process bus and records every
+// topic that reached the statewriter's handlers.
+type recordingSub struct {
+	bus    *eventbus.Bus
+	mu     sync.Mutex
+	topics []string
+}
+
+func (r *recordingSub) Subscribe(ctx context.Context, topic, queue string, h core.MessageHandler) error {
+	return r.bus.Subscribe(ctx, topic, queue, func(m core.InboundMessage) {
+		h(m)
+		r.mu.Lock()
+		r.topics = append(r.topics, m.Topic)
+		r.mu.Unlock()
+	})
+}
+
+func (r *recordingSub) seen() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.topics...)
+}
+
+// multiTaskRepo implements TaskRepo and triggers.TaskRepo.
+type multiTaskRepo struct {
+	tasks     map[string]domain.Task
+	noRoutes  bool // HasEnabledNotificationRoutes answers false
+	reads     int  // GetTaskByID calls
+	failReads int  // the next failReads GetTaskByID calls return a DB error
+}
+
+func (r *multiTaskRepo) HasEnabledNotificationRoutes(context.Context) (bool, error) {
+	return !r.noRoutes, nil
+}
+
+func (r *multiTaskRepo) HasEnabledRouteListingKind(context.Context, string) (bool, error) {
+	return !r.noRoutes, nil
+}
+
+func (r *multiTaskRepo) GetRunnerByID(_ context.Context, id string) (domain.Runner, error) {
+	return domain.Runner{ID: id, Enabled: true}, nil
+}
+
+func (r *multiTaskRepo) GetTaskByID(_ context.Context, id string) (domain.Task, error) {
+	r.reads++
+	if r.failReads > 0 {
+		r.failReads--
+		return domain.Task{}, errors.New("db unavailable")
+	}
+	t, ok := r.tasks[id]
+	if !ok {
+		return domain.Task{}, core.ErrNotFound
+	}
+	return t, nil
+}
+
+func (r *multiTaskRepo) GetTaskByRunnerName(_ context.Context, runnerID, name string) (domain.Task, error) {
+	for _, t := range r.tasks {
+		if t.RunnerID == runnerID && t.Name == name {
+			return t, nil
+		}
+	}
+	return domain.Task{}, core.ErrNotFound
+}
+
+// customFactory wires customizable repos.
+type customFactory struct {
+	exec    *testExecRepo
+	task    *multiTaskRepo
+	trigger triggers.TaskTriggerRepo
+}
+
+// fakeInserter wraps testExecRepo as the retention.Inserter shape.
+// Retention itself is exercised in internal/services/scheduler/retention.
+type fakeInserter struct{ repo *testExecRepo }
+
+func (f *fakeInserter) Insert(_ context.Context, exec domain.Execution, _ domain.Task) (domain.Execution, error) {
+	f.repo.inserted = append(f.repo.inserted, exec)
+	return exec, nil
+}
+
+// InsertService records exec as the repo's dispatched parent unless one is
+// already there, like the guarded INSERT.
+func (f *fakeInserter) InsertService(_ context.Context, exec domain.Execution, _ domain.Task) (bool, error) {
+	if f.repo.parent.ID != "" {
+		return false, nil
+	}
+	exec.Status = domain.ExecutionStatusDispatched
+	f.repo.parent = exec
+	return true, nil
+}
+
+func (f *fakeInserter) InsertCapped(ctx context.Context, exec domain.Execution, task domain.Task) (domain.Execution, bool, error) {
+	row, err := f.Insert(ctx, exec, task)
+	return row, err == nil, err
+}
+
+func (f *customFactory) OpenWriter(context.Context, string) (OrgRepos, func(), error) {
+	return OrgRepos{Executions: f.exec, Tasks: f.task, Triggers: f.trigger, Inserter: &fakeInserter{repo: f.exec}}, func() {}, nil
+}
+
+type recordingArchives struct{ deletes [][]string }
+
+func (a *recordingArchives) Delete(_ context.Context, _ string, paths []string) error {
+	a.deletes = append(a.deletes, paths)
+	return nil
+}

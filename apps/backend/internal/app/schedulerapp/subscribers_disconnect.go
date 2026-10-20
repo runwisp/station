@@ -100,3 +100,112 @@ func handleRunnerDisconnected(ctx context.Context, repos *orgrepos.Factory, term
 	}
 }
 
+// crashExecutions terminalizes execs as crashed / connection-lost (a stopping
+// row as stopped / abandoned) and runs
+// their post-effects (retry, notification, trigger fan-out); the
+// zombieCancelIfResurrected guard in statewriter exists because this spawns
+// a retry that a later "actually still running" report must supersede.
+// Returns true when at least one row was reconciled.
+func crashExecutions(ctx context.Context, bundle worker.OrgRepos, term *terminalize.Terminalizer, logger *slog.Logger, orgID string, execs []domain.Execution, detail string) bool {
+	reconciled := false
+	for _, exec := range execs {
+		transition := terminalize.Terminal{
+			Status:      domain.ExecutionStatusCrashed,
+			EndReason:   domain.EndReasonConnectionLost,
+			EventDetail: detail,
+			Publish:     true,
+		}
+		if exec.Status == domain.ExecutionStatusStopping {
+			// Someone asked for this run to stop: end it as the stop deadline
+			// would (no retry, no failure alert). The stop is sent again if
+			// the daemon comes back still running it (resendStops).
+			transition.Status = domain.ExecutionStatusStopped
+			transition.EndReason = domain.EndReasonAbandoned
+		}
+		won, err := term.Apply(ctx, bundle.Executions, orgID, exec, transition)
+		if err != nil {
+			logger.Warn("crash execution: terminalize", "executionId", exec.ID, "err", err)
+			continue
+		}
+		if !won {
+			continue
+		}
+		reconciled = true
+		logger.Warn("execution crashed: its runner lost it",
+			"orgId", orgID, "executionId", exec.ID, "runnerId", exec.RunnerID, "detail", detail)
+		task, terr := bundle.Tasks.GetTaskByID(ctx, exec.TaskID)
+		if terr != nil {
+			logger.Warn("crash execution: post-effects task fetch", "executionId", exec.ID, "err", terr)
+			task = domain.Task{}
+		}
+		term.RunPostEffects(ctx, terminalize.PostEffectsDeps{
+			Tasks:    bundle.Tasks,
+			Triggers: bundle.Triggers,
+			Execs:    bundle.Executions,
+			Inserter: bundle.Inserter,
+			Routes:   bundle.Routes,
+		}, orgID, exec, task, transition)
+	}
+	return reconciled
+}
+
+// handleRunnerConnected moves the reconnecting daemon's active executions to
+// its new connection (adoptExecutions), makes the runner's offline-deferred
+// backlog due now (the wake alone would leave dispatch_after up to 24h in the
+// future, so ListPendingDue would skip the backlog until the ladder expired),
+// and raises runner.online when the connection ends an outage (rn, nil-safe).
+// Best-effort: on failure, the disconnect reconcile and the backoff ladder
+// still end the rows.
+func handleRunnerConnected(ctx context.Context, repos *orgrepos.Factory, reg core.LiveConnectionLister, rn *runnerNotifier, grace time.Duration, clock timex.Clock, logger *slog.Logger, ev msg.RunnerConnectedEvent) {
+	if ev.OrgID == "" || ev.RunnerID == "" {
+		return
+	}
+	bundle, closeFn, err := repos.Open(ctx, ev.OrgID)
+	if err != nil {
+		logger.Warn("runner connected: open org db", "orgId", ev.OrgID, "err", err)
+		rn.online(ctx, ev, false)
+		return
+	}
+	defer closeFn()
+	now := clock.Now()
+	adoptExecutions(ctx, bundle.Executions, reg, now, logger, ev)
+	if err := bundle.Executions.ResetPendingDispatchAfter(ctx, ev.RunnerID, now); err != nil {
+		logger.Warn("runner connected: reset pending backoff",
+			"orgId", ev.OrgID, "runnerId", ev.RunnerID, "err", err)
+	}
+	outage, err := endsOutage(ctx, bundle.Connections, reg, grace, now, ev)
+	if err != nil {
+		logger.Warn("runner connected: outage check", "orgId", ev.OrgID, "runnerId", ev.RunnerID, "err", err)
+	}
+	rn.online(ctx, ev, outage)
+}
+
+// adoptExecutions re-binds the active executions of the daemon behind ev (same
+// runner, same fingerprint) to its new connection. Another live connection
+// with the same fingerprint is logged: either the daemon's previous socket is
+// not closed yet, or two daemons share one identity. The newest connection
+// takes the rows either way.
+func adoptExecutions(ctx context.Context, execs worker.ExecutionRepo, reg core.LiveConnectionLister, now time.Time, logger *slog.Logger, ev msg.RunnerConnectedEvent) {
+	if ev.Fingerprint == "" || ev.ConnectionID == "" {
+		return
+	}
+	if conns, err := reg.ListForOrg(ctx, ev.OrgID, ev.RunnerID); err == nil {
+		for _, c := range conns {
+			if c.ID != ev.ConnectionID && c.Fingerprint != nil && *c.Fingerprint == ev.Fingerprint {
+				logger.Warn("runner connected: another live connection has the same fingerprint",
+					"orgId", ev.OrgID, "runnerId", ev.RunnerID, "connId", ev.ConnectionID,
+					"otherConnectionId", c.ID, "fingerprint", ev.Fingerprint)
+			}
+		}
+	}
+	n, err := execs.AdoptExecutionsByFingerprint(ctx, ev.RunnerID, ev.Fingerprint, ev.ConnectionID, now)
+	if err != nil {
+		logger.Warn("runner connected: adopt executions",
+			"orgId", ev.OrgID, "runnerId", ev.RunnerID, "connId", ev.ConnectionID, "err", err)
+		return
+	}
+	if n > 0 {
+		logger.Info("runner connected: executions moved to the new connection",
+			"orgId", ev.OrgID, "runnerId", ev.RunnerID, "connId", ev.ConnectionID, "count", n)
+	}
+}
