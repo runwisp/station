@@ -1,0 +1,240 @@
+package router
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/runwisp/station-backend/internal/domain"
+
+	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/wire"
+	"github.com/runwisp/station-backend/internal/protocol/daemon"
+	"github.com/runwisp/station-backend/internal/services/hub/wsserver"
+)
+
+type sent struct {
+	connID string
+	cmd    wsserver.Command
+}
+
+// fakeSender records commands and gates Requires on granted features.
+type fakeSender struct {
+	mu       sync.Mutex
+	sent     []sent
+	byRunner map[string][]string // "{orgID}|{runnerID}" -> connection IDs, newest first
+	features map[string]bool     // granted to every connection
+	sendErr  error
+}
+
+func newFakeSender() *fakeSender {
+	return &fakeSender{byRunner: map[string][]string{}, features: map[string]bool{"exec.shell": true}}
+}
+
+func (s *fakeSender) addRunner(orgID, runnerID, connectionID string) {
+	k := orgID + "|" + runnerID
+	s.byRunner[k] = append(s.byRunner[k], connectionID)
+}
+
+func (s *fakeSender) Command(connID string, c wsserver.Command) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, f := range c.Requires {
+		if !s.features[f] {
+			return "", &wsserver.FeatureError{Feature: f, Reason: "docker missing"}
+		}
+	}
+	if s.sendErr != nil {
+		return "", s.sendErr
+	}
+	s.sent = append(s.sent, sent{connID, c})
+	return "id", nil
+}
+
+func (s *fakeSender) Send(string, string, any) error                     { return nil }
+func (s *fakeSender) Reply(string, string, any, *daemon.ErrorInfo) error { return nil }
+func (s *fakeSender) RunnerConns(orgID, runnerID string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.byRunner[orgID+"|"+runnerID]
+}
+func (s *fakeSender) FingerprintConn(_, _, _ string) (string, bool) { return "", false }
+func (s *fakeSender) AbsoluteURL(_, u string) string                { return u }
+
+func (s *fakeSender) only(t *testing.T) sent {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.sent) != 1 {
+		t.Fatalf("sent %d commands, want 1", len(s.sent))
+	}
+	return s.sent[0]
+}
+
+type recPublisher struct {
+	mu     sync.Mutex
+	topics []string
+	events []any
+}
+
+func (p *recPublisher) Publish(_ context.Context, topic string, ev any) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.topics = append(p.topics, topic)
+	p.events = append(p.events, ev)
+	return nil
+}
+
+func newRouterForTest(sender wsserver.Sender) (*Router, *recPublisher) {
+	pub := &recPublisher{}
+	return New(nil, sender, pub, 30*time.Second, slog.Default(), nil), pub
+}
+
+func dispatchCmd() msg.ExecutionDispatchCmd {
+	return msg.ExecutionDispatchCmd{
+		OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-1", TaskID: "t-1", TaskName: "build",
+		Priority: 5, Attempt: 2, InputValues: map[string]string{"k": "v"},
+		Script:  json.RawMessage(`{"type":"shell","script":"echo hi"}`),
+		Timeout: 30000, GracefulStop: new(4000), LogOnFull: "kill", LogStorage: domain.LogStorageStream,
+	}
+}
+
+func encode(t *testing.T, v any) []byte {
+	t.Helper()
+	data, err := wire.Encode(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestDispatch_Command(t *testing.T) {
+	sender := newFakeSender()
+	sender.addRunner("org-1", "rnr-1", "c-1")
+	r, _ := newRouterForTest(sender)
+
+	if err := r.dispatchBytes(encode(t, dispatchCmd())); err != nil {
+		t.Fatal(err)
+	}
+	s := sender.only(t)
+	d := s.cmd.Data.(daemon.ExecutionDispatch)
+	if s.connID != "c-1" || s.cmd.Type != daemon.TypeExecutionDispatch || s.cmd.Requires[0] != "exec.shell" ||
+		d.ExecutionID != "exe-1" || d.TaskID != "t-1" ||
+		d.TimeoutMs != 30000 || d.Inputs["k"] != "v" || d.LogUpload != daemon.LogUploadStream ||
+		*d.Options.GracefulStopMs != 4000 || d.Options.LogOnFull != "kill" {
+		t.Fatalf("dispatch = %+v %+v", s.cmd, d)
+	}
+	raw, _ := json.Marshal(buildDispatch(msg.ExecutionDispatchCmd{ExecutionID: "e", Script: json.RawMessage(`{"type":"config"}`)}))
+	if string(raw) != `{"executionId":"e","taskId":"","spec":{"type":"config"},"inputs":{},"timeoutMs":0,"logUpload":"archive"}` {
+		t.Fatalf("minimal dispatch wire = %s", raw)
+	}
+}
+
+func TestDispatch_ResultOutcomes(t *testing.T) {
+	sender := newFakeSender()
+	sender.addRunner("org-1", "rnr-1", "c-1")
+	r, pub := newRouterForTest(sender)
+	_ = r.dispatchBytes(encode(t, dispatchCmd()))
+	onResult := sender.only(t).cmd.OnResult
+
+	onResult(nil, nil)
+	if ev, ok := pub.events[0].(msg.ExecutionUpdateEvent); !ok || !ev.DaemonAck || ev.RunnerID != "rnr-1" ||
+		pub.topics[0] != msg.TopicExecutionUpdate("org-1", "exe-1") {
+		t.Fatalf("ok published %v %+v", pub.topics, pub.events)
+	}
+
+	cases := []struct {
+		info  daemon.ErrorInfo
+		fatal bool
+	}{
+		{daemon.ErrorInfo{Code: daemon.ErrorCodeBusy, Message: "full"}, false},
+		{daemon.ErrorInfo{Code: daemon.ErrorCodeUnavailable, Message: "docker down", Retryable: true}, false},
+		{daemon.ErrorInfo{Code: daemon.ErrorCodeNotFound, Message: "no such task"}, true},
+	}
+	for i, tc := range cases {
+		onResult(nil, &tc.info)
+		ev := pub.events[i+1].(msg.ExecutionDiagnosticEvent)
+		if ev.Fatal != tc.fatal || ev.Code != string(tc.info.Code) || ev.Message != tc.info.Message || ev.ConnectionID != "c-1" {
+			t.Errorf("%s: diagnostic %+v", tc.info.Code, ev)
+		}
+	}
+	// No answer is left to the ack deadline.
+	onResult(nil, wsserver.ErrCommandTimeout)
+	if len(pub.events) != len(cases)+1 {
+		t.Fatalf("published on timeout: %+v", pub.events)
+	}
+}
+
+// A daemon without the spec's feature fails the execution up front: a
+// redelivery would be refused the same way.
+func TestDispatch_MissingFeatureFails(t *testing.T) {
+	sender := newFakeSender()
+	sender.addRunner("org-1", "rnr-1", "c-1")
+	r, pub := newRouterForTest(sender)
+	cmd := dispatchCmd()
+	cmd.Script = json.RawMessage(`{"type":"container","image":"alpine"}`)
+	if err := r.dispatchBytes(encode(t, cmd)); err != nil {
+		t.Fatalf("missing feature must ack: %v", err)
+	}
+	ev := pub.events[0].(msg.ExecutionDiagnosticEvent)
+	if !ev.Fatal || ev.Code != "unsupported" || ev.ExecutionID != "exe-1" {
+		t.Fatalf("diagnostic = %+v", ev)
+	}
+}
+
+func TestDispatch_NamedConnection(t *testing.T) {
+	sender := newFakeSender()
+	sender.addRunner("org-1", "rnr-1", "c-new")
+	sender.addRunner("org-1", "rnr-1", "c-old")
+	r, _ := newRouterForTest(sender)
+	cmd := dispatchCmd()
+	cmd.ConnectionID = "c-old"
+	_ = r.dispatchBytes(encode(t, cmd))
+	if s := sender.only(t); s.connID != "c-old" {
+		t.Fatalf("sent to %s", s.connID)
+	}
+}
+
+func TestDispatch_StaleConnectionDropped(t *testing.T) {
+	sender := newFakeSender()
+	sender.addRunner("org-1", "rnr-1", "c-new")
+	r, _ := newRouterForTest(sender)
+	cmd := dispatchCmd()
+	cmd.ConnectionID = "c-gone"
+	if err := r.dispatchBytes(encode(t, cmd)); err != nil {
+		t.Fatalf("stale connection must ack: %v", err)
+	}
+	if len(sender.sent) != 0 {
+		t.Fatal("dispatch reached another daemon")
+	}
+}
+
+func TestDispatch_NotConnectedOrBufferFullNAKs(t *testing.T) {
+	r, _ := newRouterForTest(newFakeSender())
+	if err := r.dispatchBytes(encode(t, dispatchCmd())); err == nil {
+		t.Fatal("offline runner must NAK")
+	}
+	sender := newFakeSender()
+	sender.addRunner("org-1", "rnr-1", "c-1")
+	sender.sendErr = wsserver.ErrSendBufferFull
+	r, _ = newRouterForTest(sender)
+	if err := r.dispatchBytes(encode(t, dispatchCmd())); err == nil {
+		t.Fatal("full buffer must NAK")
+	}
+}
+
+func TestMalformedAckAndDrop(t *testing.T) {
+	r, _ := newRouterForTest(newFakeSender())
+	if err := r.dispatchBytes([]byte("garbage")); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.stopBytes([]byte("garbage")); err != nil {
+		t.Fatal(err)
+	}
+}
+

@@ -164,3 +164,127 @@ func (f *Forwarder) unsubscribe(orgID, runnerID string, sub *subscription) {
 	f.cancel(sub.connID, id)
 }
 
+// cancel ends the streaming command id on connID.
+func (f *Forwarder) cancel(connID, id string) {
+	if err := f.sender.Send(connID, daemon.TypeCancel, daemon.Cancel{Command: id}); err != nil {
+		f.logger.Debug("forwarder: cancel", "connId", connID, "err", err)
+	}
+}
+
+// endSubscription forgets sub once its result came (or it was never sent),
+// so the next listen opens a new one.
+func (f *Forwarder) endSubscription(orgID, executionID string, sub *subscription) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if ev := f.viewers[viewerKey{orgID, executionID}]; ev != nil && ev.sub == sub {
+		ev.sub = nil
+	}
+}
+
+// upsertViewer records (or refreshes the lease of) a viewer for an
+// execution. When no subscription on connID serves the execution's viewers it
+// installs a new one and returns it (sub), with the one it replaces (old,
+// still open on another connection); otherwise both are nil.
+func (f *Forwarder) upsertViewer(orgID, runnerID, executionID, viewerID, connID string) (sub, old *subscription) {
+	now := f.clock.Now()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	key := viewerKey{orgID, executionID}
+	ev := f.viewers[key]
+	if ev == nil {
+		ev = &execViewers{leases: make(map[string]time.Time)}
+		f.viewers[key] = ev
+	}
+	ev.orgID, ev.runnerID = orgID, runnerID
+	ev.leases[viewerID] = now.Add(f.expiry)
+	if ev.sub != nil && ev.sub.connID == connID {
+		return nil, nil
+	}
+	old = ev.sub
+	ev.sub = &subscription{connID: connID}
+	return ev.sub, old
+}
+
+// removeViewer drops one viewer (explicit cmd.log.stop). last is true iff the
+// execution's live-viewer count just dropped 1→0: the caller should send
+// cancel for ev.sub. Tolerant of unmatched stops (duplicate
+// publishes, a viewer this hub never tracked): never fires a spurious edge.
+func (f *Forwarder) removeViewer(orgID, executionID, viewerID string) (ev execViewers, last bool) {
+	now := f.clock.Now()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	key := viewerKey{orgID, executionID}
+	cur, ok := f.viewers[key]
+	if !ok {
+		return execViewers{}, false
+	}
+	before := liveCount(cur.leases, now)
+	delete(cur.leases, viewerID)
+	after := liveCount(cur.leases, now)
+	if len(cur.leases) == 0 {
+		delete(f.viewers, key)
+	}
+	return execViewers{orgID: cur.orgID, runnerID: cur.runnerID, sub: cur.sub}, before > 0 && after == 0
+}
+
+// liveCount returns how many leases have not lapsed as of now.
+func liveCount(leases map[string]time.Time, now time.Time) int {
+	n := 0
+	for _, exp := range leases {
+		if exp.After(now) {
+			n++
+		}
+	}
+	return n
+}
+
+// SweepViewers runs the lease-expiry loop until ctx is cancelled. It mirrors
+// the wsserver watchdog pattern (timex timer, no time.Tick in business code).
+// On each tick it drops viewers whose lease lapsed; any execution that thereby
+// loses its last viewer gets a cancel so the daemon stops shipping bytes for
+// a log stream nobody is watching (no log bytes without a viewer).
+func (f *Forwarder) SweepViewers(ctx context.Context) {
+	timer := f.clock.NewTimer(sweepInterval)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C():
+			f.sweepOnce()
+			timer.Reset(sweepInterval)
+		}
+	}
+}
+
+// sweepOnce expires lapsed viewer leases and ends the subscription of every
+// execution that just lost its last viewer. They are collected under the lock
+// and sent after release so a slow Send never holds up other viewers.
+func (f *Forwarder) sweepOnce() {
+	now := f.clock.Now()
+	var stops []execViewers
+
+	f.mu.Lock()
+	for key, ev := range f.viewers {
+		live := false
+		for vID, exp := range ev.leases {
+			if exp.After(now) {
+				live = true
+				continue
+			}
+			delete(ev.leases, vID)
+		}
+		if !live {
+			stops = append(stops, execViewers{orgID: ev.orgID, runnerID: ev.runnerID, sub: ev.sub})
+			delete(f.viewers, key)
+		}
+	}
+	f.mu.Unlock()
+
+	f.pruneOwners()
+	for _, ev := range stops {
+		f.unsubscribe(ev.orgID, ev.runnerID, ev.sub)
+	}
+}

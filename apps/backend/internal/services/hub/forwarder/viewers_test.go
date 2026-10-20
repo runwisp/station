@@ -123,3 +123,115 @@ func TestViewers_ExpirySweepUnsubscribes(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
 	f, clk, _ := viewerForwarder(sender)
 
+	f.onListen(listen("v1"))
+	clk.Advance(80 * time.Second)
+	f.onListen(listen("v1")) // keepalive refresh
+	clk.Advance(30 * time.Second)
+	f.sweepOnce()
+	if n := len(sender.framesOf(daemon.TypeCancel)); n != 0 {
+		t.Fatalf("refreshed lease swept")
+	}
+	clk.Advance(DefaultViewerExpiry)
+	f.sweepOnce()
+	if n := len(sender.framesOf(daemon.TypeCancel)); n != 1 {
+		t.Fatalf("unsubscribes after expiry = %d, want 1", n)
+	}
+}
+
+func TestViewers_OfflineRunnerTracksNothing(t *testing.T) {
+	sender := newSender(map[string][]string{})
+	f, _, _ := viewerForwarder(sender)
+	f.onListen(listen("v1"))
+	if len(sender.sent("")) != 0 || len(f.viewers) != 0 {
+		t.Fatalf("offline runner: commands %v, viewers %v", sender.sent(""), f.viewers)
+	}
+}
+
+// A runner with several daemons: a running run's log commands go to the
+// daemon that reported it, not the newest one.
+func TestLogRouting_OwningConnection(t *testing.T) {
+	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-new", "c-old"}})
+	f := newForwarder(sender, &recPublisher{})
+
+	_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-old", daemon.ExecutionUpdate{
+		Seq: 1, ExecutionID: "exe-9", Status: daemon.ExecutionStatusRunning}))
+	replay := msg.LogReplayCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-9", RequestID: "r"}
+	f.onReplay(replay)
+	f.onReplay(msg.LogReplayCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-other", RequestID: "r"})
+	// Another runner reporting the same id doesn't take the run over.
+	f.noteOwner("org-1", "rnr-2", "c-x", "exe-9")
+	f.onReplay(replay)
+
+	sender.setConns("org-1:rnr-1", "c-new")
+	f.pruneOwners()
+	if got := connsOf(sender.sent("")); !slices.Equal(got, []string{"c-old", "c-new", "c-old"}) {
+		t.Fatalf("sent to %v", got)
+	}
+	if len(f.owners) != 0 {
+		t.Errorf("owners not pruned: %v", f.owners)
+	}
+}
+
+// A finished run's log stays on the daemon that ran it: its recorded
+// connection, then a reconnect of the same install, and nowhere once that
+// daemon is gone.
+func TestLogRouting_FinishedRunUsesRecordedDaemon(t *testing.T) {
+	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-new", "c-old"}})
+	sender.fps = map[string]string{"c-new": "fp-new", "c-old": "fp-old"}
+	f := newForwarder(sender, &recPublisher{})
+	_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-old", finished("succeeded", new(false))))
+	ran := msg.RunDaemon{ConnectionID: "c-old", Fingerprint: "fp-old"}
+	replay := msg.LogReplayCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-1", RequestID: "r", Daemon: ran}
+
+	f.onReplay(replay)
+	sender.setConns("org-1:rnr-1", "c-old2", "c-new")
+	sender.fps["c-old2"] = "fp-old"
+	f.onReplay(replay)
+	f.onSearch(msg.LogSearchCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-1", RequestID: "s", Query: "x", Daemon: ran})
+	sender.setConns("org-1:rnr-1", "c-new")
+	f.onReplay(replay)
+	f.onListen(msg.LogListenCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-1", ViewerID: "v", Daemon: ran})
+
+	if got := connsOf(sender.sent("")); !slices.Equal(got, []string{"c-old", "c-old2", "c-old2"}) {
+		t.Fatalf("sent to %v", got)
+	}
+}
+
+func connsOf(cmds []sentCommand) []string {
+	var out []string
+	for _, c := range cmds {
+		out = append(out, c.connID)
+	}
+	return out
+}
+
+func frameConns(frames []sentFrame) []string {
+	var out []string
+	for _, f := range frames {
+		out = append(out, f.connID)
+	}
+	return out
+}
+
+var _ wsserver.Sender = (*fakeSender)(nil)
+
+// Two orgs' runs may share an ID: each keeps its own subscription, and one
+// org's viewers leaving never ends the other's.
+func TestViewers_KeyedByOrg(t *testing.T) {
+	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}, "org-2:rnr-2": {"c-2"}})
+	f, _, _ := viewerForwarder(sender)
+	other := msg.LogListenCmd{OrgID: "org-2", RunnerID: "rnr-2", ExecutionID: "exe-A", ViewerID: "v2"}
+
+	f.onListen(listen("v1"))
+	f.onListen(other)
+	if got := connsOf(sender.sent(daemon.TypeLogSubscribe)); !slices.Equal(got, []string{"c-1", "c-2"}) {
+		t.Fatalf("subscribes went to %v, want one per org", got)
+	}
+	if n := len(sender.framesOf(daemon.TypeCancel)); n != 0 {
+		t.Fatalf("org-2's listen ended org-1's subscription")
+	}
+	f.onStop(msg.LogStopCmd{OrgID: "org-2", RunnerID: "rnr-2", ExecutionID: "exe-A", ViewerID: "v2"})
+	if got := frameConns(sender.framesOf(daemon.TypeCancel)); !slices.Equal(got, []string{"c-2"}) {
+		t.Fatalf("unsubscribes went to %v, want only org-2's", got)
+	}
+}
