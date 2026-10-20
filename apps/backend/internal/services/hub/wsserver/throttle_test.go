@@ -99,3 +99,55 @@ func TestAwaitAppliedGivesUpWhenNothingApplies(t *testing.T) {
 	}
 }
 
+// An org with maxUnappliedPerOrg updates queued, across connections closed
+// since too, holds a fresh connection's read loop until one applies; another
+// org's isn't held.
+func TestAwaitAppliedHoldsOrgAtItsCap(t *testing.T) {
+	srv := New(Config{Registry: newRecordingRegistry().ConnectionRegistry, Logger: discardLogger(), Clock: timex.System()})
+	srv.addUnapplied("org-a", maxUnappliedPerOrg)
+	other := &WSConn{ID: "c2", OrgID: "org-b"}
+	srv.awaitApplied(context.Background(), other) // returns at once
+	released := make(chan struct{})
+	go func() {
+		srv.awaitApplied(context.Background(), &WSConn{ID: "c1", OrgID: "org-a"})
+		close(released)
+	}()
+	select {
+	case <-released:
+		t.Fatal("read loop not held at the org's cap")
+	case <-time.After(100 * time.Millisecond):
+	}
+	srv.ReportDone("org-a", "closed-conn", 7, false)
+	select {
+	case <-released:
+	case <-time.After(time.Second):
+		t.Fatal("read loop still held after one of the org's updates applied")
+	}
+}
+
+// Done reports lost on the way leave an org's count stuck; once the org's
+// last connection goes it starts over, so a reconnect isn't held for good.
+// Another org's count is kept.
+func TestUnappliedResetWithTheOrgsLastConnection(t *testing.T) {
+	srv := New(Config{Registry: newRecordingRegistry().ConnectionRegistry, Logger: discardLogger(), Clock: timex.System()})
+	a1, a2 := &WSConn{ID: "a1", OrgID: "org-a", RunnerID: "r"}, &WSConn{ID: "a2", OrgID: "org-a", RunnerID: "r"}
+	b := &WSConn{ID: "b1", OrgID: "org-b", RunnerID: "r"}
+	for _, c := range []*WSConn{a1, a2, b} {
+		if !srv.add(c) {
+			t.Fatal("add refused")
+		}
+	}
+	srv.addUnapplied("org-a", maxUnappliedPerOrg)
+	srv.addUnapplied("org-b", 3)
+	srv.remove(a1)
+	if n := srv.orgUnapplied("org-a"); n != maxUnappliedPerOrg {
+		t.Fatalf("reset with a connection left: %d", n)
+	}
+	srv.remove(a2)
+	if n := srv.orgUnapplied("org-a"); n != 0 {
+		t.Fatalf("after the last connection: %d, want 0", n)
+	}
+	if n := srv.orgUnapplied("org-b"); n != 3 {
+		t.Fatalf("other org: %d, want 3", n)
+	}
+}
