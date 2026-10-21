@@ -58,6 +58,17 @@ func TestFakeTimerResetReFires(t *testing.T) {
 	}
 }
 
+func TestFakeAfter(t *testing.T) {
+	f := NewFake()
+	ch := f.After(time.Second)
+	f.Advance(time.Second)
+	select {
+	case <-ch:
+	default:
+		t.Fatal("After channel did not receive")
+	}
+}
+
 func TestFakeSetForward(t *testing.T) {
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	f := NewFakeAt(at)

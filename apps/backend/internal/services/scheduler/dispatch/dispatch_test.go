@@ -125,3 +125,125 @@ func TestDecide_Happy_MarkDispatched(t *testing.T) {
 	}
 }
 
+func TestDecide_Reap_UsesAbandonedReason(t *testing.T) {
+	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	reg := liveRegistry()
+	conc := memstate.NewConcurrencyChecker(nil)
+	pub := &fakePublisher{}
+	repo := &fakeRepo{}
+	d := newDispatcher(reg, conc, pub, clk)
+
+	exec := domain.Execution{ID: "x1", DispatchAttempts: offlinebackoff.MaxAttempts}
+	if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", exec, domain.Task{ID: "t1", Enabled: true}, domain.Runner{ID: "r1"}, PostEffectsRepos{Tasks: repo, Triggers: repo}); err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	if got := repo.terminalReason["x1"]; got != domain.EndReasonAbandoned {
+		t.Errorf("end reason = %q, want %q", got, domain.EndReasonAbandoned)
+	}
+}
+
+// The reap terminalizes crashed/abandoned and raises the notification event;
+// the delivery consumer maps exactly that pair to run.missed.
+func TestDecide_Reap_RaisesAbandonedTerminalEvent(t *testing.T) {
+	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	pub := &fakePublisher{}
+	repo := &fakeRepo{}
+	d := newDispatcher(liveRegistry(), memstate.NewConcurrencyChecker(nil), pub, clk)
+
+	exec := domain.Execution{ID: "x1", DispatchAttempts: offlinebackoff.MaxAttempts}
+	if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", exec, domain.Task{ID: "t1", Enabled: true, Name: "nightly"}, domain.Runner{ID: "r1"}, PostEffectsRepos{Tasks: repo, Triggers: repo}); err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	if len(pub.raised) != 1 {
+		t.Fatalf("raised = %+v, want 1", pub.raised)
+	}
+	got := pub.raised[0]
+	if got.Status != string(domain.ExecutionStatusCrashed) || got.EndReason != string(domain.EndReasonAbandoned) || got.TaskName != "nightly" {
+		t.Errorf("raised event = %+v", got)
+	}
+}
+
+func TestDecide_Happy_ArmsAckDeadline(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	clk := timex.NewFakeAt(now)
+	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	conc := memstate.NewConcurrencyChecker(nil)
+	repo := &fakeRepo{}
+	d := newDispatcher(reg, conc, &fakePublisher{}, clk)
+
+	if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1",
+		domain.Execution{ID: "x1"}, domain.Task{ID: "t1", Enabled: true}, domain.Runner{ID: "r1"}, PostEffectsRepos{}); err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	if repo.ackDeadline == nil {
+		t.Fatal("expected ack deadline to be armed")
+	}
+	if want := now.Add(timeouts.AckTimeout); !repo.ackDeadline.Equal(want) {
+		t.Errorf("ackDeadline=%v want %v", *repo.ackDeadline, want)
+	}
+	// Timeline carries the dispatched event.
+	var found bool
+	for _, ev := range repo.events {
+		if ev.Kind == domain.ExecutionEventDispatched {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("missing dispatched timeline event: %+v", repo.events)
+	}
+}
+
+// TestDecide_LogStorageModes pins the per-execution log storage resolution
+// (task, else deployment default) and what each mode puts in the dispatch:
+// only stream asks for chunks and points log_path at the chunk prefix;
+// archive and runner leave both unset (the daemon asks for an archive
+// target when the run ends).
+func TestDecide_LogStorageModes(t *testing.T) {
+	cases := []struct {
+		name     string
+		task     domain.LogStorage
+		def      domain.LogStorage
+		uploads  bool
+		want     domain.LogStorage
+		wantPath string
+	}{
+		{name: "task picks runner", task: domain.LogStorageRunner, def: domain.LogStorageStream, uploads: true, want: domain.LogStorageRunner},
+		{name: "task picks archive", task: domain.LogStorageArchive, def: domain.LogStorageStream, uploads: true, want: domain.LogStorageArchive},
+		{name: "default applies", def: domain.LogStorageStream, uploads: true, want: domain.LogStorageStream, wantPath: "org1/chunks/x1/"},
+		{name: "no default means archive", uploads: true, want: domain.LogStorageArchive},
+		{name: "no store keeps logs on the runner", task: domain.LogStorageStream, want: domain.LogStorageRunner},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dp := &fakeDispatchPublisher{}
+			repo := &fakeRepo{}
+			d := New(Deps{
+				Registry:          liveRegistry(domain.RunnerConnection{ID: "c1"}),
+				Concurrency:       memstate.NewConcurrencyChecker(nil),
+				Publisher:         &fakePublisher{},
+				DispatchPublisher: dp,
+				LogUploads:        c.uploads,
+				DefaultLogStorage: c.def,
+				Clock:             timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+				Logger:            slog.Default(),
+			})
+			task := domain.Task{ID: "t1", Enabled: true, LogStorage: c.task}
+			if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{}); err != nil {
+				t.Fatalf("Decide: %v", err)
+			}
+			if len(dp.calls) != 1 {
+				t.Fatalf("dispatch publishes = %d", len(dp.calls))
+			}
+			cmd := dp.calls[0].cmd
+			if cmd.LogStorage != c.want {
+				t.Errorf("cmd log storage=%q, want %q", cmd.LogStorage, c.want)
+			}
+			if cmd.Attempt != 1 {
+				t.Errorf("cmd attempt=%d, want 1 (first try)", cmd.Attempt)
+			}
+			if got := repo.dispatchedLogPath["x1"]; got != c.wantPath {
+				t.Errorf("log_path at dispatch = %q, want %q", got, c.wantPath)
+			}
+		})
+	}
+}

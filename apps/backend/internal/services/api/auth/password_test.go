@@ -128,3 +128,47 @@ func TestResetPasswordInvalidToken(t *testing.T) {
 	svc, _, sender, _, _ := newSvc(t, "")
 	_, _ = svc.Signup(context.Background(), "a@b.c", "hunter2!", "A", "", "", "", testSetup)
 
+	sender.verifyOK = false
+	if err := svc.ResetPassword(context.Background(), "a@b.c", "bad", "newpw!!"); !errors.Is(err, ErrInvalidToken) {
+		t.Errorf("err = %v, want ErrInvalidToken", err)
+	}
+}
+
+func TestVerifyEmailStampsUser(t *testing.T) {
+	svc, repo, sender, _, _ := newSvc(t, "")
+	signup, _ := svc.Signup(context.Background(), "a@b.c", "hunter2!", "A", "", "", "", testSetup)
+
+	sender.verifyOK = true
+	if err := svc.VerifyEmail(context.Background(), "a@b.c", "any"); err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+	u := repo.users[signup.User.ID]
+	if u.EmailVerifiedAt == nil {
+		t.Fatal("EmailVerifiedAt nil")
+	}
+}
+
+func TestVerifyEmailInvalidToken(t *testing.T) {
+	svc, _, sender, _, _ := newSvc(t, "")
+	_, _ = svc.Signup(context.Background(), "a@b.c", "hunter2!", "A", "", "", "", testSetup)
+
+	sender.verifyOK = false
+	if err := svc.VerifyEmail(context.Background(), "a@b.c", "bad"); !errors.Is(err, ErrInvalidToken) {
+		t.Errorf("err = %v, want ErrInvalidToken", err)
+	}
+}
+
+func TestForgotPasswordSilentWhenSMTPDisabled(t *testing.T) {
+	access := AccessPolicy{SignupMode: config.SignupOpen, SMTPEnabled: false}
+	svc, _, sender, _, _ := newSvcWithAccess(t, "http://dash.local", access)
+	if _, err := svc.Signup(context.Background(), "real@x.y", "hunter2!", "R", "", "", "", testSetup); err != nil {
+		t.Fatalf("signup: %v", err)
+	}
+	if err := svc.ForgotPassword(context.Background(), "real@x.y"); err != nil {
+		t.Errorf("forgot: %v", err)
+	}
+	svc.mails.Wait()
+	if sender.resetCalls != 0 {
+		t.Errorf("reset called %d times despite SMTP disabled", sender.resetCalls)
+	}
+}
