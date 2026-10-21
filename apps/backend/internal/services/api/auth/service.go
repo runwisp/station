@@ -108,3 +108,47 @@ type Service struct {
 	// oidcChecks collapses concurrent provider checks of one session.
 	oidcChecks singleflight.Group
 
+	// attempts throttles password checks per account and unsolicited
+	// emails per address (SetPasswordLimiter, mailAllowed);
+	// nil never throttles.
+	attempts password.AttemptLimiter
+	// mails tracks the emails sent after their request answered (see
+	// mailLater); tests wait on it.
+	mails sync.WaitGroup
+}
+
+// SetPasswordLimiter throttles password checks per account (see
+// password.Throttle). Call it once, before the listener serves.
+func (s *Service) SetPasswordLimiter(l password.AttemptLimiter) { s.attempts = l }
+
+// New constructs a Service.
+//
+// access carries the resolved signup-mode + email-verification policy.
+// The zero value behaves like (require=false, mode=open, smtp=false): the
+// permissive default used by tests; production callers always pass the
+// boot-resolved AccessPolicy.
+func New(
+	repo Repo,
+	sessions core.SessionStore,
+	sender Sender,
+	clock timex.Clock,
+	cfg config.AuthConfig,
+	dash *dashurl.URL,
+	access AccessPolicy,
+) *Service {
+	if access.SignupMode == "" {
+		access.SignupMode = config.SignupOpen
+	}
+	return &Service{
+		repo:     repo,
+		sessions: sessions,
+		sender:   sender,
+		clock:    clock,
+		cfg:      cfg,
+		dash:     dash,
+		access:   access,
+	}
+}
+
+// Access returns the resolved signup and email-verification policy.
+func (s *Service) Access() AccessPolicy { return s.access }

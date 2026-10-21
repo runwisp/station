@@ -105,3 +105,56 @@ func (s *Service) SetPassword(ctx context.Context, email, newPassword string) er
 	return s.setPassword(ctx, user, newPassword, true)
 }
 
+// ChangePassword replaces the caller's password after checking the current
+// one. Every session is revoked; the returned session ID replaces the
+// caller's, so only this browser stays signed in.
+func (s *Service) ChangePassword(ctx context.Context, sess core.Session, current, newPassword string) (string, error) {
+	user, err := s.repo.GetUserByID(ctx, sess.UserID)
+	if err != nil {
+		return "", fmt.Errorf("authsvc: change password: user: %w", err)
+	}
+	if err := password.Throttle(ctx, s.attempts, user.ID); err != nil {
+		return "", err
+	}
+	if user.PasswordHash == nil || password.Check(*user.PasswordHash, current) != nil {
+		return "", ErrInvalidCredentials
+	}
+	if err := s.setPassword(ctx, user, newPassword, false); err != nil {
+		return "", err
+	}
+	sid, err := s.sessions.Create(ctx, user, sess.ActiveOrgID, sess.IP, sess.UserAgent, sess.Permissions)
+	if err != nil {
+		return "", fmt.Errorf("authsvc: change password: session: %w", err)
+	}
+	return sid, nil
+}
+
+// setPassword stores a new password hash and revokes every session.
+// verifyEmail also stamps an unverified email verified, for callers that
+// proved the inbox.
+func (s *Service) setPassword(ctx context.Context, user domain.User, newPassword string, verifyEmail bool) error {
+	hash, err := password.Hash(newPassword)
+	if err != nil {
+		return fmt.Errorf("authsvc: set password: hash: %w", err)
+	}
+	// A password set is the recovery path after a compromise; API tokens the
+	// attacker minted must die with the old credential, in every org. Revoke
+	// them and the sessions before changing the hash: a failure part-way
+	// leaves the old password in place rather than a new password whose old
+	// tokens still work.
+	if err := s.repo.DeleteAPITokensByCreatorAll(ctx, user.ID); err != nil {
+		return fmt.Errorf("authsvc: set password: revoke api tokens: %w", err)
+	}
+	if err := s.sessions.RevokeAllForUser(ctx, user.ID); err != nil {
+		return fmt.Errorf("authsvc: set password: revoke: %w", err)
+	}
+	if err := s.repo.UpdateUserPasswordHash(ctx, user.ID, hash); err != nil {
+		return fmt.Errorf("authsvc: set password: update: %w", err)
+	}
+	if verifyEmail && user.EmailVerifiedAt == nil {
+		if err := s.repo.UpdateUserEmailVerified(ctx, user.ID, user.Email, s.clock.Now().UTC()); err != nil {
+			return fmt.Errorf("authsvc: set password: verify email: %w", err)
+		}
+	}
+	return nil
+}

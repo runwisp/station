@@ -207,3 +207,175 @@ func TestHandleEnqueue_DedupsRedelivery(t *testing.T) {
 	repos, execs, wake := newEnqueueFixture()
 	execs.rows["01JX0000000000000000000000"] = domain.Execution{ID: "01JX0000000000000000000000"}
 
+	data := encodeEnqueueCmd(t, msg.ExecutionEnqueueCmd{
+		OrgID:       "org1",
+		ExecutionID: "01JX0000000000000000000000",
+		TaskID:      "t1",
+		TriggeredBy: "manual",
+		RequestedAt: now,
+	})
+	if err := handleEnqueue(context.Background(), data, repos, wake, nil,
+		timex.NewFakeAt(now), slog.Default()); err != nil {
+		t.Fatalf("handleEnqueue: %v", err)
+	}
+	if len(execs.inserted) != 0 {
+		t.Fatalf("redelivery inserted a duplicate row: %+v", execs.inserted)
+	}
+	if _, ok := wake.Score("org1"); ok {
+		t.Error("redelivery bumped the wake")
+	}
+}
+
+// TestHandleEnqueue_MintsIDForCmdWithoutID pins that a cmd without an
+// ExecutionID still inserts, under a fresh ULID.
+func TestHandleEnqueue_MintsIDForCmdWithoutID(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	repos, execs, wake := newEnqueueFixture()
+
+	data := encodeEnqueueCmd(t, msg.ExecutionEnqueueCmd{
+		OrgID:       "org1",
+		TaskID:      "t1",
+		TriggeredBy: "manual",
+		RequestedAt: now,
+	})
+	if err := handleEnqueue(context.Background(), data, repos, wake, nil,
+		timex.NewFakeAt(now), slog.Default()); err != nil {
+		t.Fatalf("handleEnqueue: %v", err)
+	}
+	if len(execs.inserted) != 1 || execs.inserted[0].ID == "" {
+		t.Fatalf("inserted = %+v, want one row with a scheduler-minted ULID", execs.inserted)
+	}
+	if _, ok := wake.Score("org1"); !ok {
+		t.Error("enqueue did not bump org1's wake")
+	}
+}
+
+// TestHandleEnqueue_ConflictAcksAndDrops pins the poison-message guard: an
+// insert that hits the (task_id, idempotency_key) unique index can never
+// succeed on redelivery, so the cmd must be acked (nil), not NAK-looped.
+func TestHandleEnqueue_ConflictAcksAndDrops(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	repos, execs, wake := newEnqueueFixture()
+	execs.insertErr = core.ErrConflict
+
+	data := encodeEnqueueCmd(t, msg.ExecutionEnqueueCmd{
+		OrgID:          "org1",
+		ExecutionID:    "01JX0000000000000000000001",
+		TaskID:         "t1",
+		TriggeredBy:    "manual",
+		IdempotencyKey: "user-key",
+		RequestedAt:    now,
+	})
+	if err := handleEnqueue(context.Background(), data, repos, wake, nil,
+		timex.NewFakeAt(now), slog.Default()); err != nil {
+		t.Fatalf("conflict must ack-and-drop, got err: %v", err)
+	}
+	if len(execs.inserted) != 0 {
+		t.Errorf("inserted = %+v, want none", execs.inserted)
+	}
+}
+
+// ---------- runner connect / disconnect against a real org schema ----------
+
+type dbOpener struct{ db *sql.DB }
+
+func (o dbOpener) Open(context.Context, string) (core.OrgDB, func(), error) {
+	return o.db, func() {}, nil
+}
+
+// liveFixture is an org schema plus the scheduler pieces the runner
+// connect/disconnect handlers use.
+type liveFixture struct {
+	db    *sql.DB
+	repos *orgrepos.Factory
+	term  *terminalize.Terminalizer
+	clock timex.Clock
+}
+
+func newLiveFixture(t *testing.T) liveFixture {
+	db := dbtest.Org(t)
+	clock := timex.NewFakeAt(time.UnixMilli(1_000_000))
+	return liveFixture{
+		db:    db,
+		repos: orgrepos.New(orgrepos.Deps{Opener: dbOpener{db}, Clock: clock, Logger: slog.Default()}),
+		term:  terminalize.New(terminalize.Deps{Concurrency: memstate.NewConcurrencyChecker(nil), Publisher: enqPublisher{}, Clock: clock}),
+		clock: clock,
+	}
+}
+
+func (f liveFixture) status(t *testing.T, id string) string {
+	t.Helper()
+	var st string
+	if err := f.db.QueryRowContext(t.Context(), `SELECT status FROM executions WHERE org_id = $1 AND id = $2`, dbtest.OrgID, id).Scan(&st); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// A daemon that reconnects takes its running executions to the new connection,
+// so the old connection's disconnect reconcile leaves them alone; once the new
+// connection is gone too, they are crashed. Another daemon's rows stay put.
+func TestRunnerReconnect_AdoptsThenSecondDisconnectCrashes(t *testing.T) {
+	f := newLiveFixture(t)
+	for _, row := range []struct{ id, status, conn, fp string }{
+		{"e1", "running", "c1", "fp-a"},
+		{"e2", "dispatched", "c1", "fp-a"},
+		{"other", "running", "c9", "fp-b"},
+	} {
+		dbtest.InsertExecution(t, f.db, map[string]any{
+			"id": row.id, "status": row.status, "runner_connection_id": row.conn,
+			"runner_connection_fingerprint": row.fp,
+		})
+	}
+	ctx := context.Background()
+	fp := "fp-a"
+	reg := liveRegistry(domain.RunnerConnection{ID: "c2", OrgID: dbtest.OrgID, RunnerID: "r1", Fingerprint: &fp})
+	handleRunnerConnected(ctx, f.repos, reg, nil, 0, f.clock, slog.Default(),
+		msg.RunnerConnectedEvent{OrgID: dbtest.OrgID, RunnerID: "r1", ConnectionID: "c2", Fingerprint: fp})
+
+	gone := func(conn string) bool {
+		return afterDisconnectGrace(ctx, f.repos, reg, f.term, nil, slog.Default(),
+			msg.RunnerDisconnectedEvent{OrgID: dbtest.OrgID, RunnerID: "r1", ConnectionID: conn})
+	}
+	if gone("c1") {
+		t.Fatal("old connection's reconcile crashed rows the daemon took along")
+	}
+	for _, id := range []string{"e1", "e2"} {
+		if st := f.status(t, id); st == "crashed" {
+			t.Fatalf("%s crashed after its daemon reconnected", id)
+		}
+	}
+	if !gone("c2") {
+		t.Fatal("second disconnect reconciled nothing")
+	}
+	for id, want := range map[string]string{"e1": "crashed", "e2": "crashed", "other": "running"} {
+		if st := f.status(t, id); st != want {
+			t.Errorf("%s status = %s, want %s", id, st, want)
+		}
+	}
+}
+
+// The connections this process never saw are reconciled once the grace from
+// the org's first cycle is over: one left open by an earlier run is closed at
+// the first cycle, its executions crashed, and its runner, still gone, raises
+// runner.offline although the flag store started empty. A connection live in
+// the registry is left alone.
+func TestUnseenConnections_CrashedAfterGraceLiveKept(t *testing.T) {
+	f := newLiveFixture(t)
+	dbtest.InsertExecution(t, f.db, map[string]any{"id": "e1", "status": "running", "runner_connection_id": "c-old"})
+	dbtest.InsertExecution(t, f.db, map[string]any{"id": "e2", "status": "running", "runner_connection_id": "c-live", "task_id": "t2", "runner_id": "r2"})
+	if _, err := f.db.ExecContext(t.Context(),
+		`INSERT INTO runner_connections (org_id, id, runner_id, connected_at, last_heartbeat)
+		 VALUES ($1, 'c-old', 'r1', 5, 5), ($1, 'c-live', 'r2', 6, 6)`, dbtest.OrgID); err != nil {
+		t.Fatal(err)
+	}
+	var raised []msg.NotificationRaisedEvent
+	firstCycle := f.clock.Now().Add(-30 * time.Second)
+	u := &unseenConnections{
+		repos: f.repos, reg: liveRegistry(domain.RunnerConnection{ID: "c-live", OrgID: dbtest.OrgID, RunnerID: "r2"}),
+		term: f.term, rn: newTestRunnerNotifier(&raised), grace: 30 * time.Second, clock: f.clock, log: slog.Default(),
+	}
+	if err := u.sweep(context.Background(), dbtest.OrgID, firstCycle); err != nil {
+		t.Fatal(err)
+	}
+

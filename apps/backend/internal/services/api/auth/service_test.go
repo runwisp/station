@@ -168,3 +168,164 @@ func TestSetActiveOrgChecksMembership(t *testing.T) {
 	}
 }
 
+// The next sign-in opens the org the user last switched to, unless it was
+// deleted; a deleted first org is skipped too.
+func TestSignInOpensLastActiveOrg(t *testing.T) {
+	svc, repo, _, sessions, _ := newSvc(t, "")
+	signup, _ := svc.Signup(context.Background(), "a@b.c", "hunter2!", "A", "", "", "", testSetup)
+	uid := signup.User.ID
+	for _, id := range []string{"org1", "org2"} {
+		repo.orgs[id] = domain.Organization{ID: id}
+		repo.members[uid] = append(repo.members[uid], domain.Member{ID: "m-" + id, OrgID: id, UserID: &uid, Status: domain.MemberActive})
+	}
+	login := func() string {
+		t.Helper()
+		res, err := svc.Login(context.Background(), "a@b.c", "hunter2!", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sessions.byID[res.SessionID].ActiveOrgID
+	}
+	if got := login(); got != "org1" {
+		t.Fatalf("first sign-in opened %q", got)
+	}
+	if err := repo.SetUserLastActiveOrg(context.Background(), uid, "org2"); err != nil {
+		t.Fatal(err)
+	}
+	if got := login(); got != "org2" {
+		t.Fatalf("sign-in after switching opened %q, want org2", got)
+	}
+	repo.orgs["org2"] = domain.Organization{ID: "org2", Status: domain.OrgDeleted}
+	if got := login(); got != "org1" {
+		t.Fatalf("sign-in opened deleted org %q", got)
+	}
+}
+
+func TestResolvePermissionsDeduplicates(t *testing.T) {
+	m := domain.Member{Permissions: []string{"a", "b"}, Roles: []string{"r1", "r2"}}
+	roles := []domain.Role{
+		{ID: "r1", Permissions: []string{"b", "c"}},
+		{ID: "r2", Permissions: []string{"d"}},
+	}
+	got := rbac.ResolvePermissions(m, roles)
+	want := []string{"a", "b", "c", "d"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v want %v", got, want)
+		}
+	}
+}
+
+func TestAccessConfigResolve(t *testing.T) {
+	cases := []struct {
+		name        string
+		ac          config.AccessConfig
+		smtpEnabled bool
+		wantVerify  bool
+		wantMode    config.SignupMode
+		wantErr     bool
+	}{
+		{"auto+no-smtp", config.AccessConfig{RequireEmailVerification: "auto", SignupMode: "auto"}, false, false, config.SignupInviteOnly, false},
+		{"auto+smtp", config.AccessConfig{RequireEmailVerification: "auto", SignupMode: "auto"}, true, true, config.SignupInviteOnly, false},
+		{"empty+smtp", config.AccessConfig{}, true, true, config.SignupInviteOnly, false},
+		{"hard-error", config.AccessConfig{RequireEmailVerification: "true", SignupMode: "auto"}, false, false, "", true},
+		{"explicit-false+open", config.AccessConfig{RequireEmailVerification: "false", SignupMode: "open"}, false, false, config.SignupOpen, false},
+		{"disabled", config.AccessConfig{RequireEmailVerification: "false", SignupMode: "disabled"}, false, false, config.SignupDisabled, false},
+		{"bad-mode", config.AccessConfig{RequireEmailVerification: "auto", SignupMode: "bogus"}, true, false, "", true},
+		{"bad-verify", config.AccessConfig{RequireEmailVerification: "maybe", SignupMode: "auto"}, true, false, "", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gotVerify, gotMode, err := tc.ac.Resolve(tc.smtpEnabled)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("want error, got nil")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Resolve: %v", err)
+			}
+			if gotVerify != tc.wantVerify {
+				t.Errorf("verify = %v want %v", gotVerify, tc.wantVerify)
+			}
+			if gotMode != tc.wantMode {
+				t.Errorf("mode = %q want %q", gotMode, tc.wantMode)
+			}
+		})
+	}
+}
+
+func TestUpdateProfile(t *testing.T) {
+	svc, repo, sender, _, _ := newSvc(t, "http://dash.local")
+	ctx := context.Background()
+	res, err := svc.Signup(ctx, "alice@example.com", "hunter2!", "Alice", "", "", "", testSetup)
+	if err != nil {
+		t.Fatalf("signup: %v", err)
+	}
+	if _, err := svc.Signup(ctx, "bob@example.com", "hunter2!", "Bob", "", "", "", testSetup); err != nil {
+		t.Fatalf("signup bob: %v", err)
+	}
+	sess := core.Session{ID: res.SessionID, UserID: res.User.ID}
+	now := time.Now()
+	u := repo.users[res.User.ID]
+	u.EmailVerifiedAt = &now
+	repo.users[res.User.ID] = u
+
+	// Name + gravatar need no password.
+	got, err := svc.UpdateProfile(ctx, sess, "  Alice B  ", "alice@example.com", true, "")
+	if err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if got.Name != "Alice B" || got.Image == nil || *got.Image != gravatarURL("alice@example.com") || got.EmailVerifiedAt == nil {
+		t.Errorf("rename result = %+v", got)
+	}
+
+	// An email change needs the right password and a free address.
+	if _, err := svc.UpdateProfile(ctx, sess, "Alice", "new@example.com", true, ""); !errors.Is(err, ErrInvalidCredentials) {
+		t.Errorf("no password: err = %v, want ErrInvalidCredentials", err)
+	}
+	if _, err := svc.UpdateProfile(ctx, sess, "Alice", "new@example.com", true, "wrong"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Errorf("wrong password: err = %v, want ErrInvalidCredentials", err)
+	}
+	if _, err := svc.UpdateProfile(ctx, sess, "Alice", "Bob@Example.com", true, "hunter2!"); !errors.Is(err, ErrEmailTaken) {
+		t.Errorf("taken email: err = %v, want ErrEmailTaken", err)
+	}
+
+	sends := sender.verifyCalls
+	got, err = svc.UpdateProfile(ctx, sess, "Alice", "New@Example.com", true, "hunter2!")
+	if err != nil {
+		t.Fatalf("email change: %v", err)
+	}
+	if got.Email != "new@example.com" || got.EmailVerifiedAt != nil || *got.Image != gravatarURL("new@example.com") {
+		t.Errorf("email change result = %+v", got)
+	}
+	if sender.verifyCalls != sends+1 {
+		t.Errorf("verification emails = %d, want %d", sender.verifyCalls, sends+1)
+	}
+
+	got, err = svc.UpdateProfile(ctx, sess, "Alice", "new@example.com", false, "")
+	if err != nil || got.Image != nil {
+		t.Errorf("gravatar off: image = %v, err = %v", got.Image, err)
+	}
+}
+
+// A deleted org says so only to its members: anyone else gets the same
+// answer as for an org that never existed.
+func TestDeletedOrgIsGoneOnlyToMembers(t *testing.T) {
+	svc, repo, _, _, _ := newSvc(t, "http://dash.local")
+	repo.orgs["dead"] = domain.Organization{ID: "dead", Status: domain.OrgDeleted}
+	member := "u-member"
+	repo.members[member] = []domain.Member{{ID: "m1", OrgID: "dead", UserID: &member, Status: domain.MemberActive}}
+
+	if _, _, err := svc.MemberPermissions(context.Background(), member, "dead"); !errors.Is(err, core.ErrOrgDeleted) {
+		t.Fatalf("member: err = %v, want ErrOrgDeleted", err)
+	}
+	_, isMember, err := svc.MemberPermissions(context.Background(), "u-stranger", "dead")
+	if err != nil || isMember {
+		t.Fatalf("stranger: member=%v err=%v, want not a member and no error", isMember, err)
+	}
+}

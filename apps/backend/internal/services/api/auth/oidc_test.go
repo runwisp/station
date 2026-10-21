@@ -228,3 +228,132 @@ func TestOIDCRefreshFailureEndsSession(t *testing.T) {
 		t.Errorf("renewal recorded checked-at %v, want now", at)
 	}
 
+	// Due again, and the user was disabled at the provider.
+	e.clock.Advance(61 * time.Minute)
+	e.idp.mu.Lock()
+	e.idp.refuseRefresh = true
+	e.idp.mu.Unlock()
+	if e.svc.RevalidateSession(ctx, session()) {
+		t.Fatal("session survived a refused refresh")
+	}
+	if _, ok := e.sessions.byID[res.SessionID]; ok {
+		t.Error("session not revoked")
+	}
+	if at, ok := e.repo.oidcCheckedAt[res.User.ID]; !ok || at != nil {
+		t.Errorf("refusal recorded checked-at %v (set %v), want it cleared so the user's API tokens pause", at, ok)
+	}
+}
+
+func TestOIDCWithoutRefreshTokenEndsAtIDTokenExpiry(t *testing.T) {
+	e := newOIDCEnv(t, openAccess)
+	e.idp.noRefresh = true
+	ctx := context.Background()
+	res, err := e.login(t, verified("sub-1", "alice@example.com"), "", testSetup)
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	e.clock.Advance(59 * time.Minute)
+	if !e.svc.RevalidateSession(ctx, e.oidcSess.lookup(res.SessionID)) {
+		t.Fatal("session refused before the ID token expired")
+	}
+	e.clock.Advance(2 * time.Minute)
+	if e.svc.RevalidateSession(ctx, e.oidcSess.lookup(res.SessionID)) {
+		t.Fatal("session outlived the ID token")
+	}
+}
+
+func TestSafeNext(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                       "/",
+		"/tasks?x=1#y":           "/tasks?x=1#y",
+		"//evil.test/x":          "/",
+		"/\\evil.test":           "/",
+		"https://evil.test/":     "/",
+		"javascript:alert(1)":    "/",
+		"/ok\r\nSet-Cookie: a=b": "/",
+		"tasks":                  "/",
+	} {
+		if got := SafeNext(in); got != want {
+			t.Errorf("SafeNext(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPasswordLoginRefusedWhenOIDCOnly(t *testing.T) {
+	e := newOIDCEnv(t, openAccess)
+	e.svc.oidc.Provider = mustProviderOnly(t, e)
+	if _, err := e.svc.Login(context.Background(), "a@example.com", "pw", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
+		t.Errorf("login: err = %v", err)
+	}
+	if _, err := e.svc.Signup(context.Background(), "a@example.com", "hunter2!", "A", "", "", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
+		t.Errorf("signup: err = %v", err)
+	}
+	if info := e.svc.OIDCInfo(); !info.Enabled || info.PasswordLogin {
+		t.Errorf("info = %+v", info)
+	}
+}
+
+func mustProviderOnly(t *testing.T, e *oidcEnv) *oidc.Provider {
+	t.Helper()
+	p, err := oidc.New(context.Background(), config.OIDCConfig{
+		Issuer: e.idp.srv.URL, ClientID: fakeClientID, ClientSecret: fakeClientSecret, Name: "Test", Scopes: "openid", Only: true,
+	}, "test-secret-0123456789abcdef0123456789", e.clock, e.svc.oidc.Logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// Once linked to the provider, an account signs in through it only: a
+// password must not outlive the person's removal at the provider.
+func TestOIDCLinkedAccountRefusesPassword(t *testing.T) {
+	e := newOIDCEnv(t, AccessPolicy{SignupMode: config.SignupDisabled})
+	hash, err := password.Hash("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifiedAt := time.Unix(0, 0).UTC()
+	u := domain.User{ID: "u1", Email: "alice@example.com", PasswordHash: &hash, EmailVerifiedAt: &verifiedAt}
+	e.repo.users[u.ID] = u
+	e.repo.usersByEmail[u.Email] = u.ID
+	ctx := context.Background()
+	if _, err := e.svc.Login(ctx, u.Email, "correct horse battery", "", ""); err != nil {
+		t.Fatalf("password login before linking: %v", err)
+	}
+	if _, err := e.login(t, verified("sub-1", u.Email), "", testSetup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Login(ctx, u.Email, "correct horse battery", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
+		t.Fatalf("password login of a linked account: err = %v, want ErrPasswordLoginDisabled", err)
+	}
+}
+
+// With password sign-in turned off, a password session started before is
+// refused and revoked at its next request; without the switch it stays.
+func TestOIDCOnlyEndsPasswordSessions(t *testing.T) {
+	e := newOIDCEnv(t, openAccess)
+	ctx := context.Background()
+	sid, err := e.sessions.Create(ctx, domain.User{ID: "u1"}, "", "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, _, _ := e.sessions.Lookup(ctx, sid)
+	if !e.svc.RevalidateSession(ctx, sess) {
+		t.Fatal("password session refused while password sign-in is on")
+	}
+	cfg := config.OIDCConfig{
+		Issuer: e.idp.srv.URL, ClientID: fakeClientID, ClientSecret: fakeClientSecret,
+		Scopes: "openid email profile", Only: true,
+	}
+	p, err := oidc.New(ctx, cfg, "test-secret-0123456789abcdef0123456789", e.clock, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.svc.oidc.Provider = p
+	if e.svc.RevalidateSession(ctx, sess) {
+		t.Fatal("password session kept after password sign-in was turned off")
+	}
+	if _, ok, _ := e.sessions.Lookup(ctx, sid); ok {
+		t.Error("refused session not revoked")
+	}
+}
