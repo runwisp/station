@@ -327,3 +327,143 @@ func (w *Writer) applyRunning(ctx context.Context, ev msg.ExecutionUpdateEvent, 
 	return nil
 }
 
+// raiseStarted raises the opt-in run.started notification for the execution
+// that just won the dispatched -> running transition (the guarded UPDATE makes
+// it exactly-once per run). Best-effort: a failed lookup or publish drops only
+// the notification. run.started is opt-in (only a route listing it matches),
+// so an org without such a route pays one EXISTS read per start instead of the
+// execution + task reads and the notification queue publish. A failed lookup raises
+// anyway: a spurious publish is dropped by the consumer, a skipped one is lost.
+func (w *Writer) raiseStarted(ctx context.Context, execs ExecutionRepo, tasks TaskRepo, orgID, executionID string, startedAt time.Time) {
+	routed, err := tasks.HasEnabledRouteListingKind(ctx, string(domain.KindRunStarted))
+	if err != nil {
+		w.logger.Warn("statewriter: run.started route lookup", "orgId", orgID, "err", err)
+	} else if !routed {
+		return
+	}
+	exec, err := execs.GetExecutionByID(ctx, executionID)
+	if err != nil {
+		w.logger.Warn("statewriter: run.started execution lookup", "executionId", executionID, "err", err)
+		return
+	}
+	task, err := tasks.GetTaskByID(ctx, exec.TaskID)
+	if err != nil && !errors.Is(err, core.ErrNotFound) {
+		w.logger.Warn("statewriter: run.started task lookup", "executionId", executionID, "err", err)
+		return
+	}
+	w.terminalizer.Raise(ctx, msg.NotificationRaisedEvent{
+		OrgID:       orgID,
+		TaskID:      exec.TaskID,
+		TaskName:    task.Name,
+		ExecutionID: executionID,
+		RunnerID:    exec.RunnerID,
+		Kind:        string(domain.KindRunStarted),
+		OccurredAt:  startedAt.UnixMilli(),
+	})
+}
+
+// applyStopping handles the API's stop intent; the scheduler, not the API,
+// decides what a stop means for the row as it stands:
+//
+//   - pending: no runner has it, so end it here as stopped/manual-stop. The
+//     UPDATE is guarded on pending, as is the worker's MarkExecutionDispatched,
+//     so exactly one of the two wins. A user's stop is not a failure: no
+//     retry, alert or trigger runs, and no daemon round trip is needed (it
+//     would answer not_found and end the row err/rejected).
+//   - dispatched/running: terminalize.RequestStop moves it to stopping and,
+//     only on winning, sends the runner the stop; the wake bump at the
+//     deadline lets the sweep end it stopped/abandoned if the runner never
+//     reports a terminal state.
+//   - crashed/connection-lost: its runner may still be running it; see stopLost.
+//   - anything else (already stopping, terminal): a duplicate; nothing to do.
+func (w *Writer) applyStopping(ctx context.Context, ev msg.ExecutionUpdateEvent, now time.Time) error {
+	r, closeFn, err := w.repos.OpenWriter(ctx, ev.OrgID)
+	defer closeFn()
+	if err != nil {
+		return fmt.Errorf("open org db: %w", err)
+	}
+	execs, tasks := r.Executions, r.Tasks
+
+	reason := cmp.Or(ev.EndReason, string(domain.EndReasonManualStop))
+	rows, err := execs.MarkPendingTerminal(ctx, ev.ExecutionID, domain.ExecutionStatusStopped, domain.EndReasonManualStop, now, now)
+	if err != nil {
+		return fmt.Errorf("stop pending: %w", err)
+	}
+	if rows == 1 {
+		w.stoppedPending(ctx, execs, ev.OrgID, ev.ExecutionID, reason, now)
+		return nil
+	}
+	exec, err := execs.GetExecutionByID(ctx, ev.ExecutionID)
+	if err != nil {
+		if errors.Is(err, core.ErrNotFound) {
+			return nil
+		}
+		return fmt.Errorf("load row: %w", err)
+	}
+	if lostToDisconnect(exec, exec.RunnerID) {
+		return w.stopLost(ctx, execs, ev.OrgID, exec, now)
+	}
+	if !exec.Status.IsActive() || exec.Status == domain.ExecutionStatusStopping {
+		return nil // a duplicate: the row already moved on
+	}
+	// The task's gracefulStop sizes the stop deadline. A deleted task falls
+	// back to the daemon default; any other read error is retried (the row
+	// is still unchanged, so the redelivery decides afresh).
+	task, err := tasks.GetTaskByID(ctx, exec.TaskID)
+	if err != nil && !errors.Is(err, core.ErrNotFound) {
+		return fmt.Errorf("get task: %w", err)
+	}
+	deadline, won, err := w.terminalizer.RequestStop(ctx, execs, ev.OrgID, exec, task.GracefulStop, reason)
+	if err != nil {
+		return fmt.Errorf("mark stopping: %w", err)
+	}
+	if !won {
+		w.logger.Debug("statewriter: stopping ignored (row not dispatched/running)",
+			"orgId", ev.OrgID, "executionId", ev.ExecutionID, "status", exec.Status)
+		return nil
+	}
+	if err := w.wake.Bump(ctx, ev.OrgID, deadline.UnixMilli()); err != nil {
+		w.logger.Warn("statewriter: wake bump for stop deadline", "err", err)
+	}
+	return nil
+}
+
+// stoppedPending records the terminal a stopped pending row just took and
+// tells SSE viewers. Nothing else follows: the row held no slot, and a user's
+// stop runs no retry, alert or trigger.
+func (w *Writer) stoppedPending(ctx context.Context, execs ExecutionRepo, orgID, executionID, reason string, now time.Time) {
+	terminalize.RecordEvent(ctx, w.logger, execs, executionID, now, domain.ExecutionEventTerminal,
+		domain.EventDetail("status", string(domain.ExecutionStatusStopped),
+			"endReason", string(domain.EndReasonManualStop), "reason", reason))
+	if w.metrics != nil {
+		w.metrics.ExecutionsTerminal.WithLabelValues(string(domain.EndReasonManualStop)).Inc()
+	}
+	if w.publisher == nil {
+		return
+	}
+	ev := msg.ExecutionUpdateEvent{
+		OrgID:       orgID,
+		ExecutionID: executionID,
+		Status:      string(domain.ExecutionStatusStopped),
+		EndReason:   string(domain.EndReasonManualStop),
+		FinishedAt:  &now,
+		Reconciled:  true,
+	}
+	if err := w.publisher.Publish(ctx, msg.TopicExecutionUpdate(orgID, executionID), ev); err != nil {
+		w.logger.Warn("statewriter: publish stopped update", "orgId", orgID, "executionId", executionID, "err", err)
+	}
+}
+
+// runnerMatches reports whether a frame from runnerID may move exec. An empty
+// runnerID (a frame not from a runner connection) is unchecked.
+func runnerMatches(exec domain.Execution, runnerID string) bool {
+	return runnerID == "" || exec.RunnerID == runnerID
+}
+
+func timeOrNil(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	v := *t
+	return &v
+}

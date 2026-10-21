@@ -214,3 +214,59 @@ func (w *Writer) finishTerminal(ctx context.Context, orgID, executionID, runnerI
 		return alreadyEnded(parent)
 	}
 
+	// task backs the retry decision, the notification's TaskName and trigger
+	// fan-out, so it is read BEFORE the terminal write: a DB error here returns
+	// (and the frame is redelivered) while the row is still active, so the
+	// retry delivery wins the transition and runs every post-effect. Read
+	// after the write, the same error would leave a committed terminal row
+	// whose redelivery loses the guard and skips them for good. A deleted task
+	// (NotFound) degrades to a zero value: no retry, an empty task name.
+	task, err := tasks.GetTaskByID(ctx, parent.TaskID)
+	if err != nil && !errors.Is(err, core.ErrNotFound) {
+		return fmt.Errorf("get task: %w", err)
+	}
+
+	won, err := w.terminalizer.Apply(ctx, execs, orgID, parent, term)
+	if err != nil {
+		return fmt.Errorf("mark terminal: %w", err)
+	}
+	if !won {
+		// A reconciler (or a concurrent copy of this frame) terminalized the
+		// row between our read and the UPDATE; its win already ran the side
+		// effects. Reload it: if the winner was the disconnect crash, this
+		// report must still correct it, and the daemon won't resend it once
+		// it is acked.
+		w.logger.Debug("statewriter: terminal already applied",
+			"orgId", orgID, "executionId", executionID, "status", term.Status)
+		ended, err := execs.GetExecutionByID(ctx, executionID)
+		if err != nil {
+			return fmt.Errorf("reload after lost terminal race: %w", err)
+		}
+		return alreadyEnded(ended)
+	}
+
+	w.dropChunks(ctx, orgID, parent, term)
+	w.archiveLanded(orgID, parent.ID, term.LogPath)
+	now := w.clock.Now()
+
+	// Retry, notification, and trigger fan-out are shared with every other
+	// terminal path (worker timeouts, dispatch reap, disconnect crash): see
+	// terminalize.RunPostEffects.
+	w.terminalizer.RunPostEffects(ctx, terminalize.PostEffectsDeps{
+		Tasks:    tasks,
+		Triggers: trs,
+		Execs:    execs,
+		Inserter: inserter,
+		Routes:   tasks,
+	}, orgID, parent, task, term)
+
+	// Bump wake so the worker re-evaluates pendings + concurrency room, and
+	// nudge the worker so the freed slot dispatches immediately.
+	if err := w.wake.Bump(ctx, orgID, now.UnixMilli()); err != nil {
+		w.logger.Warn("statewriter: wake bump", "err", err)
+	}
+	if w.nudge != nil {
+		w.nudge()
+	}
+	return nil
+}
