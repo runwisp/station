@@ -379,3 +379,82 @@ func TestUnseenConnections_CrashedAfterGraceLiveKept(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	for id, want := range map[string]string{"e1": "crashed", "e2": "running"} {
+		if st := f.status(t, id); st != want {
+			t.Errorf("%s status = %s, want %s", id, st, want)
+		}
+	}
+	closedAt := map[string]sql.NullInt64{}
+	for _, id := range []string{"c-old", "c-live"} {
+		var at sql.NullInt64
+		if err := f.db.QueryRowContext(t.Context(), `SELECT disconnected_at FROM runner_connections WHERE org_id = $1 AND id = $2`, dbtest.OrgID, id).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		closedAt[id] = at
+	}
+	if at := closedAt["c-old"]; !at.Valid || at.Int64 != firstCycle.UnixMilli() {
+		t.Errorf("c-old disconnected_at = %v, want the first cycle %d", at, firstCycle.UnixMilli())
+	}
+	if closedAt["c-live"].Valid {
+		t.Errorf("live connection closed: %v", closedAt["c-live"])
+	}
+	if len(raised) != 1 || raised[0].Kind != string(domain.KindRunnerOffline) || raised[0].RunnerID != "r1" {
+		t.Errorf("raised = %+v, want one runner.offline for r1", raised)
+	}
+}
+
+// A runner deleted on purpose is not "offline": no alert for it.
+func TestDeletedRunnerRaisesNoOfflineAlert(t *testing.T) {
+	f := newLiveFixture(t)
+	var raised []msg.NotificationRaisedEvent
+	rn := newTestRunnerNotifier(&raised)
+	ev := msg.RunnerDisconnectedEvent{OrgID: dbtest.OrgID, RunnerID: "r1", ConnectionID: "c1"}
+	ev.Reason = msg.DisconnectReasonRunnerDeleted
+	afterDisconnectGrace(context.Background(), f.repos, liveRegistry(), f.term, rn, slog.Default(), ev)
+	if len(raised) != 0 {
+		t.Fatalf("raised %v for a deleted runner", raised)
+	}
+	ev.Reason = "ping-timeout"
+	afterDisconnectGrace(context.Background(), f.repos, liveRegistry(), f.term, rn, slog.Default(), ev)
+	if len(raised) != 1 {
+		t.Fatalf("raised %d alerts for a dropped runner, want 1", len(raised))
+	}
+}
+
+// A reconnected daemon's inventory crashes the rows it acknowledged earlier
+// but no longer lists. Rows it lists, rows not acknowledged yet, rows
+// acknowledged on the new connection and another daemon's rows are kept.
+func TestRunnerInventory_CrashesUnlistedRows(t *testing.T) {
+	f := newLiveFixture(t)
+	for _, row := range []struct {
+		id, status, conn, fp string
+		acked                any
+	}{
+		{"lost", "running", "c1", "fp-a", int64(500)},
+		{"listed", "running", "c1", "fp-a", int64(500)},
+		{"unacked", "dispatched", "c1", "fp-a", nil},
+		{"fresh", "running", "c2", "fp-a", int64(2000)},
+		{"other", "running", "c9", "fp-b", int64(500)},
+	} {
+		dbtest.InsertExecution(t, f.db, map[string]any{
+			"id": row.id, "status": row.status, "runner_connection_id": row.conn,
+			"runner_connection_fingerprint": row.fp, "daemon_acked_at": row.acked,
+		})
+	}
+	fp := "fp-a"
+	reg := liveRegistry(domain.RunnerConnection{ID: "c2", RunnerID: "r1", OrgID: dbtest.OrgID, Fingerprint: &fp, ConnectedAt: time.UnixMilli(1000)})
+	ev := msg.RunnerInventoryEvent{OrgID: dbtest.OrgID, RunnerID: "r1", ConnectionID: "c2", ExecutionIDs: []string{"listed"}}
+	if !handleRunnerInventory(context.Background(), f.repos, reg, f.term, f.clock, slog.Default(), ev) {
+		t.Fatal("inventory crashed nothing")
+	}
+	for id, want := range map[string]string{"lost": "crashed", "listed": "running", "unacked": "dispatched", "fresh": "running", "other": "running"} {
+		if st := f.status(t, id); st != want {
+			t.Errorf("%s status = %s, want %s", id, st, want)
+		}
+	}
+}
+
+func (*enqTasks) ListExpiredTrashedTasks(context.Context, int64, int) ([]string, []string, error) {
+	return nil, nil, nil
+}
+func (*enqTasks) HardDeleteTrashedTasks(context.Context, []string, int64) error { return nil }
