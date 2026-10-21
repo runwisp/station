@@ -219,3 +219,133 @@ func (s *Service) finishOIDC(ctx context.Context, flowCookie, state, code, ip, u
 	now := s.clock.Now().UTC()
 	s.oidcVouched(ctx, user.ID, &now)
 
+	activeOrgID, perms, err := s.permissionsForSignIn(ctx, user)
+	if err != nil {
+		return OIDCLoginResult{}, err
+	}
+	s.learnDashURL(ctx, user.ID)
+	sid, err := s.sessions.Create(ctx, user, activeOrgID, ip, ua, perms)
+	if err != nil {
+		return OIDCLoginResult{}, fmt.Errorf("authsvc: oidc: session: %w", err)
+	}
+	var refresh *string
+	revalidateAt := res.Expiry
+	if res.RefreshToken != "" {
+		refresh = &res.RefreshToken
+		revalidateAt = now.Add(oidcRevalidateEvery)
+	}
+	if err := s.oidc.Sessions.SetOIDC(ctx, sid, refresh, revalidateAt); err != nil {
+		// A session the provider can't end must not outlive this error.
+		_ = s.sessions.Revoke(ctx, sid)
+		return OIDCLoginResult{}, fmt.Errorf("authsvc: oidc: session: %w", err)
+	}
+	return OIDCLoginResult{User: user, SessionID: sid, Next: res.Flow.Next}, nil
+}
+
+// oidcUser resolves the account for a verified identity.
+func (s *Service) oidcUser(ctx context.Context, res oidc.Result) (domain.User, error) {
+	id := res.Identity
+	if u, err := s.oidc.Users.GetUserByOIDC(ctx, id.Issuer, id.Subject); err == nil && u.ID != "" {
+		return u, nil
+	}
+	now := s.clock.Now().UTC()
+	if u, err := s.repo.GetUserByEmail(ctx, id.Email); err == nil && u.ID != "" {
+		// Linked to someone else at this provider: the address moved between
+		// two identities there, and neither may take the other's account.
+		// A link to another issuer is replaced (the provider was switched).
+		if u.OIDCIssuer == id.Issuer && u.OIDCSubject != "" {
+			return domain.User{}, ErrOIDCAccountConflict
+		}
+		if u.EmailVerifiedAt == nil {
+			return s.oidcTakeOver(ctx, u, id, now)
+		}
+		if err := s.oidc.Users.LinkUserOIDC(ctx, u.ID, id.Issuer, id.Subject, now); err != nil {
+			return domain.User{}, fmt.Errorf("authsvc: oidc: link: %w", err)
+		}
+		u.OIDCIssuer, u.OIDCSubject = id.Issuer, id.Subject
+		return u, nil
+	}
+
+	invited := res.Flow.Invite != "" && s.validateInviteFor(ctx, id.Email, res.Flow.Invite) == nil
+	first := false
+	gate := func(users int64) error {
+		first = users == 0
+		return s.checkSignupMode(users, invited, res.Flow.Setup)
+	}
+	name := id.Name
+	if name == "" {
+		name, _, _ = strings.Cut(id.Email, "@")
+	}
+	created, err := s.repo.InsertUserGated(ctx, domain.User{
+		ID:              util.NewULID(),
+		Name:            name,
+		Email:           id.Email,
+		EmailVerifiedAt: &now,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+		OIDCIssuer:      id.Issuer,
+		OIDCSubject:     id.Subject,
+	}, gate)
+	switch {
+	case errors.Is(err, ErrSetupRequired), errors.Is(err, ErrSignupDisabled), errors.Is(err, ErrSignupInviteOnly):
+		return domain.User{}, err
+	case err != nil:
+		return domain.User{}, fmt.Errorf("authsvc: oidc: insert user: %w", err)
+	}
+	if first {
+		// The instance's first account is the one that goes on to own it.
+		s.dash.Learn(ctx)
+	}
+	return created, nil
+}
+
+// oidcTakeOver gives the address's owner the account u, which holds it
+// unproven: anyone can sign up with someone else's address, and while that
+// account exists the owner could not sign in. The provider proved the
+// address, so, as a password reset would, the owner takes the account over:
+// whoever made it loses its sessions, the API tokens it created and its
+// password. Memberships stay with the account, as after a reset.
+func (s *Service) oidcTakeOver(ctx context.Context, u domain.User, id oidc.Identity, now time.Time) (domain.User, error) {
+	taken, err := s.oidc.Users.TakeOverUserOIDC(ctx, u.ID, id.Email, id.Issuer, id.Subject, now)
+	if err != nil {
+		return domain.User{}, fmt.Errorf("authsvc: oidc: take over: %w", err)
+	}
+	if !taken {
+		// The row changed while the sign-in was in flight; a retry sees it.
+		return domain.User{}, ErrOIDCAccountConflict
+	}
+	s.oidc.Logger.Warn("single sign-on took over an account whose email was never verified; its sessions, API tokens and password were revoked", "userId", u.ID)
+	u.PasswordHash, u.EmailVerifiedAt = nil, &now
+	u.OIDCIssuer, u.OIDCSubject = id.Issuer, id.Subject
+	return u, nil
+}
+
+// SafeNext returns next if it is a path on this origin, else "/". It refuses
+// anything a browser could resolve to another host: absolute URLs,
+// protocol-relative "//host", backslashes (read as slashes), control
+// characters.
+func SafeNext(next string) string {
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.ContainsRune(next, '\\') {
+		return "/"
+	}
+	for _, r := range next {
+		if r < 0x20 || r == 0x7f {
+			return "/"
+		}
+	}
+	u, err := url.Parse(next)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil {
+		return "/"
+	}
+	return next
+}
+
+// oidcVouched records the provider's latest word on the user (at nil: it
+// refused to renew a session), which their API tokens follow. Best-effort: a
+// failed write leaves the previous time, so tokens pause a little early or
+// late, never wrongly for good.
+func (s *Service) oidcVouched(ctx context.Context, userID string, at *time.Time) {
+	if err := s.oidc.Users.SetUserOIDCCheckedAt(ctx, userID, at); err != nil {
+		s.oidc.Logger.Warn("single sign-on: record provider check", "userId", userID, "err", err)
+	}
+}
