@@ -362,3 +362,119 @@ func (d *Dispatcher) skipTaskDisabled(ctx context.Context, repo ExecutionRepo, o
 	return DecisionSkipTaskDisabled, nil
 }
 
+// reap ends a pending execution whose runner stayed offline through every
+// dispatch attempt: crashed/abandoned, with the usual post-effects.
+func (d *Dispatcher) reap(ctx context.Context, repo ExecutionRepo, inserter RetentionInserter, orgID string, exec domain.Execution, task domain.Task, postDeps PostEffectsRepos) (Decision, error) {
+	term := terminalize.Terminal{
+		Status:      domain.ExecutionStatusCrashed,
+		EndReason:   domain.EndReasonAbandoned,
+		EventKind:   domain.ExecutionEventReaped,
+		EventDetail: fmt.Sprintf("exhausted %d dispatch attempts", exec.DispatchAttempts),
+		Publish:     true,
+	}
+	won, err := d.terminalizer.Apply(ctx, repo, orgID, exec, term)
+	if err != nil {
+		return DecisionReap, fmt.Errorf("dispatch: mark reap: %w", err)
+	}
+	if won {
+		d.terminalizer.RunPostEffects(ctx, terminalize.PostEffectsDeps{
+			Tasks:    postDeps.Tasks,
+			Triggers: postDeps.Triggers,
+			Execs:    repo,
+			Inserter: inserter,
+			Routes:   postDeps.Routes,
+		}, orgID, exec, task, term)
+	}
+	d.logger.Warn("execution reaped after max attempts",
+		"orgId", orgID, "executionId", exec.ID, "attempts", exec.DispatchAttempts)
+	return DecisionReap, nil
+}
+
+// ConnsFor returns the runner's live connections straight from the registry.
+// The worker calls it once per runner per cycle to classify a pending row's
+// runner as online/offline, so it can bulk-defer an entire offline backlog in
+// one UPDATE instead of paying per-row Decide cost. Registry ownership stays
+// in the Dispatcher: the worker takes no direct dependency on it.
+func (d *Dispatcher) ConnsFor(ctx context.Context, orgID, runnerID string) ([]domain.RunnerConnection, error) {
+	return d.registry.ListForOrg(ctx, orgID, runnerID)
+}
+
+// liveConns returns the runner's live connections newest first
+// (domain.NewestConnectionFirst), the order the hub routes in: a dispatch
+// goes to the connection the hub would pick for the runner, and fan-out
+// walks the rest in the same order.
+func (d *Dispatcher) liveConns(ctx context.Context, orgID, runnerID string) ([]domain.RunnerConnection, error) {
+	conns, err := d.registry.ListForOrg(ctx, orgID, runnerID)
+	slices.SortFunc(conns, func(a, b domain.RunnerConnection) int {
+		return domain.NewestConnectionFirst(a.ConnectedAt, a.ID, b.ConnectedAt, b.ID)
+	})
+	return conns, err
+}
+
+// RedispatchUnacked re-targets an unacked dispatched execution at the
+// runner's newest connection and re-publishes the dispatch cmd. Called by
+// the worker's ack-deadline sweep; the daemon-side idempotent dispatch guard
+// makes a duplicate delivery a re-ack, not a duplicate run.
+//
+// Returns (true, nil) when the cmd was re-published OR when the row moved on
+// concurrently (acked/started/terminal: nothing to reconcile). Returns
+// (false, nil) when the runner has no live connection; the caller decides
+// the terminal fallout.
+func (d *Dispatcher) RedispatchUnacked(ctx context.Context, repo ExecutionRepo, orgID string, exec domain.Execution, task domain.Task, runner domain.Runner) (bool, error) {
+	conns, err := d.liveConns(ctx, orgID, runner.ID)
+	if err != nil {
+		return false, fmt.Errorf("dispatch: registry list: %w", err)
+	}
+	if len(conns) == 0 {
+		return false, nil
+	}
+	now := d.clock.Now()
+	conn := conns[0]
+	rows, err := repo.MarkExecutionRedispatched(ctx, exec.ID, conn.ID, conn.Fingerprint, now.Add(d.ackTimeout), now)
+	if err != nil {
+		return false, fmt.Errorf("dispatch: mark redispatched: %w", err)
+	}
+	if rows == 0 {
+		// Acked / started / terminalized while we were deciding: done.
+		return true, nil
+	}
+	d.publishDispatchCmd(ctx, orgID, runner, task, exec, conn)
+	terminalize.RecordEvent(ctx, d.logger, repo, exec.ID, now, domain.ExecutionEventRedispatched,
+		domain.EventDetail("connectionId", conn.ID, "ackAttempt", fmt.Sprint(exec.AckAttempts+1)))
+	d.logger.Warn("dispatch re-published after ack timeout",
+		"orgId", orgID,
+		"executionId", exec.ID,
+		"connId", conn.ID,
+		"ackAttempt", exec.AckAttempts+1,
+	)
+	return true, nil
+}
+
+// logStorage resolves where an execution of task keeps its log: the task's
+// mode (with the org's folded in by the caller), else the deployment default.
+// Without log storage nothing can be uploaded, so the log stays on the
+// runner whatever was picked.
+func (d *Dispatcher) logStorage(task domain.Task) domain.LogStorage {
+	if !d.logUploads {
+		return domain.LogStorageRunner
+	}
+	return cmp.Or(task.LogStorage, d.defaultLogStorage, domain.LogStorageArchive)
+}
+
+// dispatchLogPath is the log_path a dispatch stores: a streamed run's chunk
+// prefix, so a run whose runner dies before uploading the archive still
+// points at the chunks it did upload. nil for the other modes.
+func (d *Dispatcher) dispatchLogPath(orgID, executionID string, task domain.Task) *string {
+	if d.logStorage(task) != domain.LogStorageStream {
+		return nil
+	}
+	prefix := logobject.ChunkPrefix(orgID, executionID)
+	return &prefix
+}
+
+func intOrZero(p *int) int {
+	if p == nil {
+		return 0
+	}
+	return *p
+}

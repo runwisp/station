@@ -1666,3 +1666,978 @@ components:
           readOnly: true
           type: string
         nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        routes:
+          items:
+            $ref: "#/components/schemas/RouteDTO"
+          type: array
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - routes
+      type: object
+    ListRunnersOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListRunnersOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        runners:
+          items:
+            $ref: "#/components/schemas/RunnerListItemDTO"
+          type: array
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - runners
+      type: object
+    ListTaskRunsOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListTaskRunsOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        reachesFirst:
+          description: "around only: the runs go back to the task's first run"
+          type: boolean
+        runs:
+          items:
+            $ref: "#/components/schemas/RunDTO"
+          type: array
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - runs
+      type: object
+    ListTasksOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListTasksOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        tasks:
+          items:
+            $ref: "#/components/schemas/TaskListItemDTO"
+          type: array
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - tasks
+      type: object
+    ListTokensOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListTokensOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        tokens:
+          items:
+            $ref: "#/components/schemas/RunnerTokenDTO"
+          type: array
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - tokens
+      type: object
+    ListUpcomingOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListUpcomingOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        upcoming:
+          items:
+            $ref: "#/components/schemas/UpcomingRunDTO"
+          type: array
+      required:
+        - upcoming
+      type: object
+    LiveConnectionDTO:
+      additionalProperties: false
+      properties:
+        agentVersion:
+          type: string
+        connectedAt:
+          format: date-time
+          type: string
+        connectionId:
+          type: string
+        lastHeartbeat:
+          format: date-time
+          type: string
+        restart:
+          $ref: "#/components/schemas/BackendCapabilityDTO"
+        runnerId:
+          type: string
+      required:
+        - runnerId
+        - connectionId
+        - connectedAt
+        - lastHeartbeat
+        - restart
+      type: object
+    LogLineDTO:
+      additionalProperties: false
+      properties:
+        continued:
+          description: True if this segment continues an oversized split line
+          type: boolean
+        "n":
+          description: Absolute, monotonically increasing line index
+          format: int64
+          type: integer
+        stream:
+          enum:
+            - stdout
+            - stderr
+            - system
+          type: string
+        text:
+          type: string
+        ts:
+          description: Unix milliseconds; 0 if unavailable
+          format: int64
+          type: integer
+      required:
+        - "n"
+        - stream
+        - text
+      type: object
+    LogPartsOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/LogPartsOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        parts:
+          description: "Signed, short-lived GET URLs of the gzip-compressed log parts, in order: the archive alone, or the chunks a streamed run uploaded before its runner went away."
+          items:
+            type: string
+          type: array
+      required:
+        - parts
+      type: object
+    LogRangeOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/LogRangeOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        final:
+          type: boolean
+        lines:
+          items:
+            $ref: "#/components/schemas/LogLineDTO"
+          type: array
+      required:
+        - lines
+        - final
+      type: object
+    LogSearchOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/LogSearchOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        exhausted:
+          type: boolean
+        hits:
+          items:
+            $ref: "#/components/schemas/LogLineDTO"
+          type: array
+        nextLine:
+          format: int64
+          type: integer
+      required:
+        - hits
+        - exhausted
+      type: object
+    LoginInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/LoginInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        email:
+          format: email
+          type: string
+        password:
+          minLength: 1
+          type: string
+      required:
+        - email
+        - password
+      type: object
+    LoginOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/LoginOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        user:
+          $ref: "#/components/schemas/UserDTO"
+      required:
+        - user
+      type: object
+    LookupOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/LookupOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        email:
+          description: the invited address; only this account can accept
+          type: string
+        expiresAt:
+          format: date-time
+          type: string
+        hasAccount:
+          description: an account with this email exists, so the invitee should sign in rather than sign up
+          type: boolean
+        invitedBy:
+          description: display name of the user who sent the invite; absent when unknown
+          type: string
+        name:
+          description: the invitee's name as the inviter entered it
+          type: string
+        orgName:
+          type: string
+        roleName:
+          description: name of the role the invite grants, comma-separated when several; absent when it grants none
+          type: string
+      required:
+        - orgName
+        - email
+        - expiresAt
+        - hasAccount
+      type: object
+    MeOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/MeOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        activeOrg:
+          $ref: "#/components/schemas/OrgDTO"
+          description: The active org; the user's other orgs page through GET /api/v1/me/orgs
+        activeOrgId:
+          type:
+            - string
+            - "null"
+        instance:
+          $ref: "#/components/schemas/InstanceDTO"
+          description: Station settings the dashboard adapts to
+        permissions:
+          items:
+            type: string
+          type: array
+        user:
+          $ref: "#/components/schemas/UserDTO"
+        version:
+          description: Station release version
+          type: string
+      required:
+        - user
+        - activeOrgId
+        - activeOrg
+        - permissions
+        - version
+        - instance
+      type: object
+    MemberDTO:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        invitedEmail:
+          type: string
+        invitedName:
+          type: string
+        lastOwner:
+          description: "The org's only owner: they can't leave, be removed or be demoted until someone else is an owner"
+          type: boolean
+        orgId:
+          type: string
+        permissions:
+          items:
+            type: string
+          type: array
+        roles:
+          items:
+            type: string
+          type: array
+        status:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        user:
+          $ref: "#/components/schemas/MemberUserDTO"
+        userId:
+          type: string
+      required:
+        - id
+        - orgId
+        - roles
+        - permissions
+        - status
+        - lastOwner
+        - updatedAt
+      type: object
+    MemberUserDTO:
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+        id:
+          type: string
+        image:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+        - email
+      type: object
+    MintTokenInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/MintTokenInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        expiresInDays:
+          format: int64
+          maximum: 730
+          minimum: 1
+          type: integer
+        revokeOthers:
+          description: revoke the runner's other tokens once this one is stored
+          type: boolean
+      type: object
+    MintTokenOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/MintTokenOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        expiresAt:
+          format: date-time
+          type: string
+        hash:
+          type: string
+        hint:
+          type: string
+        record:
+          $ref: "#/components/schemas/RunnerTokenDTO"
+        token:
+          type: string
+      required:
+        - token
+        - hash
+        - hint
+        - expiresAt
+        - record
+      type: object
+    MyInviteDTO:
+      additionalProperties: false
+      properties:
+        expiresAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        orgId:
+          type: string
+        orgName:
+          type: string
+      required:
+        - id
+        - orgId
+        - orgName
+        - expiresAt
+      type: object
+    NotificationDTO:
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+        count:
+          format: int64
+          type: integer
+        createdAt:
+          format: date-time
+          type: string
+        fingerprint:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        lastOccurredAt:
+          format: date-time
+          type: string
+        occurrences:
+          items:
+            format: date-time
+            type: string
+          type: array
+        readAt:
+          format: date-time
+          type: string
+        runId:
+          type: string
+        runnerId:
+          description: the runner the event is about; empty when none
+          type: string
+        severity:
+          type: string
+        taskId:
+          type: string
+        taskName:
+          type: string
+        title:
+          type: string
+      required:
+        - id
+        - fingerprint
+        - kind
+        - severity
+        - taskName
+        - taskId
+        - runId
+        - runnerId
+        - title
+        - body
+        - count
+        - occurrences
+        - createdAt
+        - lastOccurredAt
+      type: object
+    NotifierBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/NotifierBody.json
+          format: uri
+          readOnly: true
+          type: string
+        config:
+          additionalProperties:
+            type: string
+          description: Non-secret fields (channel, host, chat_id, ...)
+          type: object
+        displayName:
+          description: Operator-facing label
+          type: string
+        enabled:
+          description: Whether the channel is active
+          type: boolean
+        secrets:
+          additionalProperties:
+            type: string
+          description: Secret fields (webhook url, bot_token, password). Write-only; never returned. Omitted/empty on update preserves the stored value.
+          type: object
+        type:
+          description: Channel type
+          enum:
+            - inapp
+            - webhook
+            - slack
+            - telegram
+            - discord
+            - ntfy
+            - gotify
+            - pushover
+            - smtp
+            - sendmail
+          type: string
+      required:
+        - type
+        - enabled
+      type: object
+    NotifierDTO:
+      additionalProperties: false
+      properties:
+        config:
+          additionalProperties:
+            type: string
+          type: object
+        createdAt:
+          format: date-time
+          type: string
+        displayName:
+          type: string
+        enabled:
+          type: boolean
+        id:
+          type: string
+        lastError:
+          type: string
+        lastErrorAt:
+          format: date-time
+          type: string
+        lastOkAt:
+          format: date-time
+          type: string
+        secretKeys:
+          items:
+            type: string
+          type: array
+        type:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - type
+        - enabled
+        - displayName
+        - config
+        - secretKeys
+        - createdAt
+        - updatedAt
+      type: object
+    NotifierOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/NotifierOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        notifier:
+          $ref: "#/components/schemas/NotifierDTO"
+      required:
+        - notifier
+      type: object
+    OrgDTO:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
+    OrgLogStorageOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/OrgLogStorageOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        default:
+          description: the deployment default
+          enum:
+            - archive
+            - stream
+            - runner
+          type: string
+        mode:
+          description: the org's mode; inherit uses the deployment default
+          enum:
+            - inherit
+            - archive
+            - stream
+            - runner
+          type: string
+      required:
+        - mode
+        - default
+      type: object
+    OrgRetentionOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/OrgRetentionOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        auditDays:
+          description: "the org's audit retention in days; absent: the station default applies"
+          format: int64
+          type: integer
+        auditDaysDefault:
+          description: the station default in days (RUNWISP_AUDIT_RETENTION); 0 keeps everything
+          format: double
+          type: number
+        runs:
+          description: "the org's run retention; absent: the station default applies"
+          format: int64
+          type: integer
+        runsDefault:
+          description: the station default (RUNWISP_RETENTION_RUNS); 0 keeps everything
+          format: int64
+          type: integer
+      required:
+        - runsDefault
+        - auditDaysDefault
+      type: object
+    OrgStruct:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
+    OrganizationDTO:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - updatedAt
+      type: object
+    OutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/OutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        status:
+          examples:
+            - ok
+          type: string
+      required:
+        - status
+      type: object
+    ResetPasswordInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ResetPasswordInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        email:
+          format: email
+          type: string
+        newPassword:
+          maxLength: 72
+          minLength: 8
+          type: string
+        token:
+          minLength: 1
+          type: string
+      required:
+        - email
+        - token
+        - newPassword
+      type: object
+    RoleDTO:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        id:
+          type: string
+        invitedCount:
+          description: how many of memberCount are pending invites
+          format: int64
+          type: integer
+        memberCount:
+          format: int64
+          type: integer
+        name:
+          type: string
+        orgId:
+          type: string
+        permissions:
+          items:
+            type: string
+          type: array
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - orgId
+        - name
+        - description
+        - permissions
+        - updatedAt
+        - memberCount
+        - invitedCount
+      type: object
+    RouteBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/RouteBody.json
+          format: uri
+          readOnly: true
+          type: string
+        enabled:
+          description: Whether the rule is active
+          type: boolean
+        kinds:
+          description: Event kinds to match; empty = all
+          items:
+            type: string
+          type: array
+        minSeverity:
+          description: Minimum severity; empty = all
+          enum:
+            - ""
+            - info
+            - warn
+            - error
+          type: string
+        notifierIds:
+          description: Notifier ids to fire when the predicate matches
+          items:
+            type: string
+          type: array
+        taskGlob:
+          description: Task-name glob to match; empty = all
+          type: string
+      required:
+        - enabled
+        - notifierIds
+      type: object
+    RouteDTO:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        enabled:
+          type: boolean
+        id:
+          type: string
+        kinds:
+          items:
+            type: string
+          type: array
+        minSeverity:
+          type: string
+        notifierIds:
+          items:
+            type: string
+          type: array
+        taskGlob:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - enabled
+        - kinds
+        - minSeverity
+        - taskGlob
+        - notifierIds
+        - createdAt
+        - updatedAt
+      type: object
+    RouteOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/RouteOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        route:
+          $ref: "#/components/schemas/RouteDTO"
+      required:
+        - route
+      type: object
+    RunDTO:
+      additionalProperties: false
+      properties:
+        ackAttempts:
+          description: Ack-timeout re-dispatches so far; 0 on the first dispatch
+          format: int64
+          type: integer
+        cpuTimeMs:
+          description: user plus system CPU time of the run's processes, in milliseconds
+          format: int64
+          type: integer
+        createdAt:
+          format: date-time
+          type: string
+        daemonAckedAt:
+          format: date-time
+          type: string
+        deletedAt:
+          format: date-time
+          type: string
+        dispatchAttempts:
+          description: Backoff deferrals so far while pending (offline runner / full queue)
+          format: int64
+          type: integer
+        durationMs:
+          description: finishedAt − startedAt in milliseconds, populated only when both ends exist
+          format: int64
+          type: integer
+        endReason:
+          type: string
+        exitCode:
+          format: int64
+          type: integer
+        expectedTerminalBy:
+          format: date-time
+          type: string
+        finishedAt:
+          format: date-time
+          type: string
+        hasStoredLog:
+          description: Terminal and its log is stored on the station, so it downloads even while the runner is offline
+          type: boolean
+        id:
+          type: string
+        inputValues:
+          additionalProperties:
+            type: string
+          type: object
+        instance:
+          description: a service run's 0-based instance slot
+          format: int64
+          type: integer
+        isFailure:
+          description: the task's failures verdict; false on an err run means the policy excluded it
+          type: boolean
+        nextDispatchAt:
+          format: date-time
+          type: string
+        peakMemoryBytes:
+          description: highest resident memory of the run's process group, in bytes
+          format: int64
+          type: integer
+        retryAttempt:
+          description: 1 for the first retry of a failed run, 2 for the second, ...; absent when not a retry
+          format: int64
+          type: integer
+        retryOfRunId:
+          description: the run of the same task this one retries
+          type: string
+        runnerId:
