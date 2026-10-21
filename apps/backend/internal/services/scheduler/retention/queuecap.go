@@ -67,3 +67,126 @@ func capLock(orgID, taskID string) *sync.Mutex {
 	return &capLocks[h.Sum32()%uint32(len(capLocks))]
 }
 
+// applyQueueCap enforces task.maxQueueSize at execution-creation time per
+// ARCHITECTURE.md's offline-runner section. When the pending queue for
+// (runner, task) is at capacity:
+//
+//   - skip:      drop the new row.
+//   - terminate: cancel the oldest pending row; the new one is inserted.
+//   - queue:     drop the new one, keep the existing queue (default).
+//
+// Dropping the new execution raises run.queue_full through alert (nil-safe).
+// Returns false when the caller must NOT insert the new execution. A task
+// with no maxQueueSize (nil) gets DefaultMaxQueueSize; 0 or less is uncapped.
+func applyQueueCap(ctx context.Context, execs QueueCapRepo, alert *QueueFullAlert, logger *slog.Logger, orgID string, task domain.Task, now time.Time) (bool, error) {
+	maxQueue := DefaultMaxQueueSize
+	if task.MaxQueueSize != nil {
+		maxQueue = *task.MaxQueueSize
+	}
+	if maxQueue <= 0 {
+		return true, nil
+	}
+	count, err := execs.CountPendingByRunnerTask(ctx, task.RunnerID, task.ID)
+	if err != nil {
+		return false, fmt.Errorf("count pending: %w", err)
+	}
+	if count < maxQueue {
+		alert.accepted(ctx, logger, orgID, task.ID)
+		return true, nil
+	}
+	switch task.ConcurrencyBehavior {
+	case domain.ConcurrencyBehaviorSkip:
+		alert.dropped(ctx, logger, orgID, task, maxQueue, now)
+		return false, nil
+	case domain.ConcurrencyBehaviorTerminate:
+		oldest, err := execs.OldestPendingByRunnerTask(ctx, task.RunnerID, task.ID)
+		if err != nil && !errors.Is(err, core.ErrNotFound) {
+			return false, fmt.Errorf("oldest pending: %w", err)
+		}
+		if oldest.ID != "" {
+			reason := domain.EndReasonQueueLimit
+			// rows == 0 means a dispatch claimed the row meanwhile, which
+			// already freed its place in the queue; it must run, not be ended
+			// while it holds a concurrency slot.
+			rows, err := execs.MarkPendingTerminal(ctx, oldest.ID, domain.ExecutionStatusSkip, reason, now, now)
+			if err != nil {
+				logger.Warn("queue cap: skip oldest", "executionId", oldest.ID, "err", err)
+			} else if rows == 1 {
+				// Same timeline entry and alert as a concurrency skip.
+				terminalize.RecordEvent(ctx, logger, execs, oldest.ID, now, domain.ExecutionEventSkipped,
+					domain.EventDetail("endReason", string(reason)))
+				alert.raise(ctx, logger, orgID, task, now, fmt.Sprintf(
+					"The oldest queued run was skipped to make room for a newer one: runner %s already has %d queued runs of this task, its max queue size. Further skips stay silent until the queue has room again.",
+					task.RunnerID, maxQueue))
+			}
+		}
+		return true, nil
+	default:
+		// queue: the backlog is already at capacity. Drop the new row so an
+		// offline runner accumulates at most maxQueueSize pendings per task.
+		logger.Debug("queue cap: dropping new execution",
+			"orgId", orgID, "taskId", task.ID, "runnerId", task.RunnerID,
+			"pending", count, "maxQueueSize", maxQueue)
+		alert.dropped(ctx, logger, orgID, task, maxQueue, now)
+		return false, nil
+	}
+}
+
+// queueFullFlagTTL re-raises run.queue_full for a queue that stays full this
+// long (a runner offline for days): one reminder a day instead of silence.
+const queueFullFlagTTL = 24 * time.Hour
+
+// QueueFullAlert raises run.queue_full once per full-queue episode. The first
+// drop claims a per-task flag and raises; later drops stay silent until the
+// queue has room again (an execution is accepted under the cap), which clears
+// the flag. Without it a capped backlog behind an offline runner would alert on
+// every cron tick. ClaimSent/ClearSent are atomic test-and-set, so a cycle and
+// the enqueue consumer racing on the same full queue raise once.
+type QueueFullAlert struct {
+	Raise func(context.Context, msg.NotificationRaisedEvent)
+	Flags *memstate.NotifyDedup
+}
+
+// accepted ends the task's full-queue episode, if any.
+func (a *QueueFullAlert) accepted(ctx context.Context, logger *slog.Logger, orgID, taskID string) {
+	if a == nil {
+		return
+	}
+	if _, err := a.Flags.ClearSent(ctx, notifydelivery.QueueFullKey(orgID, taskID)); err != nil {
+		logger.Warn("queue cap: clear queue-full flag", "orgId", orgID, "taskId", taskID, "err", err)
+	}
+}
+
+// dropped raises run.queue_full for a new execution the cap dropped. There is
+// no execution row (it was never inserted), so the event is keyed by task.
+func (a *QueueFullAlert) dropped(ctx context.Context, logger *slog.Logger, orgID string, task domain.Task, maxQueue int, now time.Time) {
+	a.raise(ctx, logger, orgID, task, now, fmt.Sprintf(
+		"A new run was dropped: runner %s already has %d queued runs of this task, its max queue size. Further drops stay silent until the queue has room again.",
+		task.RunnerID, maxQueue))
+}
+
+// raise raises run.queue_full unless this episode already did.
+func (a *QueueFullAlert) raise(ctx context.Context, logger *slog.Logger, orgID string, task domain.Task, now time.Time, detail string) {
+	if a == nil {
+		return
+	}
+	claimed, err := a.Flags.ClaimSent(ctx, notifydelivery.QueueFullKey(orgID, task.ID), queueFullFlagTTL)
+	if err != nil {
+		// A lost alert beats one per tick while the flag store keeps failing.
+		logger.Warn("queue cap: claim queue-full flag", "orgId", orgID, "taskId", task.ID, "err", err)
+		return
+	}
+	if !claimed {
+		return
+	}
+	a.Raise(ctx, msg.NotificationRaisedEvent{
+		OrgID:      orgID,
+		TaskID:     task.ID,
+		TaskName:   task.Name,
+		RunnerID:   task.RunnerID,
+		Kind:       string(domain.KindRunQueueFull),
+		EndReason:  string(domain.EndReasonQueueLimit),
+		Detail:     detail,
+		OccurredAt: now.UnixMilli(),
+	})
+}

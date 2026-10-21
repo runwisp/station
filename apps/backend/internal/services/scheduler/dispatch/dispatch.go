@@ -204,3 +204,161 @@ func New(d Deps) *Dispatcher {
 func (d *Dispatcher) Decide(ctx context.Context, repo ExecutionRepo, inserter RetentionInserter, orgID string, exec domain.Execution, task domain.Task, runner domain.Runner, postDeps PostEffectsRepos) (Decision, error) {
 	now := d.clock.Now()
 
+	// 0. A task dropped from its runner's config after this row was queued, or
+	// disabled under a queued cron or trigger-chain row, must not start it: end
+	// the row as skipped instead.
+	if !task.MayStart(exec) {
+		return d.skipTaskDisabled(ctx, repo, orgID, exec, now)
+	}
+
+	// 1. Offline runner: no live connection.
+	conns, err := d.liveConns(ctx, orgID, runner.ID)
+	if err != nil {
+		return DecisionDeferOffline, fmt.Errorf("dispatch: registry list: %w", err)
+	}
+	if len(conns) == 0 {
+		// Reap only while the runner is still offline: attempts count offline
+		// deferrals, so a row whose runner is back dispatches however many it
+		// piled up.
+		if exec.DispatchAttempts >= offlinebackoff.MaxAttempts {
+			return d.reap(ctx, repo, inserter, orgID, exec, task, postDeps)
+		}
+		// The worker bulk-defers an offline backlog (DeferOfflinePendingByRunner)
+		// and only routes a row here when it has already exhausted MaxAttempts
+		// (reaped above) or when a runner went offline between the worker's
+		// liveness classification and this lookup: a rare per-row defer. No
+		// timeline event is written: per-attempt offline deferrals are
+		// intentionally not journalled (the live "runner offline, next attempt
+		// at X" banner reads dispatch_attempts + dispatch_after straight off the
+		// row), which is what kept a large backlog from emitting one
+		// execution_events insert per pending per wake.
+		next := offlinebackoff.NextDispatchAt(exec.DispatchAttempts, now)
+		if err := repo.IncrementDispatchAttempts(ctx, exec.ID, next, now); err != nil {
+			return DecisionDeferOffline, fmt.Errorf("dispatch: bump attempts: %w", err)
+		}
+		d.logger.Debug("execution deferred (offline runner)",
+			"orgId", orgID, "executionId", exec.ID,
+			"attempts", exec.DispatchAttempts+1, "nextDispatchAt", next)
+		return DecisionDeferOffline, nil
+	}
+
+	// 2. Concurrency check. TryClaim enforces BOTH the runner-level and the
+	// task-level limit atomically in one claim, so either being full
+	// returns !ok. The overflow behavior (skip/terminate/queue) is the TASK's:
+	// a runner is shared by many tasks, so "what to do when full" is a
+	// per-task policy; the runner only sets the shared ceiling.
+	runnerLimit := intOrZero(runner.ConcurrencyLimit)
+	taskLimit := intOrZero(task.ConcurrencyLimit)
+	ok, err := d.concurrency.TryClaim(ctx, orgID, runner.ID, task.ID, runnerLimit, taskLimit)
+	if err != nil {
+		return DecisionDeferOffline, fmt.Errorf("dispatch: try-claim: %w", err)
+	}
+	if !ok {
+		switch task.ConcurrencyBehavior {
+		case domain.ConcurrencyBehaviorSkip:
+			reason := domain.EndReasonConcurrencyLimit
+			rows, err := repo.MarkPendingTerminal(ctx, exec.ID, domain.ExecutionStatusSkip, reason, now, now)
+			if err != nil {
+				return DecisionSkipConcurrency, fmt.Errorf("dispatch: mark skip: %w", err)
+			}
+			if rows == 0 {
+				// No longer pending: another cycle dispatched or ended it
+				// first, and that path owns its timeline and alerts.
+				return DecisionSkipConcurrency, nil
+			}
+			terminalize.RecordEvent(ctx, d.logger, repo, exec.ID, now, domain.ExecutionEventSkipped,
+				domain.EventDetail("endReason", string(reason)))
+			d.terminalizer.Raise(ctx, msg.NotificationRaisedEvent{
+				OrgID:       orgID,
+				TaskID:      task.ID,
+				TaskName:    task.Name,
+				ExecutionID: exec.ID,
+				RunnerID:    runner.ID,
+				Kind:        string(domain.KindRunQueueFull),
+				// Same reason on every skip of this task so the inbox / outbound
+				// coalescer folds a burst of skips into one entry.
+				EndReason: string(reason),
+				Detail: fmt.Sprintf("A run was skipped: runner %s is at this task's concurrency limit, and the task skips new runs when it is.",
+					runner.ID),
+				OccurredAt: now.UnixMilli(),
+			})
+			return DecisionSkipConcurrency, nil
+		case domain.ConcurrencyBehaviorTerminate:
+			return d.terminate(ctx, repo, orgID, exec, task, runner, now)
+		default:
+			// queue (default): park the row until a slot frees (see
+			// QueueFallback).
+			return d.parkQueued(ctx, repo, exec, now)
+		}
+	}
+
+	// 3. Happy path: pick a connection, mark dispatched. The daemon must
+	// confirm with the dispatch's ok result (or a running update that lands
+	// first) before the ack deadline or the sweep re-publishes / terminalizes.
+	// Fan-out starts on the newest and walks the rest below; load-balanced
+	// spreads runs over the runner's connections by execution ID.
+	// ponytail: hash spread, not least-loaded; count per-connection runs if
+	// uneven task lengths pile up on one daemon.
+	conn := conns[0]
+	if task.Distribution != domain.DistributionFanOut {
+		h := fnv.New32a()
+		h.Write([]byte(exec.ID))
+		conn = conns[h.Sum32()%uint32(len(conns))]
+	}
+	deadline := timeouts.DeadlineFor(now, task.Timeout, task.GracefulStop)
+	rows, err := repo.MarkExecutionDispatched(ctx, exec.ID, conn.ID, conn.Fingerprint, deadline, now.Add(d.ackTimeout), d.dispatchLogPath(orgID, exec.ID, task), now)
+	if err != nil {
+		// Best-effort release of the slot we just claimed.
+		_ = d.concurrency.Release(ctx, orgID, runner.ID, task.ID)
+		return DecisionDispatch, fmt.Errorf("dispatch: mark dispatched: %w", err)
+	}
+	if rows == 0 {
+		// A concurrent claimant (wake-lease overlap, user stop) moved the row
+		// out of `pending` first. Its mark owns the dispatch; releasing our
+		// slot and publishing nothing keeps both the counter and the daemon
+		// seeing exactly one dispatch.
+		_ = d.concurrency.Release(ctx, orgID, runner.ID, task.ID)
+		d.logger.Info("dispatch lost race; concurrent claimant owns the row",
+			"orgId", orgID, "executionId", exec.ID)
+		return DecisionLostRace, nil
+	}
+	d.publishDispatchCmd(ctx, orgID, runner, task, exec, conn)
+	terminalize.RecordEvent(ctx, d.logger, repo, exec.ID, now, domain.ExecutionEventDispatched,
+		domain.EventDetail("connectionId", conn.ID, "attempt", fmt.Sprint(exec.DispatchAttempts+1)))
+	d.logger.Info("dispatched",
+		"orgId", orgID,
+		"executionId", exec.ID,
+		"connId", conn.ID,
+		"runnerId", runner.ID,
+	)
+
+	// 4. Fan-out: insert and dispatch a sibling execution per remaining
+	// connection. A retry is one node's failed run going again, so it runs
+	// once: fanning it out too would turn every failed sibling into a new
+	// round on every node.
+	// ponytail: the retry runs on the newest connection, not necessarily the
+	// node that failed; pin it by the parent's fingerprint if that matters.
+	if task.Distribution == domain.DistributionFanOut && exec.RetryOfExecutionID == nil && len(conns) > 1 {
+		d.fanOutSiblings(ctx, repo, inserter, orgID, exec, task, runner, conns[1:], deadline, now)
+	}
+
+	return DecisionDispatch, nil
+}
+
+// skipTaskDisabled ends a pending execution whose task can no longer start
+// runs as skipped/task-disabled. No alert: the operator turned the task off.
+func (d *Dispatcher) skipTaskDisabled(ctx context.Context, repo ExecutionRepo, orgID string, exec domain.Execution, now time.Time) (Decision, error) {
+	reason := domain.EndReasonTaskDisabled
+	rows, err := repo.MarkPendingTerminal(ctx, exec.ID, domain.ExecutionStatusSkip, reason, now, now)
+	if err != nil {
+		return DecisionSkipTaskDisabled, fmt.Errorf("dispatch: mark task-disabled skip: %w", err)
+	}
+	if rows == 1 {
+		terminalize.RecordEvent(ctx, d.logger, repo, exec.ID, now, domain.ExecutionEventSkipped,
+			domain.EventDetail("endReason", string(reason)))
+		d.logger.Info("queued run skipped: task disabled or out of sync",
+			"orgId", orgID, "executionId", exec.ID, "taskId", exec.TaskID)
+	}
+	return DecisionSkipTaskDisabled, nil
+}
+
