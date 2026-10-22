@@ -119,3 +119,154 @@ func (s *Service) Me(ctx context.Context, sess core.Session) (MeResult, error) {
 	}, nil
 }
 
+// ListMyOrgs reads one page of the orgs the caller is an active member of,
+// by name then id, after (afterName, afterID) ("" and "" for the first
+// page); q is a substring of the name. total is set on the first page only.
+func (s *Service) ListMyOrgs(ctx context.Context, sess core.Session, q, afterName, afterID string, limit int) (orgs []domain.Organization, more bool, total *int, err error) {
+	orgs, more, total, err = pagecursor.Read(limit, afterID == "",
+		func(limit int) ([]domain.Organization, error) {
+			return s.repo.ListUserOrgPage(ctx, sess.UserID, q, afterName, afterID, limit)
+		},
+		func(limit int) (int, error) { return s.repo.CountUserOrgs(ctx, sess.UserID, q, limit) })
+	if err != nil {
+		return nil, false, nil, fmt.Errorf("authsvc: my orgs: %w", err)
+	}
+	return orgs, more, total, nil
+}
+
+// MemberPermissions resolves userID's permissions in orgID from their active
+// membership and the org's roles; member=false when they have none there.
+// The per-request org check (middleware.ForOrg) calls it for any org other
+// than the session's active one.
+func (s *Service) MemberPermissions(ctx context.Context, userID, orgID string) ([]string, bool, error) {
+	m, _, member, err := s.memberIn(ctx, userID, orgID)
+	if err != nil || !member {
+		return nil, false, err
+	}
+	roles, err := s.repo.GetRolesByOrgID(ctx, orgID)
+	if err != nil {
+		return nil, false, fmt.Errorf("authsvc: roles: %w", err)
+	}
+	return rbac.ResolvePermissions(m, roles), true, nil
+}
+
+// memberIn returns userID's active membership in orgID and the org;
+// member=false when they have none there. A deleted org answers
+// core.ErrOrgDeleted to its members only: anyone else learns nothing about
+// an org they aren't in.
+func (s *Service) memberIn(ctx context.Context, userID, orgID string) (domain.Member, domain.Organization, bool, error) {
+	m, err := s.repo.GetMemberByOrgUser(ctx, orgID, userID)
+	switch {
+	case errors.Is(err, core.ErrNotFound):
+		return domain.Member{}, domain.Organization{}, false, nil
+	case err != nil:
+		return domain.Member{}, domain.Organization{}, false, fmt.Errorf("authsvc: membership: %w", err)
+	case m.Status != domain.MemberActive:
+		return domain.Member{}, domain.Organization{}, false, nil
+	}
+	org, err := s.repo.GetOrganizationByID(ctx, orgID)
+	switch {
+	case errors.Is(err, core.ErrNotFound):
+		return domain.Member{}, domain.Organization{}, false, nil
+	case err != nil:
+		return domain.Member{}, domain.Organization{}, false, fmt.Errorf("authsvc: org: %w", err)
+	case org.Status.Gone():
+		return domain.Member{}, domain.Organization{}, false, core.ErrOrgDeleted
+	}
+	return m, org, true, nil
+}
+
+// SetActiveOrg switches the session's active org: the one the dashboard opens
+// by default and whose permissions the session caches. Returns the fresh /me
+// shape.
+func (s *Service) SetActiveOrg(ctx context.Context, sess core.Session, orgID string) (MeResult, error) {
+	m, org, member, err := s.memberIn(ctx, sess.UserID, orgID)
+	if err != nil {
+		return MeResult{}, fmt.Errorf("authsvc: set active org: %w", err)
+	}
+	if !member {
+		return MeResult{}, ErrNotMember
+	}
+	roles, err := s.repo.GetRolesByOrgID(ctx, orgID)
+	if err != nil {
+		return MeResult{}, fmt.Errorf("authsvc: set active org: roles: %w", err)
+	}
+	perms := rbac.ResolvePermissions(m, roles)
+
+	if err := s.sessions.UpdateActiveOrg(ctx, sess.ID, orgID, perms); err != nil {
+		return MeResult{}, fmt.Errorf("authsvc: set active org: session: %w", err)
+	}
+	// Best-effort: the next sign-in opens this org again.
+	_ = s.repo.SetUserLastActiveOrg(ctx, sess.UserID, orgID)
+
+	user, err := s.repo.GetUserByID(ctx, sess.UserID)
+	if err != nil {
+		return MeResult{}, fmt.Errorf("authsvc: set active org: user: %w", err)
+	}
+
+	return MeResult{
+		User:        user,
+		ActiveOrg:   &org,
+		Permissions: perms,
+		Operator:    s.isOperator(ctx, sess),
+	}, nil
+}
+
+// isOperator reports whether sess is the installation operator's own session
+// (not an API token). A failed lookup only hides the instance page.
+func (s *Service) isOperator(ctx context.Context, sess core.Session) bool {
+	op, err := s.repo.InstallationOperator(ctx)
+	return err == nil && !sess.APIToken && op != "" && op == sess.UserID
+}
+
+// permissionsForSignIn picks the org a new session opens in and resolves the
+// user's permissions there: the org they last switched to while they still
+// belong to it, else the first of their orgs by name; deleted orgs are
+// skipped.
+func (s *Service) permissionsForSignIn(ctx context.Context, user domain.User) (string, []string, error) {
+	var (
+		m      domain.Member
+		member bool
+		err    error
+		orgID  = user.LastActiveOrgID
+	)
+	if orgID != "" {
+		m, _, member, err = s.memberIn(ctx, user.ID, orgID)
+		if errors.Is(err, core.ErrOrgDeleted) {
+			err = nil
+		}
+	}
+	if err == nil && !member {
+		first, lerr := s.repo.ListUserOrgPage(ctx, user.ID, "", "", "", 1)
+		if lerr != nil {
+			return "", nil, fmt.Errorf("authsvc: orgs: %w", lerr)
+		}
+		if len(first) == 0 {
+			return "", nil, nil
+		}
+		orgID = first[0].ID
+		m, _, member, err = s.memberIn(ctx, user.ID, orgID)
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("authsvc: sign-in org: %w", err)
+	}
+	if !member {
+		return "", nil, nil
+	}
+	roles, err := s.repo.GetRolesByOrgID(ctx, orgID)
+	if err != nil {
+		return "", nil, fmt.Errorf("authsvc: roles for org %q: %w", orgID, err)
+	}
+	return orgID, rbac.ResolvePermissions(m, roles), nil
+}
+
+// learnDashURL records the sign-in's origin as the dashboard URL when userID
+// is the instance operator (the account that claimed the setup). Owning an
+// org isn't enough: with open signup anyone owns one, and a forged Host header
+// would then repoint every org's email links.
+func (s *Service) learnDashURL(ctx context.Context, userID string) {
+	op, err := s.repo.InstallationOperator(ctx)
+	if err == nil && op != "" && op == userID {
+		s.dash.Learn(ctx)
+	}
+}
