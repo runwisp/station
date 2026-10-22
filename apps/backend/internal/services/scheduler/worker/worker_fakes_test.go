@@ -139,3 +139,52 @@ type recordingArchives struct {
 	err     error
 }
 
+func (a *recordingArchives) Delete(_ context.Context, _ string, paths []string) error {
+	a.deletes = append(a.deletes, paths)
+	return a.err
+}
+
+// waitOpened reports whether f opened at least n org DBs within 5s.
+func waitOpened(f *perOrgFactory, n int) bool {
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		f.mu.Lock()
+		got := len(f.opened)
+		f.mu.Unlock()
+		if got >= n {
+			return true
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return false
+}
+
+// perOrgFactory hands each goroutine its OWN bundle so the fakes carry no
+// shared mutable state across the concurrent processOrg calls: the
+// production orgrepos.Factory.Open has the same property (a fresh *sql.DB +
+// repo per org). It records the opened ids under a mutex.
+type perOrgFactory struct {
+	mu     sync.Mutex
+	opened []string
+}
+
+func (f *perOrgFactory) Open(_ context.Context, orgID string) (OrgRepos, func(), error) {
+	f.mu.Lock()
+	f.opened = append(f.opened, orgID)
+	f.mu.Unlock()
+	execs := &memExecs{rows: map[string]domain.Execution{}}
+	return OrgRepos{
+		Schedules:  &memSchedules{},
+		Tasks:      &memTasks{},
+		Runners:    &memRunners{},
+		Executions: execs,
+		Triggers:   &memTriggers{},
+		Inserter:   &memInserter{execs: execs},
+	}, func() {}, nil
+}
+
+func (*memTasks) ListExpiredTrashedTasks(context.Context, int64, int) ([]string, []string, error) {
+	return nil, nil, nil
+}
+
+func (*memTasks) HardDeleteTrashedTasks(context.Context, []string, int64) error { return nil }

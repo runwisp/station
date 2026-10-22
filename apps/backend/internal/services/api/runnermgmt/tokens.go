@@ -104,3 +104,52 @@ func (s *Service) MintToken(ctx context.Context, orgID, runnerID, createdBy stri
 	return MintTokenResult{Token: tok, Hash: hash, Hint: hint, ExpiresAt: expiresAt}, nil
 }
 
+// ListTokens reads one page of runnerID's tokens, newest first; total is set
+// on the first page only. Plaintext tokens are not stored; only hash + hint
+// are visible.
+func (s *Service) ListTokens(ctx context.Context, orgID, runnerID string, after *domain.RunnerPageKey, limit int) (tokens []domain.RunnerToken, more bool, total *int, err error) {
+	err = s.withRepo(ctx, orgID, func(repo Repo) error {
+		if err := requireRunnerExists(ctx, repo, runnerID); err != nil {
+			return err
+		}
+		var err error
+		tokens, more, total, err = pagecursor.Read(limit, after == nil,
+			func(limit int) ([]domain.RunnerToken, error) {
+				return repo.ListRunnerTokenPage(ctx, runnerID, after, limit)
+			},
+			func(limit int) (int, error) { return repo.CountRunnerTokens(ctx, runnerID, time.Time{}, limit) })
+		return err
+	})
+	if err != nil && !errors.Is(err, ErrRunnerNotFound) {
+		err = fmt.Errorf("runnermgmt: list tokens: %w", err)
+	}
+	return tokens, more, total, err
+}
+
+// RevokeToken deletes a token row by (runnerID, hash). 404s if the runner is
+// missing or the hash does not match a row owned by that runner. The token's
+// positive-auth cache entry (keyed by this same hash) is purged so the runner
+// cannot reconnect with the revoked token during the cache window.
+func (s *Service) RevokeToken(ctx context.Context, orgID, runnerID, hash string) error {
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		if err := requireRunnerExists(ctx, repo, runnerID); err != nil {
+			return err
+		}
+		if err := repo.DeleteRunnerToken(ctx, runnerID, hash); err != nil {
+			if errors.Is(err, core.ErrNotFound) {
+				return ErrTokenNotFound
+			}
+			return err
+		}
+		return nil
+	}); err != nil {
+		if errors.Is(err, ErrRunnerNotFound) || errors.Is(err, ErrTokenNotFound) {
+			return err
+		}
+		return fmt.Errorf("runnermgmt: revoke token: %w", err)
+	}
+	s.invalidateAuthCache(ctx, hash)
+	s.disconnect(ctx, orgID, runnerID, hash, msg.DisconnectReasonTokenRevoked)
+	s.recordRunner(ctx, orgID, "runner.token_revoke", runnerID, nil)
+	return nil
+}
