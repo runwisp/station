@@ -243,3 +243,102 @@ func TestExpand_DepthBelowCapExpands(t *testing.T) {
 	}}
 	execs := &fakeExecRepo{execs: chain}
 
+	clock := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	e := newExpander(tr, tasks, execs, &fakeInserter{repo: execs}, clock, slog.Default())
+	got, err := e.Expand(context.Background(), parent)
+	if err != nil {
+		t.Fatalf("Expand: %v", err)
+	}
+	if len(got) != 1 {
+		t.Errorf("expected 1 child at depth 2, got %d", len(got))
+	}
+}
+
+// A stopped or skipped parent neither succeeded nor failed: only "always"
+// targets fire, and the child is failure-triggered.
+func TestExpand_StoppedOrSkippedFiresOnlyAlways(t *testing.T) {
+	for _, status := range []domain.ExecutionStatus{domain.ExecutionStatusStopped, domain.ExecutionStatusSkip} {
+		t.Run(string(status), func(t *testing.T) {
+			tr := &fakeTriggerRepo{bySource: map[string][]domain.TaskTrigger{
+				"src": {
+					{SourceTaskID: "src", TargetTaskID: "tgt-ok", Condition: domain.TaskTriggerOnSuccess},
+					{SourceTaskID: "src", TargetTaskID: "tgt-fail", Condition: domain.TaskTriggerOnFailure},
+					{SourceTaskID: "src", TargetTaskID: "tgt-any", Condition: domain.TaskTriggerAlways},
+				},
+			}}
+			tasks := &fakeTaskRepo{tasks: map[string]domain.Task{
+				"tgt-ok":   {ID: "tgt-ok", RunnerID: "r1", Enabled: true},
+				"tgt-fail": {ID: "tgt-fail", RunnerID: "r1", Enabled: true},
+				"tgt-any":  {ID: "tgt-any", RunnerID: "r1", Enabled: true},
+			}}
+			execs := &fakeExecRepo{execs: map[string]domain.Execution{}}
+			clock := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+			e := newExpander(tr, tasks, execs, &fakeInserter{repo: execs}, clock, slog.Default())
+			got, err := e.Expand(context.Background(), domain.Execution{ID: "p1", TaskID: "src", Status: status})
+			if err != nil {
+				t.Fatalf("Expand: %v", err)
+			}
+			if len(got) != 1 || got[0].TaskID != "tgt-any" {
+				t.Fatalf("children = %+v, want only tgt-any", got)
+			}
+			if got[0].TriggeredBy != domain.TriggerCodeFailure {
+				t.Errorf("triggeredBy = %q, want %q", got[0].TriggeredBy, domain.TriggerCodeFailure)
+			}
+		})
+	}
+}
+
+// A disabled target never fires, and a target whose queue is at its
+// maxQueueSize gets no child: chains respect the same gates as a cron fire.
+func TestExpand_SkipsDisabledAndCappedTargets(t *testing.T) {
+	tr := &fakeTriggerRepo{bySource: map[string][]domain.TaskTrigger{
+		"src": {
+			{SourceTaskID: "src", TargetTaskID: "tgt-live", Condition: domain.TaskTriggerOnSuccess},
+			{SourceTaskID: "src", TargetTaskID: "tgt-off", Condition: domain.TaskTriggerOnSuccess},
+			{SourceTaskID: "src", TargetTaskID: "tgt-full", Condition: domain.TaskTriggerOnSuccess},
+		},
+	}}
+	tasks := &fakeTaskRepo{tasks: map[string]domain.Task{
+		"tgt-live": {ID: "tgt-live", RunnerID: "r1", Enabled: true},
+		"tgt-off":  {ID: "tgt-off", RunnerID: "r1"},
+		"tgt-full": {ID: "tgt-full", RunnerID: "r1", Enabled: true},
+	}}
+	execs := &fakeExecRepo{execs: map[string]domain.Execution{}}
+	ins := &fakeInserter{repo: execs, full: map[string]bool{"tgt-full": true}}
+	clock := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	e := newExpander(tr, tasks, execs, ins, clock, slog.Default())
+	got, err := e.Expand(context.Background(), domain.Execution{ID: "p1", TaskID: "src", Status: domain.ExecutionStatusOK})
+	if err != nil {
+		t.Fatalf("Expand: %v", err)
+	}
+	if len(got) != 1 || got[0].TaskID != "tgt-live" || len(execs.inserted) != 1 {
+		t.Fatalf("children = %+v (inserted %d), want only tgt-live", got, len(execs.inserted))
+	}
+	if len(ins.capped) != 2 {
+		t.Errorf("InsertCapped calls = %v, want tgt-live and tgt-full (the disabled target never reaches it)", ins.capped)
+	}
+}
+
+// A target that fails to load must not cost the other targets their run.
+func TestExpand_FailingTargetDoesNotStopOthers(t *testing.T) {
+	parent := domain.Execution{ID: "p1", TaskID: "src", Status: domain.ExecutionStatusOK}
+	tr := &fakeTriggerRepo{bySource: map[string][]domain.TaskTrigger{
+		"src": {
+			{SourceTaskID: "src", TargetTaskID: "tgt-missing", Condition: domain.TaskTriggerOnSuccess},
+			{SourceTaskID: "src", TargetTaskID: "tgt-ok", Condition: domain.TaskTriggerOnSuccess},
+		},
+	}}
+	tasks := &fakeTaskRepo{tasks: map[string]domain.Task{
+		"tgt-ok": {ID: "tgt-ok", RunnerID: "r1", Enabled: true},
+	}}
+	execs := &fakeExecRepo{execs: map[string]domain.Execution{}}
+	clock := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	e := newExpander(tr, tasks, execs, &fakeInserter{repo: execs}, clock, slog.Default())
+	got, err := e.Expand(context.Background(), parent)
+	if err == nil {
+		t.Error("want the missing target's error reported")
+	}
+	if len(got) != 1 || got[0].TaskID != "tgt-ok" {
+		t.Fatalf("want tgt-ok fired despite the failing target, got %+v", got)
+	}
+}

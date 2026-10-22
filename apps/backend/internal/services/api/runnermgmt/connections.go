@@ -117,3 +117,50 @@ func (s *Service) ListConnections(ctx context.Context, orgID, runnerID string, o
 	return conns, more, total, err
 }
 
+// reconcileOrphans stamps disconnected_at on audit rows that claim to be
+// open but have no live registry record. Best-effort: any error leaves the
+// rows as-is: the next list retries.
+func (s *Service) reconcileOrphans(ctx context.Context, repo Repo, orgID, runnerID string, conns []domain.RunnerConnection) []domain.RunnerConnection {
+	if s.live == nil {
+		return conns
+	}
+	now := s.clock.Now().UTC()
+	cutoff := now.Add(-staleConnectionGrace)
+	candidates := false
+	for _, c := range conns {
+		if c.DisconnectedAt == nil && c.ConnectedAt.Before(cutoff) {
+			candidates = true
+			break
+		}
+	}
+	if !candidates {
+		return conns
+	}
+
+	liveConns, err := s.live.ListForOrg(ctx, orgID, runnerID)
+	if err != nil {
+		return conns
+	}
+	liveIDs := make(map[string]struct{}, len(liveConns))
+	for _, c := range liveConns {
+		liveIDs[c.ID] = struct{}{}
+	}
+
+	for i := range conns {
+		c := &conns[i]
+		if c.DisconnectedAt != nil || !c.ConnectedAt.Before(cutoff) {
+			continue
+		}
+		if _, ok := liveIDs[c.ID]; ok {
+			continue
+		}
+		// True disconnect time is unknowable (the station stopped with it); now is
+		// the closest honest stamp.
+		if err := repo.MarkRunnerConnectionDisconnected(ctx, c.ID, now); err != nil {
+			continue
+		}
+		at := now
+		c.DisconnectedAt = &at
+	}
+	return conns
+}

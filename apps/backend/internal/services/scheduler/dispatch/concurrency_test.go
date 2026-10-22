@@ -121,3 +121,108 @@ func TestDecide_ConcurrencyQueue_DoesNotRaiseQueueFull(t *testing.T) {
 	}
 }
 
+// TestDecide_ConcurrencyTerminate pins terminate: the oldest running sibling
+// is asked to stop (once, even as later pendings of the task arrive) and the
+// pending row is parked until the sibling's terminal rewinds it. It used to
+// leave the row due and untouched, so the org re-woke every second forever.
+func TestDecide_ConcurrencyTerminate(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	clk := timex.NewFakeAt(now)
+	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	conc := atLimit()
+	stops := &stopCapture{}
+	conn := "c1"
+	repo := &fakeRepo{terminateCandidate: &domain.Execution{
+		ID: "old", TaskID: "t1", RunnerID: "r1", Status: domain.ExecutionStatusRunning, RunnerConnectionID: &conn,
+	}}
+	d := New(Deps{
+		Registry:     reg,
+		Concurrency:  conc,
+		Terminalizer: terminalize.New(terminalize.Deps{Concurrency: conc, Stops: stops, Clock: clk, Logger: slog.Default()}),
+		Clock:        clk,
+		Logger:       slog.Default(),
+	})
+
+	task := domain.Task{ID: "t1", Enabled: true, RunnerID: "r1", ConcurrencyLimit: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorTerminate}
+	for _, id := range []string{"x1", "x2"} {
+		got, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: id, TaskID: "t1", RunnerID: "r1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{})
+		if err != nil {
+			t.Fatalf("Decide %s: %v", id, err)
+		}
+		if got != DecisionDeferQueue {
+			t.Errorf("Decide %s = %v want %v", id, got, DecisionDeferQueue)
+		}
+	}
+	if len(repo.stopping) != 1 || repo.stopping[0] != "old" || len(stops.cmds) != 1 || stops.cmds[0].ExecutionID != "old" {
+		t.Fatalf("stopping=%v stop cmds=%+v, want the oldest sibling stopped once", repo.stopping, stops.cmds)
+	}
+	if want := timeouts.StopDeadline(now, nil); !repo.stopDeadline.Equal(want) {
+		t.Errorf("stop deadline=%v want %v", repo.stopDeadline, want)
+	}
+	// Parked, not left due: the next wake is the fallback (or the sibling's
+	// terminal rewind), never the 1 s floor.
+	if repo.deferredQueue != 2 || !repo.lastDispatchAfter.After(now) {
+		t.Errorf("deferredQueue=%d dispatchAfter=%v, want both rows parked past now", repo.deferredQueue, repo.lastDispatchAfter)
+	}
+	if len(repo.dispatched) != 0 {
+		t.Errorf("dispatched without a slot: %v", repo.dispatched)
+	}
+}
+
+func TestDecide_ConcurrencyQueueBackoff(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	clk := timex.NewFakeAt(now)
+	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	conc := atLimit()
+	pub := &fakePublisher{}
+	repo := &fakeRepo{}
+	d := newDispatcher(reg, conc, pub, clk)
+
+	task := domain.Task{ID: "t1", Enabled: true, ConcurrencyLimit: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue}
+	got, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{})
+	if err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	if got != DecisionDeferQueue {
+		t.Errorf("got %v want %v", got, DecisionDeferQueue)
+	}
+	wantNext := now.Add(QueueFallback)
+	if !repo.lastDispatchAfter.Equal(wantNext) {
+		t.Errorf("dispatchAfter=%v want %v", repo.lastDispatchAfter, wantNext)
+	}
+	// Queue-wait must NOT bump dispatch_attempts, otherwise a run waiting
+	// behind a long-running sibling gets reaped as abandoned after MaxAttempts
+	// cycles even though the runner is healthy.
+	if repo.incremented != 0 {
+		t.Errorf("dispatch_attempts incremented %d times on queue backoff, want 0", repo.incremented)
+	}
+	if repo.deferredQueue != 1 {
+		t.Errorf("deferredQueue=%d want 1", repo.deferredQueue)
+	}
+}
+
+// TestDecide_QueueDeferralRecordsOneEvent: a row re-deferred while it waits
+// (fallback lapses, a rewind that lost the slot) gets one timeline entry, not
+// one per deferral.
+func TestDecide_QueueDeferralRecordsOneEvent(t *testing.T) {
+	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	repo := &fakeRepo{}
+	d := newDispatcher(reg, atLimit(), &fakePublisher{}, clk)
+	task := domain.Task{ID: "t1", Enabled: true, ConcurrencyLimit: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue}
+
+	for range 3 {
+		// Reload the row as the worker would: queued_at set after the first defer.
+		exec := domain.Execution{ID: "x1", QueuedAt: repo.queuedAt}
+		if got, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", exec, task, domain.Runner{ID: "r1"}, PostEffectsRepos{}); err != nil || got != DecisionDeferQueue {
+			t.Fatalf("Decide = %v, %v", got, err)
+		}
+		clk.Advance(QueueFallback)
+	}
+	if repo.deferredQueue != 3 {
+		t.Errorf("deferredQueue=%d want 3", repo.deferredQueue)
+	}
+	if len(repo.events) != 1 || repo.events[0].Kind != domain.ExecutionEventDeferredQueue {
+		t.Errorf("events=%+v want exactly one deferred-queue", repo.events)
+	}
+}

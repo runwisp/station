@@ -181,3 +181,63 @@ func (s *Service) checkSignupMode(users int64, invited bool, setupToken string) 
 	return nil
 }
 
+// ArmSetup prepares the first-account bootstrap. While no user exists, it
+// sets the setup token (pinned, or a fresh random one when pinned is "") and
+// returns the signup link carrying it (base + "/signup?setup=<token>") for
+// the host to log; otherwise it returns "". Call it once, before the
+// listener serves. A random token lives only in this process: a restart
+// before the first signup logs a fresh link.
+func (s *Service) ArmSetup(ctx context.Context, base, pinned string) (string, error) {
+	needs, err := s.NeedsSetup(ctx)
+	if err != nil || !needs {
+		return "", err
+	}
+	s.setupToken = cmp.Or(pinned, rand.Text())
+	return base + "/signup?setup=" + s.setupToken, nil
+}
+
+// NeedsSetup reports whether the instance is unclaimed: no account exists
+// yet, so the first one needs the setup link.
+func (s *Service) NeedsSetup(ctx context.Context) (bool, error) {
+	if s.claimed.Load() {
+		return false, nil
+	}
+	n, err := s.repo.CountUsers(ctx)
+	if err != nil {
+		return false, fmt.Errorf("authsvc: count users: %w", err)
+	}
+	if n > 0 {
+		s.claimed.Store(true)
+		return false, nil
+	}
+	return true, nil
+}
+
+// validateInviteFor confirms the supplied invite token is currently valid
+// AND addressed to email. The token is *not* consumed: the existing
+// AcceptInvite flow runs after first login and remains the single point
+// where the verifications row is deleted.
+func (s *Service) validateInviteFor(ctx context.Context, email, fullToken string) error {
+	now := s.clock.Now().UTC()
+	row, err := s.repo.GetVerificationByValueHash(ctx, magiclink.TokenHash(fullToken), now)
+	if err != nil {
+		return ErrSignupInviteOnly
+	}
+	const prefix = "invite:"
+	if !strings.HasPrefix(row.Identifier, prefix) {
+		return ErrSignupInviteOnly
+	}
+	rest := row.Identifier[len(prefix):]
+	colon := strings.IndexByte(rest, ':')
+	if colon <= 0 || colon == len(rest)-1 {
+		return ErrSignupInviteOnly
+	}
+	inviteEmail := rest[colon+1:]
+	if util.NormalizeEmail(inviteEmail) != email {
+		return ErrSignupInviteOnly
+	}
+	if err := s.sender.VerifyTokenForIdentifier(row.Identifier, fullToken, row.ExpiresAt, now); err != nil {
+		return ErrSignupInviteOnly
+	}
+	return nil
+}

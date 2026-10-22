@@ -157,3 +157,188 @@ func TestInsert_RetentionRunsAndInterval_AgeThresholdComputedFromClock(t *testin
 	}
 	exec := domain.Execution{ID: "exec1", TaskID: "task1"}
 
+	if _, err := inserter.Insert(context.Background(), exec, task); err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+	want := now.Add(-500 * time.Millisecond).UnixMilli()
+	if repo.softDeleteAgeMS != want {
+		t.Fatalf("soft-delete age threshold: want %d, got %d", want, repo.softDeleteAgeMS)
+	}
+}
+
+func TestInsert_SoftDeleteError_Swallowed(t *testing.T) {
+	repo := &fakeRepo{softDeleteErr: errors.New("boom")}
+	inserter := newInserter(repo, time.UnixMilli(0))
+	task := domain.Task{ID: "task1", RetentionRuns: new(3)}
+	exec := domain.Execution{ID: "exec1", TaskID: "task1"}
+
+	got, err := inserter.Insert(context.Background(), exec, task)
+	if err != nil {
+		t.Fatalf("Insert must not propagate soft-delete error: %v", err)
+	}
+	if got.ID != "exec1" {
+		t.Fatalf("inserted exec: %q", got.ID)
+	}
+}
+
+func TestInsert_InsertError_Bubbles(t *testing.T) {
+	want := errors.New("constraint")
+	repo := &fakeRepo{insertErr: want}
+	inserter := newInserter(repo, time.UnixMilli(0))
+	task := domain.Task{ID: "task1", RetentionRuns: new(3)}
+	exec := domain.Execution{ID: "exec1", TaskID: "task1"}
+
+	_, err := inserter.Insert(context.Background(), exec, task)
+	if !errors.Is(err, want) {
+		t.Fatalf("Insert error: want %v, got %v", want, err)
+	}
+	if repo.softDeleteCalled != 0 {
+		t.Fatalf("soft-delete must not run when insert failed; got %d", repo.softDeleteCalled)
+	}
+}
+
+// A task without retention of its own keeps the station default.
+func TestInsert_NoTaskRetention_UsesDefault(t *testing.T) {
+	repo := &fakeRepo{}
+	inserter := newDefaultInserter(repo, time.UnixMilli(5000), 1000)
+	task := domain.Task{ID: "task1"}
+
+	if _, err := inserter.Insert(context.Background(), domain.Execution{ID: "exec1", TaskID: "task1"}, task); err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+	if repo.softDeleteCalled != 1 || repo.softDeleteKeepN != 1000 || repo.softDeleteAgeMS != 0 {
+		t.Fatalf("soft-delete: calls=%d keepN=%d age=%d, want 1, 1000, 0",
+			repo.softDeleteCalled, repo.softDeleteKeepN, repo.softDeleteAgeMS)
+	}
+}
+
+// The org's override beats the station default, read once per Inserter, and
+// 0 there keeps everything.
+func TestInsert_OrgOverride_BeatsDefault(t *testing.T) {
+	for _, tc := range []struct {
+		org       int
+		wantCalls int
+	}{{50, 2}, {0, 0}} {
+		repo := &fakeRepo{orgRetention: domain.OrgRetention{Runs: new(tc.org)}}
+		inserter := newDefaultInserter(repo, time.UnixMilli(5000), 1000)
+		for _, id := range []string{"exec1", "exec2"} {
+			if _, err := inserter.Insert(context.Background(), domain.Execution{ID: id, TaskID: "task1"}, domain.Task{ID: "task1"}); err != nil {
+				t.Fatalf("Insert: %v", err)
+			}
+		}
+		if repo.softDeleteCalled != tc.wantCalls || (tc.wantCalls > 0 && repo.softDeleteKeepN != tc.org) || repo.orgSettingRead != 1 {
+			t.Fatalf("org %d: soft-delete calls=%d keepN=%d reads=%d, want %d, %d, 1",
+				tc.org, repo.softDeleteCalled, repo.softDeleteKeepN, repo.orgSettingRead, tc.wantCalls, tc.org)
+		}
+	}
+}
+
+// The task's own run count beats the default.
+func TestInsert_TaskRuns_BeatsDefault(t *testing.T) {
+	repo := &fakeRepo{}
+	inserter := newDefaultInserter(repo, time.UnixMilli(5000), 1000)
+	task := domain.Task{ID: "task1", RetentionRuns: new(7)}
+
+	if _, err := inserter.Insert(context.Background(), domain.Execution{ID: "exec1", TaskID: "task1"}, task); err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+	if repo.softDeleteKeepN != 7 {
+		t.Fatalf("soft-delete keepN: want 7, got %d", repo.softDeleteKeepN)
+	}
+}
+
+// An interval alone evicts by age: no count limit (keepN 0), and the default
+// doesn't sneak a run floor back in.
+func TestInsert_IntervalOnly_EvictsByAge(t *testing.T) {
+	now := time.UnixMilli(10_000)
+	repo := &fakeRepo{}
+	inserter := newDefaultInserter(repo, now, 1000)
+	task := domain.Task{ID: "task1", RetentionInterval: new(time.Second)}
+
+	if _, err := inserter.Insert(context.Background(), domain.Execution{ID: "exec1", TaskID: "task1"}, task); err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+	if repo.softDeleteCalled != 1 || repo.softDeleteKeepN != 0 || repo.softDeleteAgeMS != 9_000 {
+		t.Fatalf("soft-delete: calls=%d keepN=%d age=%d, want 1, 0, 9000",
+			repo.softDeleteCalled, repo.softDeleteKeepN, repo.softDeleteAgeMS)
+	}
+}
+
+func TestInsertCapped(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	zero, one := 0, 1
+	cases := []struct {
+		name         string
+		task         domain.Task
+		pendingCount int
+		oldest       domain.Execution
+		wantInsert   bool
+		wantSkipped  []string // execution IDs marked skipped
+		wantRaised   bool     // run.queue_full raised for the dropped new row
+	}{
+		{
+			name:         "maxQueueSize 0 is uncapped",
+			task:         domain.Task{ID: "t1", RunnerID: "r1", MaxQueueSize: &zero},
+			pendingCount: 30,
+			wantInsert:   true,
+		},
+		{
+			name:       "unset maxQueueSize under the default cap inserts",
+			task:       domain.Task{ID: "t1", RunnerID: "r1"},
+			wantInsert: true,
+		},
+		{
+			name:         "unset maxQueueSize caps at 1",
+			task:         domain.Task{ID: "t1", RunnerID: "r1"},
+			pendingCount: 1,
+			wantRaised:   true,
+		},
+		{
+			name:       "under cap inserts",
+			task:       domain.Task{ID: "t1", RunnerID: "r1", MaxQueueSize: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue},
+			wantInsert: true,
+		},
+		{
+			name:         "queue at cap drops the new row",
+			task:         domain.Task{ID: "t1", RunnerID: "r1", MaxQueueSize: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue},
+			pendingCount: 1,
+			wantRaised:   true,
+		},
+		{
+			name:         "skip at cap drops the new row",
+			task:         domain.Task{ID: "t1", RunnerID: "r1", MaxQueueSize: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorSkip},
+			pendingCount: 1,
+			wantRaised:   true,
+		},
+		{
+			name:         "terminate at cap cancels the oldest and inserts",
+			task:         domain.Task{ID: "t1", RunnerID: "r1", MaxQueueSize: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorTerminate},
+			pendingCount: 1,
+			oldest:       domain.Execution{ID: "old1"},
+			wantInsert:   true,
+			wantSkipped:  []string{"old1"},
+			wantRaised:   true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &fakeRepo{pendingCount: tc.pendingCount, oldestPending: tc.oldest}
+			var raised []msg.NotificationRaisedEvent
+			ins := retention.New(repo, "org1", 0, memQueueFullAlert(&raised), timex.NewFakeAt(now), quietLogger())
+			_, inserted, err := ins.InsertCapped(context.Background(), domain.Execution{ID: "new"}, tc.task)
+			if err != nil {
+				t.Fatalf("InsertCapped: %v", err)
+			}
+			if inserted != tc.wantInsert || (repo.insertCalled == 1) != tc.wantInsert {
+				t.Errorf("inserted = %v (insert calls %d), want %v", inserted, repo.insertCalled, tc.wantInsert)
+			}
+			if len(repo.skipped) != len(tc.wantSkipped) {
+				t.Errorf("skipped = %v, want %v", repo.skipped, tc.wantSkipped)
+			}
+			if got := len(raised) == 1 && raised[0].Kind == string(domain.KindRunQueueFull); got != tc.wantRaised || len(raised) > 1 {
+				t.Errorf("raised = %+v, want queue_full raised = %v", raised, tc.wantRaised)
+			}
+		})
+	}
+}
+
