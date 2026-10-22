@@ -1,0 +1,123 @@
+package dispatch
+
+import (
+	"context"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
+	"github.com/runwisp/station-backend/internal/services/scheduler/timeouts"
+)
+
+func TestDecide_ConcurrencySkip(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	clk := timex.NewFakeAt(now)
+	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	conc := atLimit()
+	pub := &fakePublisher{}
+	repo := &fakeRepo{}
+	d := newDispatcher(reg, conc, pub, clk)
+
+	task := domain.Task{ID: "t1", Enabled: true, ConcurrencyLimit: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorSkip}
+	got, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{})
+	if err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	if got != DecisionSkipConcurrency {
+		t.Errorf("got %v want %v", got, DecisionSkipConcurrency)
+	}
+	if len(repo.skipped) != 1 {
+		t.Errorf("skipped=%v", repo.skipped)
+	}
+}
+
+// A queued run whose task went out of sync, or a queued cron or trigger-chain
+// run whose task was disabled, is ended as skipped/task-disabled, online
+// runner or not, and never claims a slot.
+func TestDecide_TaskCannotStartRunsSkips(t *testing.T) {
+	cron := domain.Execution{ID: "x1", TriggeredBy: domain.TriggerCodeSchedule}
+	for _, tc := range []struct {
+		task domain.Task
+		exec domain.Execution
+	}{
+		{domain.Task{ID: "t1"}, cron},
+		{domain.Task{ID: "t1"}, domain.Execution{ID: "x1", TriggeredBy: domain.TriggerCodeSuccess}},
+		{domain.Task{ID: "t1", Enabled: true, DeletedAt: &time.Time{}}, domain.Execution{ID: "x1", TriggeredBy: domain.TriggerCodeManual}},
+	} {
+		clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+		reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+		conc := memstate.NewConcurrencyChecker(nil)
+		repo := &fakeRepo{}
+		d := newDispatcher(reg, conc, &fakePublisher{}, clk)
+		got, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", tc.exec, tc.task, domain.Runner{ID: "r1"}, PostEffectsRepos{})
+		if err != nil || got != DecisionSkipTaskDisabled {
+			t.Fatalf("%+v: got %v, %v want %v", tc, got, err, DecisionSkipTaskDisabled)
+		}
+		if len(repo.skipped) != 1 || len(repo.dispatched) != 0 || held(conc) != 0 {
+			t.Errorf("%+v: skipped=%v dispatched=%v held=%d", tc, repo.skipped, repo.dispatched, held(conc))
+		}
+	}
+}
+
+// A disabled task's queued manual run and a retry of its cron run still start.
+func TestDecide_DisabledTaskRunsManualAndRetry(t *testing.T) {
+	for _, exec := range []domain.Execution{
+		{ID: "x1", TriggeredBy: domain.TriggerCodeManual},
+		{ID: "x1", TriggeredBy: domain.TriggerCodeSchedule, RetryAttempt: 1},
+	} {
+		clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+		reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+		conc := memstate.NewConcurrencyChecker(nil)
+		repo := &fakeRepo{}
+		d := newDispatcher(reg, conc, &fakePublisher{}, clk)
+		got, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", exec, domain.Task{ID: "t1"}, domain.Runner{ID: "r1", Enabled: true}, PostEffectsRepos{})
+		if err != nil || got != DecisionDispatch {
+			t.Fatalf("%+v: got %v, %v want %v", exec, got, err, DecisionDispatch)
+		}
+	}
+}
+
+// A concurrencyBehavior=skip overflow raises run.queue_full, keyed so repeated
+// skips of the same task coalesce (same kind, task, and end reason).
+func TestDecide_ConcurrencySkip_RaisesQueueFull(t *testing.T) {
+	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	pub := &fakePublisher{}
+	repo := &fakeRepo{}
+	d := newDispatcher(reg, atLimit(), pub, clk)
+
+	task := domain.Task{ID: "t1", Enabled: true, Name: "nightly", ConcurrencyLimit: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorSkip}
+	if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{}); err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	if len(pub.raised) != 1 {
+		t.Fatalf("raised = %+v, want 1 run.queue_full", pub.raised)
+	}
+	got := pub.raised[0]
+	if got.Kind != string(domain.KindRunQueueFull) || got.TaskName != "nightly" || got.ExecutionID != "x1" ||
+		got.RunnerID != "r1" || got.EndReason != string(domain.EndReasonConcurrencyLimit) || got.OrgID != "org1" {
+		t.Errorf("raised event = %+v", got)
+	}
+}
+
+// queue / terminate overflow is not a skip: no run.queue_full.
+func TestDecide_ConcurrencyQueue_DoesNotRaiseQueueFull(t *testing.T) {
+	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	pub := &fakePublisher{}
+	repo := &fakeRepo{}
+	d := newDispatcher(reg, atLimit(), pub, clk)
+
+	task := domain.Task{ID: "t1", Enabled: true, ConcurrencyLimit: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue}
+	if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{}); err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	if len(pub.raised) != 0 {
+		t.Fatalf("raised = %+v, want none", pub.raised)
+	}
+}
+
