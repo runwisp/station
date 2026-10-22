@@ -205,3 +205,61 @@ func TestProcessOrg_PurgeSoftDeletedErrorDoesNotFailCycle(t *testing.T) {
 	}
 }
 
+// TestProcessOrg_PurgeSoftDeletedCappedParksShort pins that a full-batch purge
+// (more rows may remain) re-parks the org at WakeRetry: the remaining rows'
+// purge deadline is already past, so without it the org would re-wake every
+// MinRewake until the backlog drains.
+func TestProcessOrg_PurgeSoftDeletedCappedParksShort(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	clk := timex.NewFakeAt(now)
+	execs := &memExecs{purgeTotal: MaxExpiredPerCycle}
+	bundle := OrgRepos{
+		Schedules:  &memSchedules{},
+		Tasks:      &memTasks{},
+		Runners:    &memRunners{},
+		Executions: execs,
+		Triggers:   &memTriggers{},
+		Inserter:   &memInserter{execs: execs},
+	}
+	w := New(Deps{
+		Wake:        memstate.NewWakeIndex(),
+		Concurrency: memstate.NewConcurrencyChecker(nil),
+		Publisher:   &capturePublisher{},
+		Repos:       &memFactory{bundle: bundle},
+		Dispatcher: dispatch.New(dispatch.Deps{
+			Registry: liveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
+			Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default(),
+		}),
+		Cron:   cron.NewEvaluator(),
+		Clock:  clk,
+		Logger: slog.Default(),
+	})
+	next, err := w.processOrg(context.Background(), "org1")
+	if err != nil {
+		t.Fatalf("processOrg: %v", err)
+	}
+	if want := now.Add(WakeRetry); !next.Equal(want) {
+		t.Fatalf("nextWake = %v, want %v (WakeRetry short-park on capped batch)", next, want)
+	}
+}
+
+// TestEarliestWake_IdleAndTrash: an org with no deadline parks at the far
+// future (no periodic idle pass), and a trashed row pulls the park in to the
+// instant its grace lapses so purgeSoftDeleted runs on time.
+func TestEarliestWake_IdleAndTrash(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	execs := &memExecs{}
+	bundle := OrgRepos{Schedules: &memSchedules{}, Executions: execs}
+
+	got, err := EarliestWake(context.Background(), bundle, now, time.Time{}, nil)
+	if err != nil || !got.Equal(now.Add(FarFutureWake)) {
+		t.Fatalf("idle: got %v, %v; want %v", got, err, now.Add(FarFutureWake))
+	}
+
+	trashed := now.Add(-time.Hour)
+	execs.trashedAt = &trashed
+	got, err = EarliestWake(context.Background(), bundle, now, time.Time{}, nil)
+	if want := trashed.Add(SoftDeleteGrace); err != nil || !got.Equal(want) {
+		t.Fatalf("trash: got %v, %v; want %v", got, err, want)
+	}
+}
