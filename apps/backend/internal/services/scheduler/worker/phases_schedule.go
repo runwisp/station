@@ -194,3 +194,72 @@ func maxCatchUpRuns(task domain.Task) int {
 	return DefaultMaxCatchUpRuns
 }
 
+// MaxCatchUpRunsCap bounds the runs one schedule's backlog inserts in a pass,
+// whatever the task asks for: the worker inserts them before any other org
+// gets its turn, and a per-second cron with an unbounded cap would insert a
+// run for every second the scheduler was behind.
+const MaxCatchUpRunsCap = 1000
+
+// applyJitter adds a bounded random offset in [0, task.Jitter] milliseconds to a
+// computed next-fire instant so cron tasks sharing a fire time spread out
+// instead of stampeding. The jittered instant is persisted as next_run_at, so
+// the offset survives a restart (it lives in the DB, not process memory) and is
+// never re-rolled mid-fire. Station's simpler analog of the daemon's jitter gate:
+// a fixed per-fire offset rather than a work-conserving one-at-a-time queue.
+// Returns next unchanged when the task sets no jitter. Manual "run now" never
+// reaches this path, so it is never jittered.
+func (w *Worker) applyJitter(task domain.Task, next time.Time) time.Time {
+	if task.Jitter == nil || *task.Jitter <= 0 {
+		return next
+	}
+	// rand.N is concurrency-safe; concurrent cycles rolling different offsets is
+	// fine, only one wins the next_run_at CAS, so exactly one offset persists.
+	return next.Add(time.Duration(rand.N(*task.Jitter+1)) * time.Millisecond)
+}
+
+// scheduleIdemKey builds the deterministic per-tick idempotency key, keyed by
+// the tick's own cron instant. Keying by the tick instant (rather than a base
+// due + backlog index) makes the key independent of how many catch-up ticks a
+// given cycle counted: two cycles that disagree on the count (e.g. one sees a
+// single due tick, the other a backlog after a lease handoff shifted its `now`)
+// still map the same tick to the same key, so the unique-index dedup holds and
+// no tick double-fires. The steady-state single fire keeps the historical
+// sched:{id}:{tickMs} shape, so ticks inserted before catch-up existed dedup too.
+func scheduleIdemKey(scheduleID string, tick time.Time) string {
+	return fmt.Sprintf("sched:%s:%d", scheduleID, tick.UnixMilli())
+}
+
+func (w *Worker) enqueueScheduled(ctx context.Context, orgID string, bundle OrgRepos, s domain.Schedule, task domain.Task, runner domain.Runner, idemKey string, due, now time.Time) error {
+	// Trashed: the runner's TOML dropped the task. Its schedules linger in the
+	// DB until the trash purge, so guard here (not just !Enabled) to stop the
+	// orphan firing config-reference executions the runner can no longer
+	// resolve. Reversible: a re-sync revives the task and the cron resumes.
+	// A disabled runner is paused: its ticks pass without a run, like a skip.
+	if !task.RunsAutomatically() || !runner.Enabled {
+		return nil
+	}
+	scheduleID := s.ID
+	exec := domain.Execution{
+		ID:             ulid.Make().String(),
+		TaskID:         task.ID,
+		ScheduleID:     &scheduleID,
+		RunnerID:       runner.ID,
+		Script:         task.Script,
+		InputValues:    domain.MergeInputValues(task.InputValues, s.InputValues),
+		Priority:       task.Priority,
+		TriggeredBy:    domain.TriggerCodeSchedule,
+		IdempotencyKey: &idemKey,
+		UpdatedAt:      now,
+	}
+	// The task's queue cap (maxQueueSize) may drop the tick: that is handled
+	// too, the schedule still advances.
+	if _, _, err := bundle.Inserter.InsertCapped(ctx, exec, task); err != nil {
+		if errors.Is(err, core.ErrConflict) {
+			w.logger.Debug("worker: schedule tick already fired",
+				"orgId", orgID, "scheduleId", s.ID, "dueMs", due.UnixMilli())
+			return nil
+		}
+		return fmt.Errorf("insert pending: %w", err)
+	}
+	return nil
+}
