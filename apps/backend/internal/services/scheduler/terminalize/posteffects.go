@@ -144,3 +144,53 @@ func (t *Terminalizer) maybeRetry(ctx context.Context, deps PostEffectsDeps, par
 	return true
 }
 
+// emitNotificationRaised publishes the terminal event on
+// events.notification.{orgId}.raised via the queued notifier, feeding the
+// notify-delivery consumer. Best-effort: a publish failure is logged, never
+// propagated. task may be a zero value; TaskName is then empty and the
+// consumer falls back to a generic title.
+func (t *Terminalizer) emitNotificationRaised(ctx context.Context, orgID string, parent domain.Execution, task domain.Task, term Terminal, now time.Time) {
+	if t.notifier == nil {
+		return
+	}
+	ev := msg.NotificationRaisedEvent{
+		OrgID:       orgID,
+		TaskID:      parent.TaskID,
+		TaskName:    task.Name,
+		ExecutionID: parent.ID,
+		// A run terminates once, so its id identifies the event.
+		EventID:    parent.ID,
+		RunnerID:   parent.RunnerID,
+		Status:     string(term.Status),
+		EndReason:  string(term.EndReason),
+		ExitCode:   term.ExitCode,
+		IsFailure:  term.Report.IsFailure,
+		OccurredAt: now.UnixMilli(),
+	}
+	if term.FinishedAt != nil {
+		ev.FinishedAt = term.FinishedAt.UnixMilli()
+	}
+	if err := t.notifier.Publish(ctx, msg.TopicNotificationRaised(orgID), ev); err != nil {
+		t.logger.Warn("terminalize: publish notification-raised", "orgId", orgID, "executionId", parent.ID, "err", err)
+	}
+}
+
+// Raise publishes an explicit-Kind notification-raised event (runner.offline,
+// run.started, ...) through the same queued notifier as the terminal path.
+// It stamps EventID (the per-event redelivery-dedup identity) and OccurredAt
+// when the caller left them empty. Best-effort like emitNotificationRaised: a
+// publish failure is logged, never propagated.
+func (t *Terminalizer) Raise(ctx context.Context, ev msg.NotificationRaisedEvent) {
+	if t.notifier == nil {
+		return
+	}
+	if ev.EventID == "" {
+		ev.EventID = ulid.Make().String()
+	}
+	if ev.OccurredAt == 0 {
+		ev.OccurredAt = t.clock.Now().UnixMilli()
+	}
+	if err := t.notifier.Publish(ctx, msg.TopicNotificationRaised(ev.OrgID), ev); err != nil {
+		t.logger.Warn("terminalize: publish notification-raised", "orgId", ev.OrgID, "kind", ev.Kind, "err", err)
+	}
+}

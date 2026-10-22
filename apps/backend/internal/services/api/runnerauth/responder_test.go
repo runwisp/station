@@ -188,3 +188,106 @@ func TestAuthorize_MalformedToken(t *testing.T) {
 	}
 }
 
+func TestAuthorize_UnknownHash(t *testing.T) {
+	now := time.Date(2026, 4, 29, 0, 0, 0, 0, time.UTC)
+	token, _, _, _ := runnertoken.Mint("org-1", "rnr-1")
+
+	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{}}
+	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, timex.NewFakeAt(now))
+
+	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
+	if got.Authorized || got.Reason != ReasonUnknownToken {
+		t.Errorf("got %+v want reason=%s", got, ReasonUnknownToken)
+	}
+}
+
+func TestAuthorize_UnknownOrg(t *testing.T) {
+	now := time.Date(2026, 4, 29, 0, 0, 0, 0, time.UTC)
+	token, _, _, _ := runnertoken.Mint("org-missing", "rnr-1")
+	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{}}, timex.NewFakeAt(now))
+
+	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
+	if got.Authorized || got.Reason != ReasonUnknownToken {
+		t.Errorf("got %+v want reason=%s", got, ReasonUnknownToken)
+	}
+}
+
+func TestAuthorize_Expired(t *testing.T) {
+	now := time.Date(2026, 4, 29, 0, 0, 0, 0, time.UTC)
+	token, hash, _, _ := runnertoken.Mint("org-1", "rnr-1")
+	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{
+		hash: {Hash: hash, RunnerID: "rnr-1", ExpiresAt: now.Add(-1 * time.Second)},
+	}}
+	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, timex.NewFakeAt(now))
+
+	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
+	if got.Authorized || got.Reason != ReasonExpired {
+		t.Errorf("got %+v want reason=%s", got, ReasonExpired)
+	}
+	if repo.touchCalls != 0 {
+		t.Errorf("touch should not run on expired tokens, got %d calls", repo.touchCalls)
+	}
+}
+
+func TestAuthorize_RunnerMismatch(t *testing.T) {
+	now := time.Date(2026, 4, 29, 0, 0, 0, 0, time.UTC)
+	token, hash, _, _ := runnertoken.Mint("org-1", "rnr-claimed")
+	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{
+		hash: {Hash: hash, RunnerID: "rnr-actual", ExpiresAt: now.Add(time.Hour)},
+	}}
+	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, timex.NewFakeAt(now))
+
+	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
+	if got.Authorized || got.Reason != ReasonRunnerMismatch {
+		t.Errorf("got %+v want reason=%s", got, ReasonRunnerMismatch)
+	}
+}
+
+func TestAuthorize_TouchFailureDoesNotFailAuth(t *testing.T) {
+	now := time.Date(2026, 4, 29, 0, 0, 0, 0, time.UTC)
+	token, hash, _, _ := runnertoken.Mint("org-1", "rnr-1")
+	repo := &fakeRepo{
+		tokens:   map[string]domain.RunnerToken{hash: {Hash: hash, RunnerID: "rnr-1", ExpiresAt: now.Add(time.Hour)}},
+		touchErr: errors.New("write conflict"),
+	}
+	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, timex.NewFakeAt(now))
+
+	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
+	if !got.Authorized {
+		t.Errorf("touch error must not fail auth; got %+v", got)
+	}
+}
+
+type handlerSub struct{ handler core.MessageHandler }
+
+func (s *handlerSub) Subscribe(_ context.Context, _, _ string, h core.MessageHandler) error {
+	s.handler = h
+	return nil
+}
+
+// Once its org is deleted a runner token is refused, even one whose positive
+// decision is cached, and the cached decision is dropped.
+func TestAuthorize_DeletedOrgRefused(t *testing.T) {
+	now := time.Date(2026, 4, 29, 12, 0, 0, 0, time.UTC)
+	token, hash, _, _ := runnertoken.Mint("org-1", "rnr-1")
+	cache := memstate.NewRunnerAuthCache(nil)
+	_ = cache.Set(context.Background(), hash, memstate.RunnerAuthEntry{OrgID: "org-1", RunnerID: "rnr-1", ExpiresAt: now.Add(time.Hour)}, time.Hour)
+	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{}}, cache, timex.NewFakeAt(now))
+	sub := &handlerSub{}
+	if err := r.SubscribeOrgDeleted(t.Context(), sub); err != nil {
+		t.Fatal(err)
+	}
+	data, err := wire.Encode(msg.OrgDeletedEvent{OrgID: "org-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub.handler(core.InboundMessage{Topic: msg.TopicOrgDeleted("org-1"), Data: data})
+
+	got := r.authorize(t.Context(), msg.RunnerAuthRequest{Token: token})
+	if got.Authorized || got.Reason != ReasonUnknownToken {
+		t.Fatalf("deleted org's token: %+v, want unknown_token", got)
+	}
+	if _, ok, _ := cache.Get(context.Background(), hash); ok {
+		t.Error("cached decision kept")
+	}
+}
