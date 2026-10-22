@@ -104,3 +104,50 @@ func (s *Service) Record(ctx context.Context, orgID string, e domain.AuditEntry)
 	}
 }
 
+// retentionFor is how long the org behind repo keeps audit events (0: for
+// good): its override, else the station default. A failed read keeps the
+// default.
+func (s *Service) retentionFor(ctx context.Context, repo Repo) time.Duration {
+	r, err := repo.GetOrgRetention(ctx)
+	if err != nil || r.AuditDays == nil {
+		return s.retention
+	}
+	// Clamped for a value stored before the cap was enforced.
+	return time.Duration(min(*r.AuditDays, domain.MaxAuditDays)) * 24 * time.Hour
+}
+
+// List returns one page of orgID's audit events, newest first, and the
+// cursor of the next page ("" on the last one). The limit is clamped to
+// 1..MaxPageSize. Without a license it returns ErrUnlicensed.
+func (s *Service) List(ctx context.Context, orgID string, f domain.AuditEventFilter) ([]domain.AuditEvent, string, error) {
+	if !s.on() {
+		return nil, "", ErrUnlicensed
+	}
+	limit := min(max(f.Limit, 1), MaxPageSize)
+	f.Limit = limit + 1 // one more tells whether a next page exists
+	repo, closeFn, err := s.repos.Open(ctx, orgID)
+	if err != nil {
+		return nil, "", err
+	}
+	defer closeFn()
+	events, err := repo.ListAuditEvents(ctx, f)
+	if err != nil || len(events) <= limit {
+		return events, "", err
+	}
+	events = events[:limit]
+	return events, events[limit-1].ID, nil
+}
+
+// Actor reports who is behind ctx's request: the session's user, or for an
+// org API token its creator plus the token id. No session is the system.
+func Actor(ctx context.Context) (userID string, kind domain.AuditActorKind, apiTokenID string) {
+	sess, ok := middleware.SessionFromContext(ctx)
+	if !ok {
+		return "", domain.AuditActorSystem, ""
+	}
+	if sess.APIToken {
+		// orgmgmt.AuthenticateAPIToken sets the session id to "apikey:<token id>".
+		return sess.UserID, domain.AuditActorAPIToken, strings.TrimPrefix(sess.ID, "apikey:")
+	}
+	return sess.UserID, domain.AuditActorUser, ""
+}

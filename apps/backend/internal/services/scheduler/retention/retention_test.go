@@ -342,3 +342,85 @@ func TestInsertCapped(t *testing.T) {
 	}
 }
 
+// memQueueFullAlert is a QueueFullAlert recording what it raises.
+func memQueueFullAlert(raised *[]msg.NotificationRaisedEvent) *retention.QueueFullAlert {
+	return &retention.QueueFullAlert{
+		Raise: func(_ context.Context, ev msg.NotificationRaisedEvent) { *raised = append(*raised, ev) },
+		Flags: memstate.NewNotifyDedup(nil),
+	}
+}
+
+// A queue that stays full behind an offline runner alerts once, not on every
+// tick; the queue having room again re-arms the alert.
+func TestInsertCapped_QueueFullOncePerEpisode(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	one := 1
+	task := domain.Task{ID: "t1", RunnerID: "r1", MaxQueueSize: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue}
+	var raised []msg.NotificationRaisedEvent
+	alert := memQueueFullAlert(&raised)
+	tick := func(pending int) {
+		t.Helper()
+		ins := retention.New(&fakeRepo{pendingCount: pending}, "org1", 0, alert, timex.NewFakeAt(now), quietLogger())
+		if _, _, err := ins.InsertCapped(ctx, domain.Execution{ID: "new"}, task); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tick(1)
+	tick(1)
+	tick(1)
+	if len(raised) != 1 {
+		t.Fatalf("raised %d times while the queue stayed full, want 1", len(raised))
+	}
+	tick(0) // queue drained: an execution is accepted
+	tick(1)
+	if len(raised) != 2 {
+		t.Fatalf("raised %d times after a new episode, want 2", len(raised))
+	}
+}
+
+// countingRepo counts pending rows from its own inserts, so racing callers
+// see each other's writes the way they would in the database.
+type countingRepo struct {
+	fakeRepo
+	mu       sync.Mutex
+	inserted int
+}
+
+func (r *countingRepo) CountPendingByRunnerTask(context.Context, string, string) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.inserted, nil
+}
+
+func (r *countingRepo) InsertExecutionPending(_ context.Context, exec domain.Execution) (domain.Execution, error) {
+	runtime.Gosched() // widen the count-then-insert window
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.inserted++
+	return exec, nil
+}
+
+// Concurrent enqueues on a full-but-one queue admit exactly one row, even
+// through separate Inserters (each cycle builds its own).
+func TestInsertCapped_ConcurrentCallersRespectCap(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	one := 1
+	task := domain.Task{ID: "t1", RunnerID: "r1", MaxQueueSize: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue}
+	repo := &countingRepo{}
+	var wg sync.WaitGroup
+	for range 32 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ins := retention.New(repo, "org1", 0, nil, timex.NewFakeAt(now), quietLogger())
+			if _, _, err := ins.InsertCapped(context.Background(), domain.Execution{ID: "new"}, task); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if repo.inserted != 1 {
+		t.Fatalf("inserted %d rows, want 1 (maxQueueSize=1)", repo.inserted)
+	}
+}
