@@ -214,3 +214,111 @@ func TestApply_PublishFalseSkipsPublish(t *testing.T) {
 	}
 }
 
+// TestApply_NoEndReasonMetricUnknown: an empty EndReason lands under the
+// "unknown" metric label.
+func TestApply_NoEndReasonMetricUnknown(t *testing.T) {
+	reg := metrics.New(metrics.ServiceStation)
+	term := newTerminalizer(memstate.NewConcurrencyChecker(nil), &fakePublisher{}, reg)
+	if _, err := term.Apply(context.Background(), &fakeRepo{rows: 1}, "org1",
+		domain.Execution{ID: "e1", Status: domain.ExecutionStatusRunning},
+		Terminal{Status: domain.ExecutionStatusStopped}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if got := testutil.ToFloat64(reg.ExecutionsTerminal.WithLabelValues("unknown")); got != 1 {
+		t.Errorf("unknown metric=%v want 1", got)
+	}
+}
+
+// chainRepo backs RunPostEffects with in-memory executions, one task, and
+// that task's trigger rows; Insert records each new row and makes it
+// resolvable for the next chain walk.
+type chainRepo struct {
+	execs    map[string]domain.Execution
+	task     domain.Task
+	triggers []domain.TaskTrigger
+	inserted []domain.Execution
+}
+
+func (r *chainRepo) GetExecutionByID(_ context.Context, id string) (domain.Execution, error) {
+	if e, ok := r.execs[id]; ok {
+		return e, nil
+	}
+	return domain.Execution{}, core.ErrNotFound
+}
+
+func (r *chainRepo) GetRunnerByID(_ context.Context, id string) (domain.Runner, error) {
+	return domain.Runner{ID: id, Enabled: true}, nil
+}
+
+func (r *chainRepo) GetTaskByID(context.Context, string) (domain.Task, error) { return r.task, nil }
+
+func (r *chainRepo) ListTaskTriggersBySource(context.Context, string) ([]domain.TaskTrigger, error) {
+	return r.triggers, nil
+}
+
+func (r *chainRepo) Insert(_ context.Context, e domain.Execution, _ domain.Task) (domain.Execution, error) {
+	r.inserted = append(r.inserted, e)
+	r.execs[e.ID] = e
+	return e, nil
+}
+
+func (r *chainRepo) InsertCapped(ctx context.Context, e domain.Execution, task domain.Task) (domain.Execution, bool, error) {
+	row, err := r.Insert(ctx, e, task)
+	return row, err == nil, err
+}
+
+// A retry replays its parent: the parent's inputs, script and priority rather
+// than the task's current ones, who or which schedule started it, and the
+// parent's trigger-chain position, so a task
+// that triggers itself on failure stops at MaxChainHops even across retries.
+func TestRunPostEffects_RetryInheritsParentRunAndChain(t *testing.T) {
+	maxRetries := 1
+	repo := &chainRepo{
+		execs: map[string]domain.Execution{},
+		task: domain.Task{
+			ID: "t1", RunnerID: "r1", Enabled: true, RestartPolicy: domain.RestartOnFailure, MaxRetries: &maxRetries,
+			Script: []byte(`"task-now"`), InputValues: domain.InputValues{"env": "task-default"},
+		},
+		triggers: []domain.TaskTrigger{{SourceTaskID: "t1", TargetTaskID: "t1", Condition: domain.TaskTriggerOnFailure}},
+	}
+	// e0..e(MaxChainHops) are linked through TriggeredByExecutionID, so the
+	// last one sits at the hop limit.
+	for i := 0; i <= triggers.MaxChainHops; i++ {
+		e := domain.Execution{ID: fmt.Sprintf("e%d", i), TaskID: "t1"}
+		if i > 0 {
+			prev := fmt.Sprintf("e%d", i-1)
+			e.TriggeredByExecutionID = &prev
+		}
+		repo.execs[e.ID] = e
+	}
+	parent := repo.execs[fmt.Sprintf("e%d", triggers.MaxChainHops)]
+	parent.Script = []byte(`"parent-run"`)
+	parent.InputValues = map[string]string{"env": "schedule-override"}
+	sched, user := "s1", "u1"
+	parent.ScheduleID, parent.TriggeredByUserID, parent.Priority = &sched, &user, 7
+
+	term := newTerminalizer(memstate.NewConcurrencyChecker(nil), &fakePublisher{}, nil)
+	deps := PostEffectsDeps{Tasks: repo, Triggers: repo, Execs: repo, Inserter: repo}
+	fail := Terminal{Status: domain.ExecutionStatusErr}
+	term.RunPostEffects(context.Background(), deps, "org1", parent, repo.task, fail)
+	if len(repo.inserted) != 1 {
+		t.Fatalf("inserted %d rows, want only the retry (a retried run fires no trigger)", len(repo.inserted))
+	}
+	child := repo.inserted[0]
+	if child.TriggeredByExecutionID == nil || *child.TriggeredByExecutionID != *parent.TriggeredByExecutionID {
+		t.Errorf("retry TriggeredByExecutionID = %v, want the parent's", child.TriggeredByExecutionID)
+	}
+	if child.InputValues["env"] != "schedule-override" || string(child.Script) != `"parent-run"` {
+		t.Errorf("retry replayed inputs=%v script=%s, want the parent's", child.InputValues, child.Script)
+	}
+	if child.ScheduleID == nil || *child.ScheduleID != sched || child.TriggeredByUserID == nil || *child.TriggeredByUserID != user || child.Priority != 7 {
+		t.Errorf("retry schedule=%v user=%v priority=%d, want the parent's", child.ScheduleID, child.TriggeredByUserID, child.Priority)
+	}
+
+	// The retry fails too: its retry budget is spent and it is still at the
+	// hop limit, so nothing more may be inserted.
+	term.RunPostEffects(context.Background(), deps, "org1", child, repo.task, fail)
+	if len(repo.inserted) != 1 {
+		t.Fatalf("retry at the hop limit expanded triggers: %d rows inserted", len(repo.inserted))
+	}
+}

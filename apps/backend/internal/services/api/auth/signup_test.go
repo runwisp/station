@@ -137,3 +137,163 @@ func TestSignupInviteOnlyRejectsSecondSignupWithoutToken(t *testing.T) {
 	}
 	svc, _, _, _, _ := newSvcWithAccess(t, "", access)
 
+	if _, err := svc.Signup(context.Background(), "first@user.com", "hunter2!", "First", "", "", "", armSetup(t, svc)); err != nil {
+		t.Fatalf("first signup: %v", err)
+	}
+	_, err := svc.Signup(context.Background(), "spammer@x.y", "hunter2!", "Spam", "", "", "", "")
+	if !errors.Is(err, ErrSignupInviteOnly) {
+		t.Errorf("err = %v, want ErrSignupInviteOnly", err)
+	}
+}
+
+func TestSignupInviteOnlyAcceptsValidInviteToken(t *testing.T) {
+	access := AccessPolicy{
+		RequireEmailVerification: false,
+		SignupMode:               config.SignupInviteOnly,
+		SMTPEnabled:              false,
+	}
+	svc, repo, sender, _, _ := newSvcWithAccess(t, "", access)
+
+	if _, err := svc.Signup(context.Background(), "first@user.com", "hunter2!", "First", "", "", "", armSetup(t, svc)); err != nil {
+		t.Fatalf("first signup: %v", err)
+	}
+
+	// Plant a pending org invite verification row for invitee@x.y.
+	row := domain.Verification{
+		ID:         "v1",
+		Identifier: "invite:org1:invitee@x.y",
+		Value:      magiclink.TokenHash("tok1.payload"),
+		ExpiresAt:  time.Now().Add(time.Hour).UTC(),
+	}
+	repo.verifications[row.ID] = row
+	sender.identifierVerify = func(identifier, fullToken string, expiresAt, now time.Time) error {
+		if identifier != row.Identifier || magiclink.TokenHash(fullToken) != row.Value {
+			return errors.New("token mismatch")
+		}
+		return nil
+	}
+
+	res, err := svc.Signup(context.Background(), "invitee@x.y", "hunter2!", "Inv", "", "", "tok1.payload", "")
+	if err != nil {
+		t.Fatalf("invite signup: %v", err)
+	}
+	if res.User.ID == "" || res.SessionID == "" {
+		t.Error("user or session not created")
+	}
+	// The inviter can copy the invite link and sign up as the invitee, so the
+	// invite proves nothing about the address.
+	if repo.users[res.User.ID].EmailVerifiedAt != nil {
+		t.Error("invite signup marked the address verified")
+	}
+	// Verification row must NOT be consumed: the AcceptInvite flow runs
+	// after first login and is the single point where the token is deleted.
+	if _, ok := repo.verifications["v1"]; !ok {
+		t.Error("invite verification row was consumed during signup")
+	}
+}
+
+func TestSignupInviteOnlyRejectsTokenForDifferentEmail(t *testing.T) {
+	access := AccessPolicy{
+		RequireEmailVerification: false,
+		SignupMode:               config.SignupInviteOnly,
+		SMTPEnabled:              false,
+	}
+	svc, repo, _, _, _ := newSvcWithAccess(t, "", access)
+
+	if _, err := svc.Signup(context.Background(), "first@user.com", "hunter2!", "First", "", "", "", armSetup(t, svc)); err != nil {
+		t.Fatalf("first signup: %v", err)
+	}
+
+	repo.verifications["v1"] = domain.Verification{
+		ID:         "v1",
+		Identifier: "invite:org1:invitee@x.y",
+		Value:      magiclink.TokenHash("tok1.payload"),
+		ExpiresAt:  time.Now().Add(time.Hour).UTC(),
+	}
+
+	_, err := svc.Signup(context.Background(), "wrong@x.y", "hunter2!", "Wrong", "", "", "tok1.payload", "")
+	if !errors.Is(err, ErrSignupInviteOnly) {
+		t.Errorf("err = %v, want ErrSignupInviteOnly (email mismatch)", err)
+	}
+}
+
+func TestSignupDisabledRejectsAll(t *testing.T) {
+	access := AccessPolicy{SignupMode: config.SignupDisabled}
+	svc, _, _, _, _ := newSvcWithAccess(t, "", access)
+
+	if _, err := svc.Signup(context.Background(), "first@user.com", "hunter2!", "First", "", "", "", armSetup(t, svc)); err != nil {
+		t.Fatalf("first signup with setup token: %v", err)
+	}
+	_, err := svc.Signup(context.Background(), "second@user.com", "hunter2!", "Second", "", "", "", "")
+	if !errors.Is(err, ErrSignupDisabled) {
+		t.Errorf("err = %v, want ErrSignupDisabled", err)
+	}
+}
+
+// An unclaimed instance must not hand its owner account to whoever reaches the
+// port first: in every signup mode, open included, the first account needs
+// the setup token the station logged, and the link is offered only while no
+// user exists.
+func TestSignupFirstAccountNeedsSetupToken(t *testing.T) {
+	for _, mode := range []config.SignupMode{config.SignupOpen, config.SignupInviteOnly, config.SignupDisabled} {
+		svc, _, _, _, _ := newSvcWithAccess(t, "", AccessPolicy{SignupMode: mode})
+		token := armSetup(t, svc)
+		for _, bad := range []string{"", "wrong"} {
+			if _, err := svc.Signup(context.Background(), "first@user.com", "hunter2!", "F", "", "", "", bad); !errors.Is(err, ErrSetupRequired) {
+				t.Fatalf("%s: token %q: err = %v, want ErrSetupRequired", mode, bad, err)
+			}
+		}
+		if _, err := svc.Signup(context.Background(), "first@user.com", "hunter2!", "F", "", "", "", token); err != nil {
+			t.Fatalf("%s: signup with token: %v", mode, err)
+		}
+		if needs, _ := svc.NeedsSetup(context.Background()); needs {
+			t.Errorf("%s: NeedsSetup after first account", mode)
+		}
+	}
+	pinned, _, _, _, _ := newSvcWithAccess(t, "", AccessPolicy{SignupMode: config.SignupOpen})
+	if link, _ := pinned.ArmSetup(context.Background(), "http://x", "pinned"); link != "http://x/signup?setup=pinned" {
+		t.Errorf("pinned setup link = %q", link)
+	}
+}
+
+// armSetup arms the first-account bootstrap and returns the token from the link.
+func armSetup(t *testing.T, svc *Service) string {
+	t.Helper()
+	link, err := svc.ArmSetup(context.Background(), "http://station.test", "")
+	if err != nil || !strings.HasPrefix(link, "http://station.test/signup?setup=") {
+		t.Fatalf("ArmSetup = %q, %v", link, err)
+	}
+	return strings.TrimPrefix(link, "http://station.test/signup?setup=")
+}
+
+func TestSignupRequireVerifySurfacesDeliveryFailure(t *testing.T) {
+	access := AccessPolicy{
+		RequireEmailVerification: true,
+		SignupMode:               config.SignupOpen,
+		SMTPEnabled:              true,
+	}
+	svc, repo, sender, _, _ := newSvcWithAccess(t, "http://dash.local", access)
+	sender.verifySendErr = magiclink.ErrEmailDisabled
+
+	_, err := svc.Signup(context.Background(), "x@y.z", "hunter2!", "X", "", "", "", testSetup)
+	if !errors.Is(err, ErrEmailDeliveryFailed) {
+		t.Errorf("err = %v, want ErrEmailDeliveryFailed", err)
+	}
+	// User is inserted before the email send attempt; assert documented state.
+	if _, ok := repo.usersByEmail["x@y.z"]; !ok {
+		t.Error("user row missing, current contract is to leave the row in place")
+	}
+}
+
+// Retrying the setup link once the first account exists (its verification
+// email failed, say) points to signing in, not to a closed signup.
+func TestSignupSetupLinkAfterFirstAccount(t *testing.T) {
+	svc, _, _, _, _ := newSvcWithAccess(t, "", AccessPolicy{SignupMode: config.SignupInviteOnly})
+	token := armSetup(t, svc)
+	if _, err := svc.Signup(context.Background(), "first@user.com", "hunter2!", "First", "", "", "", token); err != nil {
+		t.Fatalf("first signup: %v", err)
+	}
+	if _, err := svc.Signup(context.Background(), "first@user.com", "hunter2!", "First", "", "", "", token); !errors.Is(err, ErrSetupDone) {
+		t.Fatalf("retry err = %v, want ErrSetupDone", err)
+	}
+}

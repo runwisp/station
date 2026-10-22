@@ -151,3 +151,145 @@ func (s *Service) GetRunner(ctx context.Context, orgID, runnerID string) (domain
 	return found, nil
 }
 
+// ListRunners reads one page of the org's runners; total is set on the first
+// page only.
+func (s *Service) ListRunners(ctx context.Context, orgID string, f domain.RunnerListFilter) (runners []domain.Runner, more bool, total *int, err error) {
+	if f.Status != "" {
+		if f.Online, err = s.onlineRunners(ctx, orgID); err != nil {
+			return nil, false, nil, err
+		}
+	}
+	err = s.withRepo(ctx, orgID, func(repo Repo) error {
+		var err error
+		runners, more, total, err = pagecursor.Read(f.Limit, f.After == "",
+			func(limit int) ([]domain.Runner, error) {
+				f := f
+				f.Limit = limit
+				return repo.ListRunnerPage(ctx, f)
+			},
+			func(limit int) (int, error) { return repo.CountRunners(ctx, f, limit) })
+		if err != nil {
+			return err
+		}
+		return s.withTokenExpiry(ctx, repo, runners)
+	})
+	if err != nil {
+		return nil, false, nil, fmt.Errorf("runnermgmt: list runners: %w", err)
+	}
+	return runners, more, total, nil
+}
+
+// onlineRunners lists the org's runners holding a live connection.
+func (s *Service) onlineRunners(ctx context.Context, orgID string) ([]string, error) {
+	if s.fleet == nil {
+		return nil, nil
+	}
+	ids, err := s.fleet.OnlineRunners(ctx, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("runnermgmt: online runners: %w", err)
+	}
+	return ids, nil
+}
+
+// TaskCounts sums up the runner's tasks for its page.
+func (s *Service) TaskCounts(ctx context.Context, orgID, runnerID string) (domain.RunnerTaskCounts, error) {
+	var out domain.RunnerTaskCounts
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		var err error
+		out, err = repo.RunnerTaskCounts(ctx, runnerID)
+		return err
+	}); err != nil {
+		return out, fmt.Errorf("runnermgmt: task counts: %w", err)
+	}
+	if s.fleet != nil {
+		n, err := s.fleet.RunningServices(ctx, orgID, runnerID)
+		if err != nil {
+			return out, fmt.Errorf("runnermgmt: running services: %w", err)
+		}
+		out.RunningServices = n
+	}
+	return out, nil
+}
+
+// withTokenExpiry sets each runner's TokenExpiresAt in place.
+func (s *Service) withTokenExpiry(ctx context.Context, repo Repo, runners []domain.Runner) error {
+	ids := make([]string, len(runners))
+	for i, r := range runners {
+		ids[i] = r.ID
+	}
+	expiries, err := repo.ListRunnerTokenExpiries(ctx, ids, s.clock.Now())
+	if err != nil {
+		return err
+	}
+	for i := range runners {
+		if at, ok := expiries[runners[i].ID]; ok {
+			runners[i].TokenExpiresAt = &at
+		}
+	}
+	return nil
+}
+
+// DeleteRunner removes a runner. FK cascades take down tokens, tasks,
+// schedules, triggers, executions, and runner_connections rows. The runner's
+// token hashes are collected first so their positive-auth cache entries can be
+// purged after deletion, otherwise a cached decision would let the runner
+// keep reconnecting until the cache TTL elapsed. Its executions' archives are
+// deleted first, since the cascade drops the only record of them: a failed
+// archive delete keeps the runner, so a retry can finish the job.
+func (s *Service) DeleteRunner(ctx context.Context, orgID, runnerID string) error {
+	var tokenHashes []string
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		if _, err := repo.GetRunnerByID(ctx, runnerID); err != nil {
+			return mapRunnerNotFound(err)
+		}
+		// Best-effort: a listing error doesn't block deletion: those cache
+		// entries then age out via TTL.
+		if tokens, err := repo.ListRunnerTokensByRunnerID(ctx, runnerID); err == nil {
+			tokenHashes = make([]string, 0, len(tokens))
+			for _, t := range tokens {
+				tokenHashes = append(tokenHashes, t.Hash)
+			}
+		}
+		paths, err := repo.ListLogPathsByRunner(ctx, runnerID)
+		if err != nil {
+			return fmt.Errorf("list log paths: %w", err)
+		}
+		if err := s.deleteArchives(ctx, orgID, paths); err != nil {
+			return err
+		}
+		return repo.DeleteRunner(ctx, runnerID)
+	}); err != nil {
+		if errors.Is(err, ErrRunnerNotFound) {
+			return err
+		}
+		return fmt.Errorf("runnermgmt: delete runner: %w", err)
+	}
+	s.invalidateAuthCache(ctx, tokenHashes...)
+	s.disconnect(ctx, orgID, runnerID, "", msg.DisconnectReasonRunnerDeleted)
+	s.recordRunner(ctx, orgID, "runner.delete", runnerID, nil)
+	return nil
+}
+
+// disconnect asks the hub to close the runner's sockets that used tokenHash
+// (all of them when empty). Best-effort: the auth cache is already purged, so
+// a lost command only delays the drop until the daemon next reconnects.
+func (s *Service) disconnect(ctx context.Context, orgID, runnerID, tokenHash, reason string) {
+	if s.publisher == nil {
+		return
+	}
+	_ = s.publisher.Publish(ctx, msg.TopicRunnerDisconnect(orgID, runnerID), msg.RunnerDisconnectCmd{
+		OrgID: orgID, RunnerID: runnerID, TokenHash: tokenHash, Reason: reason,
+	})
+}
+
+// requireRunnerExists is a small helper used by sub-resource handlers (tokens,
+// connections, executions) so they 404 cleanly on a missing runner.
+func requireRunnerExists(ctx context.Context, repo Repo, runnerID string) error {
+	if _, err := repo.GetRunnerByID(ctx, runnerID); err != nil {
+		if errors.Is(err, core.ErrNotFound) {
+			return ErrRunnerNotFound
+		}
+		return err
+	}
+	return nil
+}

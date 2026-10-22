@@ -154,3 +154,123 @@ func (f *fakeRepo) GetRunnerByID(_ context.Context, id string) (domain.Runner, e
 	return domain.Runner{ID: id, Enabled: true}, nil
 }
 
+func (f *fakeRepo) GetTaskByID(_ context.Context, id string) (domain.Task, error) {
+	return domain.Task{ID: id, Enabled: true}, nil
+}
+
+func (f *fakeRepo) ListTaskTriggersBySource(_ context.Context, _ string) ([]domain.TaskTrigger, error) {
+	return nil, nil
+}
+
+func (f *fakeRepo) InsertExecutionPending(_ context.Context, exec domain.Execution) (domain.Execution, error) {
+	if f.insertErr != nil {
+		return domain.Execution{}, f.insertErr
+	}
+	f.insertCounter++
+	if exec.ID == "" {
+		exec.ID = fmt.Sprintf("ins-%d", f.insertCounter)
+	}
+	f.inserted = append(f.inserted, exec)
+	return exec, nil
+}
+
+func (f *fakeRepo) MarkPendingTerminal(_ context.Context, id string, _ domain.ExecutionStatus, _ domain.EndReason, _, _ time.Time) (int64, error) {
+	f.skipped = append(f.skipped, id)
+	return 1, nil
+}
+
+func (f *fakeRepo) IncrementDispatchAttempts(_ context.Context, _ string, dispatchAfter, _ time.Time) error {
+	f.incremented++
+	f.lastDispatchAfter = dispatchAfter
+	return nil
+}
+
+// DeferQueuePending mimics queued_at = COALESCE(queued_at, now).
+func (f *fakeRepo) DeferQueuePending(_ context.Context, _ string, dispatchAfter, now time.Time) error {
+	f.deferredQueue++
+	f.lastDispatchAfter = dispatchAfter
+	if f.queuedAt == nil {
+		f.queuedAt = &now
+	}
+	return nil
+}
+
+func (f *fakeRepo) RewindQueuedByRunner(context.Context, string, time.Time) error { return nil }
+
+func (f *fakeRepo) TerminateCandidateByRunnerTask(context.Context, string, string) (domain.Execution, error) {
+	if f.terminateCandidate == nil {
+		return domain.Execution{}, core.ErrNotFound
+	}
+	return *f.terminateCandidate, nil
+}
+
+// MarkExecutionStopping mimics the dispatched/running guard.
+func (f *fakeRepo) MarkExecutionStopping(_ context.Context, id string, deadline, _ time.Time) (int64, error) {
+	c := f.terminateCandidate
+	if c == nil || c.ID != id || (c.Status != domain.ExecutionStatusDispatched && c.Status != domain.ExecutionStatusRunning) {
+		return 0, nil
+	}
+	c.Status = domain.ExecutionStatusStopping
+	f.stopping = append(f.stopping, id)
+	f.stopDeadline = deadline
+	return 1, nil
+}
+
+// fakeInserter wraps fakeRepo so dispatch's fan-out path goes through the
+// retention.Inserter shape. The tests only assert on the underlying repo
+// writes; retention itself is exercised in
+// internal/services/scheduler/retention.
+type fakeInserter struct{ repo *fakeRepo }
+
+func (f fakeInserter) Insert(ctx context.Context, exec domain.Execution, _ domain.Task) (domain.Execution, error) {
+	return f.repo.InsertExecutionPending(ctx, exec)
+}
+
+func (f fakeInserter) InsertCapped(ctx context.Context, exec domain.Execution, task domain.Task) (domain.Execution, bool, error) {
+	row, err := f.Insert(ctx, exec, task)
+	return row, err == nil, err
+}
+
+type capturedDispatch struct {
+	cmd msg.ExecutionDispatchCmd
+}
+
+type fakeDispatchPublisher struct {
+	calls []capturedDispatch
+	err   error
+}
+
+func (f *fakeDispatchPublisher) PublishDispatchCmd(_ context.Context, cmd msg.ExecutionDispatchCmd) error {
+	f.calls = append(f.calls, capturedDispatch{cmd: cmd})
+	return f.err
+}
+
+func newDispatcher(reg *memstate.ConnectionRegistry, conc *memstate.ConcurrencyChecker, pub *fakePublisher, clk timex.Clock) *Dispatcher {
+	return New(Deps{
+		Registry:    reg,
+		Concurrency: conc,
+		Publisher:   pub,
+		Clock:       clk,
+		Logger:      slog.Default(),
+	})
+}
+
+func newDispatcherWithQueue(reg *memstate.ConnectionRegistry, conc *memstate.ConcurrencyChecker, pub *fakePublisher, dp *fakeDispatchPublisher, clk timex.Clock) *Dispatcher {
+	return New(Deps{
+		Registry:          reg,
+		Concurrency:       conc,
+		Publisher:         pub,
+		DispatchPublisher: dp,
+		Clock:             clk,
+		Logger:            slog.Default(),
+	})
+}
+
+type stopCapture struct{ cmds []msg.ExecutionStopCmd }
+
+func (c *stopCapture) Publish(_ context.Context, _ string, payload any) error {
+	if cmd, ok := payload.(msg.ExecutionStopCmd); ok {
+		c.cmds = append(c.cmds, cmd)
+	}
+	return nil
+}
