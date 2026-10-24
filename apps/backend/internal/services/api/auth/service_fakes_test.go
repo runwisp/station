@@ -223,3 +223,134 @@ type fakeSessions struct {
 	seq   int
 }
 
+func newFakeSessions() *fakeSessions {
+	return &fakeSessions{byID: map[string]core.Session{}, users: map[string][]string{}}
+}
+
+func (s *fakeSessions) Create(_ context.Context, user domain.User, orgID, ip, ua string, perms []string) (string, error) {
+	s.seq++
+	id := user.ID + ".s" + itoa(s.seq)
+	now := time.Now().UTC()
+	s.byID[id] = core.Session{
+		ID:          id,
+		UserID:      user.ID,
+		ActiveOrgID: orgID,
+		Permissions: append([]string(nil), perms...),
+		IP:          ip,
+		UserAgent:   ua,
+		CreatedAt:   now,
+		LastSeenAt:  now,
+		ExpiresAt:   now.Add(30 * 24 * time.Hour),
+	}
+	s.users[user.ID] = append(s.users[user.ID], id)
+	return id, nil
+}
+
+func (s *fakeSessions) Lookup(_ context.Context, id string) (core.Session, bool, error) {
+	sess, ok := s.byID[id]
+	return sess, ok, nil
+}
+
+func (s *fakeSessions) Revoke(_ context.Context, id string) error {
+	if sess, ok := s.byID[id]; ok {
+		delete(s.byID, id)
+		ids := s.users[sess.UserID]
+		out := ids[:0]
+		for _, x := range ids {
+			if x != id {
+				out = append(out, x)
+			}
+		}
+		s.users[sess.UserID] = out
+	}
+	return nil
+}
+
+func (s *fakeSessions) RevokeAllForUser(_ context.Context, userID string) error {
+	for _, id := range s.users[userID] {
+		delete(s.byID, id)
+	}
+	delete(s.users, userID)
+	return nil
+}
+
+func (s *fakeSessions) RefreshPermissions(_ context.Context, userID string, perms []string) error {
+	for _, id := range s.users[userID] {
+		sess := s.byID[id]
+		sess.Permissions = append([]string(nil), perms...)
+		s.byID[id] = sess
+	}
+	return nil
+}
+
+func (s *fakeSessions) RefreshPermissionsForOrg(_ context.Context, userID, orgID string, perms []string) error {
+	for _, id := range s.users[userID] {
+		sess := s.byID[id]
+		if sess.ActiveOrgID != orgID {
+			continue
+		}
+		sess.Permissions = append([]string(nil), perms...)
+		s.byID[id] = sess
+	}
+	return nil
+}
+
+func (s *fakeSessions) UpdateActiveOrg(_ context.Context, id, orgID string, perms []string) error {
+	sess, ok := s.byID[id]
+	if !ok {
+		return errors.New("session not found")
+	}
+	sess.ActiveOrgID = orgID
+	sess.Permissions = append([]string(nil), perms...)
+	s.byID[id] = sess
+	return nil
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var b [20]byte
+	i := len(b)
+	for n > 0 {
+		i--
+		b[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(b[i:])
+}
+
+// GetMemberByOrgUser, ListUserOrgPage and CountUserOrgs derive from
+// ListMembersByUser and GetOrganizationByID, as the SQL joins them.
+func (f *fakeRepo) GetMemberByOrgUser(ctx context.Context, orgID, userID string) (domain.Member, error) {
+	ms, _ := f.ListMembersByUser(ctx, userID)
+	for _, m := range ms {
+		if m.OrgID == orgID {
+			return m, nil
+		}
+	}
+	return domain.Member{}, core.ErrNotFound
+}
+
+func (f *fakeRepo) ListUserOrgPage(ctx context.Context, userID, q, afterName, afterID string, limit int) ([]domain.Organization, error) {
+	ms, _ := f.ListMembersByUser(ctx, userID)
+	var out []domain.Organization
+	for _, m := range ms {
+		org, err := f.GetOrganizationByID(ctx, m.OrgID)
+		if err != nil || m.Status != domain.MemberActive || org.Status.Gone() ||
+			!strings.Contains(strings.ToLower(org.Name), strings.ToLower(q)) ||
+			org.Name < afterName || (org.Name == afterName && org.ID <= afterID) {
+			continue
+		}
+		out = append(out, org)
+	}
+	slices.SortFunc(out, func(a, b domain.Organization) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.ID, b.ID))
+	})
+	return out[:min(len(out), limit)], nil
+}
+
+func (f *fakeRepo) CountUserOrgs(ctx context.Context, userID, q string, limit int) (int, error) {
+	rows, err := f.ListUserOrgPage(ctx, userID, q, "", "", limit)
+	return len(rows), err
+}
