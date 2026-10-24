@@ -2641,3 +2641,1367 @@ components:
           description: the run of the same task this one retries
           type: string
         runnerId:
+          type: string
+        runnerOnline:
+          description: "Pending-only: whether the runner currently has a live connection"
+          type: boolean
+        startedAt:
+          format: date-time
+          type: string
+        status:
+          enum:
+            - pending
+            - dispatched
+            - running
+            - ok
+            - err
+            - stopping
+            - stopped
+            - skip
+            - timeout
+            - crashed
+          type: string
+        stoppedByUserId:
+          description: the user who asked to stop it
+          type: string
+        stoppedByUserName:
+          description: "single-run read only: that user's name; absent when the user no longer exists"
+          type: string
+        taskCounter:
+          description: "The run's number within its task (1, 2, ...), shown as #n"
+          format: int64
+          type: integer
+        taskDisplayName:
+          description: the task's displayName; set by the run lists
+          type: string
+        taskId:
+          type: string
+        taskName:
+          description: the task's name; set by the run lists
+          type: string
+        trigger:
+          enum:
+            - manual
+            - schedule
+            - success
+            - failure
+            - service
+          type: string
+        triggeredByUserId:
+          description: the user who ran it by hand (directly or through their API token)
+          type: string
+        triggeredByUserName:
+          description: "single-run read only: that user's name; absent when the user no longer exists"
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - taskId
+        - taskCounter
+        - runnerId
+        - status
+        - trigger
+        - hasStoredLog
+        - createdAt
+        - updatedAt
+      type: object
+    RunEventDTO:
+      additionalProperties: false
+      properties:
+        detail:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        ts:
+          format: date-time
+          type: string
+      required:
+        - id
+        - ts
+        - kind
+      type: object
+    RunEventsOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/RunEventsOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        events:
+          items:
+            $ref: "#/components/schemas/RunEventDTO"
+          type: array
+      required:
+        - events
+      type: object
+    RunListPage:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/RunListPage.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        runs:
+          items:
+            $ref: "#/components/schemas/RunDTO"
+          type: array
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - runs
+      type: object
+    RunSummaryDTO:
+      additionalProperties: false
+      properties:
+        active:
+          description: dispatched + running + stopping
+          format: int64
+          type: integer
+        avgSuccessDurationMs:
+          format: int64
+          type: integer
+        failed:
+          format: int64
+          type: integer
+        lastFailureAt:
+          format: date-time
+          type: string
+        pending:
+          format: int64
+          type: integer
+        succeeded:
+          format: int64
+          type: integer
+        successRate:
+          format: double
+          type: number
+        total:
+          format: int64
+          type: integer
+        windowHours:
+          description: total, succeeded, failed, successRate, lastFailureAt and avgSuccessDurationMs cover runs enqueued in the last windowHours; active and pending are all-time
+          format: int64
+          type: integer
+      required:
+        - windowHours
+        - total
+        - succeeded
+        - failed
+        - active
+        - pending
+      type: object
+    RunnerConnectionDTO:
+      additionalProperties: false
+      properties:
+        activeRuns:
+          description: in-flight runs currently owned by this connection
+          format: int64
+          type: integer
+        agentVersion:
+          type: string
+        capabilities:
+          $ref: "#/components/schemas/CapabilitiesDTO"
+          description: execution backends this daemon advertised
+        concurrencyLimit:
+          format: int64
+          type: integer
+        connectedAt:
+          format: date-time
+          type: string
+        disconnectedAt:
+          format: date-time
+          type: string
+        fingerprint:
+          type: string
+        id:
+          type: string
+        ip:
+          type: string
+        lastHeartbeat:
+          format: date-time
+          type: string
+        runnerId:
+          type: string
+      required:
+        - id
+        - runnerId
+        - connectedAt
+        - lastHeartbeat
+        - activeRuns
+      type: object
+    RunnerDTO:
+      additionalProperties: false
+      properties:
+        capabilities:
+          $ref: "#/components/schemas/CapabilitiesDTO"
+          description: execution backends the newest connection advertised; absent until the runner has connected
+        concurrencyLimit:
+          format: int64
+          type: integer
+        enabled:
+          type: boolean
+        id:
+          type: string
+        lastSeenAt:
+          description: when the newest connection closed (opened, while still open); absent until the runner has connected
+          format: date-time
+          type: string
+        stationDispatch:
+          description: whether the runner's daemon runs Station-authored tasks (RUNWISP_ALLOW=station-dispatch), from its newest connection; absent until it has connected
+          type: boolean
+        taskNames:
+          items:
+            type: string
+          type: array
+        tokenExpiresAt:
+          description: when the runner's first still-valid token expires; absent without one
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - enabled
+        - taskNames
+        - updatedAt
+      type: object
+    RunnerListItemDTO:
+      additionalProperties: false
+      properties:
+        activeConnections:
+          description: daemons connected right now
+          format: int64
+          type: integer
+        capabilities:
+          $ref: "#/components/schemas/CapabilitiesDTO"
+          description: execution backends the newest connection advertised; absent until the runner has connected
+        concurrencyLimit:
+          format: int64
+          type: integer
+        enabled:
+          type: boolean
+        id:
+          type: string
+        lastHeartbeat:
+          description: newest live heartbeat; absent while offline
+          format: date-time
+          type: string
+        lastSeenAt:
+          description: when the newest connection closed (opened, while still open); absent until the runner has connected
+          format: date-time
+          type: string
+        queuedRuns:
+          description: runs waiting to be sent to the runner
+          format: int64
+          type: integer
+        stationDispatch:
+          description: whether the runner's daemon runs Station-authored tasks (RUNWISP_ALLOW=station-dispatch), from its newest connection; absent until it has connected
+          type: boolean
+        system:
+          $ref: "#/components/schemas/SystemStatsDTO"
+          description: latest host snapshot of the runner's newest live connection; absent while offline or when its daemon reports none
+        taskCount:
+          description: live (not trashed) tasks that target the runner
+          format: int64
+          type: integer
+        taskNames:
+          items:
+            type: string
+          type: array
+        tokenExpiresAt:
+          description: when the runner's first still-valid token expires; absent without one
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        version:
+          description: daemon version of a live connection; absent while offline
+          type: string
+      required:
+        - taskCount
+        - queuedRuns
+        - activeConnections
+        - id
+        - enabled
+        - taskNames
+        - updatedAt
+      type: object
+    RunnerTasksDTO:
+      additionalProperties: false
+      properties:
+        disabled:
+          format: int64
+          type: integer
+        failing:
+          description: tasks whose newest run failed
+          format: int64
+          type: integer
+        runningServices:
+          description: services with an instance up, from the live registry
+          format: int64
+          type: integer
+        total:
+          format: int64
+          type: integer
+      required:
+        - total
+        - disabled
+        - failing
+        - runningServices
+      type: object
+    RunnerTokenDTO:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        createdBy:
+          type: string
+        createdByName:
+          type: string
+        expiresAt:
+          format: date-time
+          type: string
+        hash:
+          type: string
+        hint:
+          type: string
+        lastUsedAt:
+          format: date-time
+          type: string
+        runnerId:
+          type: string
+      required:
+        - hash
+        - runnerId
+        - hint
+        - createdAt
+        - expiresAt
+      type: object
+    ScheduleDTO:
+      additionalProperties: false
+      properties:
+        cron:
+          type: string
+        enabled:
+          type: boolean
+        fromSdk:
+          type: boolean
+        id:
+          type: string
+        inputValues:
+          additionalProperties:
+            type: string
+          type: object
+        nextRunAt:
+          format: date-time
+          type: string
+        taskId:
+          type: string
+        timezone:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - taskId
+        - cron
+        - timezone
+        - enabled
+        - fromSdk
+        - updatedAt
+      type: object
+    ScheduleInputDTO:
+      additionalProperties: false
+      properties:
+        cron:
+          type: string
+        enabled:
+          type: boolean
+        inputValues:
+          additionalProperties:
+            type: string
+          type: object
+        timezone:
+          type: string
+      required:
+        - cron
+      type: object
+    ServiceInstanceDTO:
+      additionalProperties: false
+      properties:
+        daemon:
+          type: string
+        index:
+          format: int64
+          type: integer
+        lastExitCode:
+          format: int64
+          type: integer
+        pid:
+          format: int64
+          type: integer
+        restartCount:
+          format: int64
+          type: integer
+        runId:
+          type: string
+        startFails:
+          description: Failed starts in a row since the instance last ran healthy; operator stops and restarts don't count. Absent for daemons too old to report it.
+          format: int64
+          type: integer
+        startedAt:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - running
+            - restarting
+            - stopped
+            - fatal
+          type: string
+      required:
+        - index
+        - state
+        - restartCount
+      type: object
+    ServiceStatusDTO:
+      additionalProperties: false
+      properties:
+        desiredInstances:
+          format: int64
+          type: integer
+        instances:
+          items:
+            $ref: "#/components/schemas/ServiceInstanceDTO"
+          type: array
+        reportedAt:
+          format: date-time
+          type: string
+        runningInstances:
+          format: int64
+          type: integer
+        state:
+          enum:
+            - running
+            - degraded
+            - stopped
+            - fatal
+          type: string
+        taskId:
+          type: string
+      required:
+        - taskId
+        - state
+        - desiredInstances
+        - runningInstances
+        - instances
+        - reportedAt
+      type: object
+    SetActiveOrgInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/SetActiveOrgInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        orgId:
+          minLength: 1
+          type: string
+      required:
+        - orgId
+      type: object
+    SetKeyInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/SetKeyInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        key:
+          description: a license key (rwlic_…); empty removes it
+          maxLength: 4096
+          type: string
+      required:
+        - key
+      type: object
+    SetOrgLogStorageInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/SetOrgLogStorageInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        mode:
+          description: the org's mode; inherit uses the deployment default
+          enum:
+            - inherit
+            - archive
+            - stream
+            - runner
+          type: string
+      required:
+        - mode
+      type: object
+    SetOrgRetentionInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/SetOrgRetentionInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        auditDays:
+          description: days audit log events are kept; 0 keeps them; omit for the station default
+          format: int64
+          maximum: 36500
+          minimum: 0
+          type: integer
+        runs:
+          description: runs a task without its own retention keeps; 0 keeps them all; omit for the station default
+          format: int64
+          minimum: 0
+          type: integer
+      type: object
+    SignupInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/SignupInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        email:
+          description: User email address
+          format: email
+          type: string
+        inviteToken:
+          description: Optional invite token; required when signup mode is invite-only and the user table is non-empty
+          type: string
+        name:
+          description: Display name
+          minLength: 1
+          type: string
+        password:
+          description: Plain-text password (8 to 72 bytes)
+          maxLength: 72
+          minLength: 8
+          type: string
+        setupToken:
+          description: Setup token from the link the station logs at boot; required for the first account
+          type: string
+      required:
+        - email
+        - password
+        - name
+      type: object
+    SignupOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/SignupOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        emailVerificationRequired:
+          type: boolean
+        user:
+          $ref: "#/components/schemas/UserDTO"
+      required:
+        - user
+        - emailVerificationRequired
+      type: object
+    StopInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/StopInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        reason:
+          type: string
+      type: object
+    StopOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/StopOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        outcome:
+          description: stopping = stop requested (a queued run ends right away, a running one when its runner stops it, waiting for a runner that is reconnecting); noop = already terminal
+          enum:
+            - stopping
+            - noop
+          type: string
+      required:
+        - outcome
+      type: object
+    SummaryOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/SummaryOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        summary:
+          $ref: "#/components/schemas/RunSummaryDTO"
+      required:
+        - summary
+      type: object
+    SystemStatsDTO:
+      additionalProperties: false
+      properties:
+        arch:
+          type: string
+        connectionId:
+          type: string
+        cpuCores:
+          format: int64
+          type: integer
+        cpuUsage:
+          format: double
+          type: number
+        fingerprint:
+          type: string
+        host:
+          type: string
+        instanceName:
+          type: string
+        memTotal:
+          format: int64
+          type: integer
+        memUsage:
+          format: double
+          type: number
+        memUsed:
+          format: int64
+          type: integer
+        os:
+          type: string
+        reportedAt:
+          format: date-time
+          type: string
+        uptime:
+          type: string
+        version:
+          type: string
+      required:
+        - connectionId
+        - fingerprint
+        - instanceName
+        - cpuUsage
+        - memUsage
+        - memTotal
+        - memUsed
+        - cpuCores
+        - uptime
+        - version
+        - host
+        - os
+        - arch
+        - reportedAt
+      type: object
+    TaskDTO:
+      additionalProperties: false
+      properties:
+        autostart:
+          description: "for services: bring instances up the moment the service is applied"
+          type: boolean
+        backoffResetAfter:
+          description: "for services: healthy-run threshold in milliseconds that resets the restart counter"
+          format: int64
+          type: integer
+        catchUp:
+          description: missed-cron-tick policy
+          enum:
+            - latest
+            - all
+            - skip
+          type: string
+        concurrencyBehavior:
+          type: string
+        concurrencyLimit:
+          format: int64
+          type: integer
+        deletedAt:
+          description: "when the runner's runwisp.toml stopped declaring this task. It sits in the trash: never scheduled or run, revived if the TOML declares it again, deleted for good after the trash grace"
+          format: date-time
+          type: string
+        description:
+          type: string
+        desiredState:
+          description: "for services: the Station's durable desired running/stopped state (read-only; set via the service control actions)"
+          enum:
+            - running
+            - stopped
+          type: string
+        displayName:
+          description: "the name to show: the compose service of a task imported from a compose file, unless another task on its runner has that service or name; else the name"
+          type: string
+        distribution:
+          type: string
+        enabled:
+          type: boolean
+        env:
+          additionalProperties:
+            type: string
+          description: per-run env overlaid on the run's process env
+          type: object
+        failures:
+          description: failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply
+          items:
+            type: string
+          type: array
+        gracefulStop:
+          description: SIGTERM→SIGKILL window in milliseconds
+          format: int64
+          type: integer
+        group:
+          type: string
+        id:
+          type: string
+        inputDefinition:
+          additionalProperties:
+            $ref: "#/components/schemas/TaskParam"
+          type: object
+        inputValues:
+          additionalProperties:
+            type: string
+          type: object
+        instances:
+          description: "for services: desired number of always-running instances"
+          format: int64
+          type: integer
+        jitter:
+          description: cap on how far a scheduled fire may slip, in milliseconds, to spread tasks sharing a fire time
+          format: int64
+          type: integer
+        kind:
+          description: task (scheduled/manual) or service (always-on, daemon-supervised)
+          enum:
+            - task
+            - service
+          type: string
+        lastRunAt:
+          description: start time of the task's newest run (falls back to nothing when it never started); set when getting one task
+          format: date-time
+          type: string
+        lastRunDurationMs:
+          description: wall-clock ms of the task's newest run, when both ends exist; set when getting one task
+          format: int64
+          type: integer
+        lastRunId:
+          description: id of the task's newest run; set when getting one task
+          type: string
+        lastRunStatus:
+          description: status of the task's newest run; set when getting one task
+          type: string
+        logMaxSize:
+          description: per-run log cap in bytes
+          format: int64
+          type: integer
+        logOnFull:
+          description: log overflow policy
+          enum:
+            - drop_new
+            - drop_old
+            - kill
+          type: string
+        logStorage:
+          description: "where this task's run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand), or inherit (the org setting)"
+          enum:
+            - inherit
+            - archive
+            - stream
+            - runner
+          type: string
+        maxCatchUpRuns:
+          description: cap on catch-up runs when catchUp=all
+          format: int64
+          type: integer
+        maxQueueSize:
+          description: cap on queued runs per runner; unset = 1, 0 = unlimited
+          format: int64
+          type: integer
+        maxRetries:
+          format: int64
+          type: integer
+        name:
+          type: string
+        nextRunAt:
+          description: soonest enabled scheduled fire time; set when getting one task
+          format: date-time
+          type: string
+        nextRunCron:
+          description: cron of the schedule behind nextRunAt; set when getting one task
+          type: string
+        nextRunTimezone:
+          description: IANA timezone nextRunCron is evaluated in; set when getting one task
+          type: string
+        overriddenFields:
+          description: "for a runwisp.toml task: the fields set Station-side to something other than the TOML value; they keep that value across syncs until reset. Always empty for Station tasks."
+          items:
+            type: string
+          type: array
+        priority:
+          format: int64
+          type: integer
+        resolvedScript:
+          description: "for a runwisp.toml task: the command its TOML defines, as the runner resolved it. Read-only"
+        restartBackoff:
+          description: "for services: restart backoff curve"
+          enum:
+            - constant
+            - linear
+            - exponential
+          type: string
+        restartDelay:
+          description: "for services: base backoff before each instance restart, in milliseconds"
+          format: int64
+          type: integer
+        restartPolicy:
+          type: string
+        retentionInterval:
+          description: retention age clamp in milliseconds
+          format: int64
+          type: integer
+        retentionRuns:
+          format: int64
+          type: integer
+        retryBackoff:
+          type: string
+        retryDelay:
+          format: int64
+          type: integer
+        runnerId:
+          type: string
+        script:
+          description: what Station runs. Omitted on a runwisp.toml task that runs the command its TOML defines (see resolvedScript); setting one overrides that command until the override is reset
+        serviceStatus:
+          $ref: "#/components/schemas/ServiceStatusDTO"
+          description: a service's live supervisor snapshot; absent when the runner is offline or the service hasn't reported. Set by the list only
+        source:
+          description: "toml: declared in the runner's runwisp.toml (cannot be deleted while it is there; fields can be overridden and reset). station: created in Station"
+          enum:
+            - toml
+            - station
+          type: string
+        sync:
+          type: string
+        timeout:
+          format: int64
+          type: integer
+        tomlValues:
+          additionalProperties: {}
+          description: "for a runwisp.toml task: the TOML value of each overridden field (the value a reset returns to), keyed and shaped like the task's own fields; schedules is a list of {cron, timezone, enabled}. failures and script are not listed."
+          type: object
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - runnerId
+        - name
+        - displayName
+        - distribution
+        - concurrencyBehavior
+        - restartPolicy
+        - logStorage
+        - failures
+        - kind
+        - priority
+        - source
+        - overriddenFields
+        - enabled
+        - updatedAt
+      type: object
+    TaskListItemDTO:
+      additionalProperties: false
+      properties:
+        deletedAt:
+          format: date-time
+          type: string
+        desiredState:
+          description: "for services: the Station's desired running/stopped state"
+          enum:
+            - running
+            - stopped
+          type: string
+        displayName:
+          description: "the name to show: the compose service of a task imported from a compose file, unless another task on its runner has that service or name; else the name"
+          type: string
+        distribution:
+          type: string
+        enabled:
+          type: boolean
+        group:
+          type: string
+        id:
+          type: string
+        kind:
+          enum:
+            - task
+            - service
+          type: string
+        lastRunAt:
+          description: start time of the task's newest run, absent when it never started
+          format: date-time
+          type: string
+        lastRunDurationMs:
+          description: wall-clock ms of the task's newest run, when both ends exist
+          format: int64
+          type: integer
+        lastRunId:
+          description: id of the task's newest run
+          type: string
+        lastRunStatus:
+          description: status of the task's newest run
+          type: string
+        name:
+          type: string
+        nextRunAt:
+          description: soonest enabled scheduled fire time
+          format: date-time
+          type: string
+        nextRunCron:
+          description: cron of the schedule behind nextRunAt
+          type: string
+        nextRunTimezone:
+          description: IANA timezone nextRunCron is evaluated in
+          type: string
+        runnerId:
+          type: string
+        runnerOnline:
+          description: whether the task's runner has a live connection; absent when unknown
+          type: boolean
+        serviceStatus:
+          $ref: "#/components/schemas/ServiceStatusDTO"
+          description: a service's live supervisor snapshot; absent when the runner is offline or the service hasn't reported
+        source:
+          enum:
+            - toml
+            - station
+          type: string
+      required:
+        - id
+        - runnerId
+        - name
+        - displayName
+        - kind
+        - distribution
+        - source
+        - enabled
+      type: object
+    TaskLogSearchHitDTO:
+      additionalProperties: false
+      properties:
+        "n":
+          description: Absolute line index within the run
+          format: int64
+          type: integer
+        runId:
+          type: string
+        runnerId:
+          type: string
+        stream:
+          enum:
+            - stdout
+            - stderr
+            - system
+          type: string
+        taskCounter:
+          description: "The run's number within its task, shown as #n"
+          format: int64
+          type: integer
+        text:
+          type: string
+        ts:
+          description: Unix milliseconds; 0 if unavailable
+          format: int64
+          type: integer
+      required:
+        - runId
+        - runnerId
+        - taskCounter
+        - "n"
+        - stream
+        - text
+      type: object
+    TaskLogSearchOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/TaskLogSearchOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        exhausted:
+          type: boolean
+        hits:
+          items:
+            $ref: "#/components/schemas/TaskLogSearchHitDTO"
+          type: array
+        nextCursor:
+          type: string
+        scannedRuns:
+          format: int64
+          type: integer
+      required:
+        - hits
+        - exhausted
+        - scannedRuns
+      type: object
+    TaskParam:
+      additionalProperties: false
+      properties:
+        allowCustom:
+          type: boolean
+        choices:
+          items:
+            type: string
+          type: array
+        default:
+          type: string
+        description:
+          type: string
+        kind:
+          type: string
+        required:
+          type: boolean
+        type:
+          type: string
+      type: object
+    TaskTriggerDTO:
+      additionalProperties: false
+      properties:
+        condition:
+          type: string
+        sourceTaskId:
+          type: string
+        targetName:
+          description: runner/name of the target task; set when getting the source task
+          type: string
+        targetTaskId:
+          type: string
+      required:
+        - sourceTaskId
+        - targetTaskId
+        - condition
+      type: object
+    TaskWithChildrenDTO:
+      additionalProperties: false
+      properties:
+        schedules:
+          items:
+            $ref: "#/components/schemas/ScheduleDTO"
+          type: array
+        task:
+          $ref: "#/components/schemas/TaskDTO"
+        triggers:
+          items:
+            $ref: "#/components/schemas/TaskTriggerDTO"
+          type: array
+      required:
+        - task
+        - schedules
+        - triggers
+      type: object
+    TriggerInputDTO:
+      additionalProperties: false
+      properties:
+        condition:
+          enum:
+            - success
+            - failure
+            - always
+          type: string
+        targetTaskId:
+          type: string
+      required:
+        - targetTaskId
+      type: object
+    UnreadCountOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UnreadCountOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        unreadCount:
+          format: int64
+          type: integer
+      required:
+        - unreadCount
+      type: object
+    UpcomingRunDTO:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        displayName:
+          description: the task's displayName
+          type: string
+        name:
+          type: string
+        runnerId:
+          type: string
+        taskId:
+          type: string
+      required:
+        - taskId
+        - runnerId
+        - name
+        - displayName
+        - at
+      type: object
+    UpdateMeInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateMeInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        currentPassword:
+          description: Current password, required when the email changes (ignored for an account without one)
+          type: string
+        email:
+          description: Email address; changing it requires currentPassword, or a sign-in within the last 10 minutes for an account without a password
+          format: email
+          type: string
+        gravatar:
+          description: Use the Gravatar for email as the avatar
+          type: boolean
+        name:
+          description: Display name
+          minLength: 1
+          pattern: \S
+          type: string
+      required:
+        - name
+        - email
+        - gravatar
+      type: object
+    UpdateMeOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateMeOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        user:
+          $ref: "#/components/schemas/UserDTO"
+      required:
+        - user
+      type: object
+    UpdateMemberInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateMemberInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        permissions:
+          items:
+            type: string
+          type: array
+        roles:
+          items:
+            type: string
+          type: array
+      required:
+        - roles
+        - permissions
+      type: object
+    UpdateMemberOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateMemberOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        member:
+          $ref: "#/components/schemas/MemberDTO"
+      required:
+        - member
+      type: object
+    UpdateOrgInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateOrgInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        name:
+          maxLength: 128
+          minLength: 1
+          type: string
+      required:
+        - name
+      type: object
+    UpdateOrgOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateOrgOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        org:
+          $ref: "#/components/schemas/OrganizationDTO"
+      required:
+        - org
+      type: object
+    UpdateRoleInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateRoleInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        description:
+          type: string
+        name:
+          maxLength: 64
+          minLength: 1
+          type: string
+        permissions:
+          items:
+            type: string
+          type: array
+      required:
+        - name
+        - permissions
+      type: object
+    UpdateRoleOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateRoleOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        role:
+          $ref: "#/components/schemas/RoleDTO"
+      required:
+        - role
+      type: object
+    UpdateRunnerInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateRunnerInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        clear:
+          description: optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field
+          items:
+            enum:
+              - concurrencyLimit
+            type: string
+          type: array
+        concurrencyLimit:
+          format: int64
+          type: integer
+        enabled:
+          type: boolean
+      type: object
+    UpdateRunnerOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateRunnerOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        runner:
+          $ref: "#/components/schemas/RunnerDTO"
+      required:
+        - runner
+      type: object
+    UpdateTaskInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateTaskInputBody.json
+          format: uri
