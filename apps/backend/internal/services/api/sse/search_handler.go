@@ -84,3 +84,71 @@ func (h *SearchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	flusher, ok := prepSSEStream(w, h.logger)
+	if !ok {
+		return
+	}
+	start := h.clock.Now()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	m := logsearch.NewMerger(logsearch.DefaultMaxHits, cancel, func(event string, data any) {
+		writeEvent(w, flusher, event, data)
+	})
+	truncated := logsearch.Run(ctx, req, m, h.sources...)
+	writeEvent(w, flusher, logsearch.EventDone, logsearch.DoneEvent{
+		Truncated: truncated,
+		ElapsedMs: h.clock.Since(start).Milliseconds(),
+		Next:      m.Next(),
+	})
+}
+
+// parseSearch reads the query string. status is non-zero, with msg, for a
+// request to refuse.
+func parseSearch(r *http.Request, orgID string) (req logsearch.Request, status int, msg string) {
+	qs := r.URL.Query()
+	req = logsearch.Request{OrgID: orgID, Text: qs.Get("q"), Tasks: qs["task"], Runners: qs["runner"]}
+	if len(req.Tasks) > maxSearchFilters || len(req.Runners) > maxSearchFilters {
+		return req, http.StatusBadRequest, fmt.Sprintf("at most %d tasks and %d runners", maxSearchFilters, maxSearchFilters)
+	}
+	var err error
+	if v := qs.Get("case"); v != "" {
+		if req.CaseSensitive, err = strconv.ParseBool(v); err != nil {
+			return req, http.StatusBadRequest, "case must be true or false"
+		}
+	}
+	for _, b := range []struct {
+		name string
+		dst  *int64
+	}{{"from", &req.Since}, {"to", &req.Until}} {
+		if v := qs.Get(b.name); v != "" {
+			if *b.dst, err = strconv.ParseInt(v, 10, 64); err != nil || *b.dst < 0 {
+				return req, http.StatusBadRequest, b.name + " must be a unix time in milliseconds"
+			}
+		}
+	}
+	if v := qs.Get("after"); v != "" {
+		c, err := logsearch.ParseIndexCursor(v)
+		if err != nil {
+			return req, http.StatusBadRequest, err.Error()
+		}
+		req.After = &c
+	}
+	// Parse's errors are logquery.ParseErrors, written to be shown as is.
+	if req.Query, err = logquery.Parse(req.Text, req.CaseSensitive); err != nil {
+		return req, http.StatusUnprocessableEntity, err.Error()
+	}
+	return req, 0, ""
+}
+
+// writeEvent writes one named SSE event. A failed write is ignored: the
+// client left, which ends the request's context and the search with it.
+func writeEvent(w http.ResponseWriter, flusher http.Flusher, event string, v any) {
+	body, err := json.Marshal(v)
+	if err != nil {
+		return
+	}
+	if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, body); err != nil {
+		return
+	}
+	flusher.Flush()
+}
