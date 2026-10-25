@@ -255,3 +255,90 @@ func TestHandler_StatusFrames_ReplayFinalWithLinesTrustedWhileActive(t *testing.
 	}
 }
 
+func TestHandler_StatusFrames_KeepaliveTerminalBackstop(t *testing.T) {
+	// The lossy best-effort terminal event was missed (instant task finished
+	// before terminalCh wired, or a drop after going live). The keepalive tick
+	// re-reads the status; once terminal it emits the terminal+final pair and
+	// closes the stream: no manual refresh, no forever-spinning heartbeats.
+	// Status reads non-terminal first (clears the already-terminal guard)
+	// then terminal on the keepalive read.
+	rp := &stubReplay{page: logreplay.Page{}} // empty, non-final: proceed to live tail
+	h := NewHandler(HandlerDeps{
+		Broker:    &stubBroker{ch: make(chan msg.ExecutionLogEvent, 1)},
+		Publisher: &recPublisher{},
+		Replay:    rp,
+		Status: &stubStatusSeq{statuses: []domain.ExecutionStatus{
+			domain.ExecutionStatusRunning, // already-terminal guard read
+			domain.ExecutionStatusOK,      // keepalive backstop read
+		}},
+	})
+	h.keepalive = 10 * time.Millisecond
+	sess := session("org-1", []string{"logs.read"})
+	srv := newServer(h, map[string]core.Session{sess.ID: sess})
+	tsrv := httptest.NewServer(srv)
+	defer tsrv.Close()
+
+	req, _ := http.NewRequest(http.MethodGet, tsrv.URL+"/api/v1/orgs/org-1/runners/rnr-1/runs/exe-1/logs/stream", nil)
+	req.AddCookie(&http.Cookie{Name: "runwisp_session", Value: sess.ID})
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("Do: %v", err)
+	}
+	defer resp.Body.Close()
+
+	states, frames := readSSECombined(t, resp.Body, 8)
+	if len(states) == 0 || states[len(states)-1] != statusTerminal {
+		t.Fatalf("states=%v want last terminal", states)
+	}
+	foundFinal := false
+	for _, f := range frames {
+		if f.Final {
+			foundFinal = true
+		}
+	}
+	if !foundFinal {
+		t.Fatalf("frames=%+v want a final log frame", frames)
+	}
+}
+
+func TestStatusFrame_NamedEventShape(t *testing.T) {
+	// A status frame must be a named `event: status` frame so the dash's log
+	// parser never confuses it with a log `data:` frame.
+	var buf strings.Builder
+	rec := &flushRecorder{w: &buf}
+	if !writeStatus(rec, rec, "exe-1", statusLive, "detail") {
+		t.Fatal("writeStatus returned false")
+	}
+	out := buf.String()
+	if !strings.HasPrefix(out, "event: status\ndata: ") {
+		t.Fatalf("frame missing named event prefix: %q", out)
+	}
+	var f statusFrame
+	dataLine := strings.TrimSuffix(strings.TrimPrefix(out, "event: status\ndata: "), "\n\n")
+	if err := json.Unmarshal([]byte(dataLine), &f); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if f.ExecutionID != "exe-1" || f.State != statusLive || f.Detail != "detail" || f.Ts == 0 {
+		t.Errorf("frame=%+v", f)
+	}
+}
+
+func TestSSEFrame_KeepaliveShape(t *testing.T) {
+	// The dash drops frames with an empty lines array and final=false: make
+	// sure the keepalive marshals that exact shape (lines always an array).
+	body, err := json.Marshal(sseFrame{ExecutionID: "exe-1", Lines: []sseLine{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatal(err)
+	}
+	lines, ok := got["lines"].([]any)
+	if !ok || len(lines) != 0 {
+		t.Errorf("lines=%v want empty array", got["lines"])
+	}
+	if got["final"] != false {
+		t.Errorf("final=%v want false", got["final"])
+	}
+}

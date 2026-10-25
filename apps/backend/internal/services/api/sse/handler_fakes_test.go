@@ -181,3 +181,114 @@ func readSSEEvents(t *testing.T, body io.Reader, maxFrames int) []sseFrame {
 	return frames
 }
 
+// readSSEStatus reads the streaming response and returns the `state` values of
+// named `event: status` frames in order. Stops after maxStates or EOF.
+func readSSEStatus(t *testing.T, body io.Reader, maxStates int) []string {
+	t.Helper()
+	scanner := bufio.NewScanner(body)
+	var states []string
+	var statusNext bool
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "event: status" {
+			statusNext = true
+			continue
+		}
+		if !strings.HasPrefix(line, "data: ") {
+			continue
+		}
+		payload := strings.TrimPrefix(line, "data: ")
+		if !statusNext {
+			continue
+		}
+		statusNext = false
+		var f statusFrame
+		if err := json.Unmarshal([]byte(payload), &f); err != nil {
+			t.Fatalf("unmarshal status %q: %v", payload, err)
+		}
+		states = append(states, f.State)
+		if len(states) >= maxStates {
+			break
+		}
+	}
+	return states
+}
+
+// readSSECombined reads the streaming response and returns the status `state`
+// values and the log frames in arrival order. Stops at EOF (the handler closes
+// the stream once terminal) or after maxBlocks data blocks: lets a test
+// assert that both a terminal status frame and a final log frame were emitted
+// regardless of which of the two the handler writes first.
+func readSSECombined(t *testing.T, body io.Reader, maxBlocks int) (states []string, frames []sseFrame) {
+	t.Helper()
+	scanner := bufio.NewScanner(body)
+	var statusNext bool
+	blocks := 0
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "event: status" {
+			statusNext = true
+			continue
+		}
+		if !strings.HasPrefix(line, "data: ") {
+			continue
+		}
+		payload := strings.TrimPrefix(line, "data: ")
+		blocks++
+		if statusNext {
+			statusNext = false
+			var sf statusFrame
+			if err := json.Unmarshal([]byte(payload), &sf); err != nil {
+				t.Fatalf("unmarshal status %q: %v", payload, err)
+			}
+			states = append(states, sf.State)
+		} else {
+			var lf sseFrame
+			if err := json.Unmarshal([]byte(payload), &lf); err != nil {
+				t.Fatalf("unmarshal frame %q: %v", payload, err)
+			}
+			frames = append(frames, lf)
+		}
+		if blocks >= maxBlocks {
+			return
+		}
+	}
+	return
+}
+
+// stubStatusSeq returns successive canned statuses, holding the last one once
+// exhausted: lets a test flip an execution terminal between reads.
+type stubStatusSeq struct {
+	mu       sync.Mutex
+	statuses []domain.ExecutionStatus
+	i        int
+}
+
+func (s *stubStatusSeq) ExecutionStatus(context.Context, string, string, string) (domain.ExecutionStatus, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.statuses[s.i]
+	if s.i < len(s.statuses)-1 {
+		s.i++
+	}
+	return st, nil
+}
+
+// flushRecorder is a minimal http.ResponseWriter+Flusher backed by a builder.
+type flushRecorder struct {
+	w      *strings.Builder
+	header http.Header
+}
+
+func (r *flushRecorder) Header() http.Header {
+	if r.header == nil {
+		r.header = http.Header{}
+	}
+	return r.header
+}
+
+func (r *flushRecorder) Write(p []byte) (int, error) { return r.w.Write(p) }
+
+func (r *flushRecorder) WriteHeader(int) {}
+
+func (r *flushRecorder) Flush() {}

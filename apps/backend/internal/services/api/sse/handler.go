@@ -213,3 +213,95 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	flusher, ok := prepSSEStream(w, h.logger)
+	if !ok {
+		return
+	}
+
+	// Register with the live broker BEFORE asking Hub to start streaming so
+	// no line falls between the cracks.
+	viewerCh, unsubscribe := h.broker.Subscribe(LogStreamKey(orgID, executionID))
+	defer unsubscribe()
+
+	// The live log:line stream carries no terminal marker: completion is
+	// signalled by the execution:update event. Subscribe before the status
+	// guard so a terminal transition can never slip between the two.
+	terminalCh, cancelUpdates := h.subscribeTerminal(r.Context(), orgID, executionID)
+	defer cancelUpdates()
+
+	// Already-terminal guard: a viewer racing the run's end would otherwise
+	// hang on a daemon stream that will never produce lines. Best-effort:
+	// on lookup errors we proceed and rely on the replay page + updates.
+	if h.status != nil {
+		if st, serr := h.status.ExecutionStatus(r.Context(), orgID, runnerID, executionID); serr == nil && st.IsTerminal() {
+			writeStatus(w, flusher, executionID, statusTerminal, string(st))
+			writeFrame(w, flusher, sseFrame{ExecutionID: executionID, Final: true})
+			return
+		}
+	}
+
+	// One ULID per SSE stream identifies this viewer to Hub's per-execution
+	// viewer set. Two browser tabs on the same execution are two viewers, so
+	// one closing never cuts the other's stream.
+	viewerID := ulid.Make().String()
+
+	// The listen that tells Hub to begin streaming (or, if another viewer
+	// already is, just registers this viewer) goes out once the replay page
+	// is written, from the line after it (streamLive). Listen is
+	// level-triggered: it is re-published on every keepalive tick so the
+	// daemon stream is re-asserted after the daemon reconnects. Pair with the
+	// matching stop on every exit path.
+	listenCmd := msg.LogListenCmd{
+		OrgID:       orgID,
+		RunnerID:    runnerID,
+		ExecutionID: executionID,
+		ViewerID:    viewerID,
+	}
+	if h.runs != nil {
+		if connID, fp, rerr := h.runs.RunDaemon(r.Context(), orgID, executionID); rerr == nil {
+			listenCmd.Daemon = msg.RunDaemon{ConnectionID: connID, Fingerprint: fp}
+		}
+	}
+	listenTopic := msg.TopicLogListen(orgID, runnerID)
+	stopTopic := msg.TopicLogStop(orgID, runnerID)
+	// The viewer is now attached to the live broker: tell the dashboard so it
+	// can drop the "connecting…" banner even before the first line arrives.
+	writeStatus(w, flusher, executionID, statusViewerAttached, "")
+	// publishStop is idempotent so the terminal-frame path can publish
+	// synchronously (so callers observe the stop before the response body
+	// closes) while the defer still covers client-disconnect / channel-close
+	// exit paths.
+	var stopOnce sync.Once
+	publishStop := func() {
+		stopOnce.Do(func() {
+			// Use a fresh context: r.Context() may already be cancelled.
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			if err := h.publisher.Publish(ctx, stopTopic, msg.LogStopCmd{
+				OrgID:       orgID,
+				RunnerID:    runnerID,
+				ExecutionID: executionID,
+				ViewerID:    viewerID,
+			}); err != nil {
+				h.logger.Warn("sse: publish log.stop", "executionId", executionID, "err", err)
+			}
+		})
+	}
+	defer publishStop()
+
+	p := streamParams{
+		orgID:       orgID,
+		runnerID:    runnerID,
+		executionID: executionID,
+		fromLine:    fromLine,
+		listenCmd:   listenCmd,
+		listenTopic: listenTopic,
+	}
+
+	highestN, replayFailed, done := h.runReplay(r, w, flusher, p, publishStop)
+	if done {
+		return
+	}
+
+	h.streamLive(r, w, flusher, p, viewerCh, terminalCh, highestN, replayFailed, publishStop)
+}
