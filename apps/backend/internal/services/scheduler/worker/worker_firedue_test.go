@@ -219,3 +219,96 @@ func TestFireDueSchedules_JitterWithinWindow(t *testing.T) {
 	}
 }
 
+// TestFireDueSchedules_CatchUpPolicies exercises the missed-cron-tick policy.
+// A schedule whose next_run_at fell 30 minutes behind (the scheduler or a
+// needed runner was down) has 7 due */5 ticks in [11:30, 12:00]; the task's
+// catch_up policy decides how many of them fire. Steady state (a single due
+// tick) always fires exactly one regardless of policy.
+func TestFireDueSchedules_CatchUpPolicies(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	backlog := now.Add(-30 * time.Minute) // 11:30 → */5 ticks 11:30..12:00 = 7 due
+
+	build := func(due time.Time, catchUp domain.MissedRunPolicy, maxRuns *int) (*memExecs, *memSchedules, *Worker) {
+		clk := timex.NewFakeAt(now)
+		d := due
+		scheds := &memSchedules{
+			due: []domain.Schedule{
+				{ID: "s1", TaskID: "task1", Cron: "*/5 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: &d},
+			},
+		}
+		tasks := &memTasks{tasks: map[string]domain.Task{
+			"task1": {ID: "task1", RunnerID: "r1", Enabled: true, CatchUp: catchUp, MaxCatchUpRuns: maxRuns},
+		}}
+		runners := &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1", Enabled: true}}}
+		execs := &memExecs{rows: map[string]domain.Execution{}}
+		bundle := OrgRepos{
+			Schedules:  scheds,
+			Tasks:      tasks,
+			Runners:    runners,
+			Executions: execs,
+			Triggers:   &memTriggers{},
+			Inserter:   &memInserter{execs: execs},
+		}
+		disp := dispatch.New(dispatch.Deps{
+			Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
+			Concurrency: memstate.NewConcurrencyChecker(nil),
+			Publisher:   fakePublisher{},
+			Clock:       clk,
+			Logger:      slog.Default(),
+		})
+		w := New(Deps{
+			Wake:        memstate.NewWakeIndex(),
+			Concurrency: memstate.NewConcurrencyChecker(nil),
+			Publisher:   fakePublisher{},
+			Repos:       &memFactory{bundle: bundle},
+			Dispatcher:  disp,
+			Cron:        cron.NewEvaluator(),
+			Clock:       clk,
+			Logger:      slog.Default(),
+		})
+		return execs, scheds, w
+	}
+	max3, huge := 3, 1<<31-1
+	longBacklog := now.Add(-96 * time.Hour) // 1153 ticks, past MaxCatchUpRunsCap
+
+	cases := []struct {
+		name    string
+		due     time.Time
+		catchUp domain.MissedRunPolicy
+		maxRuns *int
+		want    int
+		oldest  time.Time // when set, the earliest tick that may fire
+	}{
+		{"latest collapses the backlog to one", backlog, domain.MissedRunLatest, nil, 1, time.Time{}},
+		{"unset defaults to latest", backlog, "", nil, 1, time.Time{}},
+		{"skip drops the backlog", backlog, domain.MissedRunSkip, nil, 0, time.Time{}},
+		{"all fires every missed tick", backlog, domain.MissedRunAll, nil, 7, time.Time{}},
+		{"all capped by max_catch_up_runs keeps the newest", backlog, domain.MissedRunAll, &max3, 3, now.Add(-10 * time.Minute)},
+		{"max_catch_up_runs capped by the station", longBacklog, domain.MissedRunAll, &huge, MaxCatchUpRunsCap, now.Add(-5 * (MaxCatchUpRunsCap - 1) * time.Minute)},
+		{"skip still fires the on-time tick", now, domain.MissedRunSkip, nil, 1, time.Time{}},
+		{"all on a single due tick fires one", now, domain.MissedRunAll, nil, 1, time.Time{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			execs, scheds, w := build(tc.due, tc.catchUp, tc.maxRuns)
+			if _, err := w.processOrg(context.Background(), "org1"); err != nil {
+				t.Fatalf("processOrg: %v", err)
+			}
+			// Distinct idempotency keys are implied: a collision would surface
+			// as ErrConflict and drop the insert, so a short count would fail here.
+			if len(execs.insertedNew) != tc.want {
+				t.Errorf("inserted %d executions, want %d", len(execs.insertedNew), tc.want)
+			}
+			for _, e := range execs.insertedNew {
+				if !tc.oldest.IsZero() && *e.IdempotencyKey < scheduleIdemKey("s1", tc.oldest) {
+					t.Errorf("fired %s, older than the newest %d ticks", *e.IdempotencyKey, tc.want)
+				}
+			}
+			// next_run_at always advances past the backlog (even skip) so the
+			// dropped ticks are consumed, not re-listed every pass.
+			if got := scheds.saved["s1"]; got.IsZero() || !got.After(tc.due) {
+				t.Errorf("next_run_at not advanced: %v", got)
+			}
+		})
+	}
+}
