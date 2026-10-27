@@ -209,3 +209,112 @@ func (s *Service) InviteMember(ctx context.Context, sess core.Session, orgID, em
 		return "", fmt.Errorf("orgmgmt: invite member: lookup: %w", err)
 	}
 
+	dashURL := s.dash.Get()
+	token, err := s.sender.SendOrgInvite(ctx, orgID, org.Name, email, dashURL, loc)
+	switch {
+	case err == nil:
+		return "", nil
+	case errors.Is(err, magiclink.ErrEmailDisabled):
+		// No SMTP: the invite is valid, the inviter delivers the link themselves.
+		return magiclink.InviteLink(dashURL, token), nil
+	default:
+		return "", fmt.Errorf("orgmgmt: invite member: send: %w", err)
+	}
+}
+
+// UpdateMember changes the roles + permissions on a membership row and
+// refreshes any sessions the member has scoped to this org. Refuses
+// self-edits, a target or a new grant above the caller's own access, and
+// demoting the last owner. A reduction also revokes the member's
+// API tokens in this org that exceed the new grants (they are baked in at
+// mint time) and withdraws their pending invites that do.
+func (s *Service) UpdateMember(ctx context.Context, sess core.Session, orgID, memberID string, roleIDs, perms []string) (MemberWithUser, error) {
+	if err := validatePermissions(perms); err != nil {
+		return MemberWithUser{}, err
+	}
+
+	target, err := s.getMemberRow(ctx, orgID, memberID)
+	if err != nil {
+		return MemberWithUser{}, err
+	}
+	roles, err := s.guardTarget(ctx, sess, orgID, target)
+	if err != nil {
+		return MemberWithUser{}, err
+	}
+
+	// Without a license a member keeps the permissions of their own they
+	// have, or loses some, but gets no new ones.
+	if !s.has(core.GrantMemberPermissions) && slices.ContainsFunc(perms, func(p string) bool { return !slices.Contains(target.Permissions, p) }) {
+		return MemberWithUser{}, ErrUnlicensed
+	}
+
+	next := target
+	next.Roles = defaultStringSlice(roleIDs)
+	next.Permissions = defaultStringSlice(perms)
+	next.UpdatedAt = s.clock.Now().UTC()
+	newPerms := rbac.ResolvePermissions(next, roles)
+	if err := requireHeld(sess, newPerms); err != nil {
+		return MemberWithUser{}, err
+	}
+	if isOwner(target, roles) && !isOwner(next, roles) {
+		if last, err := s.isLastOwner(ctx, orgID, roles); err != nil {
+			return MemberWithUser{}, err
+		} else if last {
+			return MemberWithUser{}, ErrLastOwner
+		}
+	}
+
+	// Revoke before the write: if the update fails the tokens are gone (safe),
+	// while revoking after would be skipped by a retry that no longer sees the
+	// old grants.
+	if target.UserID != nil && droppedPermissions(rbac.ResolvePermissions(target, roles), newPerms) {
+		if err := s.revokeExceedingTokens(ctx, orgID, *target.UserID, newPerms); err != nil {
+			return MemberWithUser{}, fmt.Errorf("orgmgmt: update member: revoke api tokens: %w", err)
+		}
+		if err := s.withdrawExceedingInvites(ctx, orgID, *target.UserID, newPerms, roles); err != nil {
+			return MemberWithUser{}, fmt.Errorf("orgmgmt: update member: %w", err)
+		}
+	}
+
+	var updated domain.Member
+	if err := s.repo.RunInTx(ctx, func(tx Repo) error {
+		var err error
+		if updated, err = tx.UpdateMember(ctx, next); err != nil {
+			return err
+		}
+		if err := keepsOwner(ctx, tx, orgID); err != nil {
+			return err
+		}
+		if updated.UserID == nil {
+			return nil
+		}
+		return tx.RefreshSessionPermissionsForOrg(ctx, *updated.UserID, orgID, newPerms)
+	}); errors.Is(err, ErrLastOwner) {
+		return MemberWithUser{}, err
+	} else if err != nil {
+		return MemberWithUser{}, fmt.Errorf("orgmgmt: update member: %w", err)
+	}
+
+	s.recordMember(ctx, "member.update", updated, grantDetails(roles, updated.Roles, updated.Permissions))
+	return s.attachUser(ctx, updated)
+}
+
+// RemoveMember deletes a membership row. Refuses self-removal, a target
+// holding access the caller lacks, and the last owner.
+func (s *Service) RemoveMember(ctx context.Context, sess core.Session, orgID, memberID string) error {
+	target, err := s.getMemberRow(ctx, orgID, memberID)
+	if err != nil {
+		return err
+	}
+	roles, err := s.guardTarget(ctx, sess, orgID, target)
+	if err != nil {
+		return err
+	}
+	if isOwner(target, roles) {
+		if last, err := s.isLastOwner(ctx, orgID, roles); err != nil {
+			return err
+		} else if last {
+			return ErrLastOwner
+		}
+	}
+

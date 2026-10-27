@@ -114,3 +114,118 @@ func (s *Service) UpdateRole(ctx context.Context, sess core.Session, orgID, role
 		return domain.Role{}, err
 	}
 
+	role, err := s.GetRole(ctx, orgID, roleID)
+	if err != nil {
+		return domain.Role{}, err
+	}
+	if err := requireHeld(sess, role.Permissions); err != nil {
+		return domain.Role{}, err
+	}
+	if err := requireHeld(sess, perms); err != nil {
+		return domain.Role{}, err
+	}
+	switch own, err := s.repo.GetMemberByOrgUser(ctx, orgID, sess.UserID); {
+	case err == nil && slices.Contains(own.Roles, roleID):
+		return domain.Role{}, ErrSelfEdit
+	case err != nil && !errors.Is(err, core.ErrNotFound):
+		return domain.Role{}, fmt.Errorf("orgmgmt: update role: own membership: %w", err)
+	}
+
+	// Same-id rename to the current name passes through.
+	if name != role.Name {
+		if err := s.requireNameFree(ctx, orgID, name); err != nil {
+			return domain.Role{}, err
+		}
+	}
+
+	now := s.clock.Now().UTC()
+	role.Name = name
+	role.Description = description
+	role.Permissions = defaultStringSlice(perms)
+	role.UpdatedAt = now
+
+	// Snapshot the affected members and the role set before the write. The
+	// post-update set is built in memory so a member whose access shrinks can
+	// have API tokens revoked before the role changes; a retry after a failed
+	// write would no longer see the old grants.
+	members, err := s.repo.ListMembersWithRole(ctx, orgID, roleID)
+	if err != nil {
+		return domain.Role{}, fmt.Errorf("orgmgmt: update role: list members: %w", err)
+	}
+	rolesBefore, err := s.repo.GetRolesByOrgID(ctx, orgID)
+	if err != nil {
+		return domain.Role{}, fmt.Errorf("orgmgmt: update role: roles: %w", err)
+	}
+	rolesAfter := make([]domain.Role, len(rolesBefore))
+	copy(rolesAfter, rolesBefore)
+	for i := range rolesAfter {
+		if rolesAfter[i].ID == roleID {
+			rolesAfter[i] = role
+		}
+	}
+	for _, m := range members {
+		if m.UserID == nil {
+			continue
+		}
+		after := rbac.ResolvePermissions(m, rolesAfter)
+		if !droppedPermissions(rbac.ResolvePermissions(m, rolesBefore), after) {
+			continue
+		}
+		if err := s.revokeExceedingTokens(ctx, orgID, *m.UserID, after); err != nil {
+			return domain.Role{}, fmt.Errorf("orgmgmt: update role: revoke api tokens: %w", err)
+		}
+		if err := s.withdrawExceedingInvites(ctx, orgID, *m.UserID, after, rolesAfter); err != nil {
+			return domain.Role{}, fmt.Errorf("orgmgmt: update role: %w", err)
+		}
+	}
+
+	// The role and the sessions of every member holding it change together:
+	// a refresh failing after the commit would leave those sessions with the
+	// old permissions.
+	var updated domain.Role
+	if err := s.repo.RunInTx(ctx, func(tx Repo) error {
+		var err error
+		if updated, err = tx.UpdateRole(ctx, role); err != nil {
+			return err
+		}
+		for _, m := range members {
+			if m.UserID == nil || !slices.Contains(m.Roles, roleID) {
+				continue
+			}
+			if err := tx.RefreshSessionPermissionsForOrg(ctx, *m.UserID, orgID, rbac.ResolvePermissions(m, rolesAfter)); err != nil {
+				return fmt.Errorf("refresh sessions: %w", err)
+			}
+		}
+		return nil
+	}); err != nil {
+		return domain.Role{}, fmt.Errorf("orgmgmt: update role: %w", err)
+	}
+	s.recordRole(ctx, orgID, "role.update", updated)
+	return updated, nil
+}
+
+// DeleteRole removes a role. Returns ErrRoleStillAssigned if any member in
+// the org currently holds it (force the caller to reassign first).
+func (s *Service) DeleteRole(ctx context.Context, sess core.Session, orgID, roleID string) error {
+	role, err := s.GetRole(ctx, orgID, roleID)
+	if err != nil {
+		return err
+	}
+	// Same rule as UpdateRole: only someone holding every permission in the
+	// role may remove it.
+	if err := requireHeld(sess, role.Permissions); err != nil {
+		return err
+	}
+	count, err := s.repo.CountMembersWithRole(ctx, orgID, role.ID)
+	if err != nil {
+		return fmt.Errorf("orgmgmt: delete role: count: %w", err)
+	}
+	if count > 0 {
+		return ErrRoleStillAssigned
+	}
+	if err := s.repo.DeleteRole(ctx, roleID); err != nil {
+		return fmt.Errorf("orgmgmt: delete role: %w", err)
+	}
+	s.recordRole(ctx, orgID, "role.delete", role)
+	return nil
+}

@@ -170,3 +170,149 @@ func TestLogoutClearsCookieAnd401sAfter(t *testing.T) {
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}
 
+	body := testutil.MustJSON(t, map[string]string{"email": "a@b.c", "password": "hunter2!", "name": "A", "setupToken": "test-setup"})
+	if _, err := client.Post(srv.URL+"/api/v1/auth/signup", "application/json", strings.NewReader(body)); err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions.byID) != 1 {
+		t.Fatalf("sessions = %d", len(sessions.byID))
+	}
+
+	res, err := client.Post(srv.URL+"/api/v1/auth/logout", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode/100 != 2 {
+		t.Errorf("logout status = %d", res.StatusCode)
+	}
+	if len(sessions.byID) != 0 {
+		t.Errorf("sessions remain: %d", len(sessions.byID))
+	}
+
+	res2, err := client.Get(srv.URL + "/api/v1/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res2.Body.Close()
+	if res2.StatusCode != http.StatusUnauthorized {
+		t.Errorf("post-logout /me status = %d, want 401", res2.StatusCode)
+	}
+}
+
+func TestSignupRejectsDuplicateEmail(t *testing.T) {
+	srv, _ := newServer(t)
+	body := testutil.MustJSON(t, map[string]string{"email": "a@b.c", "password": "hunter2!", "name": "A", "setupToken": "test-setup"})
+	if _, err := http.Post(srv.URL+"/api/v1/auth/signup", "application/json", strings.NewReader(body)); err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.Post(srv.URL+"/api/v1/auth/signup", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusConflict {
+		t.Errorf("status = %d, want 409", res.StatusCode)
+	}
+}
+
+func TestSignupRejectsPasswordOver72Bytes(t *testing.T) {
+	srv, _ := newServer(t)
+	// 30 characters passes maxLength but is 90 bytes, over bcrypt's limit.
+	for _, pw := range []string{strings.Repeat("a", 73), strings.Repeat("ž€", 15)} {
+		body := testutil.MustJSON(t, map[string]string{"email": "a@b.c", "password": pw, "name": "A", "setupToken": "test-setup"})
+		res, err := http.Post(srv.URL+"/api/v1/auth/signup", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("len %d: status = %d, want 422", len(pw), res.StatusCode)
+		}
+	}
+}
+
+func TestLoginInvalidCredentials(t *testing.T) {
+	srv, _ := newServer(t)
+	body := testutil.MustJSON(t, map[string]string{"email": "nope@x.y", "password": "wrong"})
+	res, err := http.Post(srv.URL+"/api/v1/auth/login", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", res.StatusCode)
+	}
+}
+
+func TestHealthz(t *testing.T) {
+	srv, _ := newServer(t)
+	res, err := http.Get(srv.URL + "/healthz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Errorf("status = %d", res.StatusCode)
+	}
+	var out struct {
+		Status  string `json:"status"`
+		Version string `json:"version"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Status != "ok" {
+		t.Errorf("status = %q", out.Status)
+	}
+	// The public listener must not advertise the exact release.
+	if out.Version != "" {
+		t.Errorf("public /healthz leaked version %q", out.Version)
+	}
+}
+
+// The sign-in pages read this before anyone has a session, so it must be
+// public, and it must never carry a secret.
+func TestAuthConfigIsPublic(t *testing.T) {
+	srv, _ := newServer(t)
+	res, err := http.Get(srv.URL + "/api/v1/auth/config")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", res.StatusCode)
+	}
+	var body map[string]any
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body["signupMode"] != "open" || body["needsSetup"] != true || body["emailEnabled"] != false {
+		t.Errorf("body = %v", body)
+	}
+}
+
+// By default the session cookie is Secure only when the request came over
+// HTTPS: a plain-HTTP LAN install must keep its sessions.
+func TestSessionCookieSecureFollowsRequest(t *testing.T) {
+	for _, tc := range []struct {
+		tls  bool
+		want bool
+	}{{false, false}, {true, true}} {
+		srv, _ := newServerWith(t, "auto", tc.tls)
+		body := `{"email":"a@b.test","password":"hunter22!","name":"A","setupToken":"test-setup"}`
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/auth/signup", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		// A forged header from an untrusted peer must not flip it.
+		req.Header.Set("X-Forwarded-Proto", "https")
+		res, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		cookies := res.Cookies()
+		if len(cookies) != 1 || cookies[0].Secure != tc.want {
+			t.Errorf("tls=%v: cookies=%v, want one with Secure=%v", tc.tls, cookies, tc.want)
+		}
+	}
+}

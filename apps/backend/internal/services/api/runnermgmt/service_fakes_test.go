@@ -147,3 +147,184 @@ func (r *fakeRepo) ListRunnerTokensByRunnerID(_ context.Context, runnerID string
 	return out, nil
 }
 
+func (r *fakeRepo) DeleteRunnerToken(_ context.Context, runnerID, hash string) error {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	t, ok := r.s.tokens[hash]
+	if !ok || t.RunnerID != runnerID {
+		return core.ErrNotFound
+	}
+	delete(r.s.tokens, hash)
+	return nil
+}
+
+func (r *fakeRepo) ListRunnerConnectionsByRunnerID(_ context.Context, runnerID string) ([]domain.RunnerConnection, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	out := append([]domain.RunnerConnection(nil), r.s.connections[runnerID]...)
+	return out, nil
+}
+
+// newestFirst orders rows by (at, id) descending and keeps those after the key.
+func newestFirst[T any](rows []T, key func(T) domain.RunnerPageKey, after *domain.RunnerPageKey, limit int) []T {
+	slices.SortFunc(rows, func(a, b T) int {
+		ka, kb := key(a), key(b)
+		if c := kb.At.Compare(ka.At); c != 0 {
+			return c
+		}
+		return strings.Compare(kb.ID, ka.ID)
+	})
+	out := rows[:0:0]
+	for _, row := range rows {
+		k := key(row)
+		if after == nil || k.At.Before(after.At) || (k.At.Equal(after.At) && k.ID < after.ID) {
+			out = append(out, row)
+		}
+	}
+	return out[:min(len(out), limit)]
+}
+
+func tokenKey(t domain.RunnerToken) domain.RunnerPageKey {
+	return domain.RunnerPageKey{At: t.CreatedAt, ID: t.Hash}
+}
+
+func connKey(c domain.RunnerConnection) domain.RunnerPageKey {
+	return domain.RunnerPageKey{At: c.ConnectedAt, ID: c.ID}
+}
+
+func (r *fakeRepo) ListRunnerTokenPage(ctx context.Context, runnerID string, after *domain.RunnerPageKey, limit int) ([]domain.RunnerToken, error) {
+	all, _ := r.ListRunnerTokensByRunnerID(ctx, runnerID)
+	return newestFirst(all, tokenKey, after, limit), nil
+}
+
+func (r *fakeRepo) CountRunnerTokens(ctx context.Context, runnerID string, liveAt time.Time, limit int) (int, error) {
+	all, _ := r.ListRunnerTokensByRunnerID(ctx, runnerID)
+	n := 0
+	for _, t := range all {
+		if t.ExpiresAt.After(liveAt) {
+			n++
+		}
+	}
+	return min(n, limit), nil
+}
+
+func (r *fakeRepo) DeleteOtherRunnerTokens(_ context.Context, runnerID, keep string) ([]domain.RunnerToken, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	var out []domain.RunnerToken
+	for h, t := range r.s.tokens {
+		if t.RunnerID == runnerID && h != keep {
+			out = append(out, t)
+			delete(r.s.tokens, h)
+		}
+	}
+	return out, nil
+}
+
+func (r *fakeRepo) openConns(runnerID string, openOnly bool) []domain.RunnerConnection {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	var out []domain.RunnerConnection
+	for _, c := range r.s.connections[runnerID] {
+		if !openOnly || c.DisconnectedAt == nil {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (r *fakeRepo) ListRunnerConnectionPage(_ context.Context, runnerID string, openOnly bool, after *domain.RunnerPageKey, limit int) ([]domain.RunnerConnection, error) {
+	return newestFirst(r.openConns(runnerID, openOnly), connKey, after, limit), nil
+}
+
+func (r *fakeRepo) CountRunnerConnections(_ context.Context, runnerID string, openOnly bool, limit int) (int, error) {
+	return min(len(r.openConns(runnerID, openOnly)), limit), nil
+}
+
+func (r *fakeRepo) CountActiveByConnection(_ context.Context, _ string) (map[string]int, error) {
+	return map[string]int{}, nil
+}
+
+func (r *fakeRepo) MarkRunnerConnectionDisconnected(_ context.Context, connectionID string, at time.Time) error {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	for runnerID, conns := range r.s.connections {
+		for i := range conns {
+			if conns[i].ID == connectionID {
+				stamp := at
+				r.s.connections[runnerID][i].DisconnectedAt = &stamp
+				return nil
+			}
+		}
+	}
+	return core.ErrNotFound
+}
+
+func (r *fakeRepo) CountExecutionsFiltered(_ context.Context, f domain.ExecutionListFilter, limit int) (int, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	return min(len(r.s.executions[f.RunnerID]), limit), nil
+}
+
+func (r *fakeRepo) ListExecutionsByRunnerID(_ context.Context, runnerID string, f domain.ExecutionListFilter) ([]domain.Execution, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	return testutil.PageExecutions(r.s.executions[runnerID], f), nil
+}
+
+// fakeRepoFor maps orgID → *fakeStore so multiple Open calls on the same
+// orgID hit the same data.
+type fakeRepoFor struct {
+	mu     sync.Mutex
+	stores map[string]*fakeStore
+}
+
+func newFakeRepoFor() *fakeRepoFor {
+	return &fakeRepoFor{stores: map[string]*fakeStore{}}
+}
+
+func (f *fakeRepoFor) Open(_ context.Context, orgID string) (Repo, func(), error) {
+	f.mu.Lock()
+	s, ok := f.stores[orgID]
+	if !ok {
+		s = newFakeStore()
+		f.stores[orgID] = s
+	}
+	f.mu.Unlock()
+	return &fakeRepo{s: s}, func() {}, nil
+}
+
+// fakeLive is a LiveRegistry stub returning a fixed set of live connections.
+type fakeLive struct{ conns []domain.RunnerConnection }
+
+func (f *fakeLive) ListForOrg(_ context.Context, _, _ string) ([]domain.RunnerConnection, error) {
+	return f.conns, nil
+}
+
+func (r *fakeRepo) ListLogPathsByRunner(context.Context, string) ([]string, error) { return nil, nil }
+
+type capturePublisher struct{ cmds []msg.RunnerDisconnectCmd }
+
+func (p *capturePublisher) Publish(_ context.Context, _ string, payload any) error {
+	if cmd, ok := payload.(msg.RunnerDisconnectCmd); ok {
+		p.cmds = append(p.cmds, cmd)
+	}
+	return nil
+}
+
+type failingArchives struct{}
+
+func (failingArchives) Delete(context.Context, string, []string) error {
+	return errors.New("disk gone")
+}
+
+func (r *fakeRepo) DeleteExpiredRunnerTokens(_ context.Context, runnerID string, now time.Time) error {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	for h, t := range r.s.tokens {
+		if t.RunnerID == runnerID && !t.ExpiresAt.After(now) {
+			delete(r.s.tokens, h)
+		}
+	}
+	return nil
+}
