@@ -254,3 +254,93 @@ func TestRemoveLastRoleOnlyOwnerRejected(t *testing.T) {
 		t.Fatalf("InsertMember: %v", err)
 	}
 
+	admin := core.Session{ID: "admin.x", UserID: "admin", Permissions: []string{"*"}}
+	members, _ := f.repo.ListMembersByOrgID(context.Background(), org.ID)
+	var aliceMemberID string
+	for _, m := range members {
+		if m.UserID != nil && *m.UserID == alice.UserID {
+			aliceMemberID = m.ID
+		}
+	}
+
+	// Two effective owners (Alice direct-"*", Bob role-only): removing Alice is
+	// allowed.
+	if err := f.svc.RemoveMember(context.Background(), admin, org.ID, aliceMemberID); err != nil {
+		t.Fatalf("removing Alice with a second owner present: %v", err)
+	}
+	// Bob is now the sole effective owner, via role only. Removing him must be
+	// refused, or the org is locked out.
+	if err := f.svc.RemoveMember(context.Background(), admin, org.ID, bob.ID); !errors.Is(err, ErrLastOwner) {
+		t.Errorf("removing last role-only owner: err = %v, want ErrLastOwner", err)
+	}
+}
+
+func TestSelfEditGuard(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.signupUser("a@x.com", "Alice")
+	org, _ := f.svc.CreateOrg(context.Background(), owner, "Acme")
+	members, _ := f.repo.ListMembersByOrgID(context.Background(), org.ID)
+	if err := f.svc.RemoveMember(context.Background(), owner, org.ID, members[0].ID); !errors.Is(err, ErrSelfEdit) {
+		t.Errorf("RemoveMember err = %v, want ErrSelfEdit", err)
+	}
+	if _, err := f.svc.UpdateMember(context.Background(), owner, org.ID, members[0].ID, nil, nil); !errors.Is(err, ErrSelfEdit) {
+		t.Errorf("UpdateMember err = %v, want ErrSelfEdit", err)
+	}
+}
+
+func TestInvalidPermissionRejected(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.signupUser("a@x.com", "Alice")
+	org, _ := f.svc.CreateOrg(context.Background(), owner, "Acme")
+
+	_, err := f.svc.CreateRole(context.Background(), f.fresh(owner), org.ID, "Custom", "", []string{"tasks.execute"})
+	if !errors.Is(err, ErrInvalidPermission) {
+		t.Errorf("err = %v, want ErrInvalidPermission", err)
+	}
+}
+
+// TestCannotOutrankCaller pins the grant ceiling: a member manager without
+// `*` can't hand out, strip or remove access above their own.
+func TestCannotOutrankCaller(t *testing.T) {
+	f := newFixture(t)
+	alice, _ := f.signupUser("a@x.com", "Alice")
+	org, _ := f.svc.CreateOrg(context.Background(), alice, "Acme")
+	f.addOwner(t, org.ID, "bob")
+	ownerRoleID := f.roleID(t, org.ID, "Owner")
+	carol := core.Session{ID: "carol.s", UserID: "carol", ActiveOrgID: org.ID, Permissions: []string{"members.read", "members.manage"}}
+	ctx := context.Background()
+
+	if _, err := f.svc.InviteMember(ctx, carol, org.ID, "x@x.com", "", time.UTC, nil, []string{"*"}); !errors.Is(err, ErrPermissionNotHeld) {
+		t.Errorf("invite with *: err = %v, want ErrPermissionNotHeld", err)
+	}
+	if _, err := f.svc.InviteMember(ctx, carol, org.ID, "x@x.com", "", time.UTC, []string{ownerRoleID}, nil); !errors.Is(err, ErrPermissionNotHeld) {
+		t.Errorf("invite as Owner: err = %v, want ErrPermissionNotHeld", err)
+	}
+	if _, err := f.svc.InviteMember(ctx, carol, org.ID, "x@x.com", "", time.UTC, nil, []string{"members.read"}); err != nil {
+		t.Errorf("invite within own access: %v", err)
+	}
+	if _, err := f.svc.UpdateMember(ctx, carol, org.ID, "bob-member", nil, nil); !errors.Is(err, ErrPermissionNotHeld) {
+		t.Errorf("demote owner: err = %v, want ErrPermissionNotHeld", err)
+	}
+	if err := f.svc.RemoveMember(ctx, carol, org.ID, "bob-member"); !errors.Is(err, ErrPermissionNotHeld) {
+		t.Errorf("remove owner: err = %v, want ErrPermissionNotHeld", err)
+	}
+	if _, err := f.svc.CreateRole(ctx, carol, org.ID, "Boss", "", []string{"*"}); !errors.Is(err, ErrPermissionNotHeld) {
+		t.Errorf("create * role: err = %v, want ErrPermissionNotHeld", err)
+	}
+}
+
+// TestUpdateOwnRoleRejected: editing a role you hold is a self-edit.
+func TestUpdateOwnRoleRejected(t *testing.T) {
+	f := newFixture(t)
+	alice, _ := f.signupUser("a@x.com", "Alice")
+	org, _ := f.svc.CreateOrg(context.Background(), alice, "Acme")
+	sess := f.fresh(alice)
+
+	if _, err := f.svc.UpdateRole(context.Background(), sess, org.ID, f.roleID(t, org.ID, "Owner"), "Owner", "", []string{"*"}); !errors.Is(err, ErrSelfEdit) {
+		t.Errorf("own role: err = %v, want ErrSelfEdit", err)
+	}
+	if _, err := f.svc.UpdateRole(context.Background(), sess, org.ID, f.roleID(t, org.ID, "Viewer"), "Viewer", "", []string{"tasks.read"}); err != nil {
+		t.Errorf("other role: %v", err)
+	}
+}
