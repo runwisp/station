@@ -1,0 +1,211 @@
+package orgmgmt
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/runwisp/station-backend/internal/auth/magiclink"
+	"github.com/runwisp/station-backend/internal/core"
+	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/rbac"
+	"github.com/runwisp/station-backend/internal/util"
+)
+
+// MemberWithUser bundles a membership row with the joined user when the
+// invite has been accepted. User is nil for pending invites where
+// member.UserID is unset. LastOwner marks the org's only owner, who can't
+// leave, be removed or be demoted.
+type MemberWithUser struct {
+	Member    domain.Member
+	User      *domain.User
+	LastOwner bool
+}
+
+// ListMembers reads one page of an org's membership rows (active + invited),
+// with the user record where one is linked; total is set on the first page
+// only.
+func (s *Service) ListMembers(ctx context.Context, orgID string, f domain.MemberListFilter) (out []MemberWithUser, more bool, total *int, err error) {
+	items, more, total, err := pagecursor.Read(f.Limit, f.After == "",
+		func(limit int) ([]domain.MemberListItem, error) {
+			f := f
+			f.Limit = limit
+			return s.repo.ListMemberPage(ctx, orgID, f)
+		},
+		func(limit int) (int, error) { return s.repo.CountMembers(ctx, orgID, f, limit) })
+	if err != nil {
+		return nil, false, nil, fmt.Errorf("orgmgmt: list members: %w", err)
+	}
+	roles, err := s.repo.GetRolesByOrgID(ctx, orgID)
+	if err != nil {
+		return nil, false, nil, fmt.Errorf("orgmgmt: list members: roles: %w", err)
+	}
+	out = make([]MemberWithUser, len(items))
+	anyOwner := false
+	for i, it := range items {
+		out[i] = MemberWithUser{Member: it.Member, User: it.User}
+		anyOwner = anyOwner || isOwner(it.Member, roles)
+	}
+	// Only a page holding an owner needs to know whether it is the last one.
+	if anyOwner {
+		last, err := s.isLastOwner(ctx, orgID, roles)
+		if err != nil {
+			return nil, false, nil, err
+		}
+		for i := range out {
+			out[i].LastOwner = last && isOwner(out[i].Member, roles)
+		}
+	}
+	return out, more, total, nil
+}
+
+// MyMember returns the caller's own membership in the org.
+func (s *Service) MyMember(ctx context.Context, orgID, userID string) (MemberWithUser, error) {
+	m, err := s.repo.GetMemberByOrgUser(ctx, orgID, userID)
+	if err != nil {
+		if errors.Is(err, core.ErrNotFound) {
+			return MemberWithUser{}, ErrMemberNotFound
+		}
+		return MemberWithUser{}, fmt.Errorf("orgmgmt: my member: %w", err)
+	}
+	return s.GetMember(ctx, orgID, m.ID)
+}
+
+// GetMember returns a single membership row decorated with the user record.
+func (s *Service) GetMember(ctx context.Context, orgID, memberID string) (MemberWithUser, error) {
+	member, err := s.getMemberRow(ctx, orgID, memberID)
+	if err != nil {
+		return MemberWithUser{}, err
+	}
+	out, err := s.attachUser(ctx, member)
+	if err != nil {
+		return MemberWithUser{}, err
+	}
+	roles, err := s.repo.GetRolesByOrgID(ctx, orgID)
+	if err != nil {
+		return MemberWithUser{}, fmt.Errorf("orgmgmt: get member: roles: %w", err)
+	}
+	if isOwner(member, roles) {
+		if out.LastOwner, err = s.isLastOwner(ctx, orgID, roles); err != nil {
+			return MemberWithUser{}, err
+		}
+	}
+	return out, nil
+}
+
+// maxInvites per org and maxUserInvites per inviting user, per
+// inviteWindow: every invite mails an address the org admin picks, naming an
+// org they named, through the operator's relay, so an org can't turn invites
+// into a phishing or spam cannon. The per-user cap stops one account from
+// multiplying the per-org one by creating orgs.
+const (
+	maxInvites     = 100
+	maxUserInvites = 200
+	inviteWindow   = time.Hour
+)
+
+// InviteMember mints a magic-link invite for email and inserts a pending
+// membership row scoped to orgID. Reinviting an already-invited address is
+// idempotent: the existing row's roles + permissions are rewritten and a
+// fresh token is sent. name is optional; a blank name keeps any earlier one.
+// loc is the inviter's time zone, used to print the expiry in the email.
+// Returns the accept link when no email could be sent (SMTP unconfigured) so
+// the inviter can deliver it; empty when emailed.
+// The invite can't grant more than the caller holds.
+func (s *Service) InviteMember(ctx context.Context, sess core.Session, orgID, email, name string, loc *time.Location, roleIDs, perms []string) (string, error) {
+	email = util.NormalizeEmail(email)
+	name = strings.TrimSpace(name)
+	if email == "" {
+		return "", fmt.Errorf("orgmgmt: invite member: email is empty")
+	}
+
+	if err := validatePermissions(perms); err != nil {
+		return "", err
+	}
+	if len(perms) > 0 && !s.has(core.GrantMemberPermissions) {
+		return "", ErrUnlicensed
+	}
+	roles, err := s.repo.GetRolesByOrgID(ctx, orgID)
+	if err != nil {
+		return "", fmt.Errorf("orgmgmt: invite member: roles: %w", err)
+	}
+	if err := requireHeld(sess, rbac.ResolvePermissions(domain.Member{Roles: roleIDs, Permissions: perms}, roles)); err != nil {
+		return "", err
+	}
+	if s.attempts != nil {
+		if ok, _, err := s.attempts.Allow(ctx, orgID, "invite", maxInvites, inviteWindow); err == nil && !ok {
+			return "", ErrInviteLimited
+		}
+		if ok, _, err := s.attempts.Allow(ctx, sess.UserID, "invite-user", maxUserInvites, inviteWindow); err == nil && !ok {
+			return "", ErrInviteLimited
+		}
+	}
+
+	org, err := s.repo.GetOrganizationByID(ctx, orgID)
+	if err != nil {
+		if errors.Is(err, core.ErrNotFound) {
+			return "", ErrOrgNotFound
+		}
+		return "", fmt.Errorf("orgmgmt: invite member: org: %w", err)
+	}
+
+	now := s.clock.Now().UTC()
+
+	// Reject if a user with that email is already an active member.
+	if existing, err := s.repo.GetUserByEmail(ctx, email); err == nil && existing.ID != "" {
+		if m, err := s.repo.GetMemberByOrgUser(ctx, orgID, existing.ID); err == nil && m.Status == domain.MemberActive {
+			return "", ErrAlreadyMember
+		}
+	}
+
+	// Upsert the invited member row.
+	emailCopy := email
+	row := domain.Member{
+		OrgID:        orgID,
+		InvitedEmail: &emailCopy,
+		Roles:        defaultStringSlice(roleIDs),
+		Permissions:  defaultStringSlice(perms),
+		Status:       domain.MemberInvited,
+		UpdatedAt:    now,
+	}
+
+	existing, err := s.repo.GetMemberByOrgEmail(ctx, orgID, email)
+	if name != "" {
+		row.InvitedName = &name
+	}
+	switch {
+	case err == nil:
+		// Rewriting a pending invite is a change to it: the caller must
+		// outrank what it already grants, too.
+		if err := requireHeld(sess, rbac.ResolvePermissions(existing, roles)); err != nil {
+			return "", err
+		}
+		row.ID = existing.ID
+		row.UserID = existing.UserID
+		row.InvitedName = existing.InvitedName
+		if _, err := s.repo.UpdateMember(ctx, row); err != nil {
+			return "", fmt.Errorf("orgmgmt: invite member: update existing: %w", err)
+		}
+		s.recordMember(ctx, "member.invite", row, grantDetails(roles, roleIDs, perms))
+	case errors.Is(err, core.ErrNotFound):
+		if n, err := s.repo.CountMembers(ctx, orgID, domain.MemberListFilter{}, maxOrgMembers); err != nil {
+			return "", fmt.Errorf("orgmgmt: invite member: count: %w", err)
+		} else if n >= maxOrgMembers {
+			return "", ErrMemberLimit
+		}
+		row.ID = util.NewULID()
+		if sess.UserID != "" {
+			row.InvitedBy = &sess.UserID
+		}
+		if _, err := s.repo.InsertMember(ctx, row); err != nil {
+			return "", fmt.Errorf("orgmgmt: invite member: insert: %w", err)
+		}
+		s.recordMember(ctx, "member.invite", row, grantDetails(roles, roleIDs, perms))
+	default:
+		return "", fmt.Errorf("orgmgmt: invite member: lookup: %w", err)
+	}
+

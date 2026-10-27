@@ -132,3 +132,100 @@ func (r *fakeRepo) GetOrganizationByName(_ context.Context, name string) (domain
 	return domain.Organization{}, core.ErrNotFound
 }
 
+func (r *fakeRepo) SetOrganizationStatus(_ context.Context, id string, status domain.OrgStatus, updatedAt time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	o, ok := r.orgs[id]
+	if !ok {
+		return core.ErrNotFound
+	}
+	o.Status = status
+	o.UpdatedAt = updatedAt
+	r.orgs[id] = o
+	return nil
+}
+
+func (r *fakeRepo) InsertMember(_ context.Context, m domain.Member) (domain.Member, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.members[m.ID] = m
+	return m, nil
+}
+
+func (r *fakeRepo) ListMembersByOrgID(_ context.Context, orgID string) ([]domain.Member, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []domain.Member
+	for _, m := range r.members {
+		if m.OrgID == orgID {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+func (r *fakeRepo) ListMemberPage(_ context.Context, orgID string, f domain.MemberListFilter) ([]domain.MemberListItem, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []domain.MemberListItem
+	for _, m := range r.members {
+		if m.OrgID == orgID && m.ID > f.After && (f.Role == "" || slices.Contains(m.Roles, f.Role)) {
+			it := domain.MemberListItem{Member: m}
+			if m.UserID != nil {
+				if u, ok := r.users[*m.UserID]; ok {
+					it.User = &u
+				}
+			}
+			out = append(out, it)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.MemberListItem) int { return strings.Compare(a.Member.ID, b.Member.ID) })
+	if len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
+	return out, nil
+}
+
+func (r *fakeRepo) CountMembers(ctx context.Context, orgID string, f domain.MemberListFilter, limit int) (int, error) {
+	f.After, f.Limit = "", limit
+	rows, err := r.ListMemberPage(ctx, orgID, f)
+	return len(rows), err
+}
+
+func (r *fakeRepo) GetMemberByID(_ context.Context, id string) (domain.Member, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m, ok := r.members[id]
+	if !ok {
+		return domain.Member{}, core.ErrNotFound
+	}
+	return m, nil
+}
+
+func (r *fakeRepo) GetMemberByOrgEmail(_ context.Context, orgID, email string) (domain.Member, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, m := range r.members {
+		if m.OrgID == orgID && m.InvitedEmail != nil && *m.InvitedEmail == email {
+			return m, nil
+		}
+	}
+	return domain.Member{}, core.ErrNotFound
+}
+
+func (r *fakeRepo) UpdateMember(_ context.Context, m domain.Member) (domain.Member, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.members[m.ID]; !ok {
+		return domain.Member{}, core.ErrNotFound
+	}
+	r.members[m.ID] = m
+	return m, nil
+}
+
+func (r *fakeRepo) DeleteMember(_ context.Context, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.members, id)
+	return nil
+}
