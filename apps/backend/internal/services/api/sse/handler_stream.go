@@ -164,3 +164,100 @@ func (h *Handler) streamLive(r *http.Request, w http.ResponseWriter, flusher htt
 		return writeFrame(w, flusher, sseFrame{ExecutionID: p.executionID, Lines: lines})
 	}
 
+	// finish ends the stream on a terminal execution. The terminal update and
+	// the log tail ride separate subscriptions, so the update can overtake the
+	// last lines the daemon sent before it; keep forwarding until the tail has
+	// been quiet for terminalTailSettle, then emit the terminal+final pair.
+	finish := func(status string) {
+		settle := time.NewTimer(terminalTailSettle)
+		defer settle.Stop()
+	drain:
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case ev, open := <-viewerCh:
+				if !open {
+					break drain
+				}
+				if !forward(ev) {
+					return
+				}
+				settle.Reset(terminalTailSettle)
+			case <-settle.C:
+				break drain
+			}
+		}
+		writeStatus(w, flusher, p.executionID, statusTerminal, status)
+		writeFrame(w, flusher, sseFrame{ExecutionID: p.executionID, Final: true})
+		publishStop()
+	}
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case ev, open := <-viewerCh:
+			if !open {
+				return
+			}
+			if !forward(ev) {
+				return
+			}
+		case <-terminalCh:
+			finish("")
+			return
+		case <-keepalive.C:
+			// Re-assert the listen so Hub's viewer lease stays fresh and,
+			// after the daemon reconnects, the hub re-subscribes from where
+			// this client is: the live tail resumes after a reconnect with no
+			// user action. Best-effort: a lost re-publish is recovered by the
+			// next tick.
+			listen()
+			// Backstop the lossy best-effort terminal event: an instant task that
+			// finished before terminalCh was wired (or whose update event was
+			// dropped after we went live) leaves this loop spinning on
+			// heartbeats forever. One cheap status read per active viewer per
+			// tick (only while a stream is open and non-terminal) catches it.
+			// When terminal, emit the same terminal+final pair as terminalCh.
+			if h.status != nil {
+				if st, serr := h.status.ExecutionStatus(r.Context(), p.orgID, p.runnerID, p.executionID); serr == nil && st.IsTerminal() {
+					finish(string(st))
+					return
+				}
+			}
+			if !writeStatus(w, flusher, p.executionID, statusHeartbeat, "") {
+				return
+			}
+			if !writeFrame(w, flusher, sseFrame{ExecutionID: p.executionID}) {
+				return
+			}
+		}
+	}
+}
+
+// subscribeTerminal watches the execution's update events and closes the
+// returned channel once a terminal status is observed. With a nil updates
+// conn (tests) the channel simply never fires.
+func (h *Handler) subscribeTerminal(ctx context.Context, orgID, executionID string) (<-chan struct{}, context.CancelFunc) {
+	subCtx, cancel := context.WithCancel(ctx)
+	terminalCh := make(chan struct{})
+	if h.updates == nil {
+		return terminalCh, cancel
+	}
+	var once sync.Once
+	err := h.updates.Subscribe(subCtx, msg.TopicExecutionUpdate(orgID, executionID), "", func(m core.InboundMessage) {
+		var ev msg.ExecutionUpdateEvent
+		if derr := wire.Decode(m.Data, &ev); derr != nil {
+			h.logger.Warn("sse: bad run update", "executionId", executionID, "err", derr)
+			return
+		}
+		if domain.ExecutionStatus(ev.Status).IsTerminal() {
+			once.Do(func() { close(terminalCh) })
+		}
+	})
+	if err != nil {
+		h.logger.Warn("sse: subscribe run updates", "executionId", executionID, "err", err)
+	}
+	return terminalCh, cancel
+}

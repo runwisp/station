@@ -123,3 +123,59 @@ func (s *Service) DeleteAccount(ctx context.Context, sess core.Session, pw strin
 	return nil
 }
 
+// checkAccountOrg reports whether m is the only active member of its org
+// (which then goes with the account), and refuses the delete when m is the
+// last owner of an org that has other members. Pending invites and deleted
+// orgs need nothing.
+func (s *Service) checkAccountOrg(ctx context.Context, m domain.Member) (alone bool, err error) {
+	if m.Status != domain.MemberActive {
+		return false, nil
+	}
+	org, err := s.repo.GetOrganizationByID(ctx, m.OrgID)
+	if err != nil {
+		return false, fmt.Errorf("orgmgmt: delete account: org: %w", err)
+	}
+	if org.Status.Gone() {
+		return false, nil
+	}
+	// m is active, so fewer than two active members means m alone.
+	active, err := s.repo.CountActiveMembers(ctx, m.OrgID, 2)
+	if err != nil {
+		return false, fmt.Errorf("orgmgmt: delete account: members: %w", err)
+	}
+	if active < 2 {
+		return true, nil
+	}
+	roles, err := s.repo.GetRolesByOrgID(ctx, m.OrgID)
+	if err != nil {
+		return false, fmt.Errorf("orgmgmt: delete account: roles: %w", err)
+	}
+	if !isOwner(m, roles) {
+		return false, nil
+	}
+	if last, err := s.isLastOwner(ctx, m.OrgID, roles); err != nil {
+		return false, fmt.Errorf("orgmgmt: delete account: %w", err)
+	} else if last {
+		return false, &LastOwnerError{OrgID: org.ID, OrgName: org.Name}
+	}
+	return false, nil
+}
+
+// AccountDeleteBlockers lists the orgs that refuse userID's account delete:
+// those where they are the last owner and others are active members.
+func (s *Service) AccountDeleteBlockers(ctx context.Context, userID string) ([]LastOwnerError, error) {
+	memberships, err := s.repo.ListMembersByUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("orgmgmt: delete blockers: memberships: %w", err)
+	}
+	out := []LastOwnerError{}
+	for _, m := range memberships {
+		var last *LastOwnerError
+		if _, err := s.checkAccountOrg(ctx, m); errors.As(err, &last) {
+			out = append(out, *last)
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
