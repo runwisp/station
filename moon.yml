@@ -44,3 +44,59 @@ tasks:
       cache: false
       runInCI: false
 
+  # One-shot setup after clone (rerun after go.mod / bun.lock changes).
+  dev-setup:
+    script: |
+      set -eu
+      missing=0
+      for t in go bun node git; do
+        if command -v "$t" >/dev/null 2>&1; then printf '  ok %s\n' "$t"; else printf '  missing: %s\n' "$t"; missing=1; fi
+      done
+      # The dev Postgres runs in a container (scripts/dev-db.sh).
+      if command -v podman >/dev/null 2>&1 || command -v docker >/dev/null 2>&1; then echo '  ok podman/docker'; else echo '  missing: podman or docker'; missing=1; fi
+      [ "$missing" -eq 0 ] || { echo "error: install the missing tools (see docs/DEVELOPMENT.md) and rerun."; exit 1; }
+      # Ask from apps/backend: with GOTOOLCHAIN=auto an older go fetches the
+      # toolchain go.mod pins, so only a go that can't do that fails here.
+      go_minor=$( (cd apps/backend && go env GOVERSION) | sed 's/^go1\.//' | cut -d. -f1)
+      [ "$go_minor" -ge 27 ] || { echo "error: need Go >= 1.27, have $(cd apps/backend && go env GOVERSION)"; exit 1; }
+      bun install
+      (cd apps/backend && go mod download)
+      echo "dev-setup complete; start the dev loop with 'moon run dev'"
+    # Installs golangci-lint into apps/backend/bin.
+    deps:
+      - "backend:tools"
+    options:
+      cache: false
+      runInCI: false
+
+  clean:
+    command: "rm -rf .cache tmp"
+    options:
+      cache: false
+      runInCI: false
+
+  # --- compose.yml stack -------------------------------------------------------
+  # Generates RUNWISP_AUTH_SECRET_KEY and RUNWISP_DB_PASSWORD into .env on
+  # first run, then builds and
+  # starts a station image built from this checkout (compose.dev.yml).
+  # Uses podman-compose when present, else docker compose.
+  up:
+    script: |
+      set -eu
+      grep -qs '^RUNWISP_AUTH_SECRET_KEY=' .env || echo "RUNWISP_AUTH_SECRET_KEY=$(openssl rand -hex 32)" >> .env
+      grep -qs '^RUNWISP_DB_PASSWORD=' .env || echo "RUNWISP_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+      if command -v podman-compose >/dev/null 2>&1; then podman-compose -f compose.yml -f compose.dev.yml up -d --build; else docker compose -f compose.yml -f compose.dev.yml up -d --build; fi
+      echo "station is starting on http://localhost:8787"
+    options:
+      cache: false
+      runInCI: false
+
+  down:
+    script: "if command -v podman-compose >/dev/null 2>&1; then podman-compose -f compose.yml -f compose.dev.yml down; else docker compose -f compose.yml -f compose.dev.yml down; fi"
+    options:
+      cache: false
+      runInCI: false
+
+  logs:
+    script: "if command -v podman-compose >/dev/null 2>&1; then podman-compose -f compose.yml -f compose.dev.yml logs -f; else docker compose -f compose.yml -f compose.dev.yml logs -f; fi"
+    preset: "server"
