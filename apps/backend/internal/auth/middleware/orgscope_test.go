@@ -67,6 +67,30 @@ func TestPermissionsAuthorizesByPathOrg(t *testing.T) {
 	}
 }
 
+// The session's cached permissions are a snapshot a racing sign-in or org
+// switch can write back after the user was removed: the membership is what
+// counts, the active org's too. An API token keeps only the grants its
+// creator still holds there.
+func TestForOrgReadsMembershipEveryRequest(t *testing.T) {
+	ctx := context.Background()
+	removed := core.Session{UserID: "user2", ActiveOrgID: "orgA", Permissions: []string{"*"}}
+	if _, err := ForOrg(ctx, fakeOrgPerms{}, removed, "orgA"); err != ErrNotMember {
+		t.Fatalf("removed member's cached active org: err = %v, want ErrNotMember", err)
+	}
+	token := core.Session{UserID: "user1", ActiveOrgID: "orgB", APIToken: true, Permissions: []string{"tasks.read", "tasks.write"}}
+	got, err := ForOrg(ctx, fakeOrgPerms{}, token, "orgB")
+	if err != nil || len(got.Permissions) != 1 || got.Permissions[0] != "tasks.read" {
+		t.Fatalf("token = %v, %v; want only tasks.read", got.Permissions, err)
+	}
+	if _, err := ForOrg(ctx, fakeOrgPerms{}, token, "orgA"); err != ErrNotMember {
+		t.Fatalf("token outside its org: err = %v, want ErrNotMember", err)
+	}
+	orphan := core.Session{UserID: "user2", ActiveOrgID: "orgA", APIToken: true, Permissions: []string{"tasks.read"}}
+	if _, err := ForOrg(ctx, fakeOrgPerms{}, orphan, "orgA"); err != ErrNotMember {
+		t.Fatalf("removed creator's token: err = %v, want ErrNotMember", err)
+	}
+}
+
 // A session whose membership can't be confirmed must not reach the streams
 // with its cached active org and permissions: a removed member's session
 // can still name the org they were in.

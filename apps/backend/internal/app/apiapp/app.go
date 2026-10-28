@@ -186,3 +186,150 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 		orgService.SetSSOTokenWindow(time.Duration(cfg.OIDC.APITokenDays) * 24 * time.Hour)
 	}
 
+	eventsPub := in.MQ.Publisher
+	// bus is the transport-neutral consume side; every API consumer takes a core
+	// port (Subscriber here, Replier at the runner-auth responder) instead of
+	// the concrete driver.
+	bus := in.MQ.Subscriber
+	liveRegistry := in.Stores.LiveRegistry
+	runnerService := runnermgmt.New(orgrepo.NewFor[runnermgmt.Repo](in.OrgOpener, mx), eventsPub, liveRegistry, liveRegistry, runnerAuthCache, in.Stores.Wake, clock)
+	taskService := taskmgmt.New(taskmgmt.NewAdapter(in.OrgOpener, mx), eventsPub, in.Stores.Wake, liveRegistry, clock, logger)
+	// Every management service records its changes in the audit log (licensed only).
+	audit := auditlog.New(orgrepo.NewFor[auditlog.Repo](in.OrgOpener, mx), in.License, cfg.AuditRetention, clock, logger)
+	orgService.SetAudit(audit)
+	orgService.SetLicense(in.License)
+	runnerService.SetAudit(audit)
+	runnerService.SetFleet(liveRegistry)
+	taskService.SetAudit(audit)
+	archives := logobject.Archives{Deleter: in.Storage.Deleter, Lister: in.Storage.Store, Logger: logger}
+	runnerService.SetArchives(archives)
+	taskService.SetArchives(archives)
+	notifyService.SetAudit(audit)
+	notifyService.SetAllowPrivate(cfg.Notify.AllowPrivate)
+	notifyService.SetTestLimiter(rateLimiter)
+	dispatchService := dispatchmgmt.New(dispatchmgmt.Deps{
+		Repo:              orgrepo.NewFor[dispatchmgmt.Repo](in.OrgOpener, mx),
+		Publisher:         dispatchmgmt.NewCmdPublisher(in.MQ.QueuePublisher),
+		Events:            eventsPub,
+		URLIssuer:         urlIssuer,
+		DefaultLogStorage: cfg.LogStorage.Default,
+		Wake:              in.Stores.Wake,
+		Clock:             clock,
+		Audit:             audit,
+	})
+
+	authResponder := runnerauth.New(runnerauth.Deps{
+		Repo:      orgrepo.NewFor[runnerauth.TokenRepo](in.OrgOpener, mx),
+		Cache:     runnerAuthCache,
+		Publisher: eventsPub,
+		Clock:     clock,
+		Logger:    logger,
+	})
+	if err := authResponder.Subscribe(ctx, in.MQ.Replier, "api"); err != nil {
+		return fmt.Errorf("runnerauth subscribe: %w", err)
+	}
+	if err := authResponder.SubscribeOrgDeleted(ctx, bus); err != nil {
+		return fmt.Errorf("runnerauth org deleted subscribe: %w", err)
+	}
+	logger.Info("runner-auth responder live", "topic", "req.runner.auth")
+	if err := taskService.SubscribeRunnerSync(ctx, in.MQ.Replier, "api", logger); err != nil {
+		return fmt.Errorf("api: subscribe runner sync: %w", err)
+	}
+	if err := dispatchService.SubscribeUploads(ctx, in.MQ.Replier, "api", logger); err != nil {
+		return fmt.Errorf("log uploads subscribe: %w", err)
+	}
+
+	// Re-declare an org's always-on services whenever their runner reconnects
+	// (the daemon may have restarted and lost its in-memory task registry).
+	// Services are API-declared; the scheduler never touches them.
+	serviceReconciler := servicereconcile.New(bus, taskService, logger)
+	go func() {
+		if err := serviceReconciler.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			logger.Error("service-reconcile consumer exited", "err", err)
+		}
+	}()
+
+	sseBroker := sse.NewBroker(bus, logger)
+	if err := sseBroker.Start(ctx); err != nil {
+		return fmt.Errorf("sse broker: %w", err)
+	}
+	logReplay := logreplay.New(logreplay.Deps{
+		Publisher: eventsPub,
+		Bus:       bus,
+		Live:      liveRegistry,
+		Runs:      dispatchService,
+		Logger:    logger,
+	})
+	logSearch := logsearch.New(logsearch.Deps{
+		Publisher: eventsPub,
+		Bus:       bus,
+		Live:      liveRegistry,
+		Runs:      dispatchService,
+		Fleet:     liveRegistry,
+		Store:     logsearch.NewAdapter(in.OrgOpener, mx),
+		Gate:      in.LogIndex,
+		Blobs:     urlIssuer,
+		Index:     &bloomshard.Index{},
+		Slot:      dispatchService.SearchSlot,
+		Clock:     clock,
+		Logger:    logger,
+	})
+	logSearchSSEHandler := sse.NewSearchHandler(logger, logSearch.SearchRunners, logSearch.SearchIndex)
+	sseHandler := sse.NewHandler(sse.HandlerDeps{
+		Broker:    sseBroker,
+		Publisher: eventsPub,
+		Replay:    logReplay,
+		Updates:   bus,
+		Status:    dispatchService,
+		ExecTasks: dispatchService,
+		Logger:    logger,
+	})
+	logger.Info("sse log-stream broker live")
+
+	inboxBroker := sse.NewInboxBroker(bus, logger)
+	if err := inboxBroker.Start(ctx); err != nil {
+		return fmt.Errorf("sse inbox broker: %w", err)
+	}
+	inboxSSEHandler := sse.NewInboxHandler(inboxBroker, notifyService.UnreadCount, logger)
+	logger.Info("sse notification-inbox broker live")
+
+	serviceStatusBroker := sse.NewServiceStatusBroker(bus, logger)
+	if err := serviceStatusBroker.Start(ctx); err != nil {
+		return fmt.Errorf("sse service-status broker: %w", err)
+	}
+	serviceStatusSSEHandler := sse.NewServiceStatusHandler(serviceStatusBroker, taskService, logger)
+	logger.Info("sse service-status broker live")
+
+	deps := router.Deps{
+		Logger:                  logger,
+		Sessions:                sessions,
+		APITokens:               orgService,
+		Idempotency:             idemp,
+		Auth:                    authService,
+		OrgMgmt:                 orgService,
+		RunnerMgmt:              runnerService,
+		TaskMgmt:                taskService,
+		DispatchMgmt:            dispatchService,
+		NotifyMgmt:              notifyService,
+		Audit:                   audit,
+		LogReplay:               logReplay,
+		LogSearch:               logSearch,
+		SSEHandler:              sseHandler,
+		InboxSSEHandler:         inboxSSEHandler,
+		ServiceStatusSSEHandler: serviceStatusSSEHandler,
+		LogSearchSSEHandler:     logSearchSSEHandler,
+		Streams:                 ctx,
+		Metrics:                 mx,
+		RateLimiter:             rateLimiter,
+		TrustedProxies:          trustedProxies,
+		Registry:                liveRegistry,
+		Requester:               in.MQ.Requester,
+		License:                 in.License,
+		InstallationOperator:    repo.InstallationOperator,
+		PublicURL:               in.DashURL.Get,
+		LatestVersion:           in.Updates.Latest,
+		Instance:                instancemgmt.New(repo, instancemgmt.NewRunners(in.OrgOpener, mx)),
+		LiveMachines:            liveRegistry,
+	}
+	mux, _ := router.New(deps, cfg)
+
