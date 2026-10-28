@@ -131,3 +131,69 @@ func keepsOwner(ctx context.Context, r Repo, orgID string) error {
 	return nil
 }
 
+// deleteKeepingOwner deletes a membership unless that leaves the org
+// without an owner.
+func (s *Service) deleteKeepingOwner(ctx context.Context, orgID, memberID string) error {
+	return s.repo.RunInTx(ctx, func(tx Repo) error {
+		if err := tx.DeleteMember(ctx, memberID); err != nil {
+			return err
+		}
+		return keepsOwner(ctx, tx, orgID)
+	})
+}
+
+// ownerRoleIDs returns the roles granting `*`. Effective permissions (direct
+// unioned with roles) make an owner: members promoted through the Owner role
+// hold `*` only via the role, with an empty direct-permissions column, and a
+// direct-column-only count would let the org be locked out of all
+// administration.
+func ownerRoleIDs(roles []domain.Role) []string {
+	ids := []string{}
+	for _, r := range roles {
+		if slices.Contains(r.Permissions, "*") {
+			ids = append(ids, r.ID)
+		}
+	}
+	return ids
+}
+
+// isOwner reports whether m is an active member whose effective permissions
+// include `*`.
+func isOwner(m domain.Member, roles []domain.Role) bool {
+	return m.Status == domain.MemberActive && slices.Contains(rbac.ResolvePermissions(m, roles), "*")
+}
+
+// getMemberRow returns the bare membership row without user-info decoration.
+// Internal callers that don't render user fields (UpdateMember, RemoveMember)
+// use this to avoid the extra platform-DB round-trip.
+func (s *Service) getMemberRow(ctx context.Context, orgID, memberID string) (domain.Member, error) {
+	member, err := s.repo.GetMemberByID(ctx, memberID)
+	if err != nil {
+		if errors.Is(err, core.ErrNotFound) {
+			return domain.Member{}, ErrMemberNotFound
+		}
+		return domain.Member{}, fmt.Errorf("orgmgmt: get member: %w", err)
+	}
+	if member.OrgID != orgID {
+		return domain.Member{}, ErrMemberNotFound
+	}
+	return member, nil
+}
+
+// attachUser resolves a single member's linked user record. Pending invites
+// without a userId return user==nil, not an error.
+func (s *Service) attachUser(ctx context.Context, m domain.Member) (MemberWithUser, error) {
+	out := MemberWithUser{Member: m}
+	if m.UserID == nil || *m.UserID == "" {
+		return out, nil
+	}
+	u, err := s.repo.GetUserByID(ctx, *m.UserID)
+	if err != nil {
+		if errors.Is(err, core.ErrNotFound) {
+			return out, nil
+		}
+		return MemberWithUser{}, fmt.Errorf("orgmgmt: attach user: %w", err)
+	}
+	out.User = &u
+	return out, nil
+}

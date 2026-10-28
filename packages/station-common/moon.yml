@@ -1,0 +1,14 @@
+# station-common: shared TS types/utils. Type-check only (consumed as source).
+
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+toolchains:
+  default: "system"
+
+tasks:
+  check:
+    command: "bun run check"
+    inputs:
+      - "src/**/*"
+      - "tsconfig.json"
+      - "package.json"

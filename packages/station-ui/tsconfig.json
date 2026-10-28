@@ -1,0 +1,17 @@
+{
+    "extends": "@runwisp/typescript-config/base.json",
+    "compilerOptions": {
+        "allowJs": true,
+        "checkJs": true,
+        "lib": ["ESNext", "DOM", "DOM.Iterable"],
+        "noUncheckedIndexedAccess": false,
+        "exactOptionalPropertyTypes": false,
+        "noPropertyAccessFromIndexSignature": false,
+        "noUnusedLocals": false,
+        "noUnusedParameters": false,
+        "noImplicitReturns": false,
+        "types": ["bun"]
+    },
+    "include": ["src/**/*"],
+    "exclude": ["node_modules", "dist"]
+}

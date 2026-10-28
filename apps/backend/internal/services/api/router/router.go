@@ -209,3 +209,163 @@ func New(deps Deps, cfg config.APIConfig) (chi.Router, huma.API) {
 		mux.Use(idempotency.Middleware(deps.Idempotency, middleware.SessionFromContext))
 	}
 
+	humaCfg := huma.DefaultConfig("RunWisp Station API", APIVersion)
+	humaCfg.OpenAPI.Info.Description = "Control-plane HTTP API for RunWisp Station."
+	// huma's docs page loads its renderer from a CDN, which the dashboard CSP
+	// blocks; the dashboard bundle serves a vendored copy at /api-docs/.
+	humaCfg.DocsPath = ""
+	api := humachi.New(mux, humaCfg)
+
+	// A nil *authsvc.Service must stay a nil interface, or ForOrg would call
+	// through it (gen-openapi builds the router without services).
+	var orgPerms middleware.OrgPermissions
+	if deps.Auth != nil {
+		orgPerms = deps.Auth
+	}
+	var runTasks middleware.ExecutionTasks
+	if deps.DispatchMgmt != nil {
+		runTasks = deps.DispatchMgmt
+	}
+	api.UseMiddleware(middleware.Permissions(api, deps.TaskMgmt, runTasks, orgPerms))
+
+	RegisterRoutes(api, deps, cfg)
+
+	// The SSE routes are plain chi handlers, so they get the same org scoping
+	// as the huma ones from this middleware.
+	orgScope := middleware.OrgScope(orgPerms, func(r *http.Request) string { return chi.URLParam(r, "orgId") })
+	streams := mux.With(endWith(deps.Streams), orgScope, streamLimit())
+	var taskRunners middleware.TaskRunners
+	if deps.TaskMgmt != nil {
+		taskRunners = deps.TaskMgmt
+	}
+	probeAuth := append(slices.Clip(signIn), orgScope)
+	again := func(perm string) func(http.Handler) http.Handler {
+		return recheck(probeAuth, func(r *http.Request) bool {
+			return streamAllowed(r, taskRunners, runTasks, perm)
+		})
+	}
+	if deps.SSEHandler != nil {
+		streams.With(again("logs.read")).Get(
+			"/api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/logs/stream",
+			deps.SSEHandler.ServeHTTP,
+		)
+	}
+	if deps.InboxSSEHandler != nil {
+		streams.With(again("notifications.read")).Get("/api/v1/orgs/{orgId}/notifications/stream", deps.InboxSSEHandler.ServeHTTP)
+	}
+	if deps.ServiceStatusSSEHandler != nil {
+		streams.With(again("tasks.read")).Get("/api/v1/orgs/{orgId}/tasks/{taskId}/service/status/stream", deps.ServiceStatusSSEHandler.ServeHTTP)
+	}
+	if deps.LogSearchSSEHandler != nil {
+		streams.With(recheck(probeAuth, logSearchAllowed)).Get("/api/v1/orgs/{orgId}/logs/search", deps.LogSearchSSEHandler.ServeHTTP)
+	}
+	// /metrics is intentionally NOT mounted here: it serves on the separate
+	// ops listener (MetricsAddr) so it never sits on the public, internet-facing
+	// listener. Metrics.Instrument() above still records every request.
+	return mux, api
+}
+
+// noStoreAPI defaults every /api/* response to Cache-Control: no-store, so a
+// caching or shared proxy in front of the station can never serve one user's JSON
+// to another. It runs ahead of the handler, so a handler that sets its own
+// policy (the SSE streams' no-cache) still wins. Non-API paths (the bundled
+// dashboard's assets) keep their own caching.
+func noStoreAPI(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// endWith cancels the request context once stop is done, so a handler that
+// blocks on r.Context() (the SSE streams) returns and its connection goes idle
+// for http.Server.Shutdown to close. A nil stop is a pass-through.
+func endWith(stop context.Context) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		if stop == nil {
+			return next
+		}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithCancel(r.Context())
+			defer cancel()
+			defer context.AfterFunc(stop, cancel)()
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+// profileOrg runs an org's requests under the pprof label org=<orgId>, so a
+// CPU profile can be split by org. The path is parsed here because chi has
+// not routed yet.
+func profileOrg(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/orgs/")
+		org, _, _ := strings.Cut(rest, "/")
+		if !ok || org == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		pprof.Do(r.Context(), pprof.Labels("org", org), func(ctx context.Context) {
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	})
+}
+
+// RegisterRoutes wires every huma operation. Split out so cmd/gen-openapi
+// can call it against a stub-deps API just to pull the YAML out.
+func RegisterRoutes(api huma.API, deps Deps, cfg config.APIConfig) {
+	// A nil *orgmgmt.Service must stay a nil interface, or a name lookup
+	// would call through it.
+	var users core.UserNamer
+	if deps.OrgMgmt != nil {
+		users = deps.OrgMgmt
+	}
+	healthhandlers.Register(api)
+	authhandlers.Register(api, authhandlers.Deps{
+		Service: deps.Auth,
+		Cfg:     cfg.Auth,
+		Instance: authhandlers.InstanceDTO{
+			SendmailEnabled:    cfg.Notify.SendmailPath != "",
+			EmailEnabled:       cfg.SMTP.Enabled(),
+			UpdateCheckEnabled: cfg.CheckUpdates,
+		},
+		License:       deps.License,
+		PublicURL:     deps.PublicURL,
+		LatestVersion: deps.LatestVersion,
+	})
+	// Validated at config load, so the error can't happen here.
+	_, signupMode, _ := cfg.Access.Resolve(cfg.SMTP.Enabled())
+	licensehandlers.Register(api, licensehandlers.Deps{
+		License:      deps.License,
+		Operator:     deps.InstallationOperator,
+		Instance:     deps.Instance,
+		LiveMachines: deps.LiveMachines,
+		Settings: licensehandlers.InstanceSettings{
+			SignupMode:     string(signupMode),
+			EmailEnabled:   cfg.SMTP.Enabled(),
+			OIDCEnabled:    cfg.OIDC.Enabled(),
+			OIDCOnly:       cfg.OIDC.Only,
+			OIDCEnterprise: oidc.EnterpriseIssuer(cfg.OIDC.Issuer),
+			UpdateCheck:    cfg.CheckUpdates,
+		},
+	})
+	orgshandlers.Register(api, orgshandlers.Deps{Service: deps.OrgMgmt})
+	membershandlers.Register(api, membershandlers.Deps{Service: deps.OrgMgmt, EmailEnabled: cfg.SMTP.Enabled()})
+	inviteshandlers.Register(api, inviteshandlers.Deps{Service: deps.OrgMgmt})
+	roleshandlers.Register(api, roleshandlers.Deps{Service: deps.OrgMgmt})
+	apitokenshandlers.Register(api, apitokenshandlers.Deps{Service: deps.OrgMgmt})
+	runnershandlers.Register(api, runnershandlers.Deps{Service: deps.RunnerMgmt, Registry: deps.Registry, Requester: deps.Requester, Logger: deps.Logger})
+	runnertokenshandlers.Register(api, runnertokenshandlers.Deps{Service: deps.RunnerMgmt, Users: users})
+	taskshandlers.Register(api, taskshandlers.Deps{Service: deps.TaskMgmt, Registry: deps.Registry, Requester: deps.Requester, Logger: deps.Logger, LogStorageDefault: cfg.LogStorage.Default, RetentionRunsDefault: cfg.RetentionRuns, AuditRetentionDefault: cfg.AuditRetention, Users: users})
+	audithandlers.Register(api, audithandlers.Deps{Service: deps.Audit, Users: users})
+	notificationshandlers.Register(api, notificationshandlers.Deps{Service: deps.NotifyMgmt})
+	runshandlers.Register(api, runshandlers.Deps{
+		Service:  deps.DispatchMgmt,
+		Replay:   deps.LogReplay,
+		Search:   deps.LogSearch,
+		Registry: deps.Registry,
+		Logger:   deps.Logger,
+	})
+}

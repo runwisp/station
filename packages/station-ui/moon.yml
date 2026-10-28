@@ -1,0 +1,16 @@
+# station-ui: shared Svelte components. Type-check only (consumed as source).
+
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+toolchains:
+  default: "system"
+
+dependsOn:
+  - "station-common"
+
+tasks:
+  check:
+    command: "bun run check"
+    inputs:
+      - "src/**/*"
+      - "package.json"
