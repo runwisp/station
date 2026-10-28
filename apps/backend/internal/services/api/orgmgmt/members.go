@@ -318,3 +318,139 @@ func (s *Service) RemoveMember(ctx context.Context, sess core.Session, orgID, me
 		}
 	}
 
+	// One transaction: a removal that fails half-way must not leave the
+	// member gone but their API tokens or session permissions alive, and a
+	// concurrent removal of the other owner must not leave the org ownerless.
+	if err := s.repo.RunInTx(ctx, func(tx Repo) error {
+		if err := tx.DeleteMember(ctx, memberID); err != nil {
+			return err
+		}
+		if err := keepsOwner(ctx, tx, orgID); err != nil {
+			return err
+		}
+		if target.UserID == nil {
+			return nil
+		}
+		// A removed member's API tokens must die with their membership.
+		if err := tx.DeleteAPITokensByCreator(ctx, orgID, *target.UserID); err != nil {
+			return fmt.Errorf("revoke api tokens: %w", err)
+		}
+		return tx.ClearSessionPermissionsForOrg(ctx, *target.UserID, orgID)
+	}); errors.Is(err, ErrLastOwner) {
+		return err
+	} else if err != nil {
+		return fmt.Errorf("orgmgmt: remove member: %w", err)
+	}
+	if target.Status == domain.MemberInvited && target.InvitedEmail != nil {
+		if err := s.sender.RevokeOrgInvite(ctx, orgID, *target.InvitedEmail); err != nil {
+			return fmt.Errorf("orgmgmt: remove member: %w", err)
+		}
+	}
+	if target.UserID != nil {
+		if err := s.withdrawInvitesBy(ctx, orgID, *target.UserID); err != nil {
+			return fmt.Errorf("orgmgmt: remove member: %w", err)
+		}
+	}
+	s.recordMember(ctx, "member.remove", target, nil)
+	return nil
+}
+
+// withdrawInvitesBy deletes the org's pending invites userID sent and
+// revokes their links: a member on the way out could otherwise invite an
+// address of their own and accept it after being removed.
+func (s *Service) withdrawInvitesBy(ctx context.Context, orgID, userID string) error {
+	return s.withdrawInvitesWhere(ctx, orgID, userID, func(domain.Member) bool { return true })
+}
+
+// withdrawExceedingInvites withdraws userID's pending invites that grant more
+// than perms (resolved with roles): a member about to be demoted could
+// otherwise invite an address of their own and get the old access back by
+// accepting it afterwards. Invites still within perms stay.
+func (s *Service) withdrawExceedingInvites(ctx context.Context, orgID, userID string, perms []string, roles []domain.Role) error {
+	return s.withdrawInvitesWhere(ctx, orgID, userID, func(m domain.Member) bool {
+		return droppedPermissions(rbac.ResolvePermissions(m, roles), perms)
+	})
+}
+
+func (s *Service) withdrawInvitesWhere(ctx context.Context, orgID, userID string, withdraw func(domain.Member) bool) error {
+	invites, err := s.repo.ListInvitesSentBy(ctx, orgID, userID)
+	if err != nil {
+		return fmt.Errorf("withdraw invites: %w", err)
+	}
+	for _, m := range invites {
+		if !withdraw(m) {
+			continue
+		}
+		if err := s.repo.DeleteMember(ctx, m.ID); err != nil {
+			return fmt.Errorf("withdraw invite: %w", err)
+		}
+		if m.InvitedEmail != nil {
+			if err := s.sender.RevokeOrgInvite(ctx, orgID, *m.InvitedEmail); err != nil {
+				return fmt.Errorf("withdraw invite: %w", err)
+			}
+		}
+		s.recordMember(ctx, "member.remove", m, nil)
+	}
+	return nil
+}
+
+// AcceptInvite consumes a single-use invite token and activates the
+// caller's membership in the invite's org. The session's active org is
+// switched to the new membership and permissions are refreshed.
+func (s *Service) AcceptInvite(ctx context.Context, sess core.Session, fullToken string) (domain.Organization, error) {
+	now := s.clock.Now().UTC()
+	row, member, email, err := s.resolveInvite(ctx, fullToken, now)
+	if err != nil {
+		return domain.Organization{}, err
+	}
+	user, err := s.repo.GetUserByID(ctx, sess.UserID)
+	if err != nil {
+		return domain.Organization{}, fmt.Errorf("orgmgmt: accept invite: user: %w", err)
+	}
+	if util.NormalizeEmail(user.Email) != email {
+		return domain.Organization{}, ErrInviteEmailMismatch
+	}
+	return s.activateInvite(ctx, sess, member, row.ID, now)
+}
+
+// activateInvite turns the pending membership into the caller's active one,
+// consumes its invite token, and switches the session to the org.
+func (s *Service) activateInvite(ctx context.Context, sess core.Session, member domain.Member, verificationID string, now time.Time) (domain.Organization, error) {
+	orgID := member.OrgID
+	uid := sess.UserID
+	member.UserID = &uid
+	member.InvitedEmail = nil
+	member.InvitedName = nil
+	member.Status = domain.MemberActive
+	member.UpdatedAt = now
+
+	updated, err := s.repo.UpdateMember(ctx, member)
+	if err != nil {
+		return domain.Organization{}, fmt.Errorf("orgmgmt: accept invite: activate: %w", err)
+	}
+	if err := s.repo.DeleteVerification(ctx, verificationID); err != nil {
+		return domain.Organization{}, fmt.Errorf("orgmgmt: accept invite: delete token: %w", err)
+	}
+
+	perms, err := s.recomputeMemberPerms(ctx, s.repo, orgID, updated)
+	if err != nil {
+		return domain.Organization{}, err
+	}
+	if err := s.sessions.UpdateActiveOrg(ctx, sess.ID, orgID, perms); err != nil {
+		return domain.Organization{}, fmt.Errorf("orgmgmt: accept invite: session: %w", err)
+	}
+
+	org, err := s.repo.GetOrganizationByID(ctx, orgID)
+	if err != nil {
+		return domain.Organization{}, fmt.Errorf("orgmgmt: accept invite: org: %w", err)
+	}
+	s.recordMember(ctx, "member.join", updated, nil)
+	return org, nil
+}
+
+func defaultStringSlice(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}

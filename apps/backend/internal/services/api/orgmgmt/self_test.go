@@ -164,3 +164,148 @@ func TestInvitesCappedPerOrg(t *testing.T) {
 	}
 }
 
+// A withdrawn invite's link must not come back to life when the address is
+// invited again (with new grants), and a declined one leaves no live link
+// that could still sign up an account on an invite-only station.
+func TestWithdrawnInviteLinksDie(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	owner, _ := f.signupUser("a@x.com", "Alice")
+	acme, err := f.svc.CreateOrg(ctx, owner, "Acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.InviteMember(ctx, f.fresh(owner), acme.ID, "bob@x.com", "", time.UTC, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	old := f.sender.lastToken()
+	m, err := f.repo.GetMemberByOrgEmail(ctx, acme.ID, "bob@x.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.RemoveMember(ctx, f.fresh(owner), acme.ID, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.InviteMember(ctx, f.fresh(owner), acme.ID, "bob@x.com", "", time.UTC, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.LookupInvite(ctx, old); !errors.Is(err, ErrInvalidInviteToken) {
+		t.Fatalf("withdrawn link after a re-invite: err = %v, want ErrInvalidInviteToken", err)
+	}
+	if _, err := f.svc.LookupInvite(ctx, f.sender.lastToken()); err != nil {
+		t.Fatalf("new link: %v", err)
+	}
+
+	bob, _ := f.signupUser("bob@x.com", "Bob")
+	invites, _, _, err := f.svc.ListMyInvites(ctx, bob, "", 50)
+	if err != nil || len(invites) != 1 {
+		t.Fatalf("ListMyInvites = %+v, %v", invites, err)
+	}
+	if err := f.svc.DeclineMyInvite(ctx, bob, invites[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	f.repo.mu.Lock()
+	defer f.repo.mu.Unlock()
+	if n := len(f.repo.verifications); n != 0 {
+		t.Fatalf("%d invite links live after decline", n)
+	}
+}
+
+// A member's pending invites go with them, removed or leaving: otherwise they
+// could invite an address of their own and accept it afterwards. Other
+// members' invites stay.
+func TestInvitesWithdrawnWithTheirSender(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	alice, _ := f.signupUser("a@x.com", "Alice")
+	org, err := f.svc.CreateOrg(ctx, alice, "Acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bob := f.addOwner(t, org.ID, "bob")
+	carol := f.addOwner(t, org.ID, "carol")
+	for sess, addr := range map[*core.Session]string{&alice: "keep@x.com", &bob: "bob2@x.com", &carol: "carol2@x.com"} {
+		s := *sess
+		if sess == &alice {
+			s = f.fresh(alice)
+		}
+		if _, err := f.svc.InviteMember(ctx, s, org.ID, addr, "", time.UTC, nil, nil); err != nil {
+			t.Fatalf("invite %s: %v", addr, err)
+		}
+	}
+	if err := f.svc.RemoveMember(ctx, f.fresh(alice), org.ID, "bob-member"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.LeaveOrg(ctx, carol, org.ID); err != nil {
+		t.Fatal(err)
+	}
+	for addr, want := range map[string]int{"keep@x.com": 1, "bob2@x.com": 0, "carol2@x.com": 0} {
+		got := 0
+		for _, m := range f.repo.members {
+			if m.Status == domain.MemberInvited && m.InvitedEmail != nil && *m.InvitedEmail == addr {
+				got++
+			}
+		}
+		if got != want {
+			t.Errorf("%s: %d pending invites, want %d", addr, got, want)
+		}
+	}
+}
+
+// A demoted member's pending invites above their new access are withdrawn,
+// as on removal: otherwise they could invite an address of their own before
+// the demotion and accept it after, getting the old access back. Both ways
+// to demote are covered: editing the member and editing their role.
+func TestInvitesAboveSenderWithdrawnOnDemotion(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	alice, _ := f.signupUser("a@x.com", "Alice")
+	org, err := f.svc.CreateOrg(ctx, alice, "Acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerRole := f.roleID(t, org.ID, "Owner")
+	bob := f.addOwner(t, org.ID, "bob")
+	if _, err := f.svc.InviteMember(ctx, bob, org.ID, "bob-alt@x.com", "", time.UTC, []string{ownerRole}, nil); err != nil {
+		t.Fatalf("bob invites: %v", err)
+	}
+	// Bob's invite of a viewer stays: he still holds that.
+	if _, err := f.svc.InviteMember(ctx, bob, org.ID, "viewer@x.com", "", time.UTC, nil, []string{"tasks.read"}); err != nil {
+		t.Fatalf("bob invites viewer: %v", err)
+	}
+
+	lead, err := f.svc.CreateRole(ctx, f.fresh(alice), org.ID, "Lead", "", []string{"members.manage.invite", "tasks.*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	carolID := "carol"
+	if _, err := f.repo.InsertMember(ctx, domain.Member{ID: "carol-member", OrgID: org.ID, UserID: &carolID,
+		Roles: []string{lead.ID}, Permissions: []string{}, Status: domain.MemberActive}); err != nil {
+		t.Fatal(err)
+	}
+	carol := core.Session{ID: "carol.s", UserID: carolID, ActiveOrgID: org.ID, Permissions: lead.Permissions}
+	if _, err := f.svc.InviteMember(ctx, carol, org.ID, "carol-alt@x.com", "", time.UTC, nil, []string{"tasks.*"}); err != nil {
+		t.Fatalf("carol invites: %v", err)
+	}
+
+	if _, err := f.svc.UpdateMember(ctx, f.fresh(alice), org.ID, "bob-member", nil, []string{"tasks.read"}); err != nil {
+		t.Fatalf("demote bob: %v", err)
+	}
+	if _, err := f.svc.UpdateRole(ctx, f.fresh(alice), org.ID, lead.ID, "Lead", "", []string{"members.manage.invite", "tasks.read"}); err != nil {
+		t.Fatalf("narrow carol's role: %v", err)
+	}
+
+	for addr, want := range map[string]bool{"bob-alt@x.com": false, "viewer@x.com": true, "carol-alt@x.com": false} {
+		_, err := f.repo.GetMemberByOrgEmail(ctx, org.ID, addr)
+		if pending := err == nil; pending != want {
+			t.Errorf("%s pending = %v, want %v", addr, pending, want)
+		}
+	}
+	alt, _ := f.signupUser("bob-alt@x.com", "Bob Alt")
+	invites, _, _, _ := f.svc.ListMyInvites(ctx, alt, "", 50)
+	for _, inv := range invites {
+		if _, err := f.svc.AcceptMyInvite(ctx, alt, inv.ID); err == nil {
+			t.Fatal("bob's alt account joined as owner after bob's demotion")
+		}
+	}
+}

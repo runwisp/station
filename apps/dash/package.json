@@ -1,0 +1,59 @@
+{
+    "name": "@runwisp/dash",
+    "private": true,
+    "version": "0.0.1",
+    "type": "module",
+    "scripts": {
+        "dev": "vite dev",
+        "build": "vite build",
+        "preview": "vite preview",
+        "prepare": "svelte-kit sync || echo ''",
+        "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+        "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+        "format": "prettier --write .",
+        "lint": "prettier --check . && eslint .",
+        "test:e2e": "playwright test",
+        "test:e2e:ui": "playwright test --ui",
+        "gen-api": "openapi-typescript ../backend/api/openapi.yaml -o src/lib/api/schema.ts"
+    },
+    "devDependencies": {
+        "@eslint/compat": "^2.1.1",
+        "@eslint/js": "^10.0.1",
+        "@playwright/test": "^1.64.0",
+        "@sveltejs/adapter-static": "^4.0.0",
+        "@sveltejs/kit": "^3.0.1",
+        "@sveltejs/load-config": "^0.2.2",
+        "@sveltejs/vite-plugin-svelte": "^7.3.1",
+        "@tailwindcss/forms": "^0.5.11",
+        "@tailwindcss/typography": "^0.5.20",
+        "@tailwindcss/vite": "^4.3.3",
+        "@types/node": "^24.19.1",
+        "eslint": "^10.12.0",
+        "eslint-config-prettier": "^10.1.8",
+        "eslint-plugin-sonarjs": "^4.2.2",
+        "eslint-plugin-svelte": "^3.23.0",
+        "globals": "^17.13.0",
+        "openapi-typescript": "^7.13.0",
+        "prettier": "^3.9.9",
+        "prettier-plugin-svelte": "^4.1.1",
+        "prettier-plugin-tailwindcss": "^0.8.1",
+        "svelte": "^5.57.2",
+        "svelte-check": "^4.7.6",
+        "tailwindcss": "^4.3.3",
+        "typescript": "^6.0.3",
+        "typescript-eslint": "^8.71.1",
+        "vite": "^8.3.3"
+    },
+    "dependencies": {
+        "@lucide/svelte": "^1.53.0",
+        "@runwisp/station-common": "workspace:*",
+        "@runwisp/station-ui": "workspace:*",
+        "@runwisp/ui": "https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@1fdcffbb",
+        "marked": "^18.2.0",
+        "openapi-fetch": "^0.17.0"
+    },
+    "imports": {
+        "#lib": "./src/lib/index.js",
+        "#lib/*": "./src/lib/*"
+    }
+}

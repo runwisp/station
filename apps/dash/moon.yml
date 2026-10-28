@@ -1,0 +1,70 @@
+# dash: the Svelte dashboard (SvelteKit + adapter-static).
+#
+# Tasks wrap the package.json scripts via `bun run …` so those stay the single
+# source of the actual commands. System toolchain: moon runs the `bun` on PATH.
+
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+toolchains:
+    default: "system"
+
+# Shared workspace packages, declared so affected detection orders them ahead
+# of dash. (@runwisp/{ui,common} are pinned npm deps, not moon projects.)
+dependsOn:
+    - "station-common"
+    - "station-ui"
+
+fileGroups:
+    sources:
+        - "src/**/*"
+        - "static/**/*"
+        - "svelte.config.js"
+        - "vite.config.ts"
+        - "tsconfig.json"
+        - "package.json"
+
+tasks:
+    dev:
+        command: "bun run dev"
+        preset: "server"
+
+    build:
+        command: "bun run build"
+        inputs:
+            - "@group(sources)"
+        outputs:
+            - "build"
+
+    check:
+        command: "bun run check"
+        inputs:
+            - "@group(sources)"
+
+    lint:
+        command: "bun run lint"
+        inputs:
+            - "@group(sources)"
+
+    preview:
+        command: "bun run preview"
+        preset: "server"
+
+    test-e2e:
+        command: "bun run test:e2e"
+        options:
+            cache: false
+            runInCI: false
+
+    # Regenerate the TS client from the backend's OpenAPI doc. Depends on the Go
+    # emitter so `bunx moon run dash:gen-api` refreshes openapi.yaml first.
+    gen-api:
+        command: "bun run gen-api"
+        deps:
+            - "backend:gen-openapi"
+        inputs:
+            - "/apps/backend/api/openapi.yaml"
+        outputs:
+            - "src/lib/api/schema.ts"
+        options:
+            cache: false
+            runInCI: false
