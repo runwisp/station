@@ -132,3 +132,122 @@ func TestRun_DrainsDueBacklogWithoutSleeping(t *testing.T) {
 		SleepIdle: time.Hour, // would stall the old per-tick sleep loop
 	})
 
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runDone := make(chan struct{})
+	go func() {
+		_ = w.Run(ctx)
+		close(runDone)
+	}()
+
+	// The backlog must drain without a single clock advance.
+	if !waitOpened(factory, len(orgs)) {
+		t.Fatal("backlog not drained, Run is sleeping between claims that returned work")
+	}
+	cancel()
+	clk.Advance(time.Hour) // release the idle sleep so Run observes the cancel
+	select {
+	case <-runDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not exit after cancel")
+	}
+}
+
+// TestRun_NudgeWakesIdleLoop pins the nudge path: with sleepIdle=1h and a
+// fake clock that never advances, Nudge() must pull the loop out of its idle
+// sleep into a fresh Claim. Without the nudge case in Run's select, a fresh
+// enqueue waited out the remainder of sleepIdle (avg ~2.5s at the 5s
+// default) before its dispatch decision.
+func TestRun_NudgeWakesIdleLoop(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	clk := timex.NewFakeAt(now)
+	wake := memstate.NewWakeIndex()
+	_ = wake.Schedule(context.Background(), "org1", now.UnixMilli())
+	factory := &perOrgFactory{}
+	w := New(Deps{
+		Wake:        wake,
+		Concurrency: memstate.NewConcurrencyChecker(nil),
+		Publisher:   fakePublisher{},
+		Repos:       factory,
+		Dispatcher: dispatch.New(dispatch.Deps{
+			Registry:    liveRegistry(),
+			Concurrency: memstate.NewConcurrencyChecker(nil),
+			Publisher:   fakePublisher{},
+			Clock:       clk,
+			Logger:      slog.Default(),
+		}),
+		Cron:      cron.NewEvaluator(),
+		Clock:     clk,
+		Logger:    slog.Default(),
+		SleepIdle: time.Hour, // only a nudge (or cancel) can wake the loop
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runDone := make(chan struct{})
+	go func() {
+		_ = w.Run(ctx)
+		close(runDone)
+	}()
+
+	// The loop processes org1 on entry, then finds nothing due and parks idle.
+	if !waitOpened(factory, 1) {
+		t.Fatal("no initial claim")
+	}
+	time.Sleep(50 * time.Millisecond) // let the loop reach its idle sleep
+
+	_ = wake.Schedule(context.Background(), "org2", now.UnixMilli())
+	w.Nudge()
+	// Nudge woke the loop without any clock advance.
+	if !waitOpened(factory, 2) {
+		t.Fatal("nudge did not wake the idle loop")
+	}
+
+	cancel()
+	select {
+	case <-runDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not exit after cancel")
+	}
+}
+
+// TestTick_ParksWithClaimLease pins the lease handshake: the lease expiry
+// returned by Claim must be the CAS expectation passed to Park (Park writes
+// nothing otherwise), so the org leaves its lease for its next wake.
+func TestTick_ParksWithClaimLease(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	clk := timex.NewFakeAt(now)
+	execs := &memExecs{rows: map[string]domain.Execution{}}
+	bundle := OrgRepos{
+		Schedules:  &memSchedules{},
+		Tasks:      &memTasks{},
+		Runners:    &memRunners{},
+		Executions: execs,
+		Triggers:   &memTriggers{},
+		Inserter:   &memInserter{execs: execs},
+	}
+	wake := memstate.NewWakeIndex()
+	_ = wake.Schedule(context.Background(), "org1", now.UnixMilli())
+	w := New(Deps{
+		Wake:        wake,
+		Concurrency: memstate.NewConcurrencyChecker(nil),
+		Publisher:   fakePublisher{},
+		Repos:       &memFactory{bundle: bundle},
+		Dispatcher: dispatch.New(dispatch.Deps{
+			Registry:    liveRegistry(),
+			Concurrency: memstate.NewConcurrencyChecker(nil),
+			Publisher:   fakePublisher{},
+			Clock:       clk,
+			Logger:      slog.Default(),
+		}),
+		Cron:   cron.NewEvaluator(),
+		Clock:  clk,
+		Logger: slog.Default(),
+	})
+	if n := w.tick(context.Background()); n != 1 {
+		t.Fatalf("tick claimed %d orgs, want 1", n)
+	}
+	if at, _ := wake.Score("org1"); at != now.Add(FarFutureWake).UnixMilli() {
+		t.Errorf("org1 score = %d, want it parked at its next wake %d", at, now.Add(FarFutureWake).UnixMilli())
+	}
+}

@@ -197,3 +197,116 @@ func TestDispatchPendings_OfflineBacklogBulkDefersWithoutPerRowWork(t *testing.T
 	}
 }
 
+func TestProcessOrg_QueueCapStopsBacklogGrowth(t *testing.T) {
+	// Offline-runner regression: a due schedule whose task already has
+	// maxQueueSize pending rows must NOT insert another one when
+	// concurrencyBehavior=queue (the default). Without the cap a 5-min cron
+	// against an offline runner grows the backlog unboundedly.
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	clk := timex.NewFakeAt(now)
+	one := 1
+	scheds := &memSchedules{
+		due: []domain.Schedule{
+			{ID: "s1", TaskID: "task1", Cron: "*/5 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: &now},
+		},
+	}
+	tasks := &memTasks{tasks: map[string]domain.Task{
+		"task1": {ID: "task1", RunnerID: "r1", Enabled: true, MaxQueueSize: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue},
+	}}
+	runners := &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1", Enabled: true}}}
+	execs := &memExecs{pendingCount: 1} // queue already at capacity
+	bundle := OrgRepos{
+		Schedules:  scheds,
+		Tasks:      tasks,
+		Runners:    runners,
+		Executions: execs,
+		Triggers:   &memTriggers{},
+		Inserter:   &memInserter{execs: execs},
+	}
+	disp := dispatch.New(dispatch.Deps{
+		Registry:    liveRegistry(), // runner offline
+		Concurrency: memstate.NewConcurrencyChecker(nil),
+		Publisher:   fakePublisher{},
+		Clock:       clk,
+		Logger:      slog.Default(),
+	})
+	w := New(Deps{
+		Wake:        memstate.NewWakeIndex(),
+		Concurrency: memstate.NewConcurrencyChecker(nil),
+		Publisher:   fakePublisher{},
+		Repos:       &memFactory{bundle: bundle},
+		Dispatcher:  disp,
+		Cron:        cron.NewEvaluator(),
+		Clock:       clk,
+		Logger:      slog.Default(),
+	})
+	if _, err := w.processOrg(context.Background(), "org1"); err != nil {
+		t.Fatalf("ProcessOrg: %v", err)
+	}
+	if len(execs.insertedNew) != 0 {
+		t.Errorf("queue at cap must drop the new execution, inserted %d", len(execs.insertedNew))
+	}
+	// The schedule still advances so the broken state doesn't busy-loop.
+	if got := scheds.saved["s1"]; got.IsZero() || !got.After(now) {
+		t.Errorf("next_run_at not advanced: %v", got)
+	}
+}
+
+// TestProcessOrg_QueuedRowDispatchesAfterSiblingTerminal: a row queued behind
+// a running sibling must not sit out QueueFallback once the sibling's
+// terminal frees the slot: the terminal rewinds it and the next cycle
+// dispatches it.
+func TestProcessOrg_QueuedRowDispatchesAfterSiblingTerminal(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	clk := timex.NewFakeAt(now)
+	queuedAt := now.Add(-time.Minute)
+	execs := &memExecs{
+		expired: []domain.Execution{
+			{ID: "x1", TaskID: "task1", RunnerID: "r1", Status: domain.ExecutionStatusRunning},
+		},
+		queued: []domain.Execution{
+			{ID: "x2", TaskID: "task1", RunnerID: "r1", Status: domain.ExecutionStatusPending, QueuedAt: &queuedAt},
+		},
+	}
+	w := newSweepWorker(clk, execs, []domain.RunnerConnection{{ID: "c1"}})
+
+	next, err := w.processOrg(context.Background(), "org1")
+	if err != nil {
+		t.Fatalf("ProcessOrg #1: %v", err)
+	}
+	if len(execs.terminal) != 1 || len(execs.dispatched) != 0 {
+		t.Fatalf("cycle 1: terminal=%v dispatched=%v", execs.terminal, execs.dispatched)
+	}
+	if len(execs.queued) != 0 {
+		t.Fatalf("sibling terminal did not rewind the queued row: %v", execs.queued)
+	}
+
+	execs.expired = nil
+	clk.Set(next)
+	if _, err := w.processOrg(context.Background(), "org1"); err != nil {
+		t.Fatalf("ProcessOrg #2: %v", err)
+	}
+	if len(execs.dispatched) != 1 || execs.dispatched[0] != "x2" {
+		t.Errorf("cycle 2 dispatched=%v want [x2]", execs.dispatched)
+	}
+}
+
+// TestProcessOrg_HeldSlotCapsPark: an org whose concurrency slots are held by
+// a run with no deadline must not park past HeldSlotRewake, or the counters'
+// TTL lapses mid-run (nothing else refreshes them) and the limit over-admits.
+func TestProcessOrg_HeldSlotCapsPark(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	execs := &memExecs{}
+	w := newSweepWorker(timex.NewFakeAt(now), execs, nil)
+
+	next, err := w.processOrg(context.Background(), "org1")
+	if err != nil || !next.Equal(now.Add(FarFutureWake)) {
+		t.Fatalf("idle: got %v, %v; want %v", next, err, now.Add(FarFutureWake))
+	}
+
+	execs.activeRunners = map[string]int{"r1": 1}
+	next, err = w.processOrg(context.Background(), "org1")
+	if err != nil || !next.Equal(now.Add(HeldSlotRewake)) {
+		t.Fatalf("held: got %v, %v; want %v", next, err, now.Add(HeldSlotRewake))
+	}
+}

@@ -233,3 +233,89 @@ func TestHandler_TerminalUpdateWaitsForTail(t *testing.T) {
 	}
 }
 
+func TestHandler_AlreadyTerminalGuardSkipsListen(t *testing.T) {
+	pub := &recPublisher{}
+	h := NewHandler(HandlerDeps{
+		Broker:    &stubBroker{ch: make(chan msg.ExecutionLogEvent, 1)},
+		Publisher: pub,
+		Status:    &stubStatus{status: domain.ExecutionStatusOK},
+	})
+	h.keepalive = time.Hour
+	sess := session("org-1", []string{"logs.read"})
+	srv := newServer(h, map[string]core.Session{sess.ID: sess})
+	tsrv := httptest.NewServer(srv)
+	defer tsrv.Close()
+
+	req, _ := http.NewRequest(http.MethodGet, tsrv.URL+"/api/v1/orgs/org-1/runners/rnr-1/runs/exe-1/logs/stream", nil)
+	req.AddCookie(&http.Cookie{Name: "runwisp_session", Value: sess.ID})
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("Do: %v", err)
+	}
+	defer resp.Body.Close()
+
+	frames := readSSEEvents(t, resp.Body, 1)
+	if len(frames) != 1 || !frames[0].Final {
+		t.Fatalf("frames=%+v", frames)
+	}
+
+	// No listen (and therefore no stop) should ever reach Hub.
+	for _, c := range pub.snapshot() {
+		if c.topic == msg.TopicLogListen("org-1", "rnr-1") {
+			t.Errorf("unexpected log.listen publish for terminal run")
+		}
+	}
+}
+
+func TestHandler_PublishesLogStopOnClientDisconnect(t *testing.T) {
+	ch := make(chan msg.ExecutionLogEvent, 1)
+	pub := &recPublisher{}
+	h := NewHandler(HandlerDeps{
+		Broker:    &stubBroker{ch: ch},
+		Publisher: pub,
+	})
+	h.keepalive = time.Hour
+	sess := session("org-1", []string{"logs.read"})
+	srv := newServer(h, map[string]core.Session{sess.ID: sess})
+	tsrv := httptest.NewServer(srv)
+	defer tsrv.Close()
+
+	// Push one line so the handler proves it's in the live loop,
+	// then cancel the request to simulate the client closing the tab.
+	ctx, cancel := context.WithCancel(context.Background())
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet,
+		tsrv.URL+"/api/v1/orgs/org-1/runners/rnr-1/runs/exe-1/logs/stream", nil)
+	req.AddCookie(&http.Cookie{Name: "runwisp_session", Value: sess.ID})
+
+	go func() {
+		ch <- logEvent("exe-1", 0, "stdout", "live")
+	}()
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("Do: %v", err)
+	}
+	frames := readSSEEvents(t, resp.Body, 1)
+	if len(frames) != 1 || len(frames[0].Lines) != 1 || frames[0].Lines[0].Text != "live" {
+		t.Fatalf("frames=%+v", frames)
+	}
+	cancel()
+	_ = resp.Body.Close()
+
+	// Wait for the server-side defer to fire. Poll briefly so the assertion
+	// is deterministic without sleeping for a fixed duration.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if len(pub.snapshot()) >= 2 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	calls := pub.snapshot()
+	if len(calls) < 2 {
+		t.Fatalf("want at least 2 publishes after disconnect, got %d", len(calls))
+	}
+	if calls[len(calls)-1].topic != msg.TopicLogStop("org-1", "rnr-1") {
+		t.Errorf("last publish = %q, want log.stop", calls[len(calls)-1].topic)
+	}
+}
