@@ -189,3 +189,148 @@ func TestInviteAndAcceptFlow(t *testing.T) {
 		t.Fatal("Developer role missing")
 	}
 
+	link, err := f.svc.InviteMember(context.Background(), f.fresh(owner), org.ID, "Bob@X.com", " Bob B ", time.UTC, []string{devID}, nil)
+	if err != nil {
+		t.Fatalf("InviteMember: %v", err)
+	}
+	pending, err := f.repo.GetMemberByOrgEmail(context.Background(), org.ID, "bob@x.com")
+	if err != nil || pending.InvitedName == nil || *pending.InvitedName != "Bob B" {
+		t.Fatalf("invited name not persisted: %+v, err %v", pending, err)
+	}
+	token := f.sender.lastToken()
+	if token == "" {
+		t.Fatal("no token captured")
+	}
+	// SMTP is off in the fixture, so the invite succeeds and hands back the link.
+	if want := "https://dash.local/invite/" + token; link != want {
+		t.Errorf("invite link = %q, want %q", link, want)
+	}
+
+	info, err := f.svc.LookupInvite(context.Background(), token)
+	if err != nil || info.OrgName != "Acme" || info.Email != "bob@x.com" || info.HasAccount {
+		t.Fatalf("LookupInvite before signup = %+v, err %v", info, err)
+	}
+	if info.InvitedBy != "Alice" || info.RoleName != "Developer" {
+		t.Errorf("LookupInvite inviter/role = %q/%q, want Alice/Developer", info.InvitedBy, info.RoleName)
+	}
+	if counts, err := f.svc.RoleMemberCounts(context.Background(), org.ID, devID); err != nil || counts[devID] != (RoleHolders{Members: 1, Invited: 1}) {
+		t.Errorf("Developer holders while invited = %+v, err %v", counts[devID], err)
+	}
+
+	// User B signs up and accepts.
+	bobSess, _ := f.signupUser("bob@x.com", "Bob")
+	if info, _ := f.svc.LookupInvite(context.Background(), token); !info.HasAccount {
+		t.Error("LookupInvite after signup: HasAccount = false")
+	}
+	joined, err := f.svc.AcceptInvite(context.Background(), bobSess, token)
+	if err != nil {
+		t.Fatalf("AcceptInvite: %v", err)
+	}
+	if _, err := f.svc.LookupInvite(context.Background(), token); !errors.Is(err, ErrInvalidInviteToken) {
+		t.Errorf("LookupInvite of a used token: err = %v, want ErrInvalidInviteToken", err)
+	}
+	if joined.ID != org.ID {
+		t.Errorf("joined org = %q, want %q", joined.ID, org.ID)
+	}
+
+	// Bob is now an active member with the developer role.
+	bobMember, err := f.repo.GetMemberByOrgUser(context.Background(), org.ID, bobSess.UserID)
+	if err != nil {
+		t.Fatalf("Bob member missing: %v", err)
+	}
+	if bobMember.Status != domain.MemberActive {
+		t.Errorf("status = %q, want active", bobMember.Status)
+	}
+	if len(bobMember.Roles) != 1 || bobMember.Roles[0] != devID {
+		t.Errorf("roles = %v, want [%q]", bobMember.Roles, devID)
+	}
+
+	// Session reflects perms (tasks.* + runners.*).
+	updated := f.sessions.byID[bobSess.ID]
+	if updated.ActiveOrgID != org.ID {
+		t.Errorf("Bob's active org = %q", updated.ActiveOrgID)
+	}
+	got := strings.Join(updated.Permissions, ",")
+	if !strings.Contains(got, "tasks.*") || !strings.Contains(got, "runners.*") {
+		t.Errorf("Bob perms missing dev perms: %s", got)
+	}
+}
+
+func TestInviteEmailedReturnsNoLink(t *testing.T) {
+	f := newFixture(t)
+	f.sender.emailed = true
+	owner, _ := f.signupUser("a@x.com", "Alice")
+	org, err := f.svc.CreateOrg(context.Background(), owner, "Acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := f.svc.InviteMember(context.Background(), f.fresh(owner), org.ID, "bob@x.com", "", time.UTC, nil, nil)
+	if err != nil {
+		t.Fatalf("InviteMember: %v", err)
+	}
+	if link != "" {
+		t.Errorf("link = %q, want empty when the email was sent", link)
+	}
+}
+
+// TestCreatorIsAnOrdinaryOwner: with another owner present, the org's
+// creator can be demoted and removed like any member, and LastOwner moves to
+// whoever is left.
+func TestCreatorIsAnOrdinaryOwner(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	alice, _ := f.signupUser("a@x.com", "Alice")
+	org, _ := f.svc.CreateOrg(ctx, alice, "Acme")
+	bob := f.addOwner(t, org.ID, "bob")
+	aliceMember, _ := f.repo.GetMemberByOrgUser(ctx, org.ID, alice.UserID)
+
+	members, _, _, _ := f.svc.ListMembers(ctx, org.ID, domain.MemberListFilter{Limit: 50})
+	for _, m := range members {
+		if m.LastOwner {
+			t.Errorf("member %s LastOwner with two owners", m.Member.ID)
+		}
+	}
+	if _, err := f.svc.UpdateMember(ctx, bob, org.ID, aliceMember.ID, nil, []string{"tasks.read"}); err != nil {
+		t.Fatalf("demoting the creator: %v", err)
+	}
+	if err := f.svc.RemoveMember(ctx, bob, org.ID, aliceMember.ID); err != nil {
+		t.Fatalf("removing the creator: %v", err)
+	}
+	if m, _ := f.svc.GetMember(ctx, org.ID, "bob-member"); !m.LastOwner {
+		t.Error("bob is the only owner left but not LastOwner")
+	}
+}
+
+// Two orgs may share a display name: the second keeps it verbatim and only
+// its id is suffixed.
+func TestCreateOrgKeepsDuplicateNameVerbatim(t *testing.T) {
+	f := newFixture(t)
+	alice, _ := f.signupUser("a@x.com", "Alice")
+	bob, _ := f.signupUser("b@x.com", "Bob")
+	first, err := f.svc.CreateOrg(context.Background(), alice, "Ops")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := f.svc.CreateOrg(context.Background(), bob, "Ops")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Name != "Ops" || second.Name != "Ops" || first.ID == second.ID {
+		t.Errorf("orgs = %q/%q, %q/%q; want both named Ops with distinct ids", first.ID, first.Name, second.ID, second.Name)
+	}
+}
+
+// MyMember finds the caller's own row and nobody else's.
+func TestMyMember(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	alice, _ := f.signupUser("a@x.com", "Alice")
+	org, _ := f.svc.CreateOrg(ctx, alice, "Acme")
+	m, err := f.svc.MyMember(ctx, org.ID, alice.UserID)
+	if err != nil || m.Member.UserID == nil || *m.Member.UserID != alice.UserID || !m.LastOwner {
+		t.Fatalf("MyMember = %+v, %v", m, err)
+	}
+	if _, err := f.svc.MyMember(ctx, org.ID, "stranger"); !errors.Is(err, ErrMemberNotFound) {
+		t.Errorf("stranger err = %v, want ErrMemberNotFound", err)
+	}
+}
