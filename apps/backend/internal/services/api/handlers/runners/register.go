@@ -1,0 +1,185 @@
+package runnershandlers
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/runwisp/station-backend/internal/auth/middleware"
+	"github.com/runwisp/station-backend/internal/core"
+	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	runshandlers "github.com/runwisp/station-backend/internal/services/api/handlers/runs"
+	"github.com/runwisp/station-backend/internal/services/api/runnermgmt"
+)
+
+// Deps is the bundle of collaborators every handler in this package needs.
+type Deps struct {
+	Service *runnermgmt.Service
+	// Registry resolves whether a pending execution's runner is live right now
+	// so the execution DTO can carry runnerOnline (offline-wait vs queued).
+	// Read-only live-registry lookup, cached per runner per response; nil is safe.
+	Registry core.LiveConnectionLister
+	// Requester asks Hub to send agent:restart / agent:upgrade to the runner's
+	// daemons and waits for their results. nil answers 503 (gen-openapi).
+	Requester core.Requester
+	Logger    *slog.Logger
+}
+
+// Register mounts every /api/v1/orgs/{orgId}/runners operation on api.
+func Register(api huma.API, deps Deps) {
+	registerList(api, deps)
+	registerCreate(api, deps)
+	registerGet(api, deps)
+	registerUpdate(api, deps)
+	registerDelete(api, deps)
+	registerRestart(api, deps)
+	registerUpgrade(api, deps)
+	registerListConnections(api, deps)
+	registerListLiveConnections(api, deps)
+	registerGetSystemStats(api, deps)
+	registerListRuns(api, deps)
+}
+
+func registerList(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "runners-list",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/orgs/{orgId}/runners",
+		Summary:     "List runners",
+		Tags:        []string{"runners"},
+		Metadata: map[string]any{
+			middleware.MetaPermissions: []string{"runners.read"},
+		},
+	}, func(ctx context.Context, in *ListRunnersInput) (*ListRunnersOutput, error) {
+		f := domain.RunnerListFilter{Q: in.Q, Status: in.Status, Limit: in.Limit}
+		if in.After != "" {
+			if err := pagecursor.Decode(in.After, runnerListSort, &f.After); err != nil {
+				return nil, huma.Error400BadRequest("invalid cursor")
+			}
+		}
+		runners, more, total, err := deps.Service.ListRunners(ctx, in.OrgID, f)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		ids := make([]string, len(runners))
+		for i, r := range runners {
+			ids[i] = r.ID
+		}
+		stats, err := deps.Service.NewestSystemStats(ctx, in.OrgID, ids)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		out := &ListRunnersOutput{}
+		out.Body.Runners = make([]RunnerListItemDTO, len(runners))
+		for i, r := range runners {
+			item := RunnerListItemDTO{RunnerDTO: toRunnerDTO(r), TaskCount: r.TaskCount, QueuedRuns: r.QueuedCount}
+			if st, ok := stats[r.ID]; ok {
+				dto := toSystemStatsDTO(st)
+				item.System = &dto
+			}
+			conns, err := deps.Service.ListLiveConnections(ctx, in.OrgID, r.ID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			item.setLive(conns)
+			out.Body.Runners[i] = item
+		}
+		if more {
+			out.Body.NextCursor = pagecursor.Encode(runnerListSort, runners[len(runners)-1].ID)
+		}
+		if total != nil {
+			out.Body.SetTotal(*total)
+		}
+		return out, nil
+	})
+}
+
+// connectionListSort names the connection list's order in its cursors.
+const connectionListSort = "connected.desc"
+
+// runnerListSort names the runner list's one order in its cursors.
+const runnerListSort = "id"
+
+func registerCreate(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "runners-create",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/orgs/{orgId}/runners",
+		Summary:     "Create runner",
+		Tags:        []string{"runners"},
+		Metadata: map[string]any{
+			middleware.MetaPermissions: []string{"runners.manage.create"},
+		},
+	}, func(ctx context.Context, in *CreateRunnerInput) (*CreateRunnerOutput, error) {
+		input := runnermgmt.CreateRunnerInput{
+			ID:               in.Body.ID,
+			ConcurrencyLimit: in.Body.ConcurrencyLimit,
+			Enabled:          in.Body.Enabled,
+		}
+		r, err := deps.Service.CreateRunner(ctx, in.OrgID, input)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		out := &CreateRunnerOutput{}
+		out.Body.Runner = toRunnerDTO(r)
+		return out, nil
+	})
+}
+
+func registerGet(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "runners-get",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/orgs/{orgId}/runners/{runnerId}",
+		Summary:     "Get runner",
+		Tags:        []string{"runners"},
+		Metadata: map[string]any{
+			middleware.MetaPermissions: []string{"runners.read"},
+		},
+	}, func(ctx context.Context, in *RunnerPathInput) (*GetRunnerOutput, error) {
+		r, err := deps.Service.GetRunner(ctx, in.OrgID, in.RunnerID)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		counts, err := deps.Service.TaskCounts(ctx, in.OrgID, in.RunnerID)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		out := &GetRunnerOutput{}
+		out.Body.Runner = toRunnerDTO(r)
+		out.Body.Tasks = RunnerTasksDTO(counts)
+		return out, nil
+	})
+}
+
+func registerUpdate(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "runners-update",
+		Method:      http.MethodPatch,
+		Path:        "/api/v1/orgs/{orgId}/runners/{runnerId}",
+		Summary:     "Update runner",
+		Tags:        []string{"runners"},
+		Metadata: map[string]any{
+			middleware.MetaPermissions: []string{"runners.manage.edit"},
+		},
+	}, func(ctx context.Context, in *UpdateRunnerInput) (*UpdateRunnerOutput, error) {
+		patch := runnermgmt.UpdateRunnerInput{
+			Enabled:               in.Body.Enabled,
+			ConcurrencyLimit:      in.Body.ConcurrencyLimit,
+			ClearConcurrencyLimit: slices.Contains(in.Body.Clear, "concurrencyLimit"),
+		}
+		r, err := deps.Service.UpdateRunner(ctx, in.OrgID, in.RunnerID, patch)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		out := &UpdateRunnerOutput{}
+		out.Body.Runner = toRunnerDTO(r)
+		return out, nil
+	})
+}
+

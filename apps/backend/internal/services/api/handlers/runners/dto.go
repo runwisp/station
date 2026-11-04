@@ -273,3 +273,94 @@ type LiveConnectionDTO struct {
 	Restart BackendCapabilityDTO `json:"restart"`
 }
 
+func toLiveConnectionDTO(c domain.RunnerConnection) LiveConnectionDTO {
+	return LiveConnectionDTO{
+		RunnerID:      c.RunnerID,
+		ConnectionID:  c.ID,
+		AgentVersion:  c.AgentVersion,
+		ConnectedAt:   c.ConnectedAt,
+		LastHeartbeat: c.LastHeartbeat,
+		Restart:       connRestart(c),
+	}
+}
+
+// connRestart is whether agent:restart reaches this daemon, and why not.
+func connRestart(c domain.RunnerConnection) BackendCapabilityDTO {
+	if ok, reason := c.Feature(domain.FeatureAgentRestart); !ok {
+		return BackendCapabilityDTO{Reason: &reason}
+	}
+	return BackendCapabilityDTO{Available: true}
+}
+
+// ListLiveConnectionsOutput returns the live connections for a runner.
+type ListLiveConnectionsOutput struct {
+	Body struct {
+		Connections []LiveConnectionDTO `json:"connections"`
+	}
+}
+
+// SystemStatsDTO is one daemon's latest heartbeat-reported host snapshot.
+// connectionId and fingerprint name the daemon (its live connection, and its
+// identity across reconnects), host is its hostname and instanceName its
+// `[daemon] name` label (empty when unset). The other fields reflect the
+// instant the daemon built the heartbeat; reportedAt is when station recorded
+// it, the freshness anchor for "as of Xs ago".
+type SystemStatsDTO struct {
+	ConnectionID string    `json:"connectionId"`
+	Fingerprint  string    `json:"fingerprint"`
+	InstanceName string    `json:"instanceName"`
+	CPUUsage     float64   `json:"cpuUsage"`
+	MemUsage     float64   `json:"memUsage"`
+	MemTotal     int64     `json:"memTotal"`
+	MemUsed      int64     `json:"memUsed"`
+	CPUCores     int       `json:"cpuCores"`
+	Uptime       string    `json:"uptime"`
+	Version      string    `json:"version"`
+	Host         string    `json:"host"`
+	OS           string    `json:"os"`
+	Arch         string    `json:"arch"`
+	ReportedAt   time.Time `json:"reportedAt"`
+}
+
+func toSystemStatsDTO(s domain.SystemStats) SystemStatsDTO {
+	return SystemStatsDTO{
+		ConnectionID: s.ConnectionID,
+		Fingerprint:  s.Fingerprint,
+		InstanceName: s.InstanceName,
+		CPUUsage:     s.CPUUsage,
+		MemUsage:     s.MemUsage,
+		MemTotal:     s.MemTotal,
+		MemUsed:      s.MemUsed,
+		CPUCores:     s.CPUCores,
+		Uptime:       s.Uptime,
+		Version:      s.Version,
+		Host:         s.Host,
+		OS:           s.OS,
+		Arch:         s.Arch,
+		ReportedAt:   s.ReportedAt,
+	}
+}
+
+// GetSystemStatsOutput returns the latest live system snapshot of each of the
+// runner's connected daemons, newest connection first. An empty list means no
+// snapshot is on hand: the runner is offline (snapshots go with their
+// connection) or its daemons are too old to report stats. The dashboard
+// renders "no metrics" in that case.
+type GetSystemStatsOutput struct {
+	Body struct {
+		Daemons []SystemStatsDTO `json:"daemons"`
+	}
+}
+
+// ListRunsInput is RunnerPathInput plus the run list's paging, filters and
+// sort.
+type ListRunsInput struct {
+	OrgID    string `path:"orgId"`
+	RunnerID string `path:"runnerId"`
+	runshandlers.RunListParams
+}
+
+// ListRunsOutput is one page of the runner's runs.
+type ListRunsOutput struct {
+	Body runshandlers.RunListPage
+}
