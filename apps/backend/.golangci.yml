@@ -1,0 +1,67 @@
+# apps/backend/.golangci.yml
+#
+# depguard rules enforce the "Hard rules" from AGENTS.md. Other linters are
+# the standard golangci-lint defaults minus errcheck.
+
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: none
+  enable:
+    - depguard
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+
+  settings:
+    staticcheck:
+      # v2 folds gosimple/stylecheck/quickfix into staticcheck. QF1008 wants
+      # promoted-field selectors shortened (sd.Daemon.closed -> sd.closed),
+      # which reads worse where the composition is the point.
+      checks: ["all", "-ST1000", "-ST1003", "-ST1016", "-ST1020", "-ST1021", "-ST1022", "-QF1008"]
+    depguard:
+      rules:
+        # Rule 1 + 4: HTTP/WS transport packages cannot import internal/db.
+        # They MUST go through domain interfaces in internal/core.
+        transport-no-db:
+          list-mode: lax
+          files:
+            - "**/internal/services/api/handlers/**"
+            - "**/internal/services/api/sse/**"
+            - "**/internal/services/hub/wsserver/**"
+            - "**/internal/services/hub/router/**"
+            - "**/internal/services/hub/forwarder/**"
+          deny:
+            - pkg: github.com/runwisp/station-backend/internal/db
+              desc: "Transport must use internal/core domain interfaces, not internal/db"
+
+        # Rule 2: Business packages must not import HTTP/WS transport libraries.
+        scheduler-no-transport:
+          list-mode: lax
+          files:
+            - "**/internal/services/scheduler/**"
+          deny:
+            - pkg: net/http
+              desc: "Business packages must not import HTTP transport"
+            - pkg: github.com/coder/websocket
+              desc: "Business packages must not import WS transport"
+            - pkg: github.com/danielgtaylor/huma/v2
+              desc: "Business packages must not import the HTTP framework"
+
+        # Rule 3: Cross-module imports forbidden: contracts go through
+        # internal/msg. Applies to internal/services/*; internal/app and cmd/
+        # wire all three.
+        api-no-cross-module:
+          list-mode: lax
+          files:
+            - "**/internal/services/api/**"
+          deny:
+            - pkg: github.com/runwisp/station-backend/internal/services/scheduler
+              desc: "Cross-module imports forbidden; contracts live in internal/msg"
+            - pkg: github.com/runwisp/station-backend/internal/services/hub
+              desc: "Cross-module imports forbidden; contracts live in internal/msg"
+

@@ -257,6 +257,34 @@ type queueConsumer struct {
 	filterTokens []string
 }
 
+// Run drains matching messages until ctx is done. It claims in batches, acks on
+// success, drops after MaxDeliver, and re-queues otherwise, then sleeps on its
+// own doorbell, plus a timer only while a nak'd entry is parked for AckWait.
+func (c *queueConsumer) Run(ctx context.Context, handler core.QueueHandler) error {
+	// Registered before the first drain, so a publish racing the drain still
+	// leaves the bell rung for the wait below.
+	bell := c.q.addBell(c.filterTokens)
+	defer c.q.removeBell(bell)
+	for {
+		if ctx.Err() != nil {
+			return nil
+		}
+		if c.drainOnce(ctx, handler) > 0 {
+			continue // more may be queued; drain until a claim comes back empty
+		}
+		var retry <-chan time.Time // nil (blocks forever) unless a nak is parked
+		if wait, ok := c.q.nextVisible(c.filterTokens); ok {
+			retry = time.After(wait) // collectable once abandoned (Go 1.23+)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-bell.ch:
+		case <-retry:
+		}
+	}
+}
+
 // drainOnce claims one batch and processes it, returning how many it handled.
 func (c *queueConsumer) drainOnce(ctx context.Context, handler core.QueueHandler) int {
 	batch := c.q.claim(c.filterTokens, c.cfg.Batch)

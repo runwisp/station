@@ -51,6 +51,15 @@ func (m *memExecs) MarkExecutionRedispatched(_ context.Context, id, _ string, _ 
 	return 1, nil
 }
 
+func (m *memExecs) MarkExecutionTerminalIfActive(_ context.Context, id string, status domain.ExecutionStatus, _ *time.Time, _ *int, _ *domain.EndReason, _ *string, _ *int64, _ domain.TerminalReport, _ time.Time) (int64, error) {
+	m.terminal = append(m.terminal, id)
+	if m.terminalKinds == nil {
+		m.terminalKinds = map[string]domain.ExecutionStatus{}
+	}
+	m.terminalKinds[id] = status
+	return 1, nil
+}
+
 func (m *memExecs) InsertExecutionEvent(_ context.Context, ev domain.ExecutionEvent) error {
 	m.events = append(m.events, ev)
 	return nil

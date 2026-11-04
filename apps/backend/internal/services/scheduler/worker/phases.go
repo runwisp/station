@@ -36,6 +36,10 @@ func (w *Worker) syncConcurrency(ctx context.Context, orgID string, bundle OrgRe
 	return held, w.concurrency.Sync(ctx, orgID, runners, tasks)
 }
 
+func (w *Worker) nextWake(ctx context.Context, bundle OrgRepos, now, reconcileAt time.Time) (time.Time, error) {
+	return EarliestWake(ctx, bundle, now, reconcileAt, w.logger)
+}
+
 // EarliestWake computes an org's next wake instant from its wake candidates,
 // or FarFutureWake when it has none. It is exported as the single source of
 // truth for which deadlines count, so any caller computing an org's wake agrees
