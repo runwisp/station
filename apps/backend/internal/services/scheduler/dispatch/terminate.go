@@ -11,6 +11,38 @@ import (
 	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
 )
 
+// terminate is concurrencyBehavior=terminate for a pending row that found no
+// free slot: the newer run replaces the older one. It asks the runner to stop
+// the task's oldest active sibling on that runner (terminalize.RequestStop:
+// stopping + the stop cmd, sized by the task's gracefulStop), unless one of
+// them is already stopping, and parks the row like the queue behavior. The
+// sibling's terminal releases the slot and rewinds the parked row
+// (RewindQueuedByRunner), so it dispatches then; the stopping row's deadline
+// and the row's own fallback are the worker's next wake, never a tight loop.
+//
+// Nothing of this task to stop (the runner's shared limit is full with other
+// tasks' runs) leaves the row parked until a slot frees, as queue would.
+func (d *Dispatcher) terminate(ctx context.Context, repo ExecutionRepo, orgID string, exec domain.Execution, task domain.Task, runner domain.Runner, now time.Time) (Decision, error) {
+	sibling, err := repo.TerminateCandidateByRunnerTask(ctx, runner.ID, task.ID)
+	switch {
+	case errors.Is(err, core.ErrNotFound):
+	case err != nil:
+		return DecisionDeferQueue, fmt.Errorf("dispatch: terminate candidate: %w", err)
+	case sibling.Status == domain.ExecutionStatusStopping:
+		// A stop is already in flight; its terminal frees the slot.
+	default:
+		_, won, err := d.terminalizer.RequestStop(ctx, repo, orgID, sibling, task.GracefulStop, string(domain.EndReasonConcurrencyLimit))
+		if err != nil {
+			return DecisionDeferQueue, fmt.Errorf("dispatch: stop sibling: %w", err)
+		}
+		if won {
+			d.logger.Info("concurrency terminate: stopping the oldest run for a new one",
+				"orgId", orgID, "taskId", task.ID, "stoppedExecutionId", sibling.ID, "executionId", exec.ID)
+		}
+	}
+	return d.parkQueued(ctx, repo, exec, now)
+}
+
 // parkQueued waits a pending row for a concurrency slot (queue, and terminate
 // while its sibling stops): dispatch_after moves out by QueueFallback and
 // queued_at marks it for RewindQueuedByRunner. Must NOT bump
