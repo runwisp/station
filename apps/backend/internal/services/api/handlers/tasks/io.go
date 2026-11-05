@@ -1,0 +1,117 @@
+package taskshandlers
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	runshandlers "github.com/runwisp/station-backend/internal/services/api/handlers/runs"
+)
+
+// ListTasksInput captures /orgs/{orgId}/tasks.
+type ListTasksInput struct {
+	OrgID string `path:"orgId"`
+	pagecursor.Params
+	Sort     string `query:"sort" enum:"group,name,failing" default:"group" doc:"group: grouped tasks first, by group then name; name: by name; failing: tasks whose newest run failed first, then by name (needs runnerId, ascending only)"`
+	Dir      string `query:"dir" enum:"asc,desc" default:"asc"`
+	Q        string `query:"q" maxLength:"200" doc:"case-insensitive substring of the task's name, runner, group or id"`
+	RunnerID string `query:"runnerId" doc:"only tasks of this runner"`
+	Group    string `query:"group" maxLength:"100" doc:"only tasks in this group"`
+	Deleted  bool   `query:"deleted" doc:"list only trashed tasks (dropped from their runner's runwisp.toml) instead of live ones"`
+}
+
+// ListTasksOutput is one page of the task list.
+type ListTasksOutput struct {
+	Body struct {
+		Tasks []TaskListItemDTO `json:"tasks"`
+		pagecursor.Page
+	}
+}
+
+// ListUpcomingInput asks for the org's soonest scheduled fires.
+type ListUpcomingInput struct {
+	OrgID string `path:"orgId"`
+	Limit int    `query:"limit" minimum:"1" maximum:"20" default:"5"`
+}
+
+// UpcomingRunDTO is one scheduled fire of an enabled task.
+type UpcomingRunDTO struct {
+	TaskID      string    `json:"taskId"`
+	RunnerID    string    `json:"runnerId"`
+	Name        string    `json:"name"`
+	DisplayName string    `json:"displayName" doc:"the task's displayName"`
+	At          time.Time `json:"at"`
+}
+
+// ListUpcomingOutput lists the soonest fires, soonest first.
+type ListUpcomingOutput struct {
+	Body struct {
+		Upcoming []UpcomingRunDTO `json:"upcoming"`
+	}
+}
+
+// CreateTaskInput captures the orgId path param + JSON body.
+type CreateTaskInput struct {
+	OrgID string `path:"orgId"`
+	Body  struct {
+		RunnerID            string                 `json:"runnerId"            minLength:"1"`
+		Name                string                 `json:"name"                minLength:"1"`
+		Group               string                 `json:"group,omitempty"     maxLength:"100"`
+		Description         string                 `json:"description,omitempty"`
+		Distribution        string                 `json:"distribution,omitempty" enum:"load-balanced,fan-out"`
+		ConcurrencyLimit    *int                   `json:"concurrencyLimit,omitempty"`
+		ConcurrencyBehavior string                 `json:"concurrencyBehavior,omitempty" enum:"queue,skip,terminate"`
+		MaxQueueSize        *int                   `json:"maxQueueSize,omitempty" minimum:"0" doc:"cap on queued runs per runner; unset = 1, 0 = unlimited"`
+		RestartPolicy       string                 `json:"restartPolicy,omitempty" enum:"never,always,on-failure"`
+		RetryDelay          *int                   `json:"retryDelay,omitempty"`
+		RetryBackoff        *string                `json:"retryBackoff,omitempty" enum:"linear,exponential"`
+		MaxRetries          *int                   `json:"maxRetries,omitempty"`
+		Timeout             *int                   `json:"timeout,omitempty"`
+		Env                 map[string]string      `json:"env,omitempty"`
+		GracefulStop        *int                   `json:"gracefulStop,omitempty" minimum:"0" doc:"SIGTERM→SIGKILL window in milliseconds"`
+		LogMaxSize          *int64                 `json:"logMaxSize,omitempty" minimum:"0" doc:"per-run log cap in bytes"`
+		LogOnFull           string                 `json:"logOnFull,omitempty" enum:"drop_new,drop_old,kill"`
+		LogStorage          string                 `json:"logStorage,omitempty" enum:"inherit,archive,stream,runner" doc:"where this task's run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand), or inherit (the org setting); omitted means inherit"`
+		Failures            []string               `json:"failures,omitempty" maxItems:"64" doc:"failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply"`
+		CatchUp             string                 `json:"catchUp,omitempty" enum:"latest,all,skip" doc:"missed-cron-tick policy"`
+		MaxCatchUpRuns      *int                   `json:"maxCatchUpRuns,omitempty" minimum:"1" doc:"cap on catch-up runs when catchUp=all"`
+		Jitter              *int                   `json:"jitter,omitempty" minimum:"0" doc:"cap on how far a scheduled fire may slip, in milliseconds, to spread tasks sharing a fire time"`
+		Kind                string                 `json:"kind" enum:"task,service" doc:"task (scheduled/manual) or service (always-on)"`
+		Instances           *int                   `json:"instances,omitempty" minimum:"1" doc:"for services: desired number of always-running instances"`
+		Autostart           *bool                  `json:"autostart,omitempty" doc:"for services: bring instances up the moment the service is applied"`
+		RestartDelay        *int                   `json:"restartDelay,omitempty" minimum:"0" doc:"for services: base backoff before each instance restart, in milliseconds"`
+		RestartBackoff      *string                `json:"restartBackoff,omitempty" enum:"constant,linear,exponential" doc:"for services: restart backoff curve"`
+		BackoffResetAfter   *int                   `json:"backoffResetAfter,omitempty" minimum:"0" doc:"for services: healthy-run threshold in milliseconds that resets the restart counter"`
+		Priority            *int                   `json:"priority,omitempty"`
+		Script              json.RawMessage        `json:"script,omitempty"`
+		InputDefinition     domain.InputDefinition `json:"inputDefinition,omitempty"`
+		InputValues         domain.InputValues     `json:"inputValues,omitempty"`
+		Enabled             *bool                  `json:"enabled,omitempty"`
+		RetentionRuns       *int                   `json:"retentionRuns,omitempty" minimum:"1"`
+		RetentionInterval   *int64                 `json:"retentionInterval,omitempty" minimum:"1" doc:"retention age clamp in milliseconds"`
+		Schedules           *[]ScheduleInputDTO    `json:"schedules,omitempty"`
+		Triggers            *[]TriggerInputDTO     `json:"triggers,omitempty"`
+	}
+}
+
+// CreateTaskOutput returns the new task with its children.
+type CreateTaskOutput struct {
+	Body struct {
+		Task TaskWithChildrenDTO `json:"task"`
+	}
+}
+
+// TaskPathInput captures /orgs/{orgId}/tasks/{taskId}.
+type TaskPathInput struct {
+	OrgID  string `path:"orgId"`
+	TaskID string `path:"taskId"`
+}
+
+// GetTaskOutput returns a single task with its children.
+type GetTaskOutput struct {
+	Body struct {
+		Task TaskWithChildrenDTO `json:"task"`
+	}
+}
+
