@@ -158,3 +158,50 @@ func registerUpdate(api huma.API, deps Deps) {
 	})
 }
 
+func registerDelete(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID:   "roles-delete",
+		Method:        http.MethodDelete,
+		Path:          "/api/v1/orgs/{orgId}/roles/{roleId}",
+		Summary:       "Delete role",
+		Tags:          []string{"roles"},
+		DefaultStatus: http.StatusNoContent,
+		Metadata: map[string]any{
+			middleware.MetaPermissions:      []string{"org.manage.roles"},
+			middleware.MetaRequireActiveOrg: true,
+		},
+	}, func(ctx context.Context, in *DeleteRoleInput) (*DeleteRoleOutput, error) {
+		sess, err := middleware.RequireSession(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := deps.Service.DeleteRole(ctx, sess, in.OrgID, in.RoleID); err != nil {
+			return nil, mapRoleError(err)
+		}
+		return &DeleteRoleOutput{}, nil
+	})
+}
+
+func mapRoleError(err error) error {
+	switch {
+	case errors.Is(err, orgmgmt.ErrRoleNotFound):
+		return huma.Error404NotFound("Role not found.")
+	case errors.Is(err, orgmgmt.ErrRoleNameTaken):
+		return huma.Error409Conflict("A role with this name already exists.")
+	case errors.Is(err, orgmgmt.ErrInvalidPermission):
+		return huma.Error400BadRequest("Unknown permission: " + httpx.ErrDetail(err, orgmgmt.ErrInvalidPermission))
+	case errors.Is(err, orgmgmt.ErrRoleStillAssigned):
+		return huma.Error409Conflict("Members still have this role. Give them another role before deleting it.")
+	case errors.Is(err, orgmgmt.ErrRoleLimit):
+		return huma.Error403Forbidden("This organization already has as many roles as it may. Delete one first.")
+	case errors.Is(err, orgmgmt.ErrSelfEdit):
+		return huma.Error409Conflict("You can't change a role you hold. Ask another owner.")
+	case errors.Is(err, orgmgmt.ErrUnlicensed):
+		return huma.Error403Forbidden("Creating and editing roles needs a license. The installation's operator can add one on the Station page.")
+	case errors.Is(err, orgmgmt.ErrPermissionNotHeld):
+		return huma.Error403Forbidden("A role can't carry access you don't have yourself: " +
+			rbac.PermissionLabel(httpx.ErrDetail(err, orgmgmt.ErrPermissionNotHeld)))
+	default:
+		return err
+	}
+}

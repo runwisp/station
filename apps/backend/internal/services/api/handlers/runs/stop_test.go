@@ -147,3 +147,66 @@ func TestStopExecutionRunnerMismatchReturns404(t *testing.T) {
 	}
 }
 
+func TestStopCustomReasonPropagates(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "*")
+	h.seedRunner("org-1", "r")
+	h.reg.put(domain.RunnerConnection{ID: "conn-1", RunnerID: "r"})
+	h.seedExecution("org-1", domain.Execution{
+		ID:       "exe-1",
+		RunnerID: "r",
+		Status:   domain.ExecutionStatusRunning,
+	})
+	body := testutil.MustJSON(t, map[string]any{"reason": "user-cancelled"})
+	res := do(t, c, http.MethodPost,
+		h.srv.URL+"/api/v1/orgs/org-1/runners/r/runs/exe-1/stop", body, nil)
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202", res.StatusCode)
+	}
+	if len(h.pub.reports) != 1 || h.pub.reports[0].EndReason != "user-cancelled" {
+		t.Errorf("stop reason: %+v", h.pub.reports)
+	}
+}
+
+// A manual run carries its user to the scheduler's insert, and a stop records
+// its user on the row; through an API token, that is the token's creator.
+func TestManualRunAndStopRecordActor(t *testing.T) {
+	h := newHarness(t)
+	h.seedRunner("org-1", "r")
+	h.seedTask("org-1", "r", "t")
+	h.reg.put(domain.RunnerConnection{ID: "conn", RunnerID: "r"})
+	bearer := map[string]string{"Authorization": "Bearer " + testAPIToken}
+
+	for _, tc := range []struct {
+		name    string
+		client  *http.Client
+		headers map[string]string
+		want    string
+	}{
+		{"session", h.authedClient(t, "org-1", "*"), nil, "user-1"},
+		{"api token", http.DefaultClient, bearer, "token-owner"},
+	} {
+		res := do(t, tc.client, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/runners/r/tasks/t/dispatch", "{}", tc.headers)
+		res.Body.Close()
+		if res.StatusCode != http.StatusAccepted {
+			t.Fatalf("%s: dispatch status %d", tc.name, res.StatusCode)
+		}
+		if got := h.pub.enqueues[len(h.pub.enqueues)-1].UserID; got != tc.want {
+			t.Errorf("%s: enqueue UserID = %q, want %q", tc.name, got, tc.want)
+		}
+
+		execID := "exe-" + tc.want
+		h.seedExecution("org-1", domain.Execution{ID: execID, RunnerID: "r", Status: domain.ExecutionStatusRunning})
+		res = do(t, tc.client, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/runners/r/runs/"+execID+"/stop", "{}", tc.headers)
+		res.Body.Close()
+		if res.StatusCode != http.StatusAccepted {
+			t.Fatalf("%s: stop status %d", tc.name, res.StatusCode)
+		}
+		store, _, _ := h.repo.Open(context.Background(), "org-1")
+		e, _ := store.GetExecutionByID(context.Background(), execID)
+		if e.StoppedByUserID == nil || *e.StoppedByUserID != tc.want {
+			t.Errorf("%s: StoppedByUserID = %v, want %q", tc.name, e.StoppedByUserID, tc.want)
+		}
+	}
+}
