@@ -231,3 +231,112 @@ func TestRunnersConnectionsAndExecutionsEmpty(t *testing.T) {
 	do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/runners",
 		testutil.MustJSON(t, map[string]any{"id": "r"})).Body.Close()
 
+	connRes := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/runners/r/connections", "")
+	if connRes.StatusCode != http.StatusOK {
+		t.Fatalf("connections status = %d", connRes.StatusCode)
+	}
+	var conns struct {
+		Connections []any `json:"connections"`
+	}
+	decode(t, connRes, &conns)
+	if len(conns.Connections) != 0 {
+		t.Fatalf("connections = %d, want 0", len(conns.Connections))
+	}
+
+	execRes := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/runners/r/runs", "")
+	if execRes.StatusCode != http.StatusOK {
+		t.Fatalf("runs status = %d", execRes.StatusCode)
+	}
+	var execs struct {
+		Executions []any `json:"runs"`
+	}
+	decode(t, execRes, &execs)
+	if len(execs.Executions) != 0 {
+		t.Fatalf("runs = %d, want 0", len(execs.Executions))
+	}
+}
+
+// The runners list pages by cursor in id order, carries each runner's live
+// state, and filters by search and status.
+func TestRunnersListPagesWithLiveState(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "*")
+	for _, id := range []string{"r1", "r2", "r3"} {
+		do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/runners",
+			testutil.MustJSON(t, map[string]any{"id": id})).Body.Close()
+	}
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	v := "1.12.0"
+	h.live.put("org-1", "r2", domain.RunnerConnection{ID: "c2", RunnerID: "r2", AgentVersion: &v, ConnectedAt: now, LastHeartbeat: now})
+	h.live.put("org-1", "r2", domain.RunnerConnection{ID: "c3", RunnerID: "r2", ConnectedAt: now, LastHeartbeat: now.Add(-time.Second)})
+
+	type page struct {
+		Runners []struct {
+			ID                string     `json:"id"`
+			ActiveConnections int        `json:"activeConnections"`
+			Version           *string    `json:"version"`
+			LastHeartbeat     *time.Time `json:"lastHeartbeat"`
+		} `json:"runners"`
+		NextCursor string `json:"nextCursor"`
+		Total      *int   `json:"total"`
+	}
+	get := func(query string) page {
+		t.Helper()
+		res := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/runners?"+query, "")
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status = %d", query, res.StatusCode)
+		}
+		var p page
+		decode(t, res, &p)
+		return p
+	}
+
+	first := get("limit=2")
+	if len(first.Runners) != 2 || first.Runners[0].ID != "r1" || first.Total == nil || *first.Total != 3 || first.NextCursor == "" {
+		t.Fatalf("first page = %+v", first)
+	}
+	r2 := first.Runners[1]
+	if r2.ActiveConnections != 2 || r2.Version == nil || *r2.Version != v || r2.LastHeartbeat == nil || !r2.LastHeartbeat.Equal(now) {
+		t.Errorf("r2 live state = %+v", r2)
+	}
+	second := get("limit=2&after=" + first.NextCursor)
+	if len(second.Runners) != 1 || second.Runners[0].ID != "r3" || second.Total != nil || second.NextCursor != "" {
+		t.Fatalf("second page = %+v", second)
+	}
+	if p := get("q=R3"); len(p.Runners) != 1 || p.Runners[0].ID != "r3" {
+		t.Errorf("q=R3 = %+v", p.Runners)
+	}
+	res := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/runners?after=garbage", "")
+	res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Errorf("bad cursor status = %d, want 400", res.StatusCode)
+	}
+}
+
+func TestRunnersList_MissingPermissionReturns403(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "tasks.read") // runners.read required
+	res := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/runners", "")
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", res.StatusCode)
+	}
+}
+
+func TestRunnerSubResourcesMissingRunnerReturn404(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "*")
+
+	for _, path := range []string{
+		"/api/v1/orgs/org-1/runners/missing",
+		"/api/v1/orgs/org-1/runners/missing/connections",
+		"/api/v1/orgs/org-1/runners/missing/runs",
+		"/api/v1/orgs/org-1/runners/missing/tokens",
+	} {
+		res := do(t, c, http.MethodGet, h.srv.URL+path, "")
+		if res.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s status = %d, want 404", path, res.StatusCode)
+		}
+		res.Body.Close()
+	}
+}

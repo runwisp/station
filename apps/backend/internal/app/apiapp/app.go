@@ -333,3 +333,90 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	}
 	mux, _ := router.New(deps, cfg)
 
+	// The daemon WS sits ahead of the router and its limiter, yet every
+	// upgrade costs a runner-token lookup before it is authenticated. Per
+	// IP and generous: a whole fleet behind one NAT reconnects through it
+	// after a station restart.
+	if in.HubWS != nil && rateLimiter != nil {
+		in.HubWS = httpx.RateLimitByPath(rateLimiter, httpx.ClientIPResolver(trustedProxies, logger), []httpx.RateLimitRule{
+			{Path: in.HubWSPath, Bucket: "hubws", Limit: rlHubWSPerMin, Window: time.Minute},
+		}, logger)(in.HubWS)
+	}
+
+	root := rootHandler(mux, cfg, in, logger)
+
+	srv := &http.Server{
+		Addr:         cfg.HTTP.Addr,
+		Handler:      root,
+		ReadTimeout:  cfg.HTTP.ReadTimeout,
+		WriteTimeout: cfg.HTTP.WriteTimeout,
+		IdleTimeout:  cfg.HTTP.IdleTimeout,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+	logger.Info("api listening", "addr", cfg.HTTP.Addr)
+
+	select {
+	case <-ctx.Done():
+	case err := <-errCh:
+		if err != nil {
+			return fmt.Errorf("listen: %w", err)
+		}
+	}
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), cfg.HTTP.ShutdownGrace)
+	defer shutdownCancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	logger.Info("api stopped")
+	return nil
+}
+
+// rlHubWSPerMin caps daemon WS upgrades per client IP per minute.
+const rlHubWSPerMin = 600
+
+// rootHandler is what the public listener serves: the API router, the
+// dashboard on every path the router doesn't own, and whatever the host asked
+// to share the port with it (the daemon WS, the blob store).
+//
+// The storage and WS handlers sit on a parent mux AHEAD of the router, so they
+// bypass its middleware: idempotency, rate limits and session auth must never
+// touch a daemon upgrade or a signed-URL PUT. Neither do the api server's 30s
+// timeouts: net/http clears the conn deadlines on Hijack (the WS upgrade), and
+// fsblob and the SSE handlers clear their own via ResponseController.
+func rootHandler(api chi.Router, cfg config.APIConfig, in Infra, logger *slog.Logger) http.Handler {
+	// Any path the API router doesn't own (static assets, client-side routes)
+	// falls through chi's NotFound to the SPA, so the whole product is one
+	// origin on one port: same-origin cookies, no CORS.
+	// Run already refused a malformed proxy list.
+	trusted, _ := cfg.HTTP.TrustedProxyPrefixes()
+	isHTTPS := func(r *http.Request) bool { return httpx.IsHTTPS(trusted, r) }
+	api.NotFound(webui.Handler().ServeHTTP)
+	if webui.Bundled() {
+		logger.Info("dashboard UI mounted", "path", "/")
+	} else {
+		logger.Warn("dashboard not bundled (build with: moon run backend:build-ui)")
+	}
+	blobStore := in.Storage != nil && in.Storage.Handler != nil
+	if !blobStore && in.HubWS == nil {
+		return webui.SecurityHeaders(api, isHTTPS)
+	}
+	parent := http.NewServeMux()
+	if blobStore {
+		// The signed PUT/GET log-archive handler.
+		parent.Handle(in.Storage.PathPrefix, in.Storage.Handler)
+	}
+	if in.HubWS != nil {
+		parent.Handle(in.HubWSPath, in.HubWS)
+		logger.Info("hub websocket mounted", "path", in.HubWSPath)
+	}
+	parent.Handle("/", api)
+	return webui.SecurityHeaders(parent, isHTTPS)
+}

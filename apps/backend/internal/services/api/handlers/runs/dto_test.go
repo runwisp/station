@@ -1,0 +1,76 @@
+package runshandlers_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/runwisp/station-backend/internal/domain"
+	runshandlers "github.com/runwisp/station-backend/internal/services/api/handlers/runs"
+)
+
+// A pending row carries the offline-backoff dispatchAttempts, the next
+// scheduled attempt, and the resolved runnerOnline flag: exactly the three
+// inputs the dashboard's "why is this pending" banner reads.
+func TestToExecutionDTO_PendingSurfacesOfflineWaitState(t *testing.T) {
+	next := time.UnixMilli(1_700_000_060_000)
+	online := false
+	e := domain.Execution{
+		ID:               "e1",
+		TaskID:           "t1",
+		RunnerID:         "r1",
+		Status:           domain.ExecutionStatusPending,
+		TriggeredBy:      domain.TriggerCodeSchedule,
+		DispatchAttempts: 3,
+		AckAttempts:      0,
+		DispatchAfter:    &next,
+	}
+
+	dto := runshandlers.ToRunDTO(e, &online)
+
+	if dto.DispatchAttempts != 3 {
+		t.Fatalf("DispatchAttempts = %d, want 3 (offline-backoff count)", dto.DispatchAttempts)
+	}
+	if dto.RunnerOnline == nil || *dto.RunnerOnline != false {
+		t.Fatalf("RunnerOnline = %v, want pointer to false (runner offline)", dto.RunnerOnline)
+	}
+	if dto.NextDispatchAt == nil || !dto.NextDispatchAt.Equal(next) {
+		t.Fatalf("NextDispatchAt = %v, want %v", dto.NextDispatchAt, next)
+	}
+}
+
+	dto := runshandlers.ToRunDTO(e, &online)
+
+	if dto.RunnerOnline == nil || *dto.RunnerOnline != true {
+		t.Fatalf("RunnerOnline = %v, want pointer to true (runner live, queued)", dto.RunnerOnline)
+	}
+}
+
+// A dispatched row exposes ackAttempts (ack-timeout re-dispatches) and never
+// leaks the pending-only fields, which would mislead the banner.
+func TestToExecutionDTO_DispatchedSurfacesAckAttemptsNotPendingFields(t *testing.T) {
+	next := time.UnixMilli(1_700_000_060_000)
+	online := true
+	e := domain.Execution{
+		ID:               "e3",
+		Status:           domain.ExecutionStatusDispatched,
+		TriggeredBy:      domain.TriggerCodeSchedule,
+		DispatchAttempts: 2,
+		AckAttempts:      2,
+		// Even with these set on the row, a dispatched DTO must not echo them.
+		DispatchAfter: &next,
+	}
+
+	// runnerOnline is non-nil from the caller, but the DTO must ignore it for a
+	// non-pending row.
+	dto := runshandlers.ToRunDTO(e, &online)
+
+	if dto.AckAttempts != 2 {
+		t.Fatalf("AckAttempts = %d, want 2 (ack-timeout re-dispatches)", dto.AckAttempts)
+	}
+	if dto.RunnerOnline != nil {
+		t.Fatalf("RunnerOnline = %v, want nil for a dispatched row", dto.RunnerOnline)
+	}
+	if dto.NextDispatchAt != nil {
+		t.Fatalf("NextDispatchAt = %v, want nil for a dispatched row", dto.NextDispatchAt)
+	}
+}
