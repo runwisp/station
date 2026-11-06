@@ -173,3 +173,199 @@
         return `in ${d}d ${h % 24}h`;
     }
 
+    // Running services have their own card, so they don't crowd out finished
+    // runs. Recent runs folds the rest and shows as many rows as fit.
+    const recent = $derived(
+        runs.filter((r) => !(r.trigger === "service" && r.status === "running")),
+    );
+
+    const verdictDot: Record<"ok" | "info", StatusDotTone> = {
+        ok: "success",
+        info: "primary",
+    };
+
+    function clockTime(date: Date): string {
+        return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    }
+
+    // A background refetch keeps the current data on screen and stays quiet:
+    // no spinner, and a failure only shows if nothing was loaded yet.
+    let refetching = false;
+    async function loadOverview(background = false) {
+        if (!user?.activeOrgId || refetching) return;
+        refetching = true;
+        if (!background) {
+            loading = true;
+            loadError = null;
+        }
+        try {
+            ({
+                runs,
+                services,
+                serviceTotal,
+                runners,
+                runnerTotal,
+                onlineTotal,
+                offlineTotal,
+                taskTotal,
+                summary,
+                upcoming,
+                failures,
+            } = await fetchOverview(user.activeOrgId, {
+                tasks: canReadTasks,
+                runners: canReadRunners,
+            }));
+            loadedAt = Date.now();
+            // Clears a failed first load once a background refetch lands.
+            loadError = null;
+        } catch (err) {
+            if (!background || loadedAt === null)
+                loadError = errorMessage(err, "Failed to load the overview.");
+        } finally {
+            loading = false;
+            refetching = false;
+        }
+    }
+
+    // The overview is a snapshot, not a stream: refetch every 30s while the
+    // tab is visible, and when the window regains focus.
+    $effect(() => {
+        if (!user?.activeOrgId) return;
+        return liveRefresh(() => loadOverview(true), 30_000);
+    });
+    // Only worth saying how old the data is once it is old.
+    const stale = $derived(loadedAt !== null && now - loadedAt > 60_000);
+</script>
+
+{#snippet upcomingRow(row: UpcomingRow)}
+    <a
+        href={`/tasks/${row.taskId}`}
+        class="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-sunken/60"
+    >
+        <TaskRef runnerId={row.runnerId} name={row.name} class="flex-1 text-sm text-on-surface" />
+        <span
+            class="shrink-0 font-mono text-xs text-on-surface-muted tabular-nums"
+            title={`${clockTime(row.nextRun)} · ${row.nextRun.toLocaleString()}`}
+            >{countdown(row.nextRun)}</span
+        >
+    </a>
+{/snippet}
+
+{#snippet panelHead(title: string, href: string, meta?: string)}
+    <div class="flex items-center gap-2 border-b border-outline-faint px-4 py-3">
+        <h2 class="flex-1 text-sm text-on-surface">{title}</h2>
+        {#if meta}
+            <span class="font-mono text-xs text-on-surface-faint tabular-nums">{meta}</span>
+        {/if}
+        <a
+            {href}
+            class="flex items-center gap-1 text-xs text-on-surface-muted transition-colors hover:text-primary"
+        >
+            View all <ArrowRight size={12} />
+        </a>
+    </div>
+{/snippet}
+
+{#if user && user.activeOrgId}
+    <PageContainer class="space-y-5">
+        <PageHeader title="Overview">
+            {#snippet subtitle()}
+                {#if verdict}
+                    <span class="flex items-center gap-2">
+                        <StatusDot tone={verdictDot[verdict.tone]} />
+                        <span class="font-medium text-on-surface">{verdict.title}</span>
+                        <span class="hidden text-on-surface-faint sm:inline">·</span>
+                        <span class="hidden sm:inline">{verdict.sub}</span>
+                    </span>
+                {/if}
+            {/snippet}
+            {#snippet actions()}
+                <span class="hidden text-xs text-on-surface-faint sm:inline">
+                    {#if stale && loadedAt}updated {relShort(new Date(loadedAt))}{/if}
+                </span>
+            {/snippet}
+        </PageHeader>
+
+        {#if loadError}
+            <Alert variant="danger" title="Couldn't load the overview">
+                {loadError}
+            </Alert>
+        {/if}
+
+        <Attention {offlineRunners} {failures} {relShort} {needsSetup} {setupSteps} />
+
+        <!-- An org with no runs has no stats: "no failures" and "backlog clear"
+             would be true but meaningless there. -->
+        {#if summary && (summary.total > 0 || summary.active > 0 || summary.pending > 0)}
+            <RunStats
+                {summary}
+                {runs}
+                {serviceTotal}
+                offlineCount={offlineRunners.length}
+                {relShort}
+            />
+        {/if}
+
+        <div class="grid gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+            <!-- While the Get started checklist shows, its steps are the call to
+                 action; empty cards repeating "connect a runner" are noise. -->
+            <!-- A failed first load already has its alert; "No runs yet" under
+                 it would be false. -->
+            {#if canReadTasks && !(needsSetup && runs.length === 0) && !(loadError && loadedAt === null)}
+                <div class="lg:flex lg:flex-col">
+                    <RecentRuns
+                        runs={recent}
+                        {loading}
+                        canCreate={canCreateTasks && runners.length > 0}
+                        {now}
+                        {relShort}
+                    />
+                </div>
+            {/if}
+
+            <div class="space-y-5 lg:self-start">
+                <!-- Both cards wait for the first load, so they can't flash
+                     "No runners connected yet" / "Nothing scheduled". -->
+                {#if loadedAt !== null && canReadRunners && !(needsSetup && runners.length === 0)}
+                    <Runners
+                        {runners}
+                        total={runnerTotal}
+                        online={onlineTotal}
+                        enabled={onlineTotal + offlineTotal}
+                        canConnect={canConnectRunner}
+                        {relShort}
+                    />
+                {/if}
+
+                <!-- Standing state, so it sits with Runners and Up next; Recent
+                     runs keeps the main column. -->
+                {#if canReadTasks && services.length > 0}
+                    <Services {services} total={serviceTotal} {now} />
+                {/if}
+
+                {#if loadedAt !== null && canReadTasks && !needsSetup}
+                    <section
+                        class="overflow-hidden rounded-md border border-outline bg-surface-raised"
+                    >
+                        {@render panelHead("Up next", "/tasks")}
+                        {#if upcomingLive.length === 0}
+                            <p class="px-4 py-8 text-center text-sm text-on-surface-faint">
+                                {upcoming.length
+                                    ? "Everything scheduled waits for an offline runner."
+                                    : "Nothing scheduled."}
+                            </p>
+                        {:else}
+                            <div class="divide-y divide-outline-faint">
+                                <!-- A task shows once per schedule, and two can fire at once, so
+                                     neither taskId nor the time is unique. -->
+                                {#each upcomingLive as row, i (i)}
+                                    {@render upcomingRow(row)}
+                                {/each}
+                            </div>
+                        {/if}
+                    </section>
+                {/if}
+            </div>
+        </div>
+    </PageContainer>
+{/if}

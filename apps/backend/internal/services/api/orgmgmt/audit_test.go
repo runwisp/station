@@ -43,6 +43,19 @@ func TestUpdateMemberRecordsAudit(t *testing.T) {
 	member, _ := f.repo.GetMemberByOrgUser(ctx, org.ID, bob.UserID)
 	audit.entries, audit.orgs = nil, nil
 
+	if _, err := f.svc.UpdateMember(ctx, f.fresh(owner), org.ID, member.ID, []string{ids["Developer"]}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(audit.entries) != 1 || audit.orgs[0] != org.ID {
+		t.Fatalf("entries = %+v in %v, want one in %s", audit.entries, audit.orgs, org.ID)
+	}
+	got := audit.entries[0]
+	if got.Action != "member.update" || got.TargetKind != "member" || got.TargetID != member.ID || got.TargetName != "Bob" ||
+		!slices.Equal(got.Details["roles"].([]string), []string{"Developer"}) {
+		t.Fatalf("entry = %+v", got)
+	}
+}
+
 // A new invite link is recorded against the pending member, by its address.
 func TestInviteLinkRecordsAudit(t *testing.T) {
 	f := newFixture(t)

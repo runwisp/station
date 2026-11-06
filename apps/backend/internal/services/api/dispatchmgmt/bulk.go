@@ -1,0 +1,171 @@
+package dispatchmgmt
+
+// bulk.go implements the bulk run operations (daemon parity:
+// /api/runs/bulk/{rerun,cancel,delete,restore}). Each fans a per-execution
+// operation over an explicit list of execution IDs and returns a per-ID
+// outcome so the dashboard can show partial success. The selector is the
+// explicit-IDs mode only: the dashboard drives these from a checkbox
+// selection over the rows it already shows, so the daemon's match-all+filter
+// mode would be dead surface here.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+
+	"github.com/oklog/ulid/v2"
+
+	"github.com/runwisp/station-backend/internal/core"
+	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/msg"
+)
+
+// BulkOutcome is the per-execution result of a bulk operation.
+type BulkOutcome string
+
+const (
+	// BulkOutcomeOK means the operation applied to this execution.
+	BulkOutcomeOK BulkOutcome = "ok"
+	// BulkOutcomeSkipped means the execution was ineligible (e.g. rerun/cancel
+	// of a row in the wrong state, delete of a non-terminal row). Not an error.
+	BulkOutcomeSkipped BulkOutcome = "skipped"
+	// BulkOutcomeNotFound means no such execution in this org.
+	BulkOutcomeNotFound BulkOutcome = "not_found"
+	// BulkOutcomeForbidden means the caller's scoped grants don't cover this
+	// execution's task.
+	BulkOutcomeForbidden BulkOutcome = "forbidden"
+)
+
+// BulkItemResult is one execution's outcome. NewExecutionID is set only by
+// rerun, naming the freshly-enqueued execution.
+type BulkItemResult struct {
+	ExecutionID    string
+	Outcome        BulkOutcome
+	NewExecutionID string
+}
+
+// BulkRerun re-enqueues each terminal execution as a fresh manual run reusing
+// its task, input values, and priority. Non-terminal rows, rows of a task
+// that can't start runs (disabled, out of sync, on a disabled runner) and rows
+// whose input values the task's parameters no longer accept are skipped. A
+// row whose values differ from the task's own is forbidden unless inputs (the
+// tasks a caller may choose input values for; nil: every task) covers its
+// task, as a manual run sending them would be. Returns one result per input
+// ID, in order.
+func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inputs *domain.TaskScope) ([]BulkItemResult, error) {
+	results := make([]BulkItemResult, 0, len(ids))
+	// Cache task and runner lookups: a selection is often many runs of the
+	// same task.
+	tasks := map[string]*domain.Task{}
+	runnerOn := map[string]bool{}
+
+	var pending []struct {
+		index int
+		cmd   msg.ExecutionEnqueueCmd
+	}
+
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		for _, id := range ids {
+			res := BulkItemResult{ExecutionID: id, Outcome: BulkOutcomeSkipped}
+			exec, err := repo.GetExecutionByID(ctx, id)
+			if err != nil {
+				if errors.Is(err, core.ErrNotFound) {
+					res.Outcome = BulkOutcomeNotFound
+					results = append(results, res)
+					continue
+				}
+				return err
+			}
+			// Rerunning a still-active run would double-execute the task; only
+			// terminal runs are re-enqueued.
+			if !exec.Status.IsTerminal() {
+				results = append(results, res)
+				continue
+			}
+			task, ok := tasks[exec.TaskID]
+			if !ok {
+				t, terr := repo.GetTaskByID(ctx, exec.TaskID)
+				if terr != nil {
+					if errors.Is(terr, core.ErrNotFound) {
+						task = nil
+					} else {
+						return terr
+					}
+				} else {
+					task = &t
+				}
+				tasks[exec.TaskID] = task
+			}
+			if task == nil || canStart(*task) != nil {
+				results = append(results, res)
+				continue
+			}
+			on, ok := runnerOn[task.RunnerID]
+			if !ok {
+				runner, rerr := repo.GetRunnerByID(ctx, task.RunnerID)
+				if rerr != nil && !errors.Is(rerr, core.ErrNotFound) {
+					return rerr
+				}
+				on = rerr == nil && runner.Enabled
+				runnerOn[task.RunnerID] = on
+			}
+			if !on {
+				results = append(results, res)
+				continue
+			}
+			// The old run's values against the task's current parameters, as
+			// a manual run is checked: a parameter since made required or
+			// narrowed to choices would otherwise fail on the runner.
+			merged := domain.MergeInputValues(task.InputValues, exec.InputValues)
+			if !maps.Equal(merged, task.InputValues) && !inputs.Allows(task.ID, task.RunnerID) {
+				res.Outcome = BulkOutcomeForbidden
+				results = append(results, res)
+				continue
+			}
+			if task.InputDefinition.ValidateValues(merged) != nil || len(task.InputDefinition.MissingRequired(merged)) > 0 {
+				results = append(results, res)
+				continue
+			}
+			newID := ulid.Make().String()
+			pending = append(pending, struct {
+				index int
+				cmd   msg.ExecutionEnqueueCmd
+			}{
+				index: len(results),
+				cmd: msg.ExecutionEnqueueCmd{
+					OrgID:       orgID,
+					ExecutionID: newID,
+					TaskID:      exec.TaskID,
+					TriggeredBy: string(domain.TriggerManual),
+					InputValues: merged,
+					Priority:    exec.Priority,
+					RequestedAt: s.clock.Now().UTC(),
+					UserID:      actorUserID(ctx),
+				},
+			})
+			res.Outcome = BulkOutcomeOK
+			res.NewExecutionID = newID
+			results = append(results, res)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
+	// Publish outside the repo scope. A publish failure aborts the whole batch
+	// (the row was never created) rather than leaving a half-applied result set.
+	for _, p := range pending {
+		if err := s.publisher.PublishEnqueueCmd(ctx, orgID, p.cmd); err != nil {
+			return nil, fmt.Errorf("dispatchmgmt: bulk rerun publish: %w", err)
+		}
+	}
+	s.recordBulk(ctx, orgID, "run.bulk_rerun", results)
+	return results, nil
+}
+
+// BulkCancel stops each non-terminal execution, reusing the single-stop
+// convergence. Already-terminal rows are skipped.
+func (s *Service) BulkCancel(ctx context.Context, orgID string, ids []string) ([]BulkItemResult, error) {
+	results := make([]BulkItemResult, 0, len(ids))
+

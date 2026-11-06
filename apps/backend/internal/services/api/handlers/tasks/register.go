@@ -323,3 +323,147 @@ func registerUpdate(api huma.API, deps Deps) {
 	})
 }
 
+func registerDelete(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID:   "tasks-delete",
+		Method:        http.MethodDelete,
+		Path:          "/api/v1/orgs/{orgId}/tasks/{taskId}",
+		Summary:       "Delete task",
+		Tags:          []string{"tasks"},
+		DefaultStatus: http.StatusNoContent,
+		Metadata: map[string]any{
+			middleware.MetaPermissions: []string{"tasks.manage.delete"},
+		},
+	}, func(ctx context.Context, in *DeleteTaskInput) (*DeleteTaskOutput, error) {
+		if err := deps.Service.DeleteTask(ctx, in.OrgID, in.TaskID); err != nil {
+			return nil, mapErr(err)
+		}
+		return &DeleteTaskOutput{}, nil
+	})
+}
+
+// requireRunnableTargets refuses a trigger target the caller can't run: a
+// trigger starts its target's runs, so a grant scoped to some tasks must not
+// reach others through a chain. Only targets the request adds are checked
+// (sourceTaskID's existing ones, for an update, were allowed when added), so
+// editing a task chained by someone with wider access still works.
+func requireRunnableTargets(ctx context.Context, deps Deps, orgID, sourceTaskID string, in *[]taskmgmt.TriggerInput) error {
+	if in == nil || len(*in) == 0 {
+		return nil
+	}
+	sess, ok := middleware.SessionFromContext(ctx)
+	if !ok {
+		return huma.Error401Unauthorized("You are not signed in.")
+	}
+	existing := map[string]bool{}
+	if sourceTaskID != "" {
+		cur, err := deps.Service.GetTask(ctx, orgID, sourceTaskID)
+		if err != nil {
+			return mapErr(err)
+		}
+		for _, tr := range cur.Triggers {
+			existing[tr.TargetTaskID] = true
+		}
+	}
+	for _, tr := range *in {
+		if existing[tr.TargetTaskID] {
+			continue
+		}
+		target := tr.TargetTaskID
+		param := func(name string) string {
+			if name == "taskId" {
+				return target
+			}
+			return ""
+		}
+		if !middleware.Permitted(ctx, deps.Service, nil, sess, "tasks.run.start", param) {
+			return huma.Error403Forbidden("You can't run task " + target + ", so you can't make it a trigger target.")
+		}
+	}
+	return nil
+}
+
+func toScheduleInputs(in *[]ScheduleInputDTO) *[]taskmgmt.ScheduleInput {
+	if in == nil {
+		return nil
+	}
+	out := make([]taskmgmt.ScheduleInput, len(*in))
+	for i, s := range *in {
+		out[i] = taskmgmt.ScheduleInput{
+			Cron:        s.Cron,
+			Timezone:    s.Timezone,
+			InputValues: s.InputValues,
+			Enabled:     s.Enabled,
+		}
+	}
+	return &out
+}
+
+func msToDuration(ms *int64) *time.Duration {
+	if ms == nil {
+		return nil
+	}
+	// Saturate instead of wrapping: a huge value must fail the range check,
+	// not come out as a few minutes.
+	d := time.Duration(math.MaxInt64)
+	if *ms < int64(d/time.Millisecond) {
+		d = time.Duration(*ms) * time.Millisecond
+	}
+	return &d
+}
+
+func toTriggerInputs(in *[]TriggerInputDTO) *[]taskmgmt.TriggerInput {
+	if in == nil {
+		return nil
+	}
+	out := make([]taskmgmt.TriggerInput, len(*in))
+	for i, tr := range *in {
+		out[i] = taskmgmt.TriggerInput{
+			TargetTaskID: tr.TargetTaskID,
+			Condition:    domain.TaskTriggerCondition(tr.Condition),
+		}
+	}
+	return &out
+}
+
+func mapErr(err error) error {
+	switch {
+	case errors.Is(err, taskmgmt.ErrTaskNotFound):
+		return huma.Error404NotFound("Task not found.")
+	case errors.Is(err, taskmgmt.ErrExecutionNotFound):
+		return huma.Error404NotFound("Run not found.")
+	case errors.Is(err, taskmgmt.ErrUnknownRunner):
+		return huma.Error404NotFound("Runner not found.")
+	case errors.Is(err, taskmgmt.ErrUnknownTriggerTarget):
+		return huma.Error400BadRequest("Trigger target task not found: " + httpx.ErrDetail(err, taskmgmt.ErrUnknownTriggerTarget))
+	case errors.Is(err, taskmgmt.ErrSelfTrigger):
+		return huma.Error422UnprocessableEntity("A task can't trigger itself.")
+	case errors.Is(err, taskmgmt.ErrRunnerIDImmutable):
+		return huma.Error400BadRequest("A task can't move to another runner.")
+	case errors.Is(err, taskmgmt.ErrInvalid):
+		// The validation text names the field and value; the router drops the
+		// package prefix and makes it a sentence.
+		return huma.Error400BadRequest(err.Error())
+	case errors.Is(err, taskmgmt.ErrTaskNameConflict):
+		return huma.Error409Conflict("This runner already has a task with this name.")
+	case errors.Is(err, taskmgmt.ErrStationDispatchOff):
+		return huma.Error409Conflict("This runner doesn't accept tasks from Station. Restart its daemon with RUNWISP_ALLOW=station-defaults.")
+	case errors.Is(err, taskmgmt.ErrTaskInSync):
+		return huma.Error409Conflict("This task is defined in its runner's runwisp.toml. Disable it, or remove it from the TOML and delete it from the trash.")
+	case errors.Is(err, taskmgmt.ErrNameInTrash):
+		return huma.Error409Conflict("A task removed from this runner's runwisp.toml still holds this name in the trash. Delete it permanently first.")
+	case errors.Is(err, taskmgmt.ErrTaskTrashed):
+		return huma.Error409Conflict("This task was removed from its runner's runwisp.toml and is in the trash, so it can't be edited.")
+	default:
+		return err
+	}
+}
+
+// logStoragePatch maps an optional API logStorage to the patch value.
+func logStoragePatch(v *string) *domain.LogStorage {
+	if v == nil {
+		return nil
+	}
+	mode := domain.LogStorageFromAPI(*v)
+	return &mode
+}
