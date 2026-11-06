@@ -186,3 +186,138 @@ func TestDispatch_OutOfSyncTaskRejected(t *testing.T) {
 		Clock:     timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 	})
 
+	_, err := svc.Dispatch(context.Background(), DispatchInput{OrgID: "org1", RunnerID: "r1", TaskID: "task1"})
+	if !errors.Is(err, ErrTaskOutOfSync) {
+		t.Fatalf("Dispatch err = %v, want ErrTaskOutOfSync", err)
+	}
+	if pub.enqueues != 0 {
+		t.Errorf("out_of_sync task published %d enqueue cmds, want 0", pub.enqueues)
+	}
+}
+
+func TestDispatch_ServiceTaskRejected(t *testing.T) {
+	repo := &fakeRepo{
+		runner: domain.Runner{ID: "r1", Enabled: true},
+		task:   domain.Task{ID: "task1", RunnerID: "r1", Enabled: true, Kind: domain.KindService},
+	}
+	pub := &countingPublisher{}
+	svc := New(Deps{
+		Repo:      fakeRepoFor{repo: repo},
+		Publisher: pub,
+		Clock:     timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+	})
+
+	_, err := svc.Dispatch(context.Background(), DispatchInput{OrgID: "org1", RunnerID: "r1", TaskID: "task1"})
+	if !errors.Is(err, ErrCannotDispatchService) {
+		t.Fatalf("Dispatch err = %v, want ErrCannotDispatchService", err)
+	}
+	if pub.enqueues != 0 {
+		t.Errorf("service task published %d enqueue cmds, want 0", pub.enqueues)
+	}
+}
+
+func TestDispatch_InSyncTaskEnqueues(t *testing.T) {
+	repo := &fakeRepo{
+		runner: domain.Runner{ID: "r1", Enabled: true},
+		task:   domain.Task{ID: "task1", RunnerID: "r1", Enabled: true},
+	}
+	pub := &countingPublisher{}
+	svc := New(Deps{
+		Repo:      fakeRepoFor{repo: repo},
+		Publisher: pub,
+		Clock:     timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+	})
+
+	if _, err := svc.Dispatch(context.Background(), DispatchInput{OrgID: "org1", RunnerID: "r1", TaskID: "task1"}); err != nil {
+		t.Fatalf("Dispatch: %v", err)
+	}
+	if pub.enqueues != 1 {
+		t.Errorf("in-sync task published %d enqueue cmds, want 1", pub.enqueues)
+	}
+}
+
+func TestDispatch_MergesTaskDefaultsWithOverride(t *testing.T) {
+	repo := &fakeRepo{
+		runner: domain.Runner{ID: "r1", Enabled: true},
+		task: domain.Task{
+			ID: "task1", RunnerID: "r1", Enabled: true,
+			InputValues:     domain.InputValues{"a": "task-default", "b": "task-default"},
+			InputDefinition: domain.InputDefinition{"b": {}},
+		},
+	}
+	pub := &countingPublisher{}
+	svc := New(Deps{
+		Repo:      fakeRepoFor{repo: repo},
+		Publisher: pub,
+		Clock:     timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+	})
+
+	_, err := svc.Dispatch(context.Background(), DispatchInput{
+		OrgID: "org1", RunnerID: "r1", TaskID: "task1",
+		InputValues: map[string]string{"b": "override"},
+	})
+	if err != nil {
+		t.Fatalf("Dispatch: %v", err)
+	}
+	want := map[string]string{"a": "task-default", "b": "override"}
+	if pub.lastCmd.InputValues["a"] != want["a"] || pub.lastCmd.InputValues["b"] != want["b"] {
+		t.Errorf("enqueued InputValues = %v, want %v", pub.lastCmd.InputValues, want)
+	}
+}
+
+// The daemon turns input values into the process environment, so a caller who
+// may only run a task can't add names the task doesn't declare; an undeclared
+// key equal to the task's own value (a run page's Rerun) still goes through.
+func TestDispatch_UndeclaredInputRejected(t *testing.T) {
+	repo := &fakeRepo{
+		runner: domain.Runner{ID: "r1", Enabled: true},
+		task: domain.Task{
+			ID: "task1", RunnerID: "r1", Enabled: true,
+			InputValues:     domain.InputValues{"own": "x"},
+			InputDefinition: domain.InputDefinition{"declared": {}},
+		},
+	}
+	pub := &countingPublisher{}
+	svc := New(Deps{
+		Repo:      fakeRepoFor{repo: repo},
+		Publisher: pub,
+		Clock:     timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+	})
+	for _, values := range []map[string]string{{"LD_PRELOAD": "/tmp/x.so"}, {"own": "changed"}} {
+		_, err := svc.Dispatch(context.Background(), DispatchInput{OrgID: "org1", RunnerID: "r1", TaskID: "task1", InputValues: values})
+		if !errors.Is(err, ErrInvalidInputValues) {
+			t.Errorf("Dispatch(%v) err = %v, want ErrInvalidInputValues", values, err)
+		}
+	}
+	if _, err := svc.Dispatch(context.Background(), DispatchInput{OrgID: "org1", RunnerID: "r1", TaskID: "task1",
+		InputValues: map[string]string{"declared": "y", "own": "x"}}); err != nil {
+		t.Errorf("Dispatch(declared + unchanged own) err = %v", err)
+	}
+	if pub.enqueues != 1 {
+		t.Errorf("published %d enqueue cmds, want 1", pub.enqueues)
+	}
+}
+
+func TestDispatch_MissingRequiredParamRejected(t *testing.T) {
+	repo := &fakeRepo{
+		runner: domain.Runner{ID: "r1", Enabled: true},
+		task: domain.Task{
+			ID: "task1", RunnerID: "r1", Enabled: true,
+			InputDefinition: domain.InputDefinition{"needed": {Required: true}},
+		},
+	}
+	pub := &countingPublisher{}
+	svc := New(Deps{
+		Repo:      fakeRepoFor{repo: repo},
+		Publisher: pub,
+		Clock:     timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+	})
+
+	_, err := svc.Dispatch(context.Background(), DispatchInput{OrgID: "org1", RunnerID: "r1", TaskID: "task1"})
+	if !errors.Is(err, ErrInvalidInputValues) {
+		t.Fatalf("Dispatch err = %v, want ErrInvalidInputValues", err)
+	}
+	if pub.enqueues != 0 {
+		t.Errorf("missing required param published %d enqueue cmds, want 0", pub.enqueues)
+	}
+}

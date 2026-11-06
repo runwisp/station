@@ -151,3 +151,83 @@ func TestUploadTargets_Archive(t *testing.T) {
 	}
 	repo.exec.LogPath = nil
 
+	for _, tc := range []struct {
+		name     string
+		def, org domain.LogStorage
+		task     domain.LogStorage
+	}{
+		{"deployment default", domain.LogStorageRunner, "", ""},
+		{"org mode", domain.LogStorageArchive, domain.LogStorageRunner, ""},
+		{"task mode", domain.LogStorageArchive, domain.LogStorageArchive, domain.LogStorageRunner},
+	} {
+		repo.org, repo.task.LogStorage = tc.org, tc.task
+		name, def := tc.name, tc.def
+		if _, err := uploadService(repo, def).UploadTargets(context.Background(), req); !errors.Is(err, ErrLogStaysOnRunner) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// blockingRepoFor holds every Open of org "flood" until release closes.
+type blockingRepoFor struct {
+	fakeRepoFor
+	opened  chan struct{}
+	release chan struct{}
+}
+
+func (b blockingRepoFor) Open(ctx context.Context, orgID string) (Repo, func(), error) {
+	if orgID == "flood" {
+		b.opened <- struct{}{}
+		<-b.release
+	}
+	return b.fakeRepoFor.Open(ctx, orgID)
+}
+
+type replyHandlerOf struct{ h core.ReplyHandler }
+
+func (r *replyHandlerOf) SubscribeReply(_ context.Context, _, _ string, h core.ReplyHandler) error {
+	r.h = h
+	return nil
+}
+
+// One org's flood of upload requests holds at most maxOrgUploadRequests
+// database connections; the rest are told to come back, and other orgs are
+// still answered.
+func TestUploadRequestsCappedPerOrg(t *testing.T) {
+	prefix := logobject.ChunkPrefix("calm", "e1")
+	repo := &fakeRepo{
+		runner: domain.Runner{ID: "r1", Enabled: true},
+		exec:   &domain.Execution{ID: "e1", RunnerID: "r1", Status: domain.ExecutionStatusRunning, LogPath: &prefix},
+	}
+	rf := blockingRepoFor{fakeRepoFor{repo: repo}, make(chan struct{}), make(chan struct{})}
+	svc := New(Deps{Repo: rf, URLIssuer: keyIssuer{}, Clock: timex.NewFakeAt(time.Now())})
+	bus := &replyHandlerOf{}
+	if err := svc.SubscribeUploads(t.Context(), bus, "api", slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(org string) msg.LogUploadReply {
+		data, _ := wire.Encode(msg.LogUploadRequest{OrgID: org, RunnerID: "r1", ExecutionID: "e1", Purpose: msg.UploadLogChunk, Count: 1})
+		out, err := bus.h(core.InboundMessage{Data: data})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var reply msg.LogUploadReply
+		if err := wire.Decode(out, &reply); err != nil {
+			t.Fatal(err)
+		}
+		return reply
+	}
+	var wg sync.WaitGroup
+	for range maxOrgUploadRequests {
+		wg.Go(func() { ask("flood") })
+		<-rf.opened
+	}
+	if r := ask("flood"); r.Code != "busy" {
+		t.Errorf("request past the cap: %+v, want busy", r)
+	}
+	if r := ask("calm"); r.Code != "" || len(r.Targets) != 1 {
+		t.Errorf("another org: %+v, want one target", r)
+	}
+	close(rf.release)
+	wg.Wait()
+}
