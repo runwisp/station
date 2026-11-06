@@ -193,3 +193,86 @@
             </div>
         </div>
 
+        {#if actions || primaryAction || secondaryAction || finalDropdownActions.length > 0}
+            <div class="flex shrink-0 flex-wrap items-center gap-2 self-start md:self-center">
+                {@render actions?.()}
+                {#if secondaryAction}
+                    {@const SecondaryActionIcon = secondaryAction.icon}
+                    {#snippet secondaryButtonIcon()}
+                        {#if SecondaryActionIcon}
+                            <SecondaryActionIcon size={16} strokeWidth={2} />
+                        {/if}
+                    {/snippet}
+                    <Button
+                        variant="secondary"
+                        onclick={secondaryAction.onClick}
+                        loading={secondaryAction.loading}
+                        disabled={secondaryAction.disabled}
+                        title={secondaryAction.title}
+                        icon={SecondaryActionIcon ? secondaryButtonIcon : undefined}
+                    >
+                        {secondaryAction.label}
+                    </Button>
+                {/if}
+
+                {#if finalDropdownActions.length > 0}
+                    <!-- Dropdown renders the trigger inside its own button, so the
+                         icon goes in bare; a Button here would nest buttons. -->
+                    <Dropdown items={finalDropdownActions} triggerLabel="More actions">
+                        {#snippet trigger()}
+                            <Ellipsis size={20} strokeWidth={2} />
+                        {/snippet}
+                    </Dropdown>
+                {/if}
+
+                {#if (actions || secondaryAction || finalDropdownActions.length > 0) && primaryAction}
+                    <div
+                        class="via-outline mx-1 h-8 w-px bg-gradient-to-b from-transparent to-transparent"
+                    ></div>
+                {/if}
+
+                {#if primaryAction}
+                    {@const PrimaryActionIcon = primaryAction.icon}
+                    {#snippet primaryButtonIcon()}
+                        {#if PrimaryActionIcon}
+                            <PrimaryActionIcon size={16} strokeWidth={2} />
+                        {/if}
+                    {/snippet}
+                    <Button
+                        variant="primary"
+                        onclick={primaryAction.onClick}
+                        loading={primaryAction.loading}
+                        disabled={primaryAction.disabled}
+                        title={primaryAction.title}
+                        icon={PrimaryActionIcon ? primaryButtonIcon : undefined}
+                    >
+                        {#if primaryAction.dot && !primaryAction.icon}
+                            <span class="bg-warning h-1.5 w-1.5 shrink-0 rounded-full"></span>
+                        {/if}
+                        {primaryAction.label}
+                        {#if primaryAction.shortcut && primaryAction.dot}
+                            <span
+                                class="border-primary/30 bg-wisp-700/30 text-wisp-100 ml-1.5 inline-flex items-center rounded border px-1 font-mono text-[10px] opacity-80"
+                            >
+                                {primaryAction.shortcut === true
+                                    ? getSaveShortcutText()
+                                    : primaryAction.shortcut}
+                            </span>
+                        {/if}
+                    </Button>
+                {/if}
+            </div>
+        {/if}
+    </div>
+</div>
+
+{#if deleteAction}
+    <AlertDialog
+        bind:open={deleteModalOpen}
+        title={deleteAction.modalTitle || "Delete entity?"}
+        description={deleteAction.modalDescription ||
+            "Are you sure you want to delete this? This action cannot be undone."}
+        confirmLabel={deleteAction.label || "Delete"}
+        onConfirm={deleteAction.onDelete}
+    />
+{/if}

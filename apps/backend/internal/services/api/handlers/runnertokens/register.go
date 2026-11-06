@@ -105,3 +105,53 @@ func registerMint(api huma.API, deps Deps) {
 	})
 }
 
+func registerRevoke(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID:   "runner-tokens-revoke",
+		Method:        http.MethodDelete,
+		Path:          "/api/v1/orgs/{orgId}/runners/{runnerId}/tokens/{hash}",
+		Summary:       "Revoke a runner token",
+		Tags:          []string{"runner-tokens"},
+		DefaultStatus: http.StatusNoContent,
+		Metadata: map[string]any{
+			middleware.MetaPermissions: []string{"runners.manage.tokens"},
+		},
+	}, func(ctx context.Context, in *RevokeTokenInput) (*RevokeTokenOutput, error) {
+		if err := deps.Service.RevokeToken(ctx, in.OrgID, in.RunnerID, in.Hash); err != nil {
+			return nil, mapErr(err)
+		}
+		return &RevokeTokenOutput{}, nil
+	})
+}
+
+func mapErr(err error) error {
+	switch {
+	case errors.Is(err, runnermgmt.ErrRunnerNotFound):
+		return huma.Error404NotFound("Runner not found.")
+	case errors.Is(err, runnermgmt.ErrTokenNotFound):
+		return huma.Error404NotFound("Token not found.")
+	case errors.Is(err, runnermgmt.ErrTokenLimit):
+		return huma.Error403Forbidden("This runner already has as many unexpired tokens as it may. Revoke one first.")
+	default:
+		return err
+	}
+}
+
+// creatorNames names the tokens' creators. A failed lookup only costs the
+// names.
+func creatorNames(ctx context.Context, users core.UserNamer, tokens []domain.RunnerToken) map[string]string {
+	if users == nil {
+		return nil
+	}
+	ids := make([]string, 0, len(tokens))
+	for _, t := range tokens {
+		if t.CreatedBy != "" {
+			ids = append(ids, t.CreatedBy)
+		}
+	}
+	names, err := users.UserNames(ctx, ids)
+	if err != nil {
+		return nil
+	}
+	return names
+}
