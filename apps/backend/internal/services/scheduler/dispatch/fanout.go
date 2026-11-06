@@ -48,6 +48,31 @@ func (d *Dispatcher) publishDispatchCmd(ctx context.Context, orgID string, runne
 	}
 }
 
+// fanOutSiblings creates one extra running execution per additional
+// connection, claiming a fresh concurrency slot for each. A claim failure on
+// any sibling is treated as the runner-level overflow: the same task-config
+// concurrency behavior applies (queue/skip/terminate). For simplicity we stop
+// fanning out at the first claim failure;
+// the parent dispatch already succeeded.
+func (d *Dispatcher) fanOutSiblings(ctx context.Context, repo ExecutionRepo, inserter RetentionInserter, orgID string, parent domain.Execution, task domain.Task, runner domain.Runner, conns []domain.RunnerConnection, deadline *time.Time, now time.Time) {
+	runnerLimit := intOrZero(runner.ConcurrencyLimit)
+	taskLimit := intOrZero(task.ConcurrencyLimit)
+	for _, conn := range conns {
+		ok, err := d.concurrency.TryClaim(ctx, orgID, runner.ID, task.ID, runnerLimit, taskLimit)
+		if err != nil {
+			d.logger.Warn("dispatch: fan-out try-claim failed; stopping fan-out",
+				"orgId", orgID, "executionId", parent.ID, "err", err)
+			return
+		}
+		if !ok {
+			// Treat partial fan-out failure as a no-op for the remaining
+			// connections; the primary execution is already running.
+			d.logger.Info("dispatch: fan-out concurrency slot unavailable",
+				"orgId", orgID, "parentExecutionId", parent.ID,
+				"runnerId", runner.ID, "connId", conn.ID)
+			return
+		}
+
 		sibling := domain.Execution{
 			ID:                     ulid.Make().String(),
 			TaskID:                 parent.TaskID,

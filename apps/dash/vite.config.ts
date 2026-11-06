@@ -26,6 +26,43 @@ if (process.env.RUNWISP_DASH_EXTRA_FS_ALLOW) {
 // server as its station URL in dev.
 const apiTarget = process.env.RUNWISP_DEV_API_URL ?? "http://127.0.0.1:8787";
 
+// Emits THIRD_PARTY_NOTICES.txt into the client build: every npm package that
+// ends up in the bundle, with its license text. Release builds append the Go
+// dependencies (scripts/third-party-notices.sh); the station serves the file.
+function thirdPartyNotices(): Plugin {
+    return {
+        name: "third-party-notices",
+        apply: "build",
+        generateBundle(_, bundle) {
+            if (this.environment.name !== "client") return;
+            const dirs = new Set<string>();
+            // Code chunks list their modules; fonts and other assets their sources.
+            for (const out of Object.values(bundle)) {
+                const ids = out.type === "chunk" ? out.moduleIds : out.originalFileNames;
+                for (const id of ids) {
+                    const m = /^.*\/node_modules\/(?:@[^/]+\/)?[^/]+/.exec(id.replace(/^\0/, ""));
+                    if (m) dirs.add(m[0]);
+                }
+            }
+            const entries = new Map<string, string>();
+            for (const dir of dirs) {
+                const pkg = JSON.parse(readFileSync(`${dir}/package.json`, "utf8"));
+                if (pkg.name.startsWith("@runwisp/")) continue;
+                const file = readdirSync(dir).find((f) => /^(licen[cs]e|copying)/i.test(f));
+                const text = file ? readFileSync(`${dir}/${file}`, "utf8").trim() : "";
+                const head = `${pkg.name} ${pkg.version} (${pkg.license ?? "see package"})`;
+                entries.set(head, `${"=".repeat(80)}\n${head}\n${"=".repeat(80)}\n${text}\n`);
+            }
+            const body = [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([, e]) => e);
+            this.emitFile({
+                type: "asset",
+                fileName: "THIRD_PARTY_NOTICES.txt",
+                source: `RunWisp Station includes the following third-party software.\n\n${body.join("\n")}`,
+            });
+        },
+    };
+}
+
 export default defineConfig({
     plugins: [
         thirdPartyNotices(),
