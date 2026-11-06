@@ -282,3 +282,105 @@ func (r *fakeRepo) ListSchedulesByTaskID(_ context.Context, taskID string) ([]do
 	return out, nil
 }
 
+func (r *fakeRepo) UpdateSchedule(_ context.Context, s domain.Schedule) (domain.Schedule, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	r.s.schedules[s.TaskID][s.ID] = s
+	return s, nil
+}
+
+func (r *fakeRepo) DeleteSchedule(_ context.Context, id string) error {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	for _, byID := range r.s.schedules {
+		delete(byID, id)
+	}
+	return nil
+}
+
+func (r *fakeRepo) InsertTaskTrigger(_ context.Context, tr domain.TaskTrigger) error {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	r.s.triggers[tr.SourceTaskID] = append(r.s.triggers[tr.SourceTaskID], tr)
+	return nil
+}
+
+func (r *fakeRepo) ListTaskTriggersBySource(_ context.Context, sourceTaskID string) ([]domain.TaskTrigger, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	return append([]domain.TaskTrigger(nil), r.s.triggers[sourceTaskID]...), nil
+}
+
+func (r *fakeRepo) DeleteTaskTriggersBySource(_ context.Context, sourceTaskID string) error {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	delete(r.s.triggers, sourceTaskID)
+	return nil
+}
+
+func (r *fakeRepo) ListExecutionsByTaskID(_ context.Context, taskID string, f domain.ExecutionListFilter) ([]domain.Execution, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	return testutil.PageExecutions(r.s.executions[taskID], f), nil
+}
+
+func (r *fakeRepo) CountExecutionsFiltered(_ context.Context, f domain.ExecutionListFilter, limit int) (int, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	return min(len(r.s.executions[f.TaskID]), limit), nil
+}
+
+func (r *fakeRepo) GetExecutionByID(_ context.Context, id string) (domain.Execution, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	for _, list := range r.s.executions {
+		for _, e := range list {
+			if e.ID == id {
+				return e, nil
+			}
+		}
+	}
+	return domain.Execution{}, core.ErrNotFound
+}
+
+type fakeRepoFor struct {
+	mu     sync.Mutex
+	stores map[string]*fakeStore
+}
+
+func newFakeRepoFor() *fakeRepoFor { return &fakeRepoFor{stores: map[string]*fakeStore{}} }
+
+func (f *fakeRepoFor) Open(_ context.Context, orgID string) (taskmgmt.Repo, func(), error) {
+	f.mu.Lock()
+	s, ok := f.stores[orgID]
+	if !ok {
+		s = newFakeStore()
+		f.stores[orgID] = s
+	}
+	f.mu.Unlock()
+	return &fakeRepo{s: s}, func() {}, nil
+}
+
+// recordingPublisher captures schedule events emitted on task mutations.
+type recordingPublisher struct {
+	mu     sync.Mutex
+	events []publishedEvent
+}
+
+type publishedEvent struct {
+	Topic   string
+	Payload msg.ScheduleEvent
+}
+
+func (p *recordingPublisher) Publish(_ context.Context, topic string, payload any) error {
+	ev, ok := payload.(msg.ScheduleEvent)
+	if !ok {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.events = append(p.events, publishedEvent{Topic: topic, Payload: ev})
+	return nil
+}
+
+func (r *fakeRepo) ListLogPathsByTask(context.Context, string) ([]string, error) { return nil, nil }
