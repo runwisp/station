@@ -181,3 +181,83 @@ func registerUpdate(api huma.API, deps Deps) {
 	})
 }
 
+func registerDelete(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID:   "members-delete",
+		Method:        http.MethodDelete,
+		Path:          "/api/v1/orgs/{orgId}/members/{memberId}",
+		Summary:       "Remove member",
+		Tags:          []string{"members"},
+		DefaultStatus: http.StatusNoContent,
+		Metadata: map[string]any{
+			middleware.MetaPermissions:      []string{"members.manage.remove"},
+			middleware.MetaRequireActiveOrg: true,
+		},
+	}, func(ctx context.Context, in *DeleteMemberInput) (*DeleteMemberOutput, error) {
+		sess, err := middleware.RequireSession(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := deps.Service.RemoveMember(ctx, sess, in.OrgID, in.MemberID); err != nil {
+			return nil, mapMemberError(err)
+		}
+		return &DeleteMemberOutput{}, nil
+	})
+}
+
+func registerInviteLink(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "members-invite-link",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/orgs/{orgId}/members/{memberId}/invite-link",
+		Summary:     "New invite link",
+		Description: "Replaces a pending invite's token and returns the new accept link, for the inviter to send. Links handed out earlier stop working.",
+		Tags:        []string{"members"},
+		Metadata: map[string]any{
+			middleware.MetaPermissions:      []string{"members.manage.invite"},
+			middleware.MetaRequireActiveOrg: true,
+		},
+	}, func(ctx context.Context, in *MemberPathInput) (*InviteLinkOutput, error) {
+		sess, err := middleware.RequireSession(ctx)
+		if err != nil {
+			return nil, err
+		}
+		link, err := deps.Service.InviteLink(ctx, sess, in.OrgID, in.MemberID)
+		if err != nil {
+			return nil, mapMemberError(err)
+		}
+		out := &InviteLinkOutput{}
+		out.Body.InviteURL = link
+		return out, nil
+	})
+}
+
+func mapMemberError(err error) error {
+	switch {
+	case errors.Is(err, orgmgmt.ErrMemberNotFound):
+		return huma.Error404NotFound("Member not found.")
+	case errors.Is(err, orgmgmt.ErrOrgNotFound):
+		return huma.Error404NotFound("Organization not found.")
+	case errors.Is(err, orgmgmt.ErrAlreadyMember):
+		return huma.Error409Conflict("This person is already a member.")
+	case errors.Is(err, orgmgmt.ErrMemberLimit):
+		return huma.Error403Forbidden("This organization already has as many members and invites as it may. Remove one first.")
+	case errors.Is(err, orgmgmt.ErrInviteLimited):
+		return huma.Error429TooManyRequests("Too many invites sent. Try again in an hour.")
+	case errors.Is(err, orgmgmt.ErrInvalidPermission):
+		return huma.Error400BadRequest("Unknown permission: " + httpx.ErrDetail(err, orgmgmt.ErrInvalidPermission))
+	case errors.Is(err, orgmgmt.ErrNotInvited):
+		return huma.Error409Conflict("This member has no pending invite.")
+	case errors.Is(err, orgmgmt.ErrSelfEdit):
+		return huma.Error409Conflict("You can't change your own membership. Ask another owner.")
+	case errors.Is(err, orgmgmt.ErrLastOwner):
+		return huma.Error409Conflict("An organization needs at least one owner. Make someone else an owner first.")
+	case errors.Is(err, orgmgmt.ErrUnlicensed):
+		return huma.Error403Forbidden("Giving a member permissions of their own needs a license. Give them a role instead, or the installation's operator can add a license on the Station page.")
+	case errors.Is(err, orgmgmt.ErrPermissionNotHeld):
+		return huma.Error403Forbidden("You can't give or take away access you don't have yourself: " +
+			rbac.PermissionLabel(httpx.ErrDetail(err, orgmgmt.ErrPermissionNotHeld)))
+	default:
+		return err
+	}
+}
