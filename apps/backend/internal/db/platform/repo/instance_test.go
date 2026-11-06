@@ -9,6 +9,34 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
+// The overview counts only active members of active orgs and records when a
+// new org was created.
+func TestInstanceOverview(t *testing.T) {
+	ctx := context.Background()
+	r := New(dbtest.Platform(t), nil)
+	now := time.UnixMilli(1_700_000_000_000).UTC()
+	for _, o := range []domain.Organization{
+		{ID: "acme", Name: "Acme", Status: domain.OrgActive, UpdatedAt: now},
+		{ID: "half", Name: "Half", Status: domain.OrgProvisioning, UpdatedAt: now},
+	} {
+		if _, err := r.InsertOrganization(ctx, o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	user, err := r.InsertUser(ctx, domain.User{ID: "u1", Name: "U", Email: "u@example.com", CreatedAt: now, UpdatedAt: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	invited := "x@example.com"
+	for _, m := range []domain.Member{
+		{ID: "m1", OrgID: "acme", UserID: &user.ID, Status: domain.MemberActive},
+		{ID: "m2", OrgID: "acme", InvitedEmail: &invited, Status: domain.MemberInvited},
+	} {
+		if _, err := r.InsertMember(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	orgs, err := r.ListInstanceOrganizationPage(ctx, "", "", "", 10)
 	if err != nil || len(orgs) != 1 || orgs[0].ID != "acme" || orgs[0].Members != 1 ||
 		orgs[0].CreatedAt == nil || !orgs[0].CreatedAt.Equal(now) {

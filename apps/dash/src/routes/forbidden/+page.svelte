@@ -1,0 +1,33 @@
+<script lang="ts">
+    import { page } from "$app/state";
+    import { Button } from "@runwisp/ui";
+    import { ShieldOff } from "@lucide/svelte";
+    import { permissionLabel } from "#lib/auth/permissions.js";
+
+    let perm = $derived(page.url.searchParams.get("perm") ?? "");
+    let label = $derived(perm ? permissionLabel(perm) : "");
+
+<div class="flex min-h-full items-center justify-center p-8">
+    <div
+        class="flex max-w-md flex-col items-center gap-4 rounded-md border border-outline bg-surface-raised p-8 text-center shadow-sm"
+    >
+        <div
+            class="flex h-12 w-12 items-center justify-center rounded-full bg-warning-soft text-warning-soft-text"
+        >
+            <ShieldOff size={24} />
+        </div>
+        <div class="space-y-1">
+            <h1 class="text-xl font-semibold text-on-surface">You don't have access</h1>
+            <p class="text-sm text-on-surface-muted">
+                {#if label}
+                    This page requires the <strong>{label}</strong> permission. Ask an organization owner
+                    to grant it.
+                {:else}
+                    You don't have permission to view this page. Ask an organization owner if you
+                    think this is a mistake.
+                {/if}
+            </p>
+        </div>
+        <Button variant="secondary" onclick={goBack}>Go back</Button>
+    </div>
+</div>

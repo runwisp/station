@@ -177,3 +177,47 @@ func (s *Service) SubscribeUploads(ctx context.Context, bus core.Replier, queue 
 	})
 }
 
+// uploadRefusalCode is the protocol error code a refusal reaches the runner
+// with.
+func uploadRefusalCode(err error) string {
+	switch {
+	case errors.Is(err, ErrExecutionNotFound), errors.Is(err, ErrExecutionRunnerMismatch), errors.Is(err, ErrRunnerNotFound):
+		return "not_found"
+	case errors.Is(err, ErrNotStreaming), errors.Is(err, ErrLogStaysOnRunner), errors.Is(err, ErrLogStored):
+		return "forbidden"
+	}
+	return "unavailable"
+}
+
+// LogParts returns signed GET URLs for the stored parts of a terminal
+// execution's log, in order: the archive alone, or a streamed run's chunks
+// when its archive never arrived (the runner died mid-run). Concatenated they
+// are the log. ErrLogNotAvailable when nothing is stored (the log stayed on
+// the runner, or nothing was uploaded).
+func (s *Service) LogParts(ctx context.Context, in LogDownloadInput) ([]string, error) {
+	if s.urlIssuer == nil {
+		return nil, ErrLogNotAvailable
+	}
+	key, err := s.terminalLogPath(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	keys := []string{key}
+	if logobject.IsChunkPrefix(key) {
+		if keys, err = s.urlIssuer.ListKeys(ctx, key); err != nil {
+			return nil, fmt.Errorf("dispatchmgmt: list chunks: %w", err)
+		}
+		if len(keys) == 0 {
+			return nil, ErrLogNotAvailable
+		}
+	}
+	urls := make([]string, 0, len(keys))
+	for _, k := range keys {
+		url, err := s.urlIssuer.PresignGetByKey(ctx, k, LogDownloadGetTTL)
+		if err != nil {
+			return nil, fmt.Errorf("dispatchmgmt: presign get: %w", err)
+		}
+		urls = append(urls, url)
+	}
+	return urls, nil
+}
