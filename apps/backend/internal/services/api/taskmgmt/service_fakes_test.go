@@ -209,3 +209,202 @@ func (r *fakeRepo) TaskRefsByID(_ context.Context, ids []string) (map[string]str
 	return out, nil
 }
 
+func (r *fakeRepo) CountTasks(_ context.Context) (int64, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	return int64(len(r.s.tasks)), nil
+}
+
+func (r *fakeRepo) ListTasksByRunnerID(_ context.Context, runnerID string) ([]domain.Task, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	out := make([]domain.Task, 0)
+	for _, t := range r.s.tasks {
+		if t.RunnerID == runnerID {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+// NextRunByTask is unused here; the tasks-list enrichment is covered by the
+// handler tests and the repo's SQL test.
+func (r *fakeRepo) NextRunByTask(_ context.Context, _ []string) (map[string]domain.TaskNextRun, error) {
+	return map[string]domain.TaskNextRun{}, nil
+}
+
+func (r *fakeRepo) LatestExecByTask(_ context.Context, _ []string) (map[string]domain.TaskLatestRun, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	out := map[string]domain.TaskLatestRun{}
+	for taskID, execs := range r.s.executions {
+		var latest *domain.Execution
+		for i := range execs {
+			if latest == nil || execs[i].ID > latest.ID {
+				latest = &execs[i]
+			}
+		}
+		if latest != nil {
+			out[taskID] = domain.TaskLatestRun{
+				ExecutionID: latest.ID,
+				Status:      latest.Status,
+				StartedAt:   latest.StartedAt,
+				FinishedAt:  latest.FinishedAt,
+			}
+		}
+	}
+	return out, nil
+}
+
+func (r *fakeRepo) DeleteTask(_ context.Context, id string) error {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	delete(r.s.tasks, id)
+	delete(r.s.schedules, id)
+	delete(r.s.triggers, id)
+	delete(r.s.executions, id)
+	return nil
+}
+
+func (r *fakeRepo) InsertSchedule(_ context.Context, s domain.Schedule) (domain.Schedule, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	if _, ok := r.s.schedules[s.TaskID]; !ok {
+		r.s.schedules[s.TaskID] = map[string]domain.Schedule{}
+	}
+	r.s.schedules[s.TaskID][s.ID] = s
+	return s, nil
+}
+
+func (r *fakeRepo) ListSchedulesByTaskID(_ context.Context, taskID string) ([]domain.Schedule, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	out := []domain.Schedule{}
+	for _, sc := range r.s.schedules[taskID] {
+		out = append(out, sc)
+	}
+	return out, nil
+}
+
+func (r *fakeRepo) UpdateSchedule(_ context.Context, s domain.Schedule) (domain.Schedule, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	r.s.schedules[s.TaskID][s.ID] = s
+	return s, nil
+}
+
+func (r *fakeRepo) DeleteSchedule(_ context.Context, id string) error {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	for _, byID := range r.s.schedules {
+		delete(byID, id)
+	}
+	return nil
+}
+
+func (r *fakeRepo) InsertTaskTrigger(_ context.Context, tr domain.TaskTrigger) error {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	r.s.triggers[tr.SourceTaskID] = append(r.s.triggers[tr.SourceTaskID], tr)
+	return nil
+}
+
+func (r *fakeRepo) ListTaskTriggersBySource(_ context.Context, sourceTaskID string) ([]domain.TaskTrigger, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	return append([]domain.TaskTrigger(nil), r.s.triggers[sourceTaskID]...), nil
+}
+
+func (r *fakeRepo) DeleteTaskTriggersBySource(_ context.Context, sourceTaskID string) error {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	delete(r.s.triggers, sourceTaskID)
+	return nil
+}
+
+func (r *fakeRepo) CountExecutionsFiltered(_ context.Context, f domain.ExecutionListFilter, limit int) (int, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	return min(len(r.s.executions[f.TaskID]), limit), nil
+}
+
+func (r *fakeRepo) ListExecutionsByTaskID(_ context.Context, taskID string, f domain.ExecutionListFilter) ([]domain.Execution, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	return testutil.PageExecutions(r.s.executions[taskID], f), nil
+}
+
+func (r *fakeRepo) GetExecutionByID(_ context.Context, id string) (domain.Execution, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	for _, list := range r.s.executions {
+		for _, e := range list {
+			if e.ID == id {
+				return e, nil
+			}
+		}
+	}
+	return domain.Execution{}, core.ErrNotFound
+}
+
+type fakeRepoFor struct {
+	mu     sync.Mutex
+	stores map[string]*fakeStore
+}
+
+func newFakeRepoFor() *fakeRepoFor { return &fakeRepoFor{stores: map[string]*fakeStore{}} }
+
+func (f *fakeRepoFor) Open(_ context.Context, orgID string) (Repo, func(), error) {
+	f.mu.Lock()
+	s, ok := f.stores[orgID]
+	if !ok {
+		s = newFakeStore()
+		f.stores[orgID] = s
+	}
+	f.mu.Unlock()
+	return &fakeRepo{s: s}, func() {}, nil
+}
+
+// recordingPublisher stores every published event for assertion.
+type recordingPublisher struct {
+	mu     sync.Mutex
+	events []publishedEvent
+}
+
+type publishedEvent struct {
+	Topic   string
+	Payload msg.ScheduleEvent
+}
+
+func (p *recordingPublisher) Publish(_ context.Context, topic string, payload any) error {
+	ev, ok := payload.(msg.ScheduleEvent)
+	if !ok {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.events = append(p.events, publishedEvent{Topic: topic, Payload: ev})
+	return nil
+}
+
+type recordingArchives struct {
+	deletes [][]string
+	err     error
+}
+
+func (a *recordingArchives) Delete(_ context.Context, _ string, paths []string) error {
+	a.deletes = append(a.deletes, paths)
+	return a.err
+}
+
+func (r *fakeRepo) ListLogPathsByTask(_ context.Context, taskID string) ([]string, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	var out []string
+	for _, e := range r.s.executions[taskID] {
+		if e.LogPath != nil {
+			out = append(out, *e.LogPath)
+		}
+	}
+	return out, nil
+}

@@ -189,3 +189,124 @@ func TestUpdateTaskRejectsSelfTrigger(t *testing.T) {
 	}
 }
 
+func TestUpdateTaskRemoveSchedulesPublishesDelete(t *testing.T) {
+	svc, repo, pub := newService()
+	seedRunner(t, repo, "org-1", "r")
+	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
+		RunnerID:  "r",
+		Name:      "n",
+		Kind:      domain.KindTask,
+		Schedules: &[]ScheduleInput{{Cron: "* * * * *", Timezone: "UTC"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub.events = nil
+	empty := []ScheduleInput{}
+	_, err = svc.UpdateTask(context.Background(), "org-1", created.Task.ID, UpdateTaskInput{Schedules: &empty})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pub.events) != 1 {
+		t.Fatalf("events = %d, want 1", len(pub.events))
+	}
+	if pub.events[0].Topic != msg.TopicScheduleDelete("org-1") {
+		t.Fatalf("topic = %q, want delete", pub.events[0].Topic)
+	}
+}
+
+func TestDeleteTaskPublishesDelete(t *testing.T) {
+	svc, repo, pub := newService()
+	seedRunner(t, repo, "org-1", "r")
+	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{RunnerID: "r", Name: "n", Kind: domain.KindTask})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub.events = nil
+	if err := svc.DeleteTask(context.Background(), "org-1", created.Task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(pub.events) != 1 || pub.events[0].Topic != msg.TopicScheduleDelete("org-1") {
+		t.Fatalf("expected one delete event, got %+v", pub.events)
+	}
+}
+
+func TestDeleteTaskPurgesLogArchives(t *testing.T) {
+	svc, repo, _ := newService()
+	archives := &recordingArchives{}
+	svc.SetArchives(archives)
+	seedRunner(t, repo, "org-1", "r")
+	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{RunnerID: "r", Name: "n", Kind: domain.KindTask})
+	if err != nil {
+		t.Fatal(err)
+	}
+	logPath := "org-1/r/e1.log"
+	r, _, _ := repo.Open(context.Background(), "org-1")
+	r.(*fakeRepo).s.executions[created.Task.ID] = []domain.Execution{
+		{ID: "e1", TaskID: created.Task.ID, LogPath: &logPath},
+		{ID: "e2", TaskID: created.Task.ID},
+	}
+	if err := svc.DeleteTask(context.Background(), "org-1", created.Task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(archives.deletes) != 1 || len(archives.deletes[0]) != 1 || archives.deletes[0][0] != logPath {
+		t.Fatalf("log deletes = %+v, want one call for %s", archives.deletes, logPath)
+	}
+}
+
+// A failed archive delete keeps the task, so a retry can finish the job.
+func TestDeleteTaskKeepsTaskWhenArchiveDeleteFails(t *testing.T) {
+	svc, repo, _ := newService()
+	svc.SetArchives(&recordingArchives{err: errors.New("disk gone")})
+	seedRunner(t, repo, "org-1", "r")
+	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{RunnerID: "r", Name: "n", Kind: domain.KindTask})
+	if err != nil {
+		t.Fatal(err)
+	}
+	logPath := "org-1/r/e1.log"
+	r, _, _ := repo.Open(context.Background(), "org-1")
+	r.(*fakeRepo).s.executions[created.Task.ID] = []domain.Execution{{ID: "e1", TaskID: created.Task.ID, LogPath: &logPath}}
+	if err := svc.DeleteTask(context.Background(), "org-1", created.Task.ID); err == nil {
+		t.Fatal("delete succeeded although its archives couldn't be deleted")
+	}
+	if _, err := svc.GetTask(context.Background(), "org-1", created.Task.ID); err != nil {
+		t.Fatalf("task gone after a failed archive delete: %v", err)
+	}
+}
+
+func TestGetTaskNotFound(t *testing.T) {
+	svc, _, _ := newService()
+	_, err := svc.GetTask(context.Background(), "org-1", "missing")
+	if !errors.Is(err, ErrTaskNotFound) {
+		t.Fatalf("err = %v, want ErrTaskNotFound", err)
+	}
+}
+
+// TestServiceNeverGetsSchedulesOrTriggers: the scheduler never fires a
+// service, so it can't be created with schedules, keep them when a task turns
+// into one, or be a trigger target.
+func TestServiceNeverGetsSchedulesOrTriggers(t *testing.T) {
+	svc, repo, _ := newService()
+	seedRunner(t, repo, "org-1", "r")
+	ctx := context.Background()
+	sched := &[]ScheduleInput{{Cron: "*/5 * * * *", Timezone: "UTC"}}
+
+	if _, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{RunnerID: "r", Name: "svc", Kind: domain.KindService, Schedules: sched}); !errors.Is(err, ErrServiceSchedules) {
+		t.Fatalf("create service with schedules: err = %v", err)
+	}
+	cron, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{RunnerID: "r", Name: "cron", Kind: domain.KindTask, Schedules: sched})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := domain.KindService
+	if _, err := svc.UpdateTask(ctx, "org-1", cron.Task.ID, UpdateTaskInput{Kind: &service}); !errors.Is(err, ErrServiceSchedules) {
+		t.Fatalf("turn scheduled task into service: err = %v", err)
+	}
+	if _, err := svc.UpdateTask(ctx, "org-1", cron.Task.ID, UpdateTaskInput{Kind: &service, Schedules: &[]ScheduleInput{}}); err != nil {
+		t.Fatalf("turn into service dropping schedules: %v", err)
+	}
+	if _, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{RunnerID: "r", Name: "src", Kind: domain.KindTask,
+		Triggers: &[]TriggerInput{{TargetTaskID: cron.Task.ID}}}); !errors.Is(err, ErrServiceTriggerTarget) {
+		t.Fatalf("trigger a service: err = %v", err)
+	}
+}

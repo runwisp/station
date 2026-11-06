@@ -144,3 +144,60 @@ func buildSyncedTask(in SyncTaskInput, prev domain.Task, runnerID string, syncID
 	return t
 }
 
+// overlayServiceSyncFields overlays the always-on service knobs from a sync
+// snapshot, honoring per-field overrides like buildSyncedTask. Kind is
+// structural (only a service-aware daemon sets it) and always overlaid; the
+// restart/instance knobs are skipped when pinned. desired_state is seeded from
+// autostart the first time a row becomes a service (insert, or an old plain-task
+// row a newer daemon now reports as a service) and is owned by ControlService
+// thereafter, never reseeded.
+func overlayServiceSyncFields(t *domain.Task, in SyncTaskInput, keep func(string) bool) {
+	if !in.Kind.IsService() {
+		// No kind means a plain task.
+		// Left empty, the row fails the dashboard's kind=task|service PATCH.
+		if t.Kind == "" {
+			t.Kind = domain.KindTask
+		}
+		return
+	}
+	t.Kind = in.Kind
+	if !keep(overrideInstances) {
+		t.Instances = copyPtr(in.Instances)
+	}
+	if !keep(overrideAutostart) && in.Autostart != nil {
+		t.Autostart = *in.Autostart
+	}
+	if !keep(overrideRestartDelay) {
+		t.RestartDelay = copyPtr(in.RestartDelay)
+	}
+	if !keep(overrideRestartBackoff) {
+		t.RestartBackoff = copyPtr(in.RestartBackoff)
+	}
+	if !keep(overrideBackoffResetAfter) {
+		t.BackoffResetAfter = copyPtr(in.BackoffResetAfter)
+	}
+	if t.DesiredState == "" {
+		t.DesiredState = initialDesiredState(t.Kind, t.Autostart)
+	}
+}
+
+// configScript builds the canonical script for a runner-synced task: a
+// camelCase config reference to the runner-local task by name. camelCase
+// matches the dashboard's execution-def shape and the daemon's parser, so the
+// blob round-trips store → execution → dispatch unchanged.
+func configScript(name string) json.RawMessage {
+	// json.Marshal of a fixed two-field struct cannot fail.
+	raw, _ := json.Marshal(struct {
+		Type     string `json:"type"`
+		TaskName string `json:"taskName"`
+	}{Type: "config", TaskName: name})
+	return raw
+}
+
+func copyPtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
+}

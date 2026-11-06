@@ -132,3 +132,91 @@ func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInp
 		UpdatedAt:           now,
 	}
 
+	var (
+		out      TaskWithChildren
+		hadSched bool
+	)
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		return repo.RunInTx(ctx, func(tx Repo) error {
+			out, hadSched = TaskWithChildren{}, false // reset on a retried attempt
+			runner, err := tx.GetRunnerByID(ctx, in.RunnerID)
+			if err != nil {
+				if errors.Is(err, core.ErrNotFound) {
+					return ErrUnknownRunner
+				}
+				return err
+			}
+			// The daemon would reject every dispatch of it.
+			if runner.StationDispatch != nil && !*runner.StationDispatch {
+				return ErrStationDispatchOff
+			}
+			if err := checkNameFree(ctx, tx, in.RunnerID, in.Name); err != nil {
+				return err
+			}
+			if n, err := tx.CountTasks(ctx); err != nil {
+				return err
+			} else if n >= maxOrgTasks {
+				return fmt.Errorf("%w: the organization already holds %d tasks, trashed ones included (at most %d)", ErrInvalid, n, maxOrgTasks)
+			}
+
+			created, err := tx.InsertTask(ctx, task)
+			if err != nil {
+				return fmt.Errorf("insert task: %w", err)
+			}
+			out.Task = created
+
+			if in.Schedules != nil {
+				schedules, err := insertSchedules(ctx, tx, created.ID, *in.Schedules, false, now)
+				if err != nil {
+					return err
+				}
+				out.Schedules = schedules
+				hadSched = len(schedules) > 0
+			}
+			if in.Triggers != nil {
+				triggers, err := insertTriggers(ctx, tx, created.ID, *in.Triggers)
+				if err != nil {
+					return err
+				}
+				out.Triggers = triggers
+			}
+			return nil
+		})
+	}); err != nil {
+		return TaskWithChildren{}, err
+	}
+
+	if hadSched {
+		s.publishSchedule(ctx, msg.TopicScheduleUpsert(orgID), msg.ScheduleEvent{OrgID: orgID, TaskID: out.Task.ID})
+	}
+	// Declare the service on its runner's daemon; its desired state was seeded
+	// from Autostart.
+	if out.Task.Kind.IsService() {
+		s.publishServiceApply(ctx, orgID, out.Task)
+	}
+	s.recordTask(ctx, orgID, "task.create", out.Task, nil)
+	return out, nil
+}
+
+// publishSchedule fires a schedule event and bumps the org's wake. Publish
+// failures are logged but non-fatal: the data plane is committed already.
+func (s *Service) publishSchedule(ctx context.Context, topic string, payload msg.ScheduleEvent) {
+	s.bumpWake(ctx, payload.OrgID)
+	if err := s.publisher.Publish(ctx, topic, payload); err != nil {
+		if s.logger != nil {
+			s.logger.Warn("taskmgmt: publish schedule event failed",
+				"err", err, "topic", topic, "taskId", payload.TaskID)
+		}
+	}
+}
+
+// bumpWake makes the scheduler re-evaluate the org now. The events.schedule
+// publish alone is a best-effort topic: with no scheduler subscribed (e.g.
+// during startup) it is dropped, and an idle org stays parked indefinitely.
+// The wake index is not lossy, so the bump survives. The event stays too: its
+// subscriber nudges the scheduler's idle worker. Best-effort like the publish.
+func (s *Service) bumpWake(ctx context.Context, orgID string) {
+	if err := s.wake.Bump(ctx, orgID, s.clock.Now().UnixMilli()); err != nil && s.logger != nil {
+		s.logger.Warn("taskmgmt: wake bump failed", "err", err, "orgId", orgID)
+	}
+}
