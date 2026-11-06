@@ -178,3 +178,206 @@ func schedulesAsInput(rows []domain.Schedule) []ScheduleInput {
 	return out
 }
 
+// emptyMapNil folds an empty map onto nil: the dashboard sends {} where the
+// TOML has nothing, and the two mean the same.
+func emptyMapNil[M ~map[string]V, V any](m M) M {
+	if len(m) == 0 {
+		return nil
+	}
+	return m
+}
+
+// emptySliceNil folds an empty slice onto nil, like emptyMapNil.
+func emptySliceNil[S ~[]E, E any](s S) S {
+	if len(s) == 0 {
+		return nil
+	}
+	return s
+}
+
+// jsonValue decodes raw JSON for a key-order- and whitespace-blind compare.
+func jsonValue(raw json.RawMessage) any {
+	var v any
+	if len(raw) == 0 || json.Unmarshal(raw, &v) != nil {
+		return nil
+	}
+	return v
+}
+
+// mustJSON marshals plain data, which cannot fail.
+func mustJSON(v any) json.RawMessage {
+	raw, _ := json.Marshal(v)
+	return raw
+}
+
+// hasOverride reports whether key is in the task's override set.
+func hasOverride(t domain.Task, key string) bool {
+	for _, f := range t.OverriddenFields {
+		if f == key {
+			return true
+		}
+	}
+	return false
+}
+
+// overrideSet indexes a field-key slice for O(1) membership tests.
+func overrideSet(fields []string) map[string]struct{} {
+	if len(fields) == 0 {
+		return nil
+	}
+	set := make(map[string]struct{}, len(fields))
+	for _, f := range fields {
+		set[f] = struct{}{}
+	}
+	return set
+}
+
+// unionOverrides merges add into existing, de-duplicating and sorting so the
+// stored JSON array is deterministic (stable diffs, stable test assertions).
+// Returns nil when the result is empty so the column stays NULL.
+func unionOverrides(existing, add []string) []string {
+	set := make(map[string]struct{}, len(existing)+len(add))
+	for _, f := range existing {
+		set[f] = struct{}{}
+	}
+	for _, f := range add {
+		set[f] = struct{}{}
+	}
+	if len(set) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(set))
+	for f := range set {
+		out = append(out, f)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// removeOverrides drops remove from existing. An empty remove clears every key
+// (revert the whole task to TOML). Returns nil when nothing remains.
+func removeOverrides(existing, remove []string) []string {
+	if len(remove) == 0 {
+		return nil
+	}
+	drop := overrideSet(remove)
+	var out []string
+	for _, f := range existing {
+		if _, gone := drop[f]; gone {
+			continue
+		}
+		out = append(out, f)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ClearTaskOverrides resets fields of a TOML task to their runwisp.toml value:
+// it drops their keys from the override set and re-applies the stored TOML
+// snapshot, so the values change at once (schedules included, re-reconciled
+// to the TOML set). An empty fields list resets every overridden field. A task
+// no sync has stored a snapshot for yet only loses the markers; its fields
+// revert when the daemon next syncs. Returns the task with its nested
+// schedules and triggers, matching UpdateTask. The desired_state
+// running/stopped dimension is owned by ControlService and is not affected.
+func (s *Service) ClearTaskOverrides(ctx context.Context, orgID, taskID string, fields []string) (TaskWithChildren, error) {
+	now := s.clock.Now().UTC()
+	var (
+		out                                TaskWithChildren
+		schedulesChange, concurrencyChange bool
+	)
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		return repo.RunInTx(ctx, func(tx Repo) error {
+			out, schedulesChange, concurrencyChange = TaskWithChildren{}, false, false // reset on a retried attempt
+			existing, err := requireTask(ctx, tx, taskID)
+			if err != nil {
+				return err
+			}
+			if existing.Trashed() {
+				return ErrTaskTrashed
+			}
+			reset := existing
+			reset.OverriddenFields = removeOverrides(existing.OverriddenFields, fields)
+			snap, haveSnap := tomlSnapshot(existing)
+			if haveSnap {
+				reset = buildSyncedTask(snap, reset, existing.RunnerID, existing.Sync, now, true)
+			}
+			reset.UpdatedAt = now
+			updated, err := tx.UpdateTask(ctx, reset)
+			if err != nil {
+				return err
+			}
+			out.Task = updated
+			if concurrencyChanged(existing, updated) {
+				if err := tx.RewindQueuedByRunner(ctx, existing.RunnerID, now); err != nil {
+					return fmt.Errorf("rewind queued: %w", err)
+				}
+				concurrencyChange = true
+			}
+			if haveSnap && hasOverride(existing, overrideSchedules) && !hasOverride(updated, overrideSchedules) {
+				if out.Schedules, schedulesChange, err = replaceSchedules(ctx, tx, taskID, snap.Schedules, true, now); err != nil {
+					return err
+				}
+			} else if out.Schedules, err = tx.ListSchedulesByTaskID(ctx, taskID); err != nil {
+				return err
+			}
+			out.Triggers, err = tx.ListTaskTriggersBySource(ctx, taskID)
+			return err
+		})
+	}); err != nil {
+		return TaskWithChildren{}, err
+	}
+	if schedulesChange {
+		subj := msg.TopicScheduleUpsert(orgID)
+		if len(out.Schedules) == 0 {
+			subj = msg.TopicScheduleDelete(orgID)
+		}
+		s.publishSchedule(ctx, subj, msg.ScheduleEvent{OrgID: orgID, TaskID: taskID})
+	} else if concurrencyChange {
+		s.bumpWake(ctx, orgID)
+	}
+	if out.Task.Kind.IsService() {
+		s.publishServiceApply(ctx, orgID, out.Task)
+	}
+	var details map[string]any
+	if len(fields) > 0 { // none: every field was cleared
+		details = map[string]any{"fields": fields}
+	}
+	s.recordTask(ctx, orgID, "task.clear_overrides", out.Task, details)
+	return out, nil
+}
+
+// TOMLValues is what each of t's overridden fields is in its runwisp.toml,
+// keyed like OverriddenFields and shaped like the task's JSON fields, so the
+// dashboard can show the value a reset returns to. Nil for a Station task or
+// one no sync has stored a snapshot for. failures is never listed (the TOML's
+// list stays on the daemon), nor is script (the dashboard previews the
+// resolved script already).
+func TOMLValues(t domain.Task) map[string]any {
+	snap, ok := tomlSnapshot(t)
+	if !ok || len(t.OverriddenFields) == 0 {
+		return nil
+	}
+	base := tomlBase(t, snap)
+	out := make(map[string]any, len(t.OverriddenFields))
+	for _, key := range t.OverriddenFields {
+		switch key {
+		case overrideFailures, overrideScript:
+		case overrideSchedules:
+			rows := make([]map[string]any, len(snap.Schedules))
+			for i, s := range snap.Schedules {
+				row := newScheduleRow("", s, false, time.Time{})
+				rows[i] = map[string]any{"cron": row.Cron, "timezone": row.Timezone, "enabled": row.Enabled}
+			}
+			out[key] = rows
+		default:
+			if get, ok := overrideFields[key]; ok {
+				out[key] = get(base)
+			}
+		}
+	}
+	return out
+}

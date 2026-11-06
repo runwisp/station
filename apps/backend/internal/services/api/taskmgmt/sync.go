@@ -176,3 +176,131 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 				return err
 			}
 
+			existing, err := tx.ListTasksByRunnerID(ctx, runnerID)
+			if err != nil {
+				return fmt.Errorf("list runner tasks: %w", err)
+			}
+			byName := make(map[string]domain.Task, len(existing))
+			services := make(map[string]domain.Task)
+			for _, t := range existing {
+				byName[t.Name] = t
+				if t.Kind.IsService() {
+					services[t.ID] = t
+				}
+			}
+
+			matchRenames(in.Tasks, byName)
+			// Every name a sync drops goes to the trash for 7 days, so a
+			// daemon cycling fresh names would pile up rows without end.
+			added := 0
+			for _, item := range in.Tasks {
+				if _, found := byName[item.Name]; !found {
+					added++
+				}
+			}
+			if added > 0 {
+				n, err := tx.CountTasks(ctx)
+				if err != nil {
+					return fmt.Errorf("count tasks: %w", err)
+				}
+				if int(n)+added > maxOrgTasks {
+					return fmt.Errorf("%w: the organization would hold %d tasks, trashed ones included (at most %d)", ErrInvalid, int(n)+added, maxOrgTasks)
+				}
+			}
+
+			summary.Total = len(in.Tasks) + len(in.StationServices)
+			scheduleEv = make([]scheduleEvent, 0, len(in.Tasks))
+
+			for _, item := range in.Tasks {
+				prev, found := byName[item.Name]
+				task := buildSyncedTask(item, prev, runnerID, syncIDPtr, now, found)
+
+				if found {
+					if prev.Name != item.Name {
+						renamed = append(renamed, renameEvent{task: task, from: prev.Name})
+					}
+					updated := prev
+					// A daemon re-sends its whole snapshot on every reconnect: write
+					// (and count) only the tasks the snapshot actually changed.
+					changed := syncChanged(task, prev)
+					if changed {
+						var err error
+						updated, err = tx.UpdateTask(ctx, task)
+						if err != nil {
+							return fmt.Errorf("update task %q: %w", item.Name, err)
+						}
+					}
+					// When schedules are pinned, the operator's cron set is
+					// authoritative: keep it and skip overlaying the TOML schedules.
+					if !hasOverride(updated, overrideSchedules) {
+						ev, err := reconcileSchedules(ctx, tx, updated.ID, item.Schedules, now)
+						if err != nil {
+							return err
+						}
+						if ev.changed {
+							scheduleEv = append(scheduleEv, ev)
+							changed = true
+						}
+					}
+					if changed {
+						summary.Updated++
+					}
+				} else {
+					inserted, err := tx.InsertTask(ctx, task)
+					if err != nil {
+						return fmt.Errorf("insert task %q: %w", item.Name, err)
+					}
+					summary.Added++
+					schedules, err := insertSchedules(ctx, tx, inserted.ID, item.Schedules, true, now)
+					if err != nil {
+						return err
+					}
+					if len(schedules) > 0 {
+						scheduleEv = append(scheduleEv, scheduleEvent{
+							taskID:  inserted.ID,
+							hasNow:  true,
+							changed: true,
+						})
+					}
+				}
+				delete(byName, item.Name)
+			}
+
+			// A station-declared service the daemon holds. It is left as is
+			// rather than rebuilt from a TOML-shaped snapshot row, and its sync
+			// marker is deliberately NOT stamped: a station-declared service is
+			// station-authored (sync stays NULL), so it is addressed by ULID,
+			// never goes stale via sync absence, and stays deletable
+			// station-side; see serviceTaskKey, the leftover pass, and the
+			// DeleteTask guard. An unknown id is a phantom (the station task was
+			// deleted while this daemon was away, so it never got the
+			// service:remove): the daemon is told to remove it once the sync
+			// commits.
+			for _, id := range in.StationServices {
+				svc, ok := services[id]
+				if !ok {
+					phantoms = append(phantoms, id)
+					continue
+				}
+				// Drop the real-name entry so the leftover pass doesn't see a
+				// confirmed service as stale.
+				delete(byName, svc.Name)
+			}
+
+			for _, leftover := range byName {
+				// Station-authored tasks (Sync == nil) have no TOML counterpart, so a
+				// snapshot that omits them is not evidence of removal: only TOML
+				// tasks (Sync != nil) go to the trash, once.
+				if leftover.Sync == nil || leftover.Trashed() {
+					continue
+				}
+				trashed := leftover
+				trashed.DeletedAt = &now
+				trashed.Sync = syncIDPtr
+				trashed.UpdatedAt = now
+				if _, err := tx.UpdateTask(ctx, trashed); err != nil {
+					return fmt.Errorf("trash task %q: %w", leftover.Name, err)
+				}
+				summary.MarkedOutOfSync++
+			}
+

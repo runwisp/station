@@ -1,0 +1,127 @@
+package taskmgmt
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/runwisp/station-backend/internal/domain"
+)
+
+func TestValidateJitter(t *testing.T) {
+	ms := func(v int) *int { return &v }
+	cases := []struct {
+		name    string
+		jitter  *int
+		wantErr bool
+	}{
+		{"nil is unset", nil, false},
+		{"zero is no jitter", ms(0), false},
+		{"positive within cap", ms(30 * 60 * 1000), false},
+		{"exactly the cap", ms(JitterCapMS), false},
+		{"negative rejected", ms(-1), true},
+		{"over the cap rejected", ms(JitterCapMS + 1), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateJitter(tc.jitter)
+			if tc.wantErr {
+				if !errors.Is(err, ErrInvalidJitter) {
+					t.Fatalf("err = %v, want ErrInvalidJitter", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("err = %v, want nil", err)
+			}
+		})
+	}
+}
+
+func TestValidateInputDefinition(t *testing.T) {
+	cases := []struct {
+		name    string
+		def     domain.InputDefinition
+		wantErr bool
+	}{
+		{"nil ok", nil, false},
+		{"valid kind and type", domain.InputDefinition{"x": {Kind: domain.TaskParamEnv, Type: domain.TaskParamTypeString}}, false},
+		{"invalid kind rejected", domain.InputDefinition{"x": {Kind: "bogus"}}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateInputDefinition(tc.def)
+			if tc.wantErr {
+				if !errors.Is(err, ErrInvalidInputDefinition) {
+					t.Fatalf("err = %v, want ErrInvalidInputDefinition", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("err = %v, want nil", err)
+			}
+		})
+	}
+}
+
+func TestValidateFailures(t *testing.T) {
+	ok := [][]string{
+		nil,
+		{"failed", "timeout", "1-23", "42", "output:(?i)error"},
+		{"+stopped", "-missed", "+30-35", "-output:x"},
+	}
+	for _, tokens := range ok {
+		if err := validateTaskFields(taskFields{Failures: &tokens}); err != nil {
+			t.Errorf("%q: %v", tokens, err)
+		}
+	}
+	bad := [][]string{
+		{"succeeded"},
+		{"bogus"},
+		{"0"},
+		{"256"},
+		{"5-2"},
+		{"1-x"},
+		{"output:"},
+		{"output:("},
+		{""},
+		{"+"},
+		{"failed", "+timeout"},
+	}
+	for _, tokens := range bad {
+		if err := validateTaskFields(taskFields{Failures: &tokens}); !errors.Is(err, ErrInvalidFailures) {
+			t.Errorf("%q: err = %v, want ErrInvalidFailures", tokens, err)
+		}
+	}
+}
+
+func TestCreateTaskStationDispatchGate(t *testing.T) {
+	off, on := false, true
+	shell := json.RawMessage(`{"type":"shell","script":"echo hi"}`)
+	config := json.RawMessage(`{"type":"config","taskName":"backup"}`)
+	cases := []struct {
+		name     string
+		dispatch *bool
+		script   json.RawMessage
+		wantErr  bool
+	}{
+		{"opted out, shell", &off, shell, true},
+		{"opted out, config reference", &off, config, false},
+		{"opted in, shell", &on, shell, false},
+		{"never connected, shell", nil, shell, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			svc, repo, _ := newService()
+			r, _, _ := repo.Open(context.Background(), "org-1")
+			r.(*fakeRepo).s.runners["runner-a"] = domain.Runner{ID: "runner-a", Enabled: true, StationDispatch: c.dispatch}
+			_, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
+				RunnerID: "runner-a", Name: "x", Kind: domain.KindTask, Script: c.script,
+			})
+			if got := errors.Is(err, ErrStationDispatchOff); got != c.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, c.wantErr)
+			}
+		})
+	}
+}
