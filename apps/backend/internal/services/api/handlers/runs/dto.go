@@ -331,3 +331,142 @@ type LogPartsOutput struct {
 	}
 }
 
+// ExecutionEventsInput captures GET .../runs/{runId}/events.
+type RunEventsInput struct {
+	OrgID       string `path:"orgId"`
+	RunnerID    string `path:"runnerId"`
+	ExecutionID string `path:"runId"`
+}
+
+// ExecutionEventDTO is one timeline entry, oldest-first on the wire.
+type RunEventDTO struct {
+	ID     string    `json:"id"`
+	TS     time.Time `json:"ts"`
+	Kind   string    `json:"kind"`
+	Detail string    `json:"detail,omitempty"`
+}
+
+// ExecutionEventsOutput returns the per-execution timeline.
+type RunEventsOutput struct {
+	Body struct {
+		Events []RunEventDTO `json:"events"`
+	}
+}
+
+func toRunEventDTO(e domain.ExecutionEvent) RunEventDTO {
+	return RunEventDTO{
+		ID:     e.ID,
+		TS:     e.TS,
+		Kind:   string(e.Kind),
+		Detail: e.Detail,
+	}
+}
+
+// LogRangeInput captures GET .../runs/{runId}/logs: an
+// on-demand page of log lines fetched live from the daemon. fromLine is the
+// absolute starting line; negative means "tail" (e.g. -1000 = last 1000
+// lines).
+type LogRangeInput struct {
+	OrgID       string `path:"orgId"`
+	RunnerID    string `path:"runnerId"`
+	ExecutionID string `path:"runId"`
+	FromLine    int64  `query:"fromLine" doc:"Absolute starting line; negative = tail (e.g. -1000 = last 1000 lines)"`
+	Limit       int64  `query:"limit" minimum:"1" maximum:"5000" doc:"Max lines to return (default 5000)"`
+}
+
+// LogLineDTO is one absolutely-numbered log line.
+type LogLineDTO struct {
+	N         int64  `json:"n" doc:"Absolute, monotonically increasing line index"`
+	Ts        int64  `json:"ts,omitempty" doc:"Unix milliseconds; 0 if unavailable"`
+	Stream    string `json:"stream" enum:"stdout,stderr,system"`
+	Text      string `json:"text"`
+	Continued bool   `json:"continued,omitempty" doc:"True if this segment continues an oversized split line"`
+}
+
+// LogRangeOutput is one page of lines. Final is only true when the page
+// reaches the end of the log AND the run is terminal.
+type LogRangeOutput struct {
+	Body struct {
+		Lines []LogLineDTO `json:"lines"`
+		Final bool         `json:"final"`
+	}
+}
+
+// LogSearchInput captures GET .../runs/{runId}/logs/search: a
+// full-text grep of one execution's live/recent on-disk log on the runner.
+// fromLine resumes a paginated scan (skip lines whose absolute number is
+// <= fromLine).
+type LogSearchInput struct {
+	OrgID         string `path:"orgId"`
+	RunnerID      string `path:"runnerId"`
+	ExecutionID   string `path:"runId"`
+	Q             string `query:"q" minLength:"1" maxLength:"1024" doc:"Substring (or RE2 regex when regex=true) to search for"`
+	Regex         bool   `query:"regex" doc:"Treat q as an RE2 regular expression"`
+	CaseSensitive bool   `query:"case" doc:"Match case-sensitively (default is case-insensitive)"`
+	Limit         int64  `query:"limit" minimum:"1" maximum:"1000" doc:"Max hits to return (default 200)"`
+	FromLine      int64  `query:"fromLine" minimum:"0" doc:"Resume cursor: skip lines whose absolute number is <= fromLine"`
+}
+
+// LogSearchOutput is one page of matching lines for a single execution.
+// Exhausted is true when the daemon scanned the whole on-disk log; otherwise
+// nextLine is the resume cursor (pass back as fromLine).
+type LogSearchOutput struct {
+	Body struct {
+		Hits      []LogLineDTO `json:"hits"`
+		NextLine  int64        `json:"nextLine,omitempty"`
+		Exhausted bool         `json:"exhausted"`
+	}
+}
+
+// TaskLogSearchInput captures GET .../tasks/{taskId}/logs/search: a full-text
+// grep across a task's recent executions. The daemon greps each run's
+// live/recent on-disk log; archived (rotated/uploaded) runs and executions on
+// offline runners are not searchable and are skipped. cursor is an opaque
+// continuation token returned by a previous call.
+type TaskLogSearchInput struct {
+	OrgID         string `path:"orgId"`
+	TaskID        string `path:"taskId"`
+	Q             string `query:"q" minLength:"1" maxLength:"1024" doc:"Substring (or RE2 regex when regex=true) to search for"`
+	Regex         bool   `query:"regex" doc:"Treat q as an RE2 regular expression"`
+	CaseSensitive bool   `query:"case" doc:"Match case-sensitively (default is case-insensitive)"`
+	Limit         int64  `query:"limit" minimum:"1" maximum:"1000" doc:"Max hits to return (default 200)"`
+	Cursor        string `query:"cursor" doc:"Opaque continuation token returned by a previous call"`
+}
+
+// TaskLogSearchHitDTO is one match across the task's executions, carrying the
+// owning executionId so the dashboard can deep-link to that execution's log.
+type TaskLogSearchHitDTO struct {
+	ExecutionID string `json:"runId"`
+	RunnerID    string `json:"runnerId"`
+	TaskCounter int64  `json:"taskCounter" doc:"The run's number within its task, shown as #n"`
+	N           int64  `json:"n" doc:"Absolute line index within the run"`
+	Ts          int64  `json:"ts,omitempty" doc:"Unix milliseconds; 0 if unavailable"`
+	Stream      string `json:"stream" enum:"stdout,stderr,system"`
+	Text        string `json:"text"`
+}
+
+// TaskLogSearchOutput aggregates hits newest-execution-first. nextCursor is
+// empty when the scan is exhausted. scannedRuns counts executions whose
+// log was actually grepped (online runners), not those skipped as offline.
+type TaskLogSearchOutput struct {
+	Body struct {
+		Hits              []TaskLogSearchHitDTO `json:"hits"`
+		NextCursor        string                `json:"nextCursor,omitempty"`
+		Exhausted         bool                  `json:"exhausted"`
+		ScannedExecutions int                   `json:"scannedRuns"`
+	}
+}
+
+// NameActors fills the user names of dto's actor ids. A failed lookup only
+// costs the names; users nil skips it.
+func NameActors(ctx context.Context, users core.UserNamer, dto *RunDTO) {
+	if users == nil || (dto.TriggeredByUserID == "" && dto.StoppedByUserID == "") {
+		return
+	}
+	names, err := users.UserNames(ctx, []string{dto.TriggeredByUserID, dto.StoppedByUserID})
+	if err != nil {
+		return
+	}
+	dto.TriggeredByUserName = names[dto.TriggeredByUserID]
+	dto.StoppedByUserName = names[dto.StoppedByUserID]
+}

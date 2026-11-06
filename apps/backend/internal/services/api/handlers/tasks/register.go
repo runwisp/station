@@ -216,3 +216,110 @@ func registerCreate(api huma.API, deps Deps) {
 	})
 }
 
+func registerGet(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "tasks-get",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/orgs/{orgId}/tasks/{taskId}",
+		Summary:     "Get task",
+		Tags:        []string{"tasks"},
+		Metadata: map[string]any{
+			middleware.MetaPermissions: []string{"tasks.read"},
+		},
+	}, func(ctx context.Context, in *TaskPathInput) (*GetTaskOutput, error) {
+		out, err := deps.Service.GetTask(ctx, in.OrgID, in.TaskID)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		resp := &GetTaskOutput{}
+		resp.Body.Task = toTaskWithChildrenDTO(out)
+		return resp, nil
+	})
+}
+
+func registerUpdate(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "tasks-update",
+		Method:      http.MethodPatch,
+		Path:        "/api/v1/orgs/{orgId}/tasks/{taskId}",
+		Summary:     "Update task",
+		Tags:        []string{"tasks"},
+		Metadata: map[string]any{
+			middleware.MetaPermissions: []string{"tasks.manage.edit"},
+		},
+	}, func(ctx context.Context, in *UpdateTaskInput) (*UpdateTaskOutput, error) {
+		body := in.Body
+		patch := taskmgmt.UpdateTaskInput{
+			RunnerID:          body.RunnerID,
+			Name:              body.Name,
+			Group:             body.Group,
+			Description:       body.Description,
+			ConcurrencyLimit:  body.ConcurrencyLimit,
+			MaxQueueSize:      body.MaxQueueSize,
+			RetryDelay:        body.RetryDelay,
+			MaxRetries:        body.MaxRetries,
+			Timeout:           body.Timeout,
+			Env:               body.Env,
+			GracefulStop:      body.GracefulStop,
+			LogMaxSize:        body.LogMaxSize,
+			LogOnFull:         body.LogOnFull,
+			LogStorage:        logStoragePatch(body.LogStorage),
+			Failures:          body.Failures,
+			MaxCatchUpRuns:    body.MaxCatchUpRuns,
+			Jitter:            body.Jitter,
+			Instances:         body.Instances,
+			Autostart:         body.Autostart,
+			RestartDelay:      body.RestartDelay,
+			BackoffResetAfter: body.BackoffResetAfter,
+			Priority:          body.Priority,
+			Script:            body.Script,
+			InputDefinition:   body.InputDefinition,
+			InputValues:       body.InputValues,
+			Enabled:           body.Enabled,
+			RetentionRuns:     body.RetentionRuns,
+			RetentionInterval: msToDuration(body.RetentionInterval),
+			Schedules:         toScheduleInputs(body.Schedules),
+			Triggers:          toTriggerInputs(body.Triggers),
+			Clear:             body.Clear,
+		}
+		if body.Distribution != nil {
+			d := domain.Distribution(*body.Distribution)
+			patch.Distribution = &d
+		}
+		if body.ConcurrencyBehavior != nil {
+			cb := domain.ConcurrencyBehavior(*body.ConcurrencyBehavior)
+			patch.ConcurrencyBehavior = &cb
+		}
+		if body.RestartPolicy != nil {
+			rp := domain.RestartPolicy(*body.RestartPolicy)
+			patch.RestartPolicy = &rp
+		}
+		if body.RetryBackoff != nil {
+			rb := domain.RetryBackoff(*body.RetryBackoff)
+			patch.RetryBackoff = &rb
+		}
+		if body.CatchUp != nil {
+			cu := domain.MissedRunPolicy(*body.CatchUp)
+			patch.CatchUp = &cu
+		}
+		if body.Kind != nil {
+			k := domain.TaskKind(*body.Kind)
+			patch.Kind = &k
+		}
+		if body.RestartBackoff != nil {
+			sb := domain.ServiceRestartBackoff(*body.RestartBackoff)
+			patch.RestartBackoff = &sb
+		}
+		if err := requireRunnableTargets(ctx, deps, in.OrgID, in.TaskID, patch.Triggers); err != nil {
+			return nil, err
+		}
+		out, err := deps.Service.UpdateTask(ctx, in.OrgID, in.TaskID, patch)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		resp := &UpdateTaskOutput{}
+		resp.Body.Task = toTaskWithChildrenDTO(out)
+		return resp, nil
+	})
+}
+
