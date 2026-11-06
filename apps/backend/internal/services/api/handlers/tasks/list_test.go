@@ -179,3 +179,121 @@ func TestListExecutionsByTask(t *testing.T) {
 	}
 	store.mu.Unlock()
 
+	res := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/tasks/"+id+"/runs?limit=10", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", res.StatusCode)
+	}
+	var body struct {
+		Executions []struct {
+			ID, TaskID, RunnerID, Status string
+		} `json:"runs"`
+	}
+	decode(t, res, &body)
+	if len(body.Executions) != 2 || body.Executions[0].ID != "e2" || body.Executions[0].TaskID != id {
+		t.Fatalf("runs = %+v", body.Executions)
+	}
+}
+
+func TestListExecutionsByTaskMissingPermissionReturns403(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "tasks.manage") // no tasks.read
+	res := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/tasks/anything/runs", "")
+	if res.StatusCode != http.StatusForbidden {
+		t.Errorf("status = %d, want 403", res.StatusCode)
+	}
+	res.Body.Close()
+}
+
+// TestOrgLogStorage: an org starts on inherit, a manager can pick a mode
+// (inherit resets it), a reader can't, and unknown modes are rejected.
+func TestOrgLogStorage(t *testing.T) {
+	h := newHarness(t)
+	url := h.srv.URL + "/api/v1/orgs/org-1/settings/log-storage"
+	manager := h.authedClient(t, "org-1", "org.read", "org.manage")
+	reader := h.authedClient(t, "org-1", "org.read")
+
+	get := func() (mode string) {
+		res := do(t, manager, http.MethodGet, url, "")
+		var body struct{ Mode string }
+		decode(t, res, &body)
+		return body.Mode
+	}
+	if got := get(); got != "inherit" {
+		t.Fatalf("initial mode = %q, want inherit", got)
+	}
+	if res := do(t, reader, http.MethodPut, url, `{"mode":"runner"}`); res.StatusCode != http.StatusForbidden {
+		t.Errorf("reader PUT = %d, want 403", res.StatusCode)
+	}
+	if res := do(t, manager, http.MethodPut, url, `{"mode":"bogus"}`); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("bogus PUT = %d, want 422", res.StatusCode)
+	}
+	if res := do(t, manager, http.MethodPut, url, `{"mode":"runner"}`); res.StatusCode != http.StatusOK {
+		t.Fatalf("PUT = %d", res.StatusCode)
+	}
+	if got := get(); got != "runner" {
+		t.Errorf("mode = %q, want runner", got)
+	}
+	do(t, manager, http.MethodPut, url, `{"mode":"inherit"}`)
+	if got := get(); got != "inherit" {
+		t.Errorf("mode after reset = %q, want inherit", got)
+	}
+}
+
+// The task list pages by cursor: the first page carries the total, the last
+// carries no cursor, and a cursor made for another sort is refused.
+func TestTaskListPagesByCursor(t *testing.T) {
+	h := newHarness(t)
+	h.seedRunner("org-1", "r")
+	c := h.authedClient(t, "org-1", "*")
+	for _, name := range []string{"a", "b", "c"} {
+		res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
+			testutil.MustJSON(t, map[string]any{"runnerId": "r", "name": name, "kind": "task"}))
+		res.Body.Close()
+	}
+	type page struct {
+		Tasks      []struct{ Name string } `json:"tasks"`
+		NextCursor string                  `json:"nextCursor"`
+		Total      *int                    `json:"total"`
+	}
+	list := func(query string) page {
+		t.Helper()
+		res := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/tasks?"+query, "")
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("list %s status = %d", query, res.StatusCode)
+		}
+		var p page
+		decode(t, res, &p)
+		return p
+	}
+	first := list("sort=name&limit=2")
+	if len(first.Tasks) != 2 || first.Tasks[0].Name != "a" || first.NextCursor == "" || first.Total == nil || *first.Total != 3 {
+		t.Fatalf("first page = %+v", first)
+	}
+	last := list("sort=name&limit=2&after=" + first.NextCursor)
+	if len(last.Tasks) != 1 || last.Tasks[0].Name != "c" || last.NextCursor != "" || last.Total != nil {
+		t.Fatalf("last page = %+v", last)
+	}
+	res := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/tasks?sort=group&limit=2&after="+first.NextCursor, "")
+	res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("cursor of another sort: status = %d, want 400", res.StatusCode)
+	}
+}
+
+// The failing order reads every task it orders, so it takes one runner.
+func TestListTasksFailingSortNeedsRunner(t *testing.T) {
+	h := newHarness(t)
+	h.seedRunner("org-1", "r")
+	c := h.authedClient(t, "org-1", "*")
+	for q, want := range map[string]int{
+		"sort=failing":                     http.StatusBadRequest,
+		"sort=failing&runnerId=r":          http.StatusOK,
+		"sort=failing&dir=desc&runnerId=r": http.StatusOK,
+	} {
+		res := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/tasks?"+q, "")
+		res.Body.Close()
+		if res.StatusCode != want {
+			t.Errorf("%s: status = %d, want %d", q, res.StatusCode, want)
+		}
+	}
+}
