@@ -169,3 +169,144 @@ func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inp
 func (s *Service) BulkCancel(ctx context.Context, orgID string, ids []string) ([]BulkItemResult, error) {
 	results := make([]BulkItemResult, 0, len(ids))
 
+	for _, id := range ids {
+		res := BulkItemResult{ExecutionID: id, Outcome: BulkOutcomeSkipped}
+		var exec domain.Execution
+		if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+			var gerr error
+			exec, gerr = repo.GetExecutionByID(ctx, id)
+			return gerr
+		}); err != nil {
+			if errors.Is(err, core.ErrNotFound) {
+				res.Outcome = BulkOutcomeNotFound
+				results = append(results, res)
+				continue
+			}
+			return nil, err
+		}
+		if exec.Status.IsTerminal() {
+			results = append(results, res)
+			continue
+		}
+		if err := s.convergeStop(ctx, orgID, exec, ""); err != nil {
+			return nil, err
+		}
+		res.Outcome = BulkOutcomeOK
+		results = append(results, res)
+	}
+	s.recordBulk(ctx, orgID, "run.bulk_stop", results)
+	return results, nil
+}
+
+// BulkDelete soft-deletes each terminal execution. Non-terminal, absent, or
+// already-deleted rows are skipped.
+func (s *Service) BulkDelete(ctx context.Context, orgID string, ids []string) ([]BulkItemResult, error) {
+	return s.bulkSoftDeleteToggle(ctx, orgID, ids, true)
+}
+
+// BulkRestore clears the soft-delete flag on each currently-deleted execution.
+// Rows that are not deleted (or absent) are skipped.
+func (s *Service) BulkRestore(ctx context.Context, orgID string, ids []string) ([]BulkItemResult, error) {
+	return s.bulkSoftDeleteToggle(ctx, orgID, ids, false)
+}
+
+// bulkSoftDeleteToggle is the shared delete/restore loop: both are guarded
+// single-row UPDATEs that report rows-affected, differing only in direction.
+func (s *Service) bulkSoftDeleteToggle(ctx context.Context, orgID string, ids []string, del bool) ([]BulkItemResult, error) {
+	results := make([]BulkItemResult, 0, len(ids))
+	now := s.clock.Now().UTC()
+	deleted := false
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		for _, id := range ids {
+			res := BulkItemResult{ExecutionID: id, Outcome: BulkOutcomeSkipped}
+			var applied bool
+			var err error
+			if del {
+				applied, err = repo.SoftDeleteExecution(ctx, id, now)
+			} else {
+				applied, err = repo.RestoreExecution(ctx, id, now)
+			}
+			if err != nil {
+				return err
+			}
+			if applied {
+				res.Outcome = BulkOutcomeOK
+				deleted = deleted || del
+			}
+			results = append(results, res)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	// The scheduler's purge of trashed rows is a wake deadline of the org
+	// (deleted_at + grace), and an idle org may be parked indefinitely: wake
+	// it so its next park includes the new deadline. Restore needs nothing; a
+	// stale earlier deadline just costs one empty pass. Best-effort.
+	if deleted && s.wake != nil {
+		_ = s.wake.Bump(ctx, orgID, now.UnixMilli())
+	}
+	action := "run.bulk_restore"
+	if del {
+		action = "run.bulk_delete"
+	}
+	s.recordBulk(ctx, orgID, action, results)
+	return results, nil
+}
+
+// ForbiddenByScope returns the ids among ids whose execution scope doesn't
+// allow (see domain.TaskScope). Absent ids aren't listed, so the operation
+// reports them not_found.
+func (s *Service) ForbiddenByScope(ctx context.Context, orgID string, ids []string, scope *domain.TaskScope) (map[string]bool, error) {
+	forbidden := map[string]bool{}
+	if scope == nil {
+		return forbidden, nil
+	}
+	err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		for _, id := range ids {
+			exec, err := repo.GetExecutionByID(ctx, id)
+			switch {
+			case errors.Is(err, core.ErrNotFound):
+			case err != nil:
+				return err
+			case !scope.Allows(exec.TaskID, exec.RunnerID):
+				forbidden[id] = true
+			}
+		}
+		return nil
+	})
+	return forbidden, err
+}
+
+// recordBulk audits one bulk operation as a single event naming the runs it
+// changed (none: nothing to record). A rerun names the runs it reran.
+func (s *Service) recordBulk(ctx context.Context, orgID, action string, results []BulkItemResult) {
+	ids := []string{}
+	for _, r := range results {
+		if r.Outcome == BulkOutcomeOK {
+			ids = append(ids, r.ExecutionID)
+		}
+	}
+	if len(ids) > 0 {
+		s.record(ctx, orgID, domain.AuditEntry{Action: action, Details: map[string]any{"count": len(ids), "runIds": ids}})
+	}
+}
+
+// ListTaskExecutions returns a task's non-deleted executions newest-first. It
+// backs the task-scoped log search aggregation (which walks recent executions
+// and greps each runner's live/recent log) and is a thin read wrapper over the
+// repo: no business logic, so it stays here next to the other list helpers.
+func (s *Service) ListTaskExecutions(ctx context.Context, orgID, taskID string, limit int) ([]domain.Execution, error) {
+	var out []domain.Execution
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		execs, err := repo.ListExecutionsByTaskID(ctx, taskID, domain.ExecutionListFilter{Limit: limit})
+		if err != nil {
+			return err
+		}
+		out = execs
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("dispatchmgmt: list task executions: %w", err)
+	}
+	return out, nil
+}

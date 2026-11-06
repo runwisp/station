@@ -130,3 +130,138 @@ func (s *Service) ExecutionEvents(ctx context.Context, in ExecutionEventsInput) 
 	return events, nil
 }
 
+// withRowEvents adds the timeline entries the scheduler doesn't store
+// because the execution row already records them: enqueued (created_at +
+// trigger columns), daemon-acked (daemon_acked_at) and running (started_at).
+// Synthesized ids are
+// deterministic (executionID:kind) so the dashboard's keyed list is stable
+// across refetches. The result keeps the stored order: ts, then id. On a
+// same-millisecond tie the execution's ULID prefix sorts its synthesized
+// entries before events minted after the row was created.
+func withRowEvents(exec domain.Execution, stored []domain.ExecutionEvent) []domain.ExecutionEvent {
+	out := stored
+	add := func(kind domain.ExecutionEventKind, ts time.Time, detail string) {
+		out = append(out, domain.ExecutionEvent{
+			ID: exec.ID + ":" + string(kind), ExecutionID: exec.ID, TS: ts, Kind: kind, Detail: detail,
+		})
+	}
+	add(domain.ExecutionEventEnqueued, exec.CreatedAt, domain.EventDetail(
+		"triggeredBy", string(exec.TriggeredBy.Decode()),
+		"retryOf", ptr.Deref(exec.RetryOfExecutionID),
+		"triggeredByRun", ptr.Deref(exec.TriggeredByExecutionID),
+	))
+	if exec.DaemonAckedAt != nil {
+		ts := *exec.DaemonAckedAt
+		// When the running report beats the dispatch's ok result, it sets
+		// daemon_acked_at as the implicit ack, stamped on Station receipt and
+		// so just after the daemon-reported started_at. Clamp so the ack never
+		// renders after the run started.
+		if exec.StartedAt != nil && exec.StartedAt.Before(ts) {
+			ts = *exec.StartedAt
+		}
+		add(domain.ExecutionEventDaemonAcked, ts, "")
+	}
+	if exec.StartedAt != nil {
+		add(domain.ExecutionEventRunning, *exec.StartedAt, "")
+	}
+	slices.SortStableFunc(out, func(a, b domain.ExecutionEvent) int {
+		if c := a.TS.Compare(b.TS); c != 0 {
+			return c
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return out
+}
+
+// ListExecutions reads one page of the org's runs that f matches, across
+// runners and tasks (f.RunnerID / f.TaskID optionally narrow it); total is
+// set on the first page only. The zero-value filter (plus a Limit) is the
+// newest-first read the dashboard overview uses.
+func (s *Service) ListExecutions(ctx context.Context, orgID string, f domain.ExecutionListFilter) (execs []domain.Execution, more bool, total *int, err error) {
+	err = s.withRepo(ctx, orgID, func(repo Repo) error {
+		var err error
+		execs, more, total, err = pagecursor.Read(f.Limit, f.After == nil,
+			func(limit int) ([]domain.Execution, error) {
+				f := f
+				f.Limit = limit
+				return repo.ListExecutions(ctx, f)
+			},
+			func(limit int) (int, error) { return repo.CountExecutionsFiltered(ctx, f, limit) })
+		return err
+	})
+	if err != nil {
+		err = fmt.Errorf("dispatchmgmt: list executions: %w", err)
+	}
+	return execs, more, total, err
+}
+
+// SummarizeExecutions returns the org-wide run-health rollup that backs the
+// dashboard summary widget (a single aggregate read, no per-row fan-out), its
+// outcome counts covering the last domain.ExecutionSummaryWindow.
+func (s *Service) SummarizeExecutions(ctx context.Context, orgID string) (domain.ExecutionSummary, error) {
+	var out domain.ExecutionSummary
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		summary, err := repo.SummarizeExecutions(ctx, s.clock.Now().Add(-domain.ExecutionSummaryWindow))
+		if err != nil {
+			return err
+		}
+		out = summary
+		return nil
+	}); err != nil {
+		return domain.ExecutionSummary{}, fmt.Errorf("dispatchmgmt: summarize executions: %w", err)
+	}
+	return out, nil
+}
+
+// LogDownloadInput captures the route parameters for a log download.
+type LogDownloadInput struct {
+	OrgID       string
+	RunnerID    string
+	ExecutionID string
+}
+
+// LogDownload validates ownership and returns a signed storage GET URL the
+// caller redirects to. Only terminal executions with an archive resolve;
+// everything else (including a streamed run left with only its chunks, see
+// LogParts) surfaces ErrLogNotAvailable.
+func (s *Service) LogDownload(ctx context.Context, in LogDownloadInput) (string, error) {
+	if s.urlIssuer == nil {
+		return "", fmt.Errorf("dispatchmgmt: url issuer not configured")
+	}
+	key, err := s.terminalLogPath(ctx, in)
+	if err != nil {
+		return "", err
+	}
+	if logobject.IsChunkPrefix(key) {
+		return "", ErrLogNotAvailable
+	}
+	url, err := s.urlIssuer.PresignGetByKey(ctx, key, LogDownloadGetTTL)
+	if err != nil {
+		return "", fmt.Errorf("dispatchmgmt: presign get: %w", err)
+	}
+	return url, nil
+}
+
+// terminalLogPath validates ownership and returns the stored log_path of a
+// terminal execution, ErrLogNotAvailable when it has none or still runs.
+func (s *Service) terminalLogPath(ctx context.Context, in LogDownloadInput) (string, error) {
+	var exec domain.Execution
+	if err := s.withRepo(ctx, in.OrgID, func(repo Repo) error {
+		var err error
+		exec, err = requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
+		return err
+	}); err != nil {
+		return "", err
+	}
+	if !exec.Status.IsTerminal() || exec.LogPath == nil || *exec.LogPath == "" {
+		return "", ErrLogNotAvailable
+	}
+	// log_path is normally the key the station issued and the daemon echoed,
+	// but it is still a stored value this caller is about to sign a URL for.
+	// Hold it to the execution's own namespace so a bad row can never resolve
+	// to another organization's archive or chunk set.
+	if !logobject.OwnsExecutionKey(in.OrgID, in.ExecutionID, *exec.LogPath) {
+		return "", ErrLogNotAvailable
+	}
+	return *exec.LogPath, nil
+}
