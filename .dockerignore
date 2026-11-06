@@ -1,0 +1,12 @@
+# Build context is the repo root (see Dockerfile).
+.git/
+**/node_modules/
+.cache/
+.moon/cache/
+tmp/
+apps/dash/build/
+apps/dash/.svelte-kit/
+apps/backend/bin/
+apps/backend/dist/
+apps/backend/tmp/
+apps/backend/internal/platform/webui/dist/

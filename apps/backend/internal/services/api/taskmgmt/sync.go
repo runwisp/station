@@ -304,3 +304,162 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 				summary.MarkedOutOfSync++
 			}
 
+			// Mirror the snapshot's task names onto the runner row (snapshot
+			// order preserved) so GET /runners returns task_names and the
+			// dashboard's config-reference dropdown populates.
+			runner.TaskNames = make([]string, 0, len(in.Tasks))
+			for _, item := range in.Tasks {
+				runner.TaskNames = append(runner.TaskNames, item.Name)
+			}
+			runner.UpdatedAt = now
+			if _, err := tx.UpdateRunner(ctx, runner); err != nil {
+				return fmt.Errorf("update runner task_names: %w", err)
+			}
+			// The sync id is the catalog's hash: a reconnect naming it skips
+			// the next sync (TasksHashKnown). A catalog still running a deleted
+			// service is not recorded, so the next connect syncs again and
+			// re-sends a remove the daemon missed.
+			hash := in.SyncID
+			if len(phantoms) > 0 {
+				hash = ""
+			}
+			if err := tx.SetRunnerTasksHash(ctx, runnerID, hash); err != nil {
+				return fmt.Errorf("record tasks hash: %w", err)
+			}
+
+			return nil
+		})
+	}); err != nil {
+		return SyncSummary{}, err
+	}
+
+	// At most maxPhantomRemoves per sync: a daemon naming thousands of made-up
+	// services gets no thousand commands, and its unrecorded hash
+	// brings the rest round on its next sync.
+	for _, id := range phantoms[:min(len(phantoms), maxPhantomRemoves)] {
+		s.publishServiceControl(ctx, orgID, runnerID, id, "remove")
+	}
+	for _, ev := range scheduleEv {
+		subj := msg.TopicScheduleUpsert(orgID)
+		if !ev.hasNow {
+			subj = msg.TopicScheduleDelete(orgID)
+		}
+		s.publishSchedule(ctx, subj, msg.ScheduleEvent{OrgID: orgID, TaskID: ev.taskID})
+	}
+	// The trash purge is a wake deadline of the org (deleted_at + grace), and an
+	// idle org may be parked indefinitely: wake it so its next park includes the
+	// new deadline.
+	if summary.MarkedOutOfSync > 0 {
+		s.bumpWake(ctx, orgID)
+	}
+	for _, r := range renamed {
+		s.recordTask(ctx, orgID, "task.rename", r.task, map[string]any{"from": r.from, "source": "toml"})
+	}
+
+	return summary, nil
+}
+
+// renameEvent is a task a sync matched under a new runwisp.toml name.
+type renameEvent struct {
+	task domain.Task
+	from string
+}
+
+// scheduleEvent is an internal helper: which task to publish for and
+// whether the post-sync schedule set is non-empty.
+type scheduleEvent struct {
+	taskID  string
+	hasNow  bool
+	changed bool
+}
+
+// reconcileSchedules applies the TOML schedule set to an existing task and
+// reports whether the set changed (so the caller can emit one event per
+// upsert / delete, not per row). An unchanged set writes nothing, which matters
+// because the daemon re-sends every task on each reconnect.
+func reconcileSchedules(ctx context.Context, tx Repo, taskID string, in []ScheduleInput, now time.Time) (scheduleEvent, error) {
+	after, changed, err := replaceSchedules(ctx, tx, taskID, in, true, now)
+	if err != nil {
+		return scheduleEvent{}, err
+	}
+	return scheduleEvent{taskID: taskID, hasNow: len(after) > 0, changed: changed}, nil
+}
+
+func nullableString(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// normalizeSyncTask fills t's defaults and validates it.
+func normalizeSyncTask(t *SyncTaskInput) error {
+	if err := validateTaskSize(&t.Description, &t.Script, &t.Env); err != nil {
+		return err
+	}
+	// An empty kind is a plain task.
+	if t.Kind != "" && !t.Kind.Valid() {
+		return fmt.Errorf("%w: task %q has unknown kind %q", ErrInvalid, t.Name, t.Kind)
+	}
+	for field, v := range map[string]*int{
+		"retryDelay": t.RetryDelay, "timeout": t.Timeout, "gracefulStop": t.GracefulStop,
+		"restartDelay": t.RestartDelay, "backoffResetAfter": t.BackoffResetAfter,
+	} {
+		if v != nil && *v < 0 {
+			return fmt.Errorf("%w: task %q has negative %s", ErrInvalid, t.Name, field)
+		}
+	}
+
+	if t.Distribution == "" {
+		t.Distribution = domain.DistributionLoadBalanced
+	}
+	switch t.ConcurrencyBehavior {
+	case "":
+		t.ConcurrencyBehavior = domain.ConcurrencyBehaviorQueue
+	case "kill":
+		// The daemon's on_overlap = "kill" is station's terminate: the
+		// newer run stops the one still going.
+		t.ConcurrencyBehavior = domain.ConcurrencyBehaviorTerminate
+	}
+	if t.RestartPolicy == "" {
+		t.RestartPolicy = domain.RestartNever
+	}
+	if err := validateDistribution(t.Distribution); err != nil {
+		return err
+	}
+	if err := validateConcurrencyBehavior(t.ConcurrencyBehavior); err != nil {
+		return err
+	}
+	if err := validateRestartPolicy(t.RestartPolicy); err != nil {
+		return err
+	}
+	if t.RetryBackoff != nil {
+		if err := validateRetryBackoff(*t.RetryBackoff); err != nil {
+			return err
+		}
+	}
+	if err := validateScheduleInputs(t.Schedules); err != nil {
+		return err
+	}
+	if err := validateCatchUp(&t.CatchUp, t.MaxCatchUpRuns); err != nil {
+		return err
+	}
+	if err := validateJitter(t.Jitter); err != nil {
+		return err
+	}
+	if err := validateInputDefinition(t.InputDefinition); err != nil {
+		return err
+	}
+	// A service is a desired-state workload the daemon supervises; the station
+	// never schedules it. A daemon that emits both is malformed: leave the
+	// task out rather than silently dropping the schedules.
+	if t.Kind.IsService() {
+		if len(t.Schedules) > 0 {
+			return fmt.Errorf("%w: service %q carries schedules", ErrInvalidService, t.Name)
+		}
+		if err := validateService(&t.Kind, t.Instances, t.RestartBackoff); err != nil {
+			return err
+		}
+	}
+	return nil
+}

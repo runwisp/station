@@ -135,3 +135,143 @@ func TestCreateNonServiceTaskPublishesNoApply(t *testing.T) {
 	}
 }
 
+func TestUpdateServiceTaskKeepsOperatorStop(t *testing.T) {
+	svc, repo, pub, _ := newServiceWithCapture()
+	seedRunner(t, repo, "org-1", "runner-a")
+	insts := 1
+	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
+		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
+		Autostart: true, Script: serviceScript(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ControlService(context.Background(), "org-1", created.Task.ID, "stop"); err != nil {
+		t.Fatal(err)
+	}
+	pub.calls = nil
+	newInsts := 3
+	if _, err := svc.UpdateTask(context.Background(), "org-1", created.Task.ID, UpdateTaskInput{
+		Instances: &newInsts,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	applies := pub.applies()
+	if len(applies) != 1 {
+		t.Fatalf("apply cmds = %d, want 1", len(applies))
+	}
+	// An update must never restart an operator-stopped service.
+	if applies[0].Running {
+		t.Errorf("update of a stopped service must re-apply it stopped")
+	}
+	if applies[0].Instances != 3 {
+		t.Errorf("instances = %d, want 3", applies[0].Instances)
+	}
+}
+
+func TestDeleteServiceTaskPublishesRemove(t *testing.T) {
+	svc, repo, pub, _ := newServiceWithCapture()
+	seedRunner(t, repo, "org-1", "runner-a")
+	insts := 1
+	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
+		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
+		Script: serviceScript(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub.calls = nil
+	if err := svc.DeleteTask(context.Background(), "org-1", created.Task.ID); err != nil {
+		t.Fatal(err)
+	}
+	controls := pub.controls()
+	if len(controls) != 1 {
+		t.Fatalf("control cmds = %d, want 1", len(controls))
+	}
+	if controls[0].Action != "remove" || controls[0].TaskID != created.Task.ID {
+		t.Errorf("delete must emit remove for the task, got %+v", controls[0])
+	}
+}
+
+// A daemon offline when its service was deleted keeps running it. Its next
+// connect must sync (the delete forgot the catalog hash), and that sync tells
+// it to remove the service, without recording the hash until it has.
+func TestSyncRemovesServiceDeletedWhileDaemonAway(t *testing.T) {
+	ctx := context.Background()
+	svc, repo, pub, _ := newServiceWithCapture()
+	seedRunner(t, repo, "org-1", "runner-a")
+	insts := 1
+	created, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{
+		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
+		Script: serviceScript(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	daemonCatalog := SyncRunnerTasksInput{SyncID: "h1", Tasks: []SyncTaskInput{}, StationServices: []string{created.Task.ID}}
+	if _, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", daemonCatalog); err != nil {
+		t.Fatal(err)
+	}
+	if known, _ := svc.TasksHashKnown(ctx, "org-1", "runner-a", "h1"); !known {
+		t.Fatal("hash of a clean catalog must be recorded")
+	}
+	if err := svc.DeleteTask(ctx, "org-1", created.Task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if known, _ := svc.TasksHashKnown(ctx, "org-1", "runner-a", "h1"); known {
+		t.Fatal("deleting a service must forget the runner's catalog hash")
+	}
+	pub.calls = nil
+	if _, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", daemonCatalog); err != nil {
+		t.Fatal(err)
+	}
+	controls := pub.controls()
+	if len(controls) != 1 || controls[0].Action != "remove" || controls[0].TaskID != created.Task.ID || controls[0].RunnerID != "runner-a" {
+		t.Fatalf("controls = %+v, want one remove of %s", controls, created.Task.ID)
+	}
+	if known, _ := svc.TasksHashKnown(ctx, "org-1", "runner-a", "h1"); known {
+		t.Fatal("a catalog still running a deleted service must not be recorded")
+	}
+}
+
+// TestDeleteServiceGatedBySync asserts the delete gate applies to a TOML-synced
+// service (daemon-owned, Sync != nil, not stale): deleting it station-side while it
+// is still in the runner's TOML would orphan the live process (and the daemon
+// would just recreate it on the next sync) so it is refused until the operator
+// undeploys it on the runner (it then drops out_of_sync and becomes deletable).
+// A station-declared service is station-authored (Sync == nil) and stays deletable
+// regardless (covered by TestDeleteServiceTaskPublishesRemove).
+func TestDeleteServiceGatedBySync(t *testing.T) {
+	svc, repo, _, _ := newServiceWithCapture()
+	seedRunner(t, repo, "org-1", "runner-a")
+	insts := 1
+
+	// The daemon syncs up a TOML service by its bare name → Sync != nil.
+	if _, err := svc.SyncRunnerTasks(context.Background(), "org-1", "runner-a", SyncRunnerTasksInput{
+		SyncID: "sync-1",
+		Tasks:  []SyncTaskInput{{Name: "svc", Kind: domain.KindService, Instances: &insts, Script: serviceScript()}},
+	}); err != nil {
+		t.Fatalf("syncing service: %v", err)
+	}
+	store, _, _ := repo.Open(context.Background(), "org-1")
+	synced, err := store.(*fakeRepo).GetTaskByRunnerName(context.Background(), "runner-a", "svc")
+	if err != nil {
+		t.Fatalf("GetTaskByRunnerName: %v", err)
+	}
+	svcID := synced.ID
+
+	if err := svc.DeleteTask(context.Background(), "org-1", svcID); !errors.Is(err, ErrTaskInSync) {
+		t.Fatalf("DeleteTask = %v, want ErrTaskInSync", err)
+	}
+
+	// Daemon drops it (undeployed on the runner) → out_of_sync → delete now allowed.
+	if _, err := svc.SyncRunnerTasks(context.Background(), "org-1", "runner-a", SyncRunnerTasksInput{
+		SyncID: "sync-2",
+		Tasks:  []SyncTaskInput{},
+	}); err != nil {
+		t.Fatalf("dropping sync: %v", err)
+	}
+	if err := svc.DeleteTask(context.Background(), "org-1", svcID); err != nil {
+		t.Fatalf("DeleteTask after drop = %v, want nil", err)
+	}
+}

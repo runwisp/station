@@ -261,3 +261,137 @@ func applyTaskPatch(existing domain.Task, in UpdateTaskInput, now time.Time) dom
 	return patched
 }
 
+// insertSchedules inserts taskID's schedules; fromSDK marks them as declared
+// in the runner's runwisp.toml (a tasks sync) rather than in the dashboard.
+func insertSchedules(ctx context.Context, tx Repo, taskID string, in []ScheduleInput, fromSDK bool, now time.Time) ([]domain.Schedule, error) {
+	out := make([]domain.Schedule, 0, len(in))
+	for _, sched := range in {
+		inserted, err := tx.InsertSchedule(ctx, newScheduleRow(taskID, sched, fromSDK, now))
+		if err != nil {
+			return nil, fmt.Errorf("insert schedule: %w", err)
+		}
+		out = append(out, inserted)
+	}
+	return out, nil
+}
+
+func newScheduleRow(taskID string, sched ScheduleInput, fromSDK bool, now time.Time) domain.Schedule {
+	tz := sched.Timezone
+	if tz == "" {
+		tz = "UTC"
+	}
+	enabled := true
+	if sched.Enabled != nil {
+		enabled = *sched.Enabled
+	}
+	return domain.Schedule{
+		ID:          util.NewULID(),
+		TaskID:      taskID,
+		Cron:        sched.Cron,
+		Timezone:    tz,
+		Enabled:     enabled,
+		InputValues: domain.InputValues(sched.InputValues),
+		FromSDK:     fromSDK,
+		UpdatedAt:   now,
+	}
+}
+
+// replaceSchedules reconciles taskID's schedule rows to `in` and reports
+// whether anything changed. Rows are matched on cron + timezone and kept in
+// place (same id, same next_run_at); only real additions and removals insert
+// or delete. It must never delete-and-reinsert the whole set: removing a
+// schedule is expensive (DeleteSchedule detaches its history with a scan),
+// and re-seeding next_run_at on every daemon tasks.sync could skip a tick.
+// fromSDK is insertSchedules'. A sync also marks a kept row it declares that
+// predates the marker; a dashboard edit never clears it, so re-saving a synced
+// task's unchanged schedules writes nothing.
+func replaceSchedules(ctx context.Context, tx Repo, taskID string, in []ScheduleInput, fromSDK bool, now time.Time) ([]domain.Schedule, bool, error) {
+	before, err := tx.ListSchedulesByTaskID(ctx, taskID)
+	if err != nil {
+		return nil, false, fmt.Errorf("list schedules: %w", err)
+	}
+	keyOf := func(s domain.Schedule) string { return s.Cron + "|" + s.Timezone }
+	unmatched := map[string][]domain.Schedule{}
+	for _, s := range before {
+		unmatched[keyOf(s)] = append(unmatched[keyOf(s)], s)
+	}
+
+	out := make([]domain.Schedule, 0, len(in))
+	changed := false
+	for _, sched := range in {
+		want := newScheduleRow(taskID, sched, fromSDK, now)
+		k := keyOf(want)
+		if len(unmatched[k]) == 0 {
+			inserted, err := tx.InsertSchedule(ctx, want)
+			if err != nil {
+				return nil, false, fmt.Errorf("insert schedule: %w", err)
+			}
+			out, changed = append(out, inserted), true
+			continue
+		}
+		prev := unmatched[k][0]
+		unmatched[k] = unmatched[k][1:]
+		mark := fromSDK && !prev.FromSDK
+		if prev.Enabled == want.Enabled && maps.Equal(prev.InputValues, want.InputValues) && !mark {
+			out = append(out, prev)
+			continue
+		}
+		if prev.Enabled != want.Enabled {
+			prev.NextRunAt = nil // re-seed the cron clock from now
+		}
+		prev.Enabled, prev.InputValues, prev.UpdatedAt = want.Enabled, want.InputValues, now
+		prev.FromSDK = prev.FromSDK || fromSDK
+		updated, err := tx.UpdateSchedule(ctx, prev)
+		if err != nil {
+			return nil, false, fmt.Errorf("update schedule: %w", err)
+		}
+		out, changed = append(out, updated), true
+	}
+	for _, rest := range unmatched {
+		for _, s := range rest {
+			if err := tx.DeleteSchedule(ctx, s.ID); err != nil {
+				return nil, false, fmt.Errorf("delete schedule: %w", err)
+			}
+			changed = true
+		}
+	}
+	return out, changed, nil
+}
+
+func insertTriggers(ctx context.Context, tx Repo, sourceTaskID string, in []TriggerInput) ([]domain.TaskTrigger, error) {
+	out := make([]domain.TaskTrigger, 0, len(in))
+	seen := map[string]bool{}
+	for _, tr := range in {
+		cond := defaultedTriggerCondition(tr.Condition)
+		key := tr.TargetTaskID + "|" + string(cond)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		// A self-trigger is a loop only the chain hop limit ends: on success
+		// it reruns the task back to back, on failure it duplicates retries.
+		if tr.TargetTaskID == sourceTaskID {
+			return nil, ErrSelfTrigger
+		}
+		target, err := tx.GetTaskByID(ctx, tr.TargetTaskID)
+		if err != nil {
+			if errors.Is(err, core.ErrNotFound) {
+				return nil, fmt.Errorf("%w: %s", ErrUnknownTriggerTarget, tr.TargetTaskID)
+			}
+			return nil, err
+		}
+		if target.Kind.IsService() {
+			return nil, ErrServiceTriggerTarget
+		}
+		row := domain.TaskTrigger{
+			SourceTaskID: sourceTaskID,
+			TargetTaskID: tr.TargetTaskID,
+			Condition:    cond,
+		}
+		if err := tx.InsertTaskTrigger(ctx, row); err != nil {
+			return nil, fmt.Errorf("insert task_trigger: %w", err)
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}

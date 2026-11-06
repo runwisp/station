@@ -193,3 +193,158 @@ type taskFields struct {
 	Failures            *[]string
 }
 
+// validateTaskFields is the shared Create/Update field validation sequence.
+func validateTaskFields(f taskFields) error {
+	if err := validateTaskSize(f.Description, f.Script, f.Env); err != nil {
+		return err
+	}
+	if f.Distribution != nil {
+		if err := validateDistribution(*f.Distribution); err != nil {
+			return err
+		}
+	}
+	if f.ConcurrencyBehavior != nil {
+		if err := validateConcurrencyBehavior(*f.ConcurrencyBehavior); err != nil {
+			return err
+		}
+	}
+	if f.RestartPolicy != nil {
+		if err := validateRestartPolicy(*f.RestartPolicy); err != nil {
+			return err
+		}
+	}
+	if f.RetryBackoff != nil {
+		if err := validateRetryBackoff(*f.RetryBackoff); err != nil {
+			return err
+		}
+	}
+	if err := validateCatchUp(f.CatchUp, f.MaxCatchUpRuns); err != nil {
+		return err
+	}
+	if err := validateJitter(f.Jitter); err != nil {
+		return err
+	}
+	if err := validateService(f.Kind, f.Instances, f.RestartBackoff); err != nil {
+		return err
+	}
+	if err := validateRetention(f.RetentionRuns, f.RetentionInterval); err != nil {
+		return err
+	}
+	if f.Schedules != nil {
+		if err := validateScheduleInputs(*f.Schedules); err != nil {
+			return err
+		}
+	}
+	if f.Triggers != nil {
+		if err := validateTriggerInputs(*f.Triggers); err != nil {
+			return err
+		}
+	}
+	if f.InputDefinition != nil {
+		if err := validateInputDefinition(*f.InputDefinition); err != nil {
+			return err
+		}
+	}
+	if f.Failures != nil {
+		if err := validateFailures(*f.Failures); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalidFailures, err)
+		}
+	}
+	return nil
+}
+
+// validateCatchUp enforces the missed-tick policy knobs:
+//   - catch_up, when supplied (non-empty), must be a known MissedRunPolicy.
+//     The empty string is accepted as "unset" (the scheduler treats it as the
+//     latest default), so an omitted field never errors.
+//   - max_catch_up_runs, when supplied, must be >= 1 (mirrors the daemon's
+//     "must be a positive integer"); it only takes effect under catch_up=all.
+//
+// catchUp is a pointer so Update can pass nil for "not supplied"; Create
+// passes the address of its (possibly empty) value.
+func validateCatchUp(catchUp *domain.MissedRunPolicy, maxRuns *int) error {
+	if catchUp != nil && *catchUp != "" && !catchUp.Valid() {
+		return fmt.Errorf("%w: %q", ErrInvalidCatchUp, *catchUp)
+	}
+	if maxRuns != nil && *maxRuns < 1 {
+		return fmt.Errorf("%w: maxCatchUpRuns must be >= 1", ErrInvalidCatchUp)
+	}
+	return nil
+}
+
+// JitterCapMS bounds the per-task start-jitter window at a full day, in
+// milliseconds. Mirrors the daemon's config.JitterCap (24h) so station rejects a
+// window the daemon would reject anyway.
+const JitterCapMS = 24 * 60 * 60 * 1000
+
+// validateJitter enforces the start-jitter window: when supplied it must be
+// non-negative and within JitterCapMS. Nil (Update) or 0 (Create default) means
+// no jitter and is always accepted.
+func validateJitter(jitter *int) error {
+	if jitter == nil {
+		return nil
+	}
+	if *jitter < 0 {
+		return fmt.Errorf("%w: jitter must be >= 0", ErrInvalidJitter)
+	}
+	if *jitter > JitterCapMS {
+		return fmt.Errorf("%w: jitter %dms exceeds the cap of %dms", ErrInvalidJitter, *jitter, JitterCapMS)
+	}
+	return nil
+}
+
+// MaxServiceInstances caps the instances a single service can request. Mirrors
+// the daemon's config.MaxServiceInstances so station rejects what the daemon
+// would reject anyway.
+const MaxServiceInstances = 64
+
+// validateService enforces the always-on service knobs:
+//   - kind, when supplied, must be a known TaskKind ("task" or "service").
+//     There is no empty spelling: Create passes the caller's explicit kind and
+//     the REST layer requires it, so an empty kind is a rejected value.
+//   - instances, when supplied, must be in [1, MaxServiceInstances].
+//   - restart_backoff, when supplied (non-empty), must be a known curve.
+//
+// Each is a pointer so Update can pass nil for "not supplied"; Create passes
+// the address of its explicit value.
+func validateService(kind *domain.TaskKind, instances *int, backoff *domain.ServiceRestartBackoff) error {
+	if kind != nil && !kind.Valid() {
+		return fmt.Errorf("%w: %q", ErrInvalidService, *kind)
+	}
+	if instances != nil && (*instances < 1 || *instances > MaxServiceInstances) {
+		return fmt.Errorf("%w: instances must be between 1 and %d", ErrInvalidService, MaxServiceInstances)
+	}
+	if backoff != nil && *backoff != "" && !backoff.Valid() {
+		return fmt.Errorf("%w: %q", ErrInvalidService, *backoff)
+	}
+	return nil
+}
+
+// MaxRetentionInterval caps the time-based retention clamp at one year, a
+// reasonable upper bound.
+const MaxRetentionInterval = 365 * 24 * time.Hour
+
+// validateRetention enforces:
+//   - retention_runs >= 1 if set (keeping zero runs isn't a policy; leave it
+//     unset for the station default).
+//   - retention_interval > 0 and <= MaxRetentionInterval if set.
+//
+// Either knob may be set alone. With both, an execution goes once it is past
+// the newest retention_runs AND older than retention_interval; an interval
+// alone evicts by age only; neither falls back to the station-wide
+// RUNWISP_RETENTION_RUNS (see scheduler/retention).
+func validateRetention(runs *int, interval *time.Duration) error {
+	if runs != nil && *runs < 1 {
+		return fmt.Errorf("%w: retentionRuns must be >= 1", ErrInvalidRetention)
+	}
+	if interval != nil {
+		if *interval <= 0 {
+			return fmt.Errorf("%w: retentionInterval must be > 0", ErrInvalidRetention)
+		}
+		if *interval > MaxRetentionInterval {
+			return fmt.Errorf("%w: retentionInterval must be <= %s", ErrInvalidRetention, MaxRetentionInterval)
+		}
+	}
+	return nil
+}
+

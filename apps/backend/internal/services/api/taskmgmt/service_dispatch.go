@@ -150,3 +150,127 @@ func (s *Service) ServiceTaskKey(ctx context.Context, orgID, taskID string) (str
 	return key, nil
 }
 
+// publishServiceApplyTo declares (or re-declares) a service on its runner's
+// daemons, or only on connID when it is set. Called after a service task is created or updated, and by the
+// reconcile-on-connect path. Fire-and-forget on the message bus: Hub forwards a
+// service:apply frame to the runner if it is connected; an offline
+// runner is a silent no-op, re-asserted on the next reconnect. A
+// non-service task is a no-op (station only declares services).
+//
+// The apply carries the service's whole desired state, so the daemon runs it
+// exactly when it is enabled and its persisted desired_state is running.
+func (s *Service) publishServiceApply(ctx context.Context, orgID string, t domain.Task) {
+	s.publishServiceApplyTo(ctx, orgID, "", t)
+}
+
+// publishServiceApplyTo is publishServiceApply limited to one of the runner's
+// daemons (connID; empty means all of them).
+func (s *Service) publishServiceApplyTo(ctx context.Context, orgID, connID string, t domain.Task) {
+	if s.publisher == nil || !t.Kind.IsService() || t.RunnerID == "" {
+		return
+	}
+	key := serviceTaskKey(t)
+	knobs := t.DaemonKnobs()
+	cmd := msg.ServiceApplyCmd{
+		OrgID:        orgID,
+		RunnerID:     t.RunnerID,
+		ConnectionID: connID,
+		// The daemon resolves taskId as a bare name (a TOML service: merge) or
+		// a ULID (the service it declared).
+		TaskID:       key,
+		Running:      t.Enabled && t.DesiredState == domain.ServiceDesiredRunning,
+		Env:          knobs.Env,
+		GracefulStop: knobs.GracefulStop,
+		LogMaxSize:   knobs.LogMaxSize,
+		LogOnFull:    knobs.LogOnFull,
+		Failures:     knobs.Failures,
+	}
+	// Send the script only when the station owns a runnable def: a station-declared
+	// service (Sync == nil; the daemon has no TOML command to keep) or a
+	// TOML-synced service whose command the operator overrode. Otherwise t.Script
+	// is a config reference, not a runnable def: omit it so the daemon's
+	// mergeServiceApply keeps the live TOML command.
+	if t.Sync == nil || hasOverride(t, overrideScript) {
+		cmd.Script = t.Script
+	}
+	if t.Instances != nil {
+		cmd.Instances = *t.Instances
+	}
+	cmd.RestartDelay = t.RestartDelay
+	cmd.BackoffResetAfter = t.BackoffResetAfter
+	if t.RestartBackoff != nil {
+		cmd.RestartBackoff = string(*t.RestartBackoff)
+	}
+	s.publishCmd(ctx, msg.TopicServiceApply(orgID, t.RunnerID), cmd)
+}
+
+// ReapplyServices re-declares every enabled service task owned by a runner on
+// its daemon, and stops the disabled ones. Called on runner reconnect: the
+// daemon may have restarted and lost its in-memory task registry (including its
+// manual-stop flag), so the Station re-asserts both the service definitions AND
+// their desired state, so a manual stop survives restart + reconnect and a
+// running service comes up on every connecting daemon. Only connID, the daemon that connected, is addressed: the
+// runner's other daemons already run their services, and re-sending them a
+// start would undo nothing but still churn. Best-effort: a publish failure for
+// one service doesn't abort the rest, and the next reconnect re-asserts anyway.
+func (s *Service) ReapplyServices(ctx context.Context, orgID, runnerID, connID string) error {
+	if runnerID == "" {
+		return nil
+	}
+	var tasks []domain.Task
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		got, err := repo.ListTasksByRunnerID(ctx, runnerID)
+		if err != nil {
+			return err
+		}
+		tasks = got
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, t := range tasks {
+		if !t.Kind.IsService() {
+			continue
+		}
+		// A disabled service stays down: it is not re-declared, and a daemon
+		// that kept it running (a disable while it was offline, or its TOML
+		// autostart after a restart) is told to stop it. A stop for a service
+		// the daemon doesn't have is a no-op there.
+		if !t.Enabled {
+			s.publishServiceControlTo(ctx, orgID, t.RunnerID, connID, serviceTaskKey(t), "stop")
+			continue
+		}
+		s.publishServiceApplyTo(ctx, orgID, connID, t)
+	}
+	return nil
+}
+
+// publishServiceControl sends a start/stop/restart action for an already-applied
+// service. Fire-and-forget like publishServiceApplyTo.
+func (s *Service) publishServiceControl(ctx context.Context, orgID, runnerID, taskID, action string) {
+	s.publishServiceControlTo(ctx, orgID, runnerID, "", taskID, action)
+}
+
+// publishServiceControlTo is publishServiceControl limited to one of the
+// runner's daemons (connID; empty means all of them).
+func (s *Service) publishServiceControlTo(ctx context.Context, orgID, runnerID, connID, taskID, action string) {
+	if runnerID == "" {
+		return
+	}
+	s.publishCmd(ctx, msg.TopicServiceControl(orgID, runnerID), msg.ServiceControlCmd{
+		OrgID:        orgID,
+		RunnerID:     runnerID,
+		ConnectionID: connID,
+		TaskID:       taskID,
+		Action:       action,
+	})
+}
+
+// publishCmd publishes a runner-pinned command. Failures are logged but
+// non-fatal: the data plane is committed already, and the service is
+// re-asserted on the runner's next reconnect.
+func (s *Service) publishCmd(ctx context.Context, topic string, payload any) {
+	if err := s.publisher.Publish(ctx, topic, payload); err != nil && s.logger != nil {
+		s.logger.Warn("taskmgmt: publish service command failed", "err", err, "topic", topic)
+	}
+}

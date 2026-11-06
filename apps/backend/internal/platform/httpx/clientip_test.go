@@ -18,6 +18,44 @@ func ipReq(remoteAddr, xff, xrealip string) *http.Request {
 	return r
 }
 
+func TestClientIPResolver(t *testing.T) {
+	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	cases := []struct {
+		name    string
+		trusted []netip.Prefix
+		req     *http.Request
+		want    string
+	}{
+		// The attack the resolver exists for: a direct client forging
+		// forwarding headers must still be keyed by its transport IP.
+		{"untrusted peer ignores forged XFF", trusted,
+			ipReq("203.0.113.7:9999", "1.2.3.4", "5.6.7.8"), "203.0.113.7"},
+		{"nil trusted set ignores headers", nil,
+			ipReq("203.0.113.7:9999", "1.2.3.4", ""), "203.0.113.7"},
+		{"trusted peer takes rightmost untrusted hop", trusted,
+			ipReq("10.1.1.1:80", "198.51.100.9, 10.2.2.2", ""), "198.51.100.9"},
+		{"client-forged prefix hops are unreachable", trusted,
+			ipReq("10.1.1.1:80", "6.6.6.6, 198.51.100.9", ""), "198.51.100.9"},
+		{"garbage hops are skipped", trusted,
+			ipReq("10.1.1.1:80", "198.51.100.9, not-an-ip", ""), "198.51.100.9"},
+		{"all-trusted chain falls back to X-Real-IP", trusted,
+			ipReq("10.1.1.1:80", "10.3.3.3", "198.51.100.9"), "198.51.100.9"},
+		{"all-trusted chain without X-Real-IP keeps peer", trusted,
+			ipReq("10.1.1.1:80", "10.3.3.3", ""), "10.1.1.1"},
+		{"v4-mapped v6 hop normalizes", trusted,
+			ipReq("10.1.1.1:80", "::ffff:198.51.100.9", ""), "198.51.100.9"},
+		{"portless remote addr survives", trusted,
+			ipReq("203.0.113.7", "1.2.3.4", ""), "203.0.113.7"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ClientIPResolver(tc.trusted, nil)(tc.req); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRequestOrigin(t *testing.T) {
 	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
 	fwd := func(remote string) *http.Request {

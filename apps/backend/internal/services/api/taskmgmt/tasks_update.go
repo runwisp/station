@@ -125,3 +125,65 @@ func (s *Service) UpdateTask(ctx context.Context, orgID, taskID string, in Updat
 				}
 			}
 
+			updated, err := tx.UpdateTask(ctx, patched)
+			if err != nil {
+				return fmt.Errorf("update task: %w", err)
+			}
+			out.Task = updated
+
+			if concurrencyChanged(existing, updated) {
+				if err := tx.RewindQueuedByRunner(ctx, existing.RunnerID, now); err != nil {
+					return fmt.Errorf("rewind queued: %w", err)
+				}
+				concurrencyChange = true
+			}
+
+			if in.Triggers != nil {
+				if err := tx.DeleteTaskTriggersBySource(ctx, taskID); err != nil {
+					return fmt.Errorf("delete triggers: %w", err)
+				}
+				triggers, err := insertTriggers(ctx, tx, taskID, *in.Triggers)
+				if err != nil {
+					return err
+				}
+				out.Triggers = triggers
+			} else {
+				triggers, err := tx.ListTaskTriggersBySource(ctx, taskID)
+				if err != nil {
+					return fmt.Errorf("list triggers: %w", err)
+				}
+				out.Triggers = triggers
+			}
+
+			return nil
+		})
+	}); err != nil {
+		return TaskWithChildren{}, err
+	}
+
+	if schedulesChange {
+		subj := msg.TopicScheduleUpsert(orgID)
+		if !afterHasSched {
+			subj = msg.TopicScheduleDelete(orgID)
+		}
+		s.publishSchedule(ctx, subj, msg.ScheduleEvent{OrgID: orgID, TaskID: out.Task.ID})
+	} else if concurrencyChange {
+		s.bumpWake(ctx, orgID)
+	}
+	// Re-declare the updated service so a config edit (instances, env, backoff)
+	// reaches the daemon's supervisor. Disabling it stops it; enabling it again
+	// brings back the state the operator last asked for.
+	if out.Task.Kind.IsService() {
+		s.publishServiceApply(ctx, orgID, out.Task)
+	}
+	s.recordTask(ctx, orgID, "task.update", out.Task, updateDetails(schedulesChange))
+	return out, nil
+}
+
+// concurrencyChanged reports whether a task edit can change who may hold a
+// concurrency slot (and so must hand queued executions a fresh decision).
+func concurrencyChanged(before, after domain.Task) bool {
+	return before.ConcurrencyBehavior != after.ConcurrencyBehavior ||
+		(before.ConcurrencyLimit == nil) != (after.ConcurrencyLimit == nil) ||
+		(before.ConcurrencyLimit != nil && *before.ConcurrencyLimit != *after.ConcurrencyLimit)
+}
