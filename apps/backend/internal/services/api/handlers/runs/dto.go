@@ -191,3 +191,143 @@ type RunDTO struct {
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 }
 
+// ToExecutionDTO converts a domain row to the wire shape. runnerOnline is the
+// caller-resolved live-registry verdict for a pending row's runner (nil for
+// non-pending rows, or when liveness wasn't resolved); it only lands on the
+// DTO while the row is pending.
+func ToRunDTO(e domain.Execution, runnerOnline *bool) RunDTO {
+	dto := RunDTO{
+		HasStoredLog:       e.Status.IsTerminal() && e.LogPath != nil && *e.LogPath != "",
+		ID:                 e.ID,
+		TaskID:             e.TaskID,
+		TaskName:           e.TaskName,
+		TaskDisplayName:    e.TaskDisplayName,
+		TaskCounter:        e.TaskCounter,
+		RunnerID:           e.RunnerID,
+		Status:             string(e.Status),
+		Trigger:            string(e.TriggeredBy.Decode()),
+		Instance:           e.ServiceInstance,
+		ExitCode:           e.ExitCode,
+		InputValues:        e.InputValues,
+		IsFailure:          e.IsFailure,
+		PeakMemoryBytes:    e.PeakMemoryBytes,
+		CPUTimeMs:          e.CPUTimeMs,
+		DispatchAttempts:   e.DispatchAttempts,
+		AckAttempts:        e.AckAttempts,
+		CreatedAt:          e.CreatedAt,
+		DaemonAckedAt:      e.DaemonAckedAt,
+		ExpectedTerminalBy: e.ExpectedTerminalBy,
+		StartedAt:          e.StartedAt,
+		FinishedAt:         e.FinishedAt,
+		UpdatedAt:          e.UpdatedAt,
+		DeletedAt:          e.DeletedAt,
+	}
+	// nextDispatchAt + runnerOnline are only meaningful while pending
+	// (offline/queue backoff); once dispatched they would mislead the dashboard.
+	if e.Status == domain.ExecutionStatusPending {
+		dto.NextDispatchAt = e.DispatchAfter
+		dto.RunnerOnline = runnerOnline
+	}
+	if e.EndReason != nil {
+		dto.EndReason = string(*e.EndReason)
+	}
+	if e.RetryOfExecutionID != nil {
+		dto.RetryOfRunID = *e.RetryOfExecutionID
+		dto.RetryAttempt = e.RetryAttempt
+	}
+	if e.TriggeredByUserID != nil {
+		dto.TriggeredByUserID = *e.TriggeredByUserID
+	}
+	if e.StoppedByUserID != nil {
+		dto.StoppedByUserID = *e.StoppedByUserID
+	}
+	if e.StartedAt != nil && e.FinishedAt != nil {
+		ms := e.FinishedAt.Sub(*e.StartedAt).Milliseconds()
+		dto.DurationMs = &ms
+	}
+	return dto
+}
+
+// ListRunsInput binds GET /api/v1/orgs/{orgId}/runs: the paging, filters and
+// sort every run list takes, plus optional runner and task narrowing. With no
+// params it is the newest-first org-wide read the dashboard overview uses.
+type ListRunsInput struct {
+	OrgID string `path:"orgId"`
+	RunListParams
+	RunnerID string `query:"runnerId" doc:"only runs assigned to this runner"`
+	TaskID   string `query:"taskId"   doc:"only runs of this task"`
+	Deleted  bool   `query:"deleted" doc:"show only soft-deleted (trashed) runs instead of live ones"`
+}
+
+// ListRunsOutput is one page of the org's runs.
+type ListRunsOutput struct {
+	Body RunListPage
+}
+
+// DispatchInput is the body + path bindings for POST .../tasks/{taskId}/dispatch.
+type DispatchInput struct {
+	OrgID          string `path:"orgId"`
+	RunnerID       string `path:"runnerId"`
+	TaskID         string `path:"taskId" doc:"the task's id, or its name on the runner"`
+	IdempotencyKey string `header:"Idempotency-Key"`
+	Body           struct {
+		InputValues map[string]string `json:"inputValues,omitempty"`
+		Priority    int               `json:"priority,omitempty"`
+	}
+}
+
+// DispatchOutput returns 202 Accepted with the pre-minted execution ID. The
+// row is created asynchronously by the scheduler: the ID lets the dashboard
+// navigate to the execution page immediately (with a brief 404 grace while
+// the insert lands). Idempotency-Key replays return the same ID because the
+// idempotency middleware caches the whole response body.
+type DispatchOutput struct {
+	Body struct {
+		Accepted    bool   `json:"accepted"`
+		ExecutionID string `json:"runId" doc:"Pre-minted run row ID; the row appears once the scheduler processes the enqueue"`
+	}
+}
+
+// StopInput captures POST .../runs/{runId}/stop.
+type StopInput struct {
+	OrgID       string `path:"orgId"`
+	RunnerID    string `path:"runnerId"`
+	ExecutionID string `path:"runId"`
+	Body        struct {
+		Reason string `json:"reason,omitempty"`
+	}
+}
+
+// StopOutput carries the resolved stop status (set by the handler from the
+// service outcome): 202 Accepted when the stop was requested (stopping: a
+// queued run ends right away, a running one once its runner stops it), 204
+// No Content when the execution was already terminal (nothing to do). The
+// outcome is surfaced in the body so the dashboard can say what happened.
+type StopOutput struct {
+	Status int
+	Body   struct {
+		Outcome string `json:"outcome" enum:"stopping,noop" doc:"stopping = stop requested (a queued run ends right away, a running one when its runner stops it, waiting for a runner that is reconnecting); noop = already terminal"`
+	}
+}
+
+// LogDownloadInput captures GET .../runs/{runId}/logs/download.
+type LogDownloadInput struct {
+	OrgID       string `path:"orgId"`
+	RunnerID    string `path:"runnerId"`
+	ExecutionID string `path:"runId"`
+}
+
+// LogDownloadOutput is a 302 redirect to the signed storage GET URL.
+type LogDownloadOutput struct {
+	Status   int
+	Location string `header:"Location"`
+}
+
+// LogPartsOutput lists signed GET URLs for the stored parts of a log, in
+// order; concatenated (each gunzipped) they are the log.
+type LogPartsOutput struct {
+	Body struct {
+		Parts []string `json:"parts" doc:"Signed, short-lived GET URLs of the gzip-compressed log parts, in order: the archive alone, or the chunks a streamed run uploaded before its runner went away."`
+	}
+}
+

@@ -170,3 +170,160 @@ func TestDispatchUnauthenticatedReturns401(t *testing.T) {
 	}
 }
 
+func TestDispatchMissingPermissionReturns403(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "tasks.read") // tasks.run.start required
+	h.seedRunner("org-1", "r")
+	h.seedTask("org-1", "r", "t")
+	res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/runners/r/tasks/t/dispatch", "{}", nil)
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", res.StatusCode)
+	}
+}
+
+// Input values need tasks.run.inputs; without it a run starts on defaults.
+func TestDispatchInputValuesNeedInputsPermission(t *testing.T) {
+	h := newHarness(t)
+	h.seedRunner("org-1", "r")
+	h.seedTask("org-1", "r", "t")
+	store, _, _ := h.repo.Open(context.Background(), "org-1")
+	fr := store.(*fakeRepo)
+	fr.s.mu.Lock()
+	task := fr.s.tasks["t"]
+	task.InputDefinition = domain.InputDefinition{"k": {}}
+	fr.s.tasks["t"] = task
+	fr.s.mu.Unlock()
+	url := h.srv.URL + "/api/v1/orgs/org-1/runners/r/tasks/t/dispatch"
+	withInputs := testutil.MustJSON(t, map[string]any{"inputValues": map[string]string{"k": "v"}})
+
+	for _, c := range []struct {
+		name  string
+		perms []string
+		body  string
+		want  int
+	}{
+		{"defaults", []string{"tasks.run.start"}, "{}", http.StatusAccepted},
+		{"inputs without permission", []string{"tasks.run.start"}, withInputs, http.StatusForbidden},
+		{"inputs with permission", []string{"tasks.run.start", "tasks.run.inputs"}, withInputs, http.StatusAccepted},
+		{"inputs via task grant", []string{"tasks.run.start", "tasks.[t].run.inputs"}, withInputs, http.StatusAccepted},
+		{"inputs via runner grant", []string{"tasks.run.start", "runners.[r].tasks.run.inputs"}, withInputs, http.StatusAccepted},
+	} {
+		res := do(t, h.authedClient(t, "org-1", c.perms...), http.MethodPost, url, c.body, nil)
+		res.Body.Close()
+		if res.StatusCode != c.want {
+			t.Errorf("%s: status = %d, want %d", c.name, res.StatusCode, c.want)
+		}
+	}
+}
+
+func TestDispatchHappyPath_PublishesEnqueueCmd(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "*")
+	h.seedRunner("org-1", "r")
+	h.seedTask("org-1", "r", "t")
+	store, _, _ := h.repo.Open(context.Background(), "org-1")
+	fr := store.(*fakeRepo)
+	fr.s.mu.Lock()
+	task := fr.s.tasks["t"]
+	task.InputDefinition = domain.InputDefinition{"k": {}}
+	fr.s.tasks["t"] = task
+	fr.s.mu.Unlock()
+
+	body := testutil.MustJSON(t, map[string]any{
+		"inputValues": map[string]string{"k": "v"},
+		"priority":    7,
+	})
+	res := do(t, c, http.MethodPost,
+		h.srv.URL+"/api/v1/orgs/org-1/runners/r/tasks/t/dispatch",
+		body, map[string]string{"Idempotency-Key": "abc-123"})
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202", res.StatusCode)
+	}
+	if len(h.pub.enqueues) != 1 {
+		t.Fatalf("enqueues=%d, want 1", len(h.pub.enqueues))
+	}
+	got := h.pub.enqueues[0]
+	if got.OrgID != "org-1" || got.TaskID != "t" || got.TriggeredBy != "manual" {
+		t.Errorf("payload identity: %+v", got)
+	}
+	if got.IdempotencyKey != "abc-123" {
+		t.Errorf("idempotency lost: %q", got.IdempotencyKey)
+	}
+	if got.Priority != 7 {
+		t.Errorf("priority=%d", got.Priority)
+	}
+	if v, ok := got.InputValues["k"]; !ok || v != "v" {
+		t.Errorf("inputValues lost: %+v", got.InputValues)
+	}
+	// The response carries the pre-minted execution ID, and it matches the
+	// one shipped to the scheduler: that's what lets the dash navigate.
+	var out struct {
+		Accepted    bool   `json:"accepted"`
+		ExecutionID string `json:"runId"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if !out.Accepted {
+		t.Error("accepted=false")
+	}
+	if out.ExecutionID == "" || out.ExecutionID != got.ExecutionID {
+		t.Errorf("executionId mismatch: body=%q cmd=%q", out.ExecutionID, got.ExecutionID)
+	}
+}
+
+func TestDispatchMissingRunnerReturns404(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "*")
+	res := do(t, c, http.MethodPost,
+		h.srv.URL+"/api/v1/orgs/org-1/runners/missing/tasks/t/dispatch", "{}", nil)
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", res.StatusCode)
+	}
+	if len(h.pub.enqueues) != 0 {
+		t.Errorf("expected no publish on missing runner, got %d", len(h.pub.enqueues))
+	}
+}
+
+func TestDispatchMissingTaskReturns404(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "*")
+	h.seedRunner("org-1", "r")
+	res := do(t, c, http.MethodPost,
+		h.srv.URL+"/api/v1/orgs/org-1/runners/r/tasks/missing/dispatch", "{}", nil)
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", res.StatusCode)
+	}
+}
+
+func TestDispatchTaskRunnerMismatchReturns400(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "*")
+	h.seedRunner("org-1", "r1")
+	h.seedRunner("org-1", "r2")
+	h.seedTask("org-1", "r2", "t") // task belongs to r2, not r1
+	res := do(t, c, http.MethodPost,
+		h.srv.URL+"/api/v1/orgs/org-1/runners/r1/tasks/t/dispatch", "{}", nil)
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", res.StatusCode)
+	}
+}
+
+func TestDispatchPublishFailureReturns500(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "*")
+	h.seedRunner("org-1", "r")
+	h.seedTask("org-1", "r", "t")
+	h.pub.enqErr = errors.New("event bus down")
+	res := do(t, c, http.MethodPost,
+		h.srv.URL+"/api/v1/orgs/org-1/runners/r/tasks/t/dispatch", "{}", nil)
+	defer res.Body.Close()
+	if res.StatusCode < 500 {
+		t.Fatalf("status = %d, want 5xx", res.StatusCode)
+	}
+}

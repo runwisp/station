@@ -38,6 +38,16 @@ func TestToExecutionDTO_PendingSurfacesOfflineWaitState(t *testing.T) {
 	}
 }
 
+// A pending row whose runner is live drops the runnerOnline=true flag so the
+// banner shows "queued, waiting for a free slot" rather than "runner offline".
+func TestToExecutionDTO_PendingRunnerOnlineDistinguishesQueued(t *testing.T) {
+	online := true
+	e := domain.Execution{
+		ID:          "e2",
+		Status:      domain.ExecutionStatusPending,
+		TriggeredBy: domain.TriggerCodeManual,
+	}
+
 	dto := runshandlers.ToRunDTO(e, &online)
 
 	if dto.RunnerOnline == nil || *dto.RunnerOnline != true {

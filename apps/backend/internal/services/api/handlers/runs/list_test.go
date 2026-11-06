@@ -191,3 +191,67 @@ func TestSummary_BucketsAndSuccessRate(t *testing.T) {
 	deleted := time.UnixMilli(5_000)
 	h.seedExecution("org-1", domain.Execution{ID: "01F", RunnerID: "r1", Status: domain.ExecutionStatusOK, DeletedAt: &deleted})
 
+	res := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/runs/summary", "", nil)
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", res.StatusCode)
+	}
+	var out struct {
+		Summary struct {
+			Total                int64    `json:"total"`
+			Succeeded            int64    `json:"succeeded"`
+			Failed               int64    `json:"failed"`
+			Active               int64    `json:"active"`
+			Pending              int64    `json:"pending"`
+			SuccessRate          *float64 `json:"successRate"`
+			LastFailureAt        *string  `json:"lastFailureAt"`
+			AvgSuccessDurationMs *int64   `json:"avgSuccessDurationMs"`
+			WindowHours          int      `json:"windowHours"`
+		} `json:"summary"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	s := out.Summary
+	if s.WindowHours != 24 {
+		t.Errorf("windowHours = %d, want 24", s.WindowHours)
+	}
+	if s.Total != 5 || s.Succeeded != 1 || s.Failed != 2 || s.Active != 1 || s.Pending != 1 {
+		t.Fatalf("buckets = total %d succ %d fail %d active %d pending %d; want 5/1/2/1/1 (deleted excluded)",
+			s.Total, s.Succeeded, s.Failed, s.Active, s.Pending)
+	}
+	if s.SuccessRate == nil || *s.SuccessRate < 0.33 || *s.SuccessRate > 0.34 {
+		t.Errorf("successRate = %v, want ~0.333 (1/(1+2))", s.SuccessRate)
+	}
+	if s.AvgSuccessDurationMs == nil || *s.AvgSuccessDurationMs != 2000 {
+		t.Errorf("avgSuccessDurationMs = %v, want 2000", s.AvgSuccessDurationMs)
+	}
+	if s.LastFailureAt == nil {
+		t.Errorf("lastFailureAt = nil, want the most recent failure time")
+	}
+}
+
+func TestSummary_EmptyOrgNullsRateAndDuration(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "*")
+	res := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/runs/summary", "", nil)
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", res.StatusCode)
+	}
+	var out struct {
+		Summary struct {
+			Total                int64    `json:"total"`
+			SuccessRate          *float64 `json:"successRate"`
+			AvgSuccessDurationMs *int64   `json:"avgSuccessDurationMs"`
+			LastFailureAt        *string  `json:"lastFailureAt"`
+		} `json:"summary"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	// No finished runs: rate/duration/last-failure must be null, not a misleading 0.
+	if out.Summary.Total != 0 || out.Summary.SuccessRate != nil || out.Summary.AvgSuccessDurationMs != nil || out.Summary.LastFailureAt != nil {
+		t.Errorf("empty org summary = %+v, want all-zero/null", out.Summary)
+	}
+}

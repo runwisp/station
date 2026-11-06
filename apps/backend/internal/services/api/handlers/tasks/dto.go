@@ -222,3 +222,71 @@ type ScheduleDTO struct {
 	UpdatedAt   time.Time          `json:"updatedAt"`
 }
 
+func toScheduleDTO(s domain.Schedule) ScheduleDTO {
+	return ScheduleDTO{
+		ID:          s.ID,
+		TaskID:      s.TaskID,
+		Cron:        s.Cron,
+		Timezone:    s.Timezone,
+		Enabled:     s.Enabled,
+		InputValues: s.InputValues,
+		FromSDK:     s.FromSDK,
+		NextRunAt:   s.NextRunAt,
+		UpdatedAt:   s.UpdatedAt,
+	}
+}
+
+// TaskTriggerDTO mirrors a task_triggers row.
+type TaskTriggerDTO struct {
+	SourceTaskID string `json:"sourceTaskId"`
+	TargetTaskID string `json:"targetTaskId"`
+	TargetName   string `json:"targetName,omitempty" doc:"runner/name of the target task; set when getting the source task"`
+	Condition    string `json:"condition"`
+}
+
+func toTriggerDTO(tr domain.TaskTrigger) TaskTriggerDTO {
+	return TaskTriggerDTO{
+		SourceTaskID: tr.SourceTaskID,
+		TargetTaskID: tr.TargetTaskID,
+		Condition:    string(tr.Condition),
+	}
+}
+
+// TaskWithChildrenDTO bundles a task with its nested schedules + triggers.
+type TaskWithChildrenDTO struct {
+	Task      TaskDTO          `json:"task"`
+	Schedules []ScheduleDTO    `json:"schedules"`
+	Triggers  []TaskTriggerDTO `json:"triggers"`
+}
+
+func toTaskWithChildrenDTO(in taskmgmt.TaskWithChildren) TaskWithChildrenDTO {
+	out := TaskWithChildrenDTO{Task: toTaskDTO(in.Task)}
+	rs := toRunSummary(in.NextRun, in.LastRun)
+	out.Task.NextRunAt, out.Task.NextRunCron, out.Task.NextRunTimezone = rs.NextRunAt, rs.NextRunCron, rs.NextRunTimezone
+	out.Task.LastRunStatus, out.Task.LastRunAt, out.Task.LastRunDurationMs, out.Task.LastExecutionID =
+		rs.LastRunStatus, rs.LastRunAt, rs.LastRunDurationMs, rs.LastExecutionID
+	out.Schedules = make([]ScheduleDTO, len(in.Schedules))
+	for i, s := range in.Schedules {
+		out.Schedules[i] = toScheduleDTO(s)
+	}
+	out.Triggers = make([]TaskTriggerDTO, len(in.Triggers))
+	for i, tr := range in.Triggers {
+		out.Triggers[i] = toTriggerDTO(tr)
+		out.Triggers[i].TargetName = in.TargetNames[tr.TargetTaskID]
+	}
+	return out
+}
+
+// ScheduleInputDTO is the nested schedule shape accepted on POST/PATCH.
+type ScheduleInputDTO struct {
+	Cron        string            `json:"cron"`
+	Timezone    string            `json:"timezone,omitempty"`
+	InputValues map[string]string `json:"inputValues,omitempty"`
+	Enabled     *bool             `json:"enabled,omitempty"`
+}
+
+// TriggerInputDTO is the nested trigger shape accepted on POST/PATCH.
+type TriggerInputDTO struct {
+	TargetTaskID string `json:"targetTaskId"`
+	Condition    string `json:"condition,omitempty" enum:"success,failure,always"`
+}
