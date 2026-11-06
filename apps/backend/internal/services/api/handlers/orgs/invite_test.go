@@ -147,3 +147,177 @@ func call(t *testing.T, h *harness, c *http.Client, method, path string, body an
 	return res.StatusCode, out
 }
 
+// tokenFromInviteURL extracts the token from an invite response's inviteUrl
+// (the store only holds its hash).
+func tokenFromInviteURL(t *testing.T, body map[string]any) string {
+	t.Helper()
+	link, _ := body["inviteUrl"].(string)
+	i := strings.LastIndex(link, "/invite/")
+	if i < 0 {
+		t.Fatalf("no invite link in %v", body)
+	}
+	token, err := url.PathUnescape(link[i+len("/invite/"):])
+	if err != nil || token == "" {
+		t.Fatalf("bad invite link %q: %v", link, err)
+	}
+	return token
+}
+
+func TestInviteLookupAndAccept(t *testing.T) {
+	h := newHarness(t)
+	alice := newClient(t)
+	signup(t, h, alice, "a@x.com", "Alice")
+	orgID := createOrg(t, h, alice, "Acme")
+	status, body := postInvite(t, h, alice, orgID)
+	if status != http.StatusOK {
+		t.Fatalf("invite status = %d", status)
+	}
+	token := tokenFromInviteURL(t, body)
+
+	// Lookup is public and does not consume the token.
+	status, info := call(t, h, http.DefaultClient, "POST", "/api/v1/invites/lookup", map[string]string{"token": token})
+	if status != http.StatusOK || info["orgName"] != "Acme" || info["email"] != "b@x.com" || info["hasAccount"] != false {
+		t.Fatalf("lookup: status %d body %v", status, info)
+	}
+
+	// Accept needs a session.
+	if status, _ := call(t, h, http.DefaultClient, "POST", "/api/v1/invites/accept", map[string]string{"token": token}); status != http.StatusUnauthorized {
+		t.Errorf("anonymous accept status = %d, want 401", status)
+	}
+
+	// Someone else's account can't take it.
+	carol := newClient(t)
+	signup(t, h, carol, "c@x.com", "Carol")
+	if status, _ := call(t, h, carol, "POST", "/api/v1/invites/accept", map[string]string{"token": token}); status != http.StatusForbidden {
+		t.Errorf("mismatched email accept status = %d, want 403", status)
+	}
+
+	bob := newClient(t)
+	signup(t, h, bob, "b@x.com", "Bob")
+	status, out := call(t, h, bob, "POST", "/api/v1/invites/accept", map[string]string{"token": token})
+	org, _ := out["org"].(map[string]any)
+	if status != http.StatusOK || org["id"] != orgID {
+		t.Fatalf("accept: status %d body %v", status, out)
+	}
+
+	// Single use: the consumed token is now invalid for both endpoints.
+	if status, _ := call(t, h, bob, "POST", "/api/v1/invites/accept", map[string]string{"token": token}); status != http.StatusBadRequest {
+		t.Errorf("reused token accept status = %d, want 400", status)
+	}
+	if status, _ := call(t, h, bob, "POST", "/api/v1/invites/lookup", map[string]string{"token": token}); status != http.StatusBadRequest {
+		t.Errorf("reused token lookup status = %d, want 400", status)
+	}
+}
+
+func TestInviteTokenValidation(t *testing.T) {
+	h := newHarness(t)
+	alice := newClient(t)
+	signup(t, h, alice, "a@x.com", "Alice")
+
+	for _, tc := range []struct {
+		token string
+		want  int
+	}{
+		{"", http.StatusUnprocessableEntity},
+		{"garbage", http.StatusBadRequest},
+		{"forged.token", http.StatusBadRequest},
+	} {
+		for _, ep := range []string{"lookup", "accept"} {
+			if status, _ := call(t, h, alice, "POST", "/api/v1/invites/"+ep, map[string]string{"token": tc.token}); status != tc.want {
+				t.Errorf("%s %q: status = %d, want %d", ep, tc.token, status, tc.want)
+			}
+		}
+	}
+}
+
+func TestMemberInviteValidationAndPermissions(t *testing.T) {
+	h := newHarness(t)
+	alice := newClient(t)
+	signup(t, h, alice, "a@x.com", "Alice")
+	orgID := createOrg(t, h, alice, "Acme")
+	path := "/api/v1/orgs/" + orgID + "/members/invite"
+
+	for _, tc := range []struct {
+		name string
+		body map[string]any
+		want int
+	}{
+		{"malformed email", map[string]any{"email": "not-an-email"}, http.StatusUnprocessableEntity},
+		{"unknown permission", map[string]any{"email": "b@x.com", "permissions": []string{"bogus.perm"}}, http.StatusBadRequest},
+		{"already a member", map[string]any{"email": "a@x.com"}, http.StatusConflict},
+	} {
+		if status, _ := call(t, h, alice, "POST", path, tc.body); status != tc.want {
+			t.Errorf("%s: status = %d, want %d", tc.name, status, tc.want)
+		}
+	}
+
+	reader := sessionClient(t, h, "u-reader", orgID, "members.read")
+	if status, _ := call(t, h, reader, "POST", path, map[string]any{"email": "b@x.com"}); status != http.StatusForbidden {
+		t.Errorf("members.read invite status = %d, want 403", status)
+	}
+	// members.manage alone can't hand out a role above the caller's own.
+	manager := sessionClient(t, h, "u-manager", orgID, "members.manage")
+	if status, _ := call(t, h, manager, "POST", path, map[string]any{"email": "b@x.com", "roles": []string{roleID(t, h, orgID, "Developer")}}); status != http.StatusForbidden {
+		t.Errorf("escalating invite status = %d, want 403", status)
+	}
+	if status, _ := call(t, h, alice, "POST", "/api/v1/orgs/other-org/members/invite", map[string]any{"email": "b@x.com"}); status != http.StatusForbidden {
+		t.Errorf("other-org invite status = %d, want 403", status)
+	}
+}
+
+func roleID(t *testing.T, h *harness, orgID, name string) string {
+	t.Helper()
+	r, err := h.repo.GetRoleByOrgName(context.Background(), orgID, name)
+	if err != nil {
+		t.Fatalf("role %q: %v", name, err)
+	}
+	return r.ID
+}
+
+// A new invite link replaces the old one: only members.manage may ask, the
+// earlier link stops working, and only a pending invite has one.
+func TestMemberInviteLinkRotatesToken(t *testing.T) {
+	h := newHarness(t)
+	alice := newClient(t)
+	signup(t, h, alice, "a@x.com", "Alice")
+	orgID := createOrg(t, h, alice, "Acme")
+	_, body := postInvite(t, h, alice, orgID)
+	oldToken := tokenFromInviteURL(t, body)
+	invited, err := h.repo.GetMemberByOrgEmail(context.Background(), orgID, "b@x.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/orgs/" + orgID + "/members/" + invited.ID + "/invite-link"
+
+	reader := sessionClient(t, h, "u-reader", orgID, "members.read")
+	if status, _ := call(t, h, reader, "POST", path, nil); status != http.StatusForbidden {
+		t.Errorf("members.read status = %d, want 403", status)
+	}
+
+	status, out := call(t, h, alice, "POST", path, nil)
+	if status != http.StatusOK {
+		t.Fatalf("invite-link status = %d, body %v", status, out)
+	}
+	newToken := tokenFromInviteURL(t, out)
+	if newToken == oldToken {
+		t.Fatal("invite-link returned the old token")
+	}
+	lookup := func(token string) int {
+		status, _ := call(t, h, http.DefaultClient, "POST", "/api/v1/invites/lookup", map[string]string{"token": token})
+		return status
+	}
+	if got := lookup(oldToken); got != http.StatusBadRequest {
+		t.Errorf("old token lookup = %d, want 400", got)
+	}
+	if got := lookup(newToken); got != http.StatusOK {
+		t.Errorf("new token lookup = %d, want 200", got)
+	}
+
+	self, err := h.repo.GetMemberByOrgUser(context.Background(), orgID, h.repo.usersByEmail["a@x.com"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := call(t, h, alice, "POST", "/api/v1/orgs/"+orgID+"/members/"+self.ID+"/invite-link", nil); status != http.StatusConflict {
+		t.Errorf("active member status = %d, want 409", status)
+	}
+}
