@@ -135,3 +135,128 @@ func TestAPITokenBearerEndToEnd(t *testing.T) {
 		t.Errorf("token on /me: status = %d, want 403", got)
 	}
 
+	// Revoke: the token stops working.
+	req, _ := http.NewRequest("DELETE", h.srv.URL+"/api/v1/orgs/"+orgID+"/api-tokens/"+created.Record.ID, nil)
+	del, err := alice.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	del.Body.Close()
+	if del.StatusCode != http.StatusNoContent {
+		t.Fatalf("revoke status = %d", del.StatusCode)
+	}
+	if got := bearer("GET", "/api/v1/orgs/"+orgID+"/members", ""); got != http.StatusUnauthorized {
+		t.Errorf("revoked token: status = %d, want 401", got)
+	}
+}
+
+func TestAPITokenListAndValidation(t *testing.T) {
+	h := newHarness(t)
+	alice := newClient(t)
+	signup(t, h, alice, "a@x.com", "Alice")
+	orgID := createOrg(t, h, alice, "Acme")
+	base := "/api/v1/orgs/" + orgID + "/api-tokens"
+
+	status, out := call(t, h, alice, "POST", base, map[string]any{"name": "ci", "permissions": []string{"tasks.read"}, "expiresInDays": 30})
+	rec, _ := out["record"].(map[string]any)
+	if status != http.StatusOK || rec["expiresAt"] == nil {
+		t.Fatalf("create: status %d body %v", status, out)
+	}
+	status, out = call(t, h, alice, "GET", base, nil)
+	tokens, _ := out["tokens"].([]any)
+	if status != http.StatusOK || len(tokens) != 1 {
+		t.Fatalf("list: status %d body %v", status, out)
+	}
+	if first, _ := tokens[0].(map[string]any); first["name"] != "ci" || first["token"] != nil {
+		t.Errorf("listed token = %v (plaintext must never be listed)", first)
+	}
+
+	for _, tc := range []struct {
+		name string
+		body map[string]any
+		want int
+	}{
+		{"empty name", map[string]any{"name": "", "permissions": []string{"tasks.read"}}, http.StatusUnprocessableEntity},
+		{"no permissions", map[string]any{"name": "x", "permissions": []string{}}, http.StatusUnprocessableEntity},
+		{"expiry too long", map[string]any{"name": "x", "permissions": []string{"tasks.read"}, "expiresInDays": 9999}, http.StatusUnprocessableEntity},
+		{"unknown permission", map[string]any{"name": "x", "permissions": []string{"bogus.perm"}}, http.StatusBadRequest},
+	} {
+		if status, _ := call(t, h, alice, "POST", base, tc.body); status != tc.want {
+			t.Errorf("%s: status = %d, want %d", tc.name, status, tc.want)
+		}
+	}
+	if status, _ := call(t, h, alice, "DELETE", base+"/missing", nil); status != http.StatusNotFound {
+		t.Errorf("revoke missing token status = %d, want 404", status)
+	}
+}
+
+func TestAPITokenPermissions(t *testing.T) {
+	h := newHarness(t)
+	alice := newClient(t)
+	signup(t, h, alice, "a@x.com", "Alice")
+	orgID := createOrg(t, h, alice, "Acme")
+	base := "/api/v1/orgs/" + orgID + "/api-tokens"
+	body := map[string]any{"name": "ci", "permissions": []string{"tasks.read"}}
+
+	reader := sessionClient(t, h, "u-reader", orgID, "members.read", "tasks.read")
+	if status, _ := call(t, h, reader, "GET", base, nil); status != http.StatusForbidden {
+		t.Errorf("list without org.manage status = %d, want 403", status)
+	}
+	if status, _ := call(t, h, reader, "POST", base, body); status != http.StatusForbidden {
+		t.Errorf("create without org.manage status = %d, want 403", status)
+	}
+
+	// A token can't out-rank its creator.
+	manager := sessionClient(t, h, "u-manager", orgID, "org.manage")
+	if status, _ := call(t, h, manager, "POST", base, body); status != http.StatusForbidden {
+		t.Errorf("create with unheld permission status = %d, want 403", status)
+	}
+
+	if status, _ := call(t, h, http.DefaultClient, "GET", base, nil); status != http.StatusUnauthorized {
+		t.Errorf("anonymous list status = %d, want 401", status)
+	}
+}
+
+func (r *fullRepo) ListAPITokenPage(ctx context.Context, orgID, after string, limit int) ([]domain.APIToken, error) {
+	all, _ := r.ListAPITokensByOrg(ctx, orgID)
+	slices.SortFunc(all, func(a, b domain.APIToken) int { return strings.Compare(b.ID, a.ID) })
+	var out []domain.APIToken
+	for _, t := range all {
+		if (after == "" || t.ID < after) && len(out) < limit {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+func (r *fullRepo) CountAPITokens(ctx context.Context, orgID string, limit int) (int, error) {
+	rows, err := r.ListAPITokenPage(ctx, orgID, "", limit)
+	return len(rows), err
+}
+func (r *fullRepo) CountLiveAPITokens(ctx context.Context, orgID string, now time.Time, limit int) (int, error) {
+	all, _ := r.ListAPITokensByOrg(ctx, orgID)
+	n := 0
+	for _, t := range all {
+		if (t.ExpiresAt == nil || t.ExpiresAt.After(now)) && n < limit {
+			n++
+		}
+	}
+	return n, nil
+}
+func (r *fullRepo) ListAPITokensByCreator(ctx context.Context, orgID, userID string) ([]domain.APIToken, error) {
+	all, _ := r.ListAPITokensByOrg(ctx, orgID)
+	var out []domain.APIToken
+	for _, t := range all {
+		if t.CreatedBy == userID {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+func (r *fullRepo) DeleteExpiredAPITokens(_ context.Context, orgID string, now time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.apiTokens = slices.DeleteFunc(r.apiTokens, func(t domain.APIToken) bool {
+		return t.OrgID == orgID && t.ExpiresAt != nil && !t.ExpiresAt.After(now)
+	})
+	return nil
+}

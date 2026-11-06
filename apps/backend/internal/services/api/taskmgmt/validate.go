@@ -348,3 +348,85 @@ func validateRetention(runs *int, interval *time.Duration) error {
 	return nil
 }
 
+// failureReasons are the end reasons a `failures` token may name: the daemon's
+// model.AllEndReasons minus "succeeded". Mirrors the daemon so Station rejects
+// at save time a list the daemon would reject at dispatch.
+var failureReasons = []string{
+	"failed", "stopped", "timeout", "crashed", "skipped", "log_overflow", "queue_full",
+	"dst_skipped", "daemon_stopped", "missed", "start_failed", "unhealthy",
+}
+
+// validateFailures checks a `failures` list against the daemon's grammar
+// (model.ParseFailures): each token is an end reason, an exit code 1-255 or
+// range "lo-hi", or "output:<RE2 regex>", optionally prefixed with + or -; a
+// list is either all bare tokens or all +/- deltas.
+func validateFailures(tokens []string) error {
+	sawDelta, sawBare := false, false
+	for _, raw := range tokens {
+		tok := strings.TrimSpace(raw)
+		if tok == "" {
+			return errors.New("empty token")
+		}
+		if tok[0] == '+' || tok[0] == '-' {
+			sawDelta = true
+			tok = strings.TrimSpace(tok[1:])
+		} else {
+			sawBare = true
+		}
+		if err := validateFailureToken(tok, raw); err != nil {
+			return err
+		}
+	}
+	if sawDelta && sawBare {
+		return errors.New("cannot mix bare tokens with +/- deltas")
+	}
+	return nil
+}
+
+func validateFailureToken(tok, raw string) error {
+	if pattern, ok := strings.CutPrefix(tok, "output:"); ok {
+		if pattern == "" {
+			return fmt.Errorf("%q has an empty output: pattern", raw)
+		}
+		if _, err := regexp.Compile(pattern); err != nil {
+			return fmt.Errorf("%q is not a valid output pattern: %w", raw, err)
+		}
+		return nil
+	}
+	if tok != "" && tok[0] >= '0' && tok[0] <= '9' {
+		loS, hiS, isRange := strings.Cut(tok, "-")
+		if !isRange {
+			hiS = loS
+		}
+		lo, errLo := strconv.Atoi(loS)
+		hi, errHi := strconv.Atoi(hiS)
+		if errLo != nil || errHi != nil || lo < 1 || hi > 255 || lo > hi {
+			return fmt.Errorf("%q must be an exit code or range within 1-255", raw)
+		}
+		return nil
+	}
+	if !slices.Contains(failureReasons, tok) {
+		return fmt.Errorf("%q is not a known end reason, exit code, or output: pattern", raw)
+	}
+	return nil
+}
+
+// isConfigScript reports whether script is a reference to a task in the
+// runner's own runwisp.toml (type "config").
+func isConfigScript(script json.RawMessage) bool {
+	var head struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(script, &head) == nil && head.Type == "config"
+}
+
+// StationScript is t's script as the API shows it: nil while a runwisp.toml
+// task runs what its TOML defines. The config reference stored then is how
+// dispatch asks the daemon for its own TOML task; it isn't a script anyone
+// edits, so it stays out of the API (ResolvedScript shows that command).
+func StationScript(t domain.Task) json.RawMessage {
+	if isConfigScript(t.Script) {
+		return nil
+	}
+	return t.Script
+}

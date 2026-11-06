@@ -1252,3 +1252,96 @@ export interface paths {
         trace?: never;
     };
     "/api/v1/orgs/{orgId}/runners/{runnerId}/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List runner tokens */
+        get: operations["runner-tokens-list"];
+        put?: never;
+        /**
+         * Mint a runner token
+         * @description Returns the plaintext token *once*. The hash is stored; the plaintext is never recoverable.
+         */
+        post: operations["runner-tokens-mint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/runners/{runnerId}/tokens/{hash}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke a runner token */
+        delete: operations["runner-tokens-revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/runners/{runnerId}/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upgrade a runner's daemons
+         * @description Sends agent:upgrade to every connected daemon of the runner, asking it to install the given version and restart into it, and returns each one's answer. delivered=false with no results means the runner was offline.
+         */
+        post: operations["runners-upgrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List runs org-wide
+         * @description Returns the org's runs across all runners and tasks, newest first by default, one page at a time, with the same filters and sorts as the runner- and task-scoped lists plus optional runnerId/taskId narrowing. Powers the Runs page and the dashboard overview without fanning out one request per runner.
+         */
+        get: operations["runs-list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/runs/bulk/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel runs
+         * @description Stops each run that has not finished. Already-terminal rows are skipped.
+         */
+        post: operations["runs-bulk-cancel"];
+        delete?: never;
+        options?: never;
