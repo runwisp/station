@@ -181,3 +181,60 @@ func TestReapplyServicesReassertsEnabledServicesOnly(t *testing.T) {
 	}
 	pub.calls = nil
 
+	if err := svc.ReapplyServices(context.Background(), "org-1", "runner-a", "c-new"); err != nil {
+		t.Fatal(err)
+	}
+	applies := pub.applies()
+	if len(applies) != 2 {
+		t.Fatalf("reapply published %d, want 2 (enabled services only): %+v", len(applies), applies)
+	}
+	autostartByTask := map[string]bool{}
+	for _, a := range applies {
+		autostartByTask[a.TaskID] = a.Running
+		// Only the daemon that connected is re-declared to; the runner's
+		// others already run their services.
+		if a.ConnectionID != "c-new" {
+			t.Errorf("apply for %s addressed %q, want the connecting daemon c-new", a.TaskID, a.ConnectionID)
+		}
+	}
+	if !autostartByTask[runningTask.Task.ID] {
+		t.Errorf("desired=running service must re-apply with autostart=true")
+	}
+	if autostartByTask[stoppedTask.Task.ID] {
+		t.Errorf("desired=stopped service must re-apply with autostart=false")
+	}
+	controls := pub.controls()
+	if len(controls) != 1 || controls[0].TaskID != offTask.Task.ID || controls[0].Action != "stop" || controls[0].ConnectionID != "c-new" {
+		t.Errorf("controls = %+v, want one stop of the disabled service to c-new", controls)
+	}
+}
+
+// Disabling a running service re-applies it stopped; enabling it applies it
+// running again, since its desired state still is.
+func TestDisablingServiceStopsIt(t *testing.T) {
+	svc, repo, pub, _ := newServiceWithCapture()
+	seedRunner(t, repo, "org-1", "runner-a")
+	insts := 1
+	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
+		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
+		Autostart: true, Script: serviceScript(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, enabled := range []bool{false, true} {
+		pub.calls = nil
+		if _, err := svc.UpdateTask(context.Background(), "org-1", created.Task.ID, UpdateTaskInput{Enabled: &enabled}); err != nil {
+			t.Fatal(err)
+		}
+		applies := pub.applies()
+		if len(applies) != 1 || applies[0].Running != enabled || applies[0].TaskID != created.Task.ID {
+			t.Errorf("enabled=%v: applies = %+v", enabled, applies)
+		}
+		if !enabled {
+			if _, err := svc.ControlService(context.Background(), "org-1", created.Task.ID, "start"); !errors.Is(err, ErrInvalidService) {
+				t.Errorf("start of a disabled service: err = %v, want ErrInvalidService", err)
+			}
+		}
+	}
+}
