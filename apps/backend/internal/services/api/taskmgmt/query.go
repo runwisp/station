@@ -125,3 +125,60 @@ func (s *Service) ListTaskPage(ctx context.Context, orgID string, f domain.TaskL
 	return out, nil
 }
 
+// GetExecution returns a single execution by id, scoped to the task it
+// belongs to. Returns ErrExecutionNotFound if missing or if the execution
+// belongs to a different task.
+func (s *Service) GetExecution(ctx context.Context, orgID, taskID, executionID string) (domain.Execution, error) {
+	var out domain.Execution
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		exec, err := repo.GetExecutionByID(ctx, executionID)
+		if err != nil {
+			if errors.Is(err, core.ErrNotFound) {
+				return ErrExecutionNotFound
+			}
+			return err
+		}
+		if exec.TaskID != taskID {
+			return ErrExecutionNotFound
+		}
+		out = exec
+		return nil
+	}); err != nil {
+		return domain.Execution{}, err
+	}
+	return out, nil
+}
+
+// ListExecutionsByTask reads one page of the task's runs that f matches;
+// total is set on the first page only.
+func (s *Service) ListExecutionsByTask(ctx context.Context, orgID, taskID string, f domain.ExecutionListFilter) (execs []domain.Execution, more bool, total *int, err error) {
+	err = s.withRepo(ctx, orgID, func(repo Repo) error {
+		if _, err := requireTask(ctx, repo, taskID); err != nil {
+			return err
+		}
+		f.TaskID = taskID
+		var err error
+		execs, more, total, err = pagecursor.Read(f.Limit, f.After == nil,
+			func(limit int) ([]domain.Execution, error) {
+				f := f
+				f.Limit = limit
+				return repo.ListExecutionsByTaskID(ctx, taskID, f)
+			},
+			func(limit int) (int, error) { return repo.CountExecutionsFiltered(ctx, f, limit) })
+		return err
+	})
+	return execs, more, total, err
+}
+
+// ListUpcoming reads the org's soonest scheduled fires, scope narrowing them.
+func (s *Service) ListUpcoming(ctx context.Context, orgID string, scope *domain.TaskScope, limit int) ([]domain.UpcomingRun, error) {
+	var out []domain.UpcomingRun
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		var err error
+		out, err = repo.ListUpcoming(ctx, scope, limit)
+		return err
+	}); err != nil {
+		return nil, fmt.Errorf("taskmgmt: list upcoming: %w", err)
+	}
+	return out, nil
+}
