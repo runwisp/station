@@ -170,3 +170,69 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.Config, p Provider
 		}()
 	}
 
+	// A scheduler that dies takes the station down with it, rather than leaving
+	// a station that accepts runs nothing will dispatch.
+	schedDone := make(chan error, 1)
+	go func() {
+		err := schedulerapp.Run(runCtx, logger, cfg.Scheduler, schedulerapp.Infra{
+			Metrics:    p.Metrics,
+			Stores:     p.SchedulerStores,
+			MQ:         p.MQ,
+			Storage:    p.Storage,
+			PlatformDB: p.PlatformDB,
+			OrgOpener:  p.OrgOpener,
+			DashURL:    dash,
+			License:    license,
+			Meter:      meter,
+			LogIndex:   p.LogIndexGate,
+			Updates:    updates,
+		})
+		cancelRun()
+		schedDone <- err
+	}()
+
+	applog.PrintListening(cfg.Log.Format, httpx.DisplayURL(cfg.API.HTTP.Addr))
+	// Set here rather than at load so a host's override of the scheduler
+	// setting reaches the dashboard too, and a dev build, which never checks,
+	// doesn't claim to.
+	cfg.API.CheckUpdates = updates != nil
+	cfg.API.RetentionRuns = cfg.Scheduler.RetentionRuns
+	apiErr := apiapp.Run(runCtx, logger, cfg.API, apiapp.Infra{
+		Metrics:     p.Metrics,
+		Stores:      p.APIStores,
+		MQ:          p.MQ,
+		Storage:     p.Storage,
+		PlatformDB:  p.PlatformDB,
+		OrgOpener:   p.OrgOpener,
+		Provisioner: p.Provisioner,
+		DashURL:     dash,
+		License:     license,
+		LogIndex:    p.LogIndexGate,
+		Updates:     updates,
+		HubWS:       hub.Handler,
+		HubWSPath:   hubapp.WSPath,
+	})
+	cancelRun()
+
+	<-hubDrained
+	err = errors.Join(apiErr, <-schedDone)
+	if opsSrv != nil {
+		opsCtx, opsCancel := context.WithTimeout(context.Background(), cfg.Ops.ShutdownGrace)
+		defer opsCancel()
+		_ = opsSrv.Shutdown(opsCtx)
+	}
+	select {
+	case opsErr := <-opsFailed:
+		err = errors.Join(err, opsErr)
+	default:
+	}
+	select {
+	case leaseErr := <-leaseLost:
+		err = errors.Join(err, leaseErr)
+	default:
+	}
+	if err == nil {
+		logger.Info("station stopped")
+	}
+	return err
+}
