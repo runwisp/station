@@ -145,3 +145,75 @@
         </div>
     </div>
 
+    {#if history.length > 0}
+        <div class="border-t border-outline-faint px-4 pt-3 pb-4 lg:px-5">
+            <p class="flex h-5 items-center gap-2 text-xs text-on-surface-muted" aria-live="polite">
+                {#if hovered}
+                    <TaskRef
+                        runnerId={hovered.runnerId}
+                        name={hovered.name}
+                        class="font-medium text-on-surface"
+                    />
+                    <span class="shrink-0 text-on-surface-faint tabular-nums">{hovered.number}</span
+                    >
+                    <span class="text-on-surface-faint">·</span>
+                    <span>{hovered.statusLabel}</span>
+                    {#if hovered.durationMs > 0}
+                        <span class="text-on-surface-faint">·</span>
+                        <span class="font-mono tabular-nums"
+                            >{formatDuration(hovered.durationMs)}</span
+                        >
+                    {/if}
+                    <span class="text-on-surface-faint">·</span>
+                    <span>{relShort(hovered.startedAt)}</span>
+                {:else}
+                    Last {history.length} runs
+                    <span class="text-on-surface-faint">·</span>
+                    {historyFailed} failed
+                {/if}
+            </p>
+            <!-- One bar per run, oldest left, each linking to its run. Hover reads
+                 it out above; the activity list below is the keyboard-reachable
+                 equivalent, so the bars stay out of the tab order. -->
+            <div
+                class="mt-2 flex h-6 items-stretch gap-0.5"
+                role="group"
+                aria-label="Last {history.length} runs, {historyFailed} failed"
+                onmouseleave={() => (hovered = null)}
+            >
+                {#each history as run (run.id)}
+                    <a
+                        href={`/tasks/${run.taskId}/runs/${run.id}`}
+                        tabindex="-1"
+                        aria-label="{run.name} {run.number}, {run.statusLabel}"
+                        class="min-w-px flex-1 rounded-[2px] transition-opacity {barClass(
+                            run.status,
+                        )} {hovered && hovered !== run ? 'opacity-50' : ''}"
+                        onmouseenter={() => (hovered = run)}
+                    ></a>
+                {/each}
+            </div>
+            <div class="mt-1.5 flex justify-between text-[11px] text-on-surface-faint">
+                <span>{relShort(history[0].startedAt)}</span>
+                <span>now</span>
+            </div>
+        </div>
+    {/if}
+</section>
+
+{#snippet now(value: string, label: string, sub: string, live: boolean, crit = false)}
+    <div class="min-w-0">
+        <p class="flex items-center gap-1.5 text-xs text-on-surface-muted">
+            {#if live}<StatusDot tone="primary" pulse />{/if}
+            {label}
+        </p>
+        <p
+            class="mt-1 font-mono text-3xl font-semibold tabular-nums {crit
+                ? 'text-danger-soft-text'
+                : 'text-on-surface'}"
+        >
+            {value}
+        </p>
+        <p class="mt-0.5 text-xs whitespace-nowrap text-on-surface-faint">{sub}</p>
+    </div>
+{/snippet}

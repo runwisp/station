@@ -4005,3 +4005,1108 @@ components:
           examples:
             - https://example.com/schemas/UpdateTaskInputBody.json
           format: uri
+          readOnly: true
+          type: string
+        autostart:
+          description: "for services: bring instances up the moment the service is applied"
+          type: boolean
+        backoffResetAfter:
+          description: "for services: healthy-run threshold in milliseconds that resets the restart counter"
+          format: int64
+          minimum: 0
+          type: integer
+        catchUp:
+          description: missed-cron-tick policy
+          enum:
+            - latest
+            - all
+            - skip
+          type: string
+        clear:
+          description: optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field
+          items:
+            enum:
+              - concurrencyLimit
+              - maxQueueSize
+              - retryDelay
+              - retryBackoff
+              - maxRetries
+              - timeout
+              - gracefulStop
+              - logMaxSize
+              - maxCatchUpRuns
+              - jitter
+              - instances
+              - restartDelay
+              - restartBackoff
+              - backoffResetAfter
+              - retentionRuns
+              - retentionInterval
+            type: string
+          type: array
+        concurrencyBehavior:
+          enum:
+            - queue
+            - skip
+            - terminate
+          type: string
+        concurrencyLimit:
+          format: int64
+          type: integer
+        description:
+          type: string
+        distribution:
+          enum:
+            - load-balanced
+            - fan-out
+          type: string
+        enabled:
+          type: boolean
+        env:
+          additionalProperties:
+            type: string
+          type: object
+        failures:
+          description: failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply
+          items:
+            type: string
+          maxItems: 64
+          type: array
+        gracefulStop:
+          description: SIGTERM→SIGKILL window in milliseconds
+          format: int64
+          minimum: 0
+          type: integer
+        group:
+          maxLength: 100
+          type: string
+        inputDefinition:
+          additionalProperties:
+            $ref: "#/components/schemas/TaskParam"
+          type: object
+        inputValues:
+          additionalProperties:
+            type: string
+          type: object
+        instances:
+          description: "for services: desired number of always-running instances"
+          format: int64
+          minimum: 1
+          type: integer
+        jitter:
+          description: cap on how far a scheduled fire may slip, in milliseconds, to spread tasks sharing a fire time
+          format: int64
+          minimum: 0
+          type: integer
+        kind:
+          description: task (scheduled/manual) or service (always-on)
+          enum:
+            - task
+            - service
+          type: string
+        logMaxSize:
+          description: per-run log cap in bytes
+          format: int64
+          minimum: 0
+          type: integer
+        logOnFull:
+          enum:
+            - drop_new
+            - drop_old
+            - kill
+          type: string
+        logStorage:
+          description: "where this task's run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand), or inherit (the org setting)"
+          enum:
+            - inherit
+            - archive
+            - stream
+            - runner
+          type: string
+        maxCatchUpRuns:
+          description: cap on catch-up runs when catchUp=all
+          format: int64
+          minimum: 1
+          type: integer
+        maxQueueSize:
+          description: cap on queued runs per runner; unset = 1, 0 = unlimited
+          format: int64
+          minimum: 0
+          type: integer
+        maxRetries:
+          format: int64
+          type: integer
+        name:
+          type: string
+        priority:
+          format: int64
+          type: integer
+        restartBackoff:
+          description: "for services: restart backoff curve"
+          enum:
+            - constant
+            - linear
+            - exponential
+          type: string
+        restartDelay:
+          description: "for services: base backoff before each instance restart, in milliseconds"
+          format: int64
+          minimum: 0
+          type: integer
+        restartPolicy:
+          enum:
+            - never
+            - always
+            - on-failure
+          type: string
+        retentionInterval:
+          description: retention age clamp in milliseconds
+          format: int64
+          minimum: 1
+          type: integer
+        retentionRuns:
+          format: int64
+          minimum: 1
+          type: integer
+        retryBackoff:
+          enum:
+            - linear
+            - exponential
+          type: string
+        retryDelay:
+          format: int64
+          type: integer
+        runnerId:
+          type: string
+        schedules:
+          items:
+            $ref: "#/components/schemas/ScheduleInputDTO"
+          type: array
+        script: {}
+        timeout:
+          format: int64
+          type: integer
+        triggers:
+          items:
+            $ref: "#/components/schemas/TriggerInputDTO"
+          type: array
+      type: object
+    UpdateTaskOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateTaskOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        task:
+          $ref: "#/components/schemas/TaskWithChildrenDTO"
+      required:
+        - task
+      type: object
+    UpgradeRunnerInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpgradeRunnerInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        version:
+          description: The daemon version to install, e.g. 1.9.0.
+          maxLength: 64
+          minLength: 1
+          type: string
+      required:
+        - version
+      type: object
+    UserDTO:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        email:
+          type: string
+        emailVerifiedAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        image:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+        - email
+        - createdAt
+      type: object
+    VerifyEmailInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/VerifyEmailInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        email:
+          format: email
+          type: string
+        token:
+          minLength: 1
+          type: string
+      required:
+        - email
+        - token
+      type: object
+info:
+  description: Control-plane HTTP API for RunWisp Station.
+  title: RunWisp Station API
+  version: 1.0.0
+openapi: 3.1.0
+paths:
+  /api/v1/auth/config:
+    get:
+      description: The instance's signup and email settings, for the sign-in and sign-up pages.
+      operationId: auth-config
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthConfigOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get public auth settings
+      tags:
+        - auth
+  /api/v1/auth/forgot-password:
+    post:
+      description: Always returns 204 and never reveals whether the email is registered.
+      operationId: auth-forgot-password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Request password reset
+      tags:
+        - auth
+  /api/v1/auth/login:
+    post:
+      description: Verify credentials and start a session.
+      operationId: auth-login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginOutputBody"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Sign in
+      tags:
+        - auth
+  /api/v1/auth/logout:
+    post:
+      description: Revoke the current session and clear the session cookie.
+      operationId: auth-logout
+      responses:
+        "204":
+          description: No Content
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Sign out
+      tags:
+        - auth
+  /api/v1/auth/oidc/callback:
+    get:
+      description: The provider's redirect target. Signs in (linking or, where signup allows, creating the account) and redirects to the path given to start; failures redirect to /login?oidc_error=<code>.
+      operationId: auth-oidc-callback
+      parameters:
+        - explode: false
+          in: query
+          name: code
+          schema:
+            maxLength: 4096
+            type: string
+        - explode: false
+          in: query
+          name: state
+          schema:
+            maxLength: 512
+            type: string
+        - description: Set by the provider when sign-in was refused or cancelled
+          explode: false
+          in: query
+          name: error
+          schema:
+            description: Set by the provider when sign-in was refused or cancelled
+            maxLength: 256
+            type: string
+        - in: cookie
+          name: runwisp_oidc
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Found
+          headers:
+            Location:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Finish single sign-on
+      tags:
+        - auth
+  /api/v1/auth/oidc/start:
+    get:
+      description: Redirect to the configured OpenID Connect provider. Failures redirect to /login?oidc_error=<code>.
+      operationId: auth-oidc-start
+      parameters:
+        - description: Same-origin path to land on after sign-in; anything else lands on /
+          explode: false
+          in: query
+          name: next
+          schema:
+            description: Same-origin path to land on after sign-in; anything else lands on /
+            maxLength: 2048
+            type: string
+        - description: Invite token, so an invite-only station creates the invited account
+          explode: false
+          in: query
+          name: invite
+          schema:
+            description: Invite token, so an invite-only station creates the invited account
+            maxLength: 512
+            type: string
+        - description: Setup token from the link the station logs at boot, for the first account
+          explode: false
+          in: query
+          name: setup
+          schema:
+            description: Setup token from the link the station logs at boot, for the first account
+            maxLength: 512
+            type: string
+      responses:
+        "302":
+          description: Found
+          headers:
+            Location:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Start single sign-on
+      tags:
+        - auth
+  /api/v1/auth/resend-verification:
+    post:
+      description: Always returns 204 and never reveals whether the email is registered or verified.
+      operationId: auth-resend-verification
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Resend verification email
+      tags:
+        - auth
+  /api/v1/auth/reset-password:
+    post:
+      description: Consume a single-use reset token, set a new password, and revoke every session for the user.
+      operationId: auth-reset-password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Reset password
+      tags:
+        - auth
+  /api/v1/auth/signup:
+    post:
+      description: Create a new user. When email verification is required, dispatch a verification email and start no session; otherwise start a session. When email verification is required, an address that already has an account gets the same response and its owner is emailed a note instead; otherwise it gets 409.
+      operationId: auth-signup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignupOutputBody"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Sign up
+      tags:
+        - auth
+  /api/v1/auth/verify-email:
+    post:
+      description: Consume a single-use verification token and mark the user's email as verified.
+      operationId: auth-verify-email
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEmailInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Verify email
+      tags:
+        - auth
+  /api/v1/instance:
+    get:
+      description: The station's settings, license and machine meter. Its orgs and users page through GET /api/v1/instance/orgs and /users. Only for the installation operator (the account that claimed the setup).
+      operationId: instance-get
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get the instance overview
+      tags:
+        - license
+  /api/v1/instance/orgs:
+    get:
+      description: One page of the active orgs, by name, with member and runner counts. Only for the installation operator.
+      operationId: instance-orgs-list
+      parameters:
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+        - description: Substring of the org name or id, or of the user's email or name, any case
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Substring of the org name or id, or of the user's email or name, any case
+            maxLength: 200
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceOrgsOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List the installation's orgs
+      tags:
+        - license
+  /api/v1/instance/users:
+    get:
+      description: One page of the users, by sign-up time. Only for the installation operator.
+      operationId: instance-users-list
+      parameters:
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+        - description: Substring of the org name or id, or of the user's email or name, any case
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Substring of the org name or id, or of the user's email or name, any case
+            maxLength: 200
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceUsersOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List the installation's users
+      tags:
+        - license
+  /api/v1/invites/accept:
+    post:
+      description: Consume a single-use invite token, activate the membership, and switch the active org.
+      operationId: invites-accept
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcceptOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Accept invite
+      tags:
+        - invites
+  /api/v1/invites/lookup:
+    post:
+      description: Describe the invite behind a token without consuming it, so the invitee can see what they're joining before signing in. The token is the credential.
+      operationId: invites-lookup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LookupOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Look up invite
+      tags:
+        - invites
+  /api/v1/license:
+    get:
+      description: The installation's license and its machine and user meters. Machines and people are never limited; a license unlocks the licensed features and says how many machines it is sized for. The counts span every org, so only the installation operator sees them.
+      operationId: license-get
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LicenseOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get the license
+      tags:
+        - license
+  /api/v1/license/key:
+    put:
+      description: Sets the license key, or removes it. An online key is checked with the license server first and is kept only if the server leases it to this station, or reports it in use on another station (see the move endpoint). Only for the installation operator, and not while RUNWISP_LICENSE_KEY is set.
+      operationId: license-key-set
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetKeyInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceLicenseDTO"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Set the license key
+      tags:
+        - license
+  /api/v1/license/move:
+    post:
+      description: Takes over an online key that is active on another station; that station falls back to Community on its next renewal. Only for the installation operator.
+      operationId: license-move
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceLicenseDTO"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Move the license key here
+      tags:
+        - license
+  /api/v1/me:
+    get:
+      description: Return the authenticated user, their organizations, the active org, and resolved permissions.
+      operationId: me-get
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Current user
+      tags:
+        - me
+    patch:
+      description: "Update the authenticated user's name, email and avatar. An email change needs the current password (an account without one: a sign-in within the last 10 minutes) and, when verification is required, re-verifies the new address."
+      operationId: me-update
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMeInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateMeOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Update profile
+      tags:
+        - me
+  /api/v1/me/active-org:
+    post:
+      description: Set the session's active organization and refresh the cached permission set.
+      operationId: me-set-active-org
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetActiveOrgInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeOutputBody"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Switch active organization
+      tags:
+        - me
+  /api/v1/me/delete:
+    get:
+      description: "The organizations that refuse deleting the signed-in user: those where they are the last owner and others are members."
+      operationId: me-delete-blockers
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteBlockersOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Check whether I can delete my account
+      tags:
+        - me
+    post:
+      description: "Delete the signed-in user after checking their password (for a user without one, that they signed in within the last 10 minutes): their memberships, API tokens and sessions, and every organization where they are the only member. Refused while they are the last owner of an organization that has other members."
+      operationId: me-delete
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteAccountInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Delete my account
+      tags:
+        - me
+  /api/v1/me/invites:
+    get:
+      description: Pending, unexpired invites addressed to the signed-in user's email.
+      operationId: me-invites-list
+      parameters:
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListMineOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List my invites
+      tags:
+        - invites
+  /api/v1/me/invites/{inviteId}:
+    delete:
+      operationId: me-invites-decline
+      parameters:
+        - in: path
+          name: inviteId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Decline my invite
+      tags:
+        - invites
+  /api/v1/me/invites/{inviteId}/accept:
+    post:
+      description: Activate a pending invite addressed to the signed-in user and switch the active org to it.
+      operationId: me-invites-accept
+      parameters:
+        - in: path
+          name: inviteId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcceptOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Accept my invite
+      tags:
+        - invites
+  /api/v1/me/orgs:
+    get:
+      description: One page of the organizations the caller is an active member of, by name.
+      operationId: me-orgs-list
+      parameters:
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+        - description: Substring of the org name, any case
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Substring of the org name, any case
+            maxLength: 200
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListMyOrgsOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List my organizations
+      tags:
+        - me
+  /api/v1/me/password:
+    post:
+      description: Replace the authenticated user's password. Signs out every other session.
+      operationId: me-change-password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Change password
+      tags:
+        - me
+  /api/v1/orgs:
+    post:
+      description: Create an organization, seed default roles, provision the per-org database, and switch the session's active org.
+      operationId: orgs-create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrgInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateOrgOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Create an organization
+      tags:
+        - orgs
+  /api/v1/orgs/{orgId}:
+    delete:
+      description: Delete the organization with all its runners, tasks, runs, log archives and members. Owners only, after checking their password (for a user without one, that they signed in within the last 10 minutes). Its requests answer 410 at once; its data is removed in the background.
+      operationId: orgs-delete
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteOrgInputBody"
+      responses:

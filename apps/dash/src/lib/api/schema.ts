@@ -1345,3 +1345,1503 @@ export interface paths {
         post: operations["runs-bulk-cancel"];
         delete?: never;
         options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/runs/bulk/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete runs
+         * @description Soft-deletes each terminal run (hidden from the run lists, restorable until the retention cascade reclaims it). Non-terminal rows are skipped.
+         */
+        post: operations["runs-bulk-delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/runs/bulk/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run again
+         * @description Re-enqueues each terminal run as a fresh manual run reusing its task, input values, and priority. A run whose input values differ from the task's own is forbidden without tasks.run.inputs on its task. Skipped: non-terminal runs, runs of an out-of-sync task or of a disabled runner, and runs whose input values the task's parameters no longer accept.
+         */
+        post: operations["runs-bulk-rerun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/runs/bulk/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore deleted runs
+         * @description Clears the soft-delete flag, returning each run to the run lists.
+         */
+        post: operations["runs-bulk-restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/runs/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an org-wide run-health rollup
+         * @description Counts runs by outcome bucket (succeeded/failed/active/pending) with the success rate, most-recent failure time, and mean successful-run duration. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget.
+         */
+        get: operations["runs-summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/settings/log-storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the org's log storage mode
+         * @description The mode tasks inherit unless they pick their own: where run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand).
+         */
+        get: operations["orgs-log-storage-get"];
+        /**
+         * Set the org's log storage mode
+         * @description Applies to runs dispatched from now on: where run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand).
+         */
+        put: operations["orgs-log-storage-set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/settings/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the org's retention settings
+         * @description How many runs a task keeps when it sets no retention of its own, and how long audit events are kept.
+         */
+        get: operations["orgs-retention-get"];
+        /**
+         * Set the org's retention settings
+         * @description Run retention applies as new runs start; audit retention as new events are written.
+         */
+        put: operations["orgs-retention-set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List tasks
+         * @description One page of the org's tasks, as the task list shows them; get one task for its script, env and settings.
+         */
+        get: operations["tasks-list"];
+        put?: never;
+        /** Create task */
+        post: operations["tasks-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/tasks/upcoming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List upcoming scheduled runs
+         * @description The soonest scheduled fires of enabled tasks, soonest first. A task with several schedules may appear once per schedule.
+         */
+        get: operations["tasks-list-upcoming"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/tasks/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get task */
+        get: operations["tasks-get"];
+        put?: never;
+        post?: never;
+        /** Delete task */
+        delete: operations["tasks-delete"];
+        options?: never;
+        head?: never;
+        /** Update task */
+        patch: operations["tasks-update"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/tasks/{taskId}/clear-overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revert sticky field overrides on a synced task
+         * @description Drops the per-field override markers an operator set on a TOML-synced task so the daemon's config value re-overlays on the next sync. An empty fields list reverts everything. The field values don't change until that sync lands. 404 if the task is missing.
+         */
+        post: operations["tasks-clear-overrides"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/tasks/{taskId}/logs/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Full-text search a task's recent run logs
+         * @description Greps the task's recent runs (newest first) for matching lines, aggregating hits across runs up to the limit. Stored logs are searched on the station; a run whose log is only on an offline runner is skipped. nextCursor resumes a partial scan; it is empty once exhausted. scannedRuns counts runs actually grepped.
+         */
+        get: operations["tasks-logs-search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/tasks/{taskId}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List task runs */
+        get: operations["tasks-list-runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/tasks/{taskId}/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a single task run */
+        get: operations["tasks-get-run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/tasks/{taskId}/service/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start, stop, or restart a service
+         * @description Records the service's desired state and sends the action (start | stop | restart) to every connected daemon of its runner, returning each one's answer. delivered=false with no results means the runner was offline; the desired state still applies when it reconnects. 400 if the task is not a service. Needs tasks.run.start, tasks.run.stop or tasks.run.restart, by action.
+         */
+        post: operations["tasks-control-service"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/tasks/{taskId}/service/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a service's latest supervisor status
+         * @description Latest per-instance state, restart counts, and rollup health the daemon reported for an always-on service, straight from the in-memory live registry, never the durable DB. available=false means no snapshot is on hand: the runner is offline (the snapshot expired with its connection) or the service has never reported. 400 if the task is not a service.
+         */
+        get: operations["tasks-get-service-status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/healthz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Liveness probe */
+        get: operations["healthz"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: {
+        APITokenDTO: {
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            hint: string;
+            id: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            name: string;
+            permissions: string[];
+        };
+        AcceptInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AcceptInputBody.json
+             */
+            readonly $schema?: string;
+            token: string;
+        };
+        AcceptOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AcceptOutputBody.json
+             */
+            readonly $schema?: string;
+            org: components["schemas"]["OrgStruct"];
+        };
+        AuditEventDTO: {
+            /** @description <target kind>.<verb>, e.g. task.update */
+            action: string;
+            /** @description the client IP the change came from; absent for system events and older events */
+            actorIp?: string;
+            /** @enum {string} */
+            actorKind: "user" | "api_token" | "system";
+            /** @description that user's name; empty when the user no longer exists */
+            actorName?: string;
+            /** @description the user behind the session or API token */
+            actorUserId?: string;
+            /** Format: date-time */
+            at: string;
+            details?: {
+                [key: string]: unknown;
+            };
+            id: string;
+            targetId?: string;
+            targetKind?: string;
+            targetName?: string;
+        };
+        AuthConfigOIDC: {
+            /** @description Single sign-on is configured (GET /api/v1/auth/oidc/start) */
+            enabled: boolean;
+            /** @description Label for the sign-in button: Sign in with <name> */
+            name: string;
+            /** @description The provider is an enterprise identity provider and no license key is in force: sign-in through it is paused, and only the installation operator may sign in with a password */
+            needsLicense: boolean;
+        };
+        AuthConfigOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AuthConfigOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Email delivery is configured (password reset and verification links can be sent) */
+            emailEnabled: boolean;
+            /** @description No account exists yet; the first one needs the setup link from the station's log */
+            needsSetup: boolean;
+            /** @description Single sign-on (OpenID Connect) */
+            oidc: components["schemas"]["AuthConfigOIDC"];
+            /** @description Password sign-in and signup are offered; false when only single sign-on is allowed. True while oidc.needsLicense, so the operator can sign in */
+            passwordLogin: boolean;
+            /** @description New accounts must verify their email before signing in */
+            requireEmailVerification: boolean;
+            /**
+             * @description Who may sign up
+             * @enum {string}
+             */
+            signupMode: "open" | "invite-only" | "disabled";
+        };
+        BackendCapabilityDTO: {
+            available: boolean;
+            reason?: string;
+        };
+        BulkInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/BulkInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Run IDs to operate on */
+            runIds: string[];
+        };
+        BulkItemDTO: {
+            /** @description rerun only: the freshly-enqueued run */
+            newRunId?: string;
+            /** @enum {string} */
+            outcome: "ok" | "skipped" | "not_found" | "forbidden";
+            runId: string;
+        };
+        BulkOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/BulkOutputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description How many runs the operation actually changed
+             */
+            applied: number;
+            results: components["schemas"]["BulkItemDTO"][];
+        };
+        CapabilitiesDTO: {
+            compose?: components["schemas"]["BackendCapabilityDTO"];
+            config: components["schemas"]["BackendCapabilityDTO"];
+            container: components["schemas"]["BackendCapabilityDTO"];
+            http: components["schemas"]["BackendCapabilityDTO"];
+            shell: components["schemas"]["BackendCapabilityDTO"];
+        };
+        ChangePasswordInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ChangePasswordInputBody.json
+             */
+            readonly $schema?: string;
+            currentPassword: string;
+            newPassword: string;
+        };
+        ClearOverridesInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ClearOverridesInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description override field keys to revert; empty reverts all */
+            fields?: string[];
+        };
+        ClearOverridesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ClearOverridesOutputBody.json
+             */
+            readonly $schema?: string;
+            task: components["schemas"]["TaskWithChildrenDTO"];
+        };
+        ControlServiceInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ControlServiceInputBody.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            action: "start" | "stop" | "restart";
+        };
+        CreateAPITokenInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateAPITokenInputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            expiresInDays?: number;
+            name: string;
+            permissions: string[];
+        };
+        CreateAPITokenOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateAPITokenOutputBody.json
+             */
+            readonly $schema?: string;
+            record: components["schemas"]["APITokenDTO"];
+            token: string;
+        };
+        CreateOrgInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateOrgInputBody.json
+             */
+            readonly $schema?: string;
+            name: string;
+        };
+        CreateOrgOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateOrgOutputBody.json
+             */
+            readonly $schema?: string;
+            org: components["schemas"]["OrganizationDTO"];
+        };
+        CreateRoleInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateRoleInputBody.json
+             */
+            readonly $schema?: string;
+            description?: string;
+            name: string;
+            permissions: string[];
+        };
+        CreateRoleOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateRoleOutputBody.json
+             */
+            readonly $schema?: string;
+            role: components["schemas"]["RoleDTO"];
+        };
+        CreateRunnerInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateRunnerInputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            concurrencyLimit?: number;
+            enabled?: boolean;
+            /** @description Letters, digits and dashes. */
+            id: string;
+        };
+        CreateRunnerOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateRunnerOutputBody.json
+             */
+            readonly $schema?: string;
+            runner: components["schemas"]["RunnerDTO"];
+        };
+        CreateTaskInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateTaskInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description for services: bring instances up the moment the service is applied */
+            autostart?: boolean;
+            /**
+             * Format: int64
+             * @description for services: healthy-run threshold in milliseconds that resets the restart counter
+             */
+            backoffResetAfter?: number;
+            /**
+             * @description missed-cron-tick policy
+             * @enum {string}
+             */
+            catchUp?: "latest" | "all" | "skip";
+            /** @enum {string} */
+            concurrencyBehavior?: "queue" | "skip" | "terminate";
+            /** Format: int64 */
+            concurrencyLimit?: number;
+            description?: string;
+            /** @enum {string} */
+            distribution?: "load-balanced" | "fan-out";
+            enabled?: boolean;
+            env?: {
+                [key: string]: string;
+            };
+            /** @description failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply */
+            failures?: string[];
+            /**
+             * Format: int64
+             * @description SIGTERM→SIGKILL window in milliseconds
+             */
+            gracefulStop?: number;
+            group?: string;
+            inputDefinition?: {
+                [key: string]: components["schemas"]["TaskParam"];
+            };
+            inputValues?: {
+                [key: string]: string;
+            };
+            /**
+             * Format: int64
+             * @description for services: desired number of always-running instances
+             */
+            instances?: number;
+            /**
+             * Format: int64
+             * @description cap on how far a scheduled fire may slip, in milliseconds, to spread tasks sharing a fire time
+             */
+            jitter?: number;
+            /**
+             * @description task (scheduled/manual) or service (always-on)
+             * @enum {string}
+             */
+            kind: "task" | "service";
+            /**
+             * Format: int64
+             * @description per-run log cap in bytes
+             */
+            logMaxSize?: number;
+            /** @enum {string} */
+            logOnFull?: "drop_new" | "drop_old" | "kill";
+            /**
+             * @description where this task's run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand), or inherit (the org setting); omitted means inherit
+             * @enum {string}
+             */
+            logStorage?: "inherit" | "archive" | "stream" | "runner";
+            /**
+             * Format: int64
+             * @description cap on catch-up runs when catchUp=all
+             */
+            maxCatchUpRuns?: number;
+            /**
+             * Format: int64
+             * @description cap on queued runs per runner; unset = 1, 0 = unlimited
+             */
+            maxQueueSize?: number;
+            /** Format: int64 */
+            maxRetries?: number;
+            name: string;
+            /** Format: int64 */
+            priority?: number;
+            /**
+             * @description for services: restart backoff curve
+             * @enum {string}
+             */
+            restartBackoff?: "constant" | "linear" | "exponential";
+            /**
+             * Format: int64
+             * @description for services: base backoff before each instance restart, in milliseconds
+             */
+            restartDelay?: number;
+            /** @enum {string} */
+            restartPolicy?: "never" | "always" | "on-failure";
+            /**
+             * Format: int64
+             * @description retention age clamp in milliseconds
+             */
+            retentionInterval?: number;
+            /** Format: int64 */
+            retentionRuns?: number;
+            /** @enum {string} */
+            retryBackoff?: "linear" | "exponential";
+            /** Format: int64 */
+            retryDelay?: number;
+            runnerId: string;
+            schedules?: components["schemas"]["ScheduleInputDTO"][];
+            script?: unknown;
+            /** Format: int64 */
+            timeout?: number;
+            triggers?: components["schemas"]["TriggerInputDTO"][];
+        };
+        CreateTaskOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateTaskOutputBody.json
+             */
+            readonly $schema?: string;
+            task: components["schemas"]["TaskWithChildrenDTO"];
+        };
+        DaemonResultDTO: {
+            code?: string;
+            connectionId: string;
+            message?: string;
+            ok: boolean;
+        };
+        DaemonResults: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/DaemonResults.json
+             */
+            readonly $schema?: string;
+            delivered: boolean;
+            /** @description Why no daemon accepted the command, when the runner is online. */
+            reason?: string;
+            results: components["schemas"]["DaemonResultDTO"][];
+        };
+        DeleteAccountInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/DeleteAccountInputBody.json
+             */
+            readonly $schema?: string;
+            password?: string;
+        };
+        DeleteBlockerDTO: {
+            id: string;
+            name: string;
+        };
+        DeleteBlockersOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/DeleteBlockersOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Orgs where the caller is the last owner and others are members; the delete is refused while any remain */
+            orgs: components["schemas"]["DeleteBlockerDTO"][];
+        };
+        DeleteOrgInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/DeleteOrgInputBody.json
+             */
+            readonly $schema?: string;
+            password?: string;
+        };
+        DispatchInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/DispatchInputBody.json
+             */
+            readonly $schema?: string;
+            inputValues?: {
+                [key: string]: string;
+            };
+            /** Format: int64 */
+            priority?: number;
+        };
+        DispatchOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/DispatchOutputBody.json
+             */
+            readonly $schema?: string;
+            accepted: boolean;
+            /** @description Pre-minted run row ID; the row appears once the scheduler processes the enqueue */
+            runId: string;
+        };
+        ErrorDetail: {
+            /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
+            location?: string;
+            /** @description Error message text */
+            message?: string;
+            /** @description The value at the given location */
+            value?: unknown;
+        };
+        ErrorModel: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ErrorModel.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description A human-readable explanation specific to this occurrence of the problem.
+             * @example Property foo is required but is missing.
+             */
+            detail?: string;
+            /** @description Optional list of individual error details */
+            errors?: components["schemas"]["ErrorDetail"][];
+            /**
+             * Format: uri
+             * @description A URI reference that identifies the specific occurrence of the problem.
+             * @example https://example.com/error-log/abc123
+             */
+            instance?: string;
+            /**
+             * Format: int64
+             * @description HTTP status code
+             * @example 400
+             */
+            status?: number;
+            /**
+             * @description A short, human-readable summary of the problem type. This value should not change between occurrences of the error.
+             * @example Bad Request
+             */
+            title?: string;
+            /**
+             * Format: uri
+             * @description A URI reference to human-readable documentation for the error.
+             * @default about:blank
+             * @example https://example.com/errors/example
+             */
+            type: string;
+        };
+        ForgotPasswordInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ForgotPasswordInputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: email */
+            email: string;
+        };
+        GetMemberOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GetMemberOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description whether the server can email invites (SMTP configured) */
+            emailEnabled: boolean;
+            member: components["schemas"]["MemberDTO"];
+        };
+        GetOrgOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GetOrgOutputBody.json
+             */
+            readonly $schema?: string;
+            org: components["schemas"]["OrganizationDTO"];
+        };
+        GetRoleOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GetRoleOutputBody.json
+             */
+            readonly $schema?: string;
+            role: components["schemas"]["RoleDTO"];
+        };
+        GetRunnerOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GetRunnerOutputBody.json
+             */
+            readonly $schema?: string;
+            runner: components["schemas"]["RunnerDTO"];
+            tasks: components["schemas"]["RunnerTasksDTO"];
+        };
+        GetServiceStatusOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GetServiceStatusOutputBody.json
+             */
+            readonly $schema?: string;
+            available: boolean;
+            status?: components["schemas"]["ServiceStatusDTO"];
+        };
+        GetSystemStatsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GetSystemStatsOutputBody.json
+             */
+            readonly $schema?: string;
+            daemons: components["schemas"]["SystemStatsDTO"][];
+        };
+        GetTaskOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GetTaskOutputBody.json
+             */
+            readonly $schema?: string;
+            task: components["schemas"]["TaskWithChildrenDTO"];
+        };
+        GetTaskRunOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GetTaskRunOutputBody.json
+             */
+            readonly $schema?: string;
+            run: components["schemas"]["RunDTO"];
+        };
+        InstanceDTO: {
+            /** @description Email delivery is configured (RUNWISP_SMTP_HOST) */
+            emailEnabled: boolean;
+            /** @description The licensed features the license in force unlocks; empty under Community */
+            grants: ("audit_log" | "custom_roles" | "member_permissions" | "enterprise_sso")[];
+            /** @description The current user has a password; accounts created through single sign-on don't */
+            hasPassword: boolean;
+            /** @description A Station release newer than this one, when the update check found one */
+            latestVersion?: string;
+            /** @description A license is in force; grants lists what it unlocks */
+            licensed: boolean;
+            /** @description Who the station's license key is issued to; absent without a valid key */
+            licensee?: string;
+            /** @description The current user is the installation operator (the account that claimed the setup), who sees GET /api/v1/instance */
+            operator: boolean;
+            /** @description The station's public origin (RUNWISP_DASH_URL, else the address the instance operator last signed in through); absent while unknown */
+            publicUrl?: string;
+            /** @description The sendmail notification channel is available (RUNWISP_NOTIFY_SENDMAIL_PATH) */
+            sendmailEnabled: boolean;
+            /** @description Operator only: the address of a proxy this request came through whose forwarding headers are ignored because it isn't in RUNWISP_HTTP_TRUSTED_PROXIES */
+            untrustedProxy?: string;
+            /** @description The update check (RUNWISP_CHECK_UPDATES) is on */
+            updateCheckEnabled: boolean;
+        };
+        InstanceLicenseDTO: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/InstanceLicenseDTO.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description daemons connected right now, one per connection
+             */
+            connectedNow: number;
+            /**
+             * Format: date-time
+             * @description when an Early Access key stops working on this release; updating to a newer Early Access release moves it. Absent unless kind is early_access
+             */
+            earlyAccessEndsAt?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** @description the key is active on another station; moving it takes it over */
+            inUseElsewhere: boolean;
+            /**
+             * @description where the key comes from: none, RUNWISP_LICENSE_KEY, or set from the dashboard
+             * @enum {string}
+             */
+            keySource: "" | "env" | "settings";
+            /** @enum {string} */
+            kind: "community" | "pro" | "trial" | "noncommercial" | "enterprise" | "early_access";
+            /**
+             * Format: date-time
+             * @description when the lease runs out unless renewed
+             */
+            leaseUntil?: string;
+            licensee?: string;
+            /**
+             * Format: int64
+             * @description machines the license is sized for, 0 for unlimited
+             */
+            limit: number;
+            /**
+             * Format: int64
+             * @description machines counted: the 95th percentile of hourly connected daemons over the last 30 days
+             */
+            machines: number;
+            /** @description the key is leased from the license server and renewed daily */
+            online: boolean;
+            /** @description more machines are connected than the license is sized for; only a notice */
+            over: boolean;
+            /** @description why the last renewal failed */
+            renewError?: string;
+            /** Format: date-time */
+            renewedAt?: string;
+            /** @description the license server free Early Access keys are requested from; absent when this installation has none */
+            server?: string;
+            /**
+             * Format: int64
+             * @description accounts on the station
+             */
+            users: number;
+        };
+        InstanceOrgDTO: {
+            /**
+             * Format: date-time
+             * @description absent for orgs created before it was recorded
+             */
+            createdAt?: string;
+            id: string;
+            /** Format: int64 */
+            members: number;
+            name: string;
+            /** Format: int64 */
+            runners: number;
+        };
+        InstanceOrgsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/InstanceOrgsOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            orgs: components["schemas"]["InstanceOrgDTO"][];
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        InstanceOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/InstanceOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description email delivery is configured (RUNWISP_SMTP_HOST) */
+            emailEnabled: boolean;
+            license: components["schemas"]["InstanceLicenseDTO"];
+            /** @description single sign-on is configured */
+            oidcEnabled: boolean;
+            /** @description the provider is an enterprise identity provider and no license key is in force: sign-in through it is paused, and only the operator may sign in with a password */
+            oidcNeedsLicense: boolean;
+            /** @description password sign-in is off (RUNWISP_OIDC_ONLY) */
+            oidcOnly: boolean;
+            /** @enum {string} */
+            signupMode: "open" | "invite-only" | "disabled";
+            /** @description the update check (RUNWISP_CHECK_UPDATES) is on */
+            updateCheckEnabled: boolean;
+        };
+        InstanceUserDTO: {
+            /** Format: date-time */
+            createdAt: string;
+            email: string;
+            id: string;
+            /**
+             * Format: date-time
+             * @description newest session activity; absent when the user has no session left
+             */
+            lastActiveAt?: string;
+            name: string;
+            /** @description the email address is verified */
+            verified: boolean;
+        };
+        InstanceUsersOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/InstanceUsersOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+            users: components["schemas"]["InstanceUserDTO"][];
+        };
+        InviteLinkOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/InviteLinkOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description accept link to send to the invitee; root-relative while the station knows no dashboard URL */
+            inviteUrl: string;
+        };
+        InviteMemberInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/InviteMemberInputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: email */
+            email: string;
+            name?: string;
+            permissions?: string[];
+            roles?: string[];
+            /** @description inviter's IANA time zone, used to print the expiry in the email; UTC when empty or unknown */
+            timeZone?: string;
+        };
+        InviteMemberOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/InviteMemberOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description accept link to send to the invitee; present only when the server could not email it (SMTP not configured) */
+            inviteUrl?: string;
+        };
+        LicenseOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/LicenseOutputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description daemons connected right now across every org, one per connection; only for the installation operator
+             */
+            connectedNow?: number;
+            /**
+             * Format: date-time
+             * @description when an Early Access key stops working on this release; updating to a newer Early Access release moves it. Absent unless kind is early_access
+             */
+            earlyAccessEndsAt?: string;
+            /**
+             * Format: date-time
+             * @description when the license expires; absent on Community
+             */
+            expiresAt?: string;
+            /**
+             * @description community when no valid key is set
+             * @enum {string}
+             */
+            kind: "community" | "pro" | "trial" | "noncommercial" | "enterprise" | "early_access";
+            /**
+             * Format: date-time
+             * @description when the license lease runs out unless renewed; only for the installation operator
+             */
+            leaseUntil?: string;
+            licensee?: string;
+            /**
+             * Format: int64
+             * @description machines the license is sized for, 0 for unlimited; only for the installation operator
+             */
+            limit?: number;
+            /**
+             * Format: int64
+             * @description 95th percentile of hourly connected daemons over the last 30 days, across every org; only for the installation operator
+             */
+            machines?: number;
+            /** @description more machines are connected than the license is sized for; only a notice, nothing is refused */
+            over: boolean;
+            /** @description why the last lease renewal failed; only for the installation operator */
+            renewError?: string;
+            /**
+             * Format: int64
+             * @description accounts on the station; only for the installation operator
+             */
+            users?: number;
+        };
+        ListAPITokensOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListAPITokensOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            tokens: components["schemas"]["APITokenDTO"][];
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        ListConnectionsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListConnectionsOutputBody.json
+             */
+            readonly $schema?: string;
+            connections: components["schemas"]["RunnerConnectionDTO"][];
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        ListInboxOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListInboxOutputBody.json
+             */
+            readonly $schema?: string;
+            nextCursor: string;
+            notifications: components["schemas"]["NotificationDTO"][];
+            /** Format: int64 */
+            unreadCount: number;
+        };
+        ListLiveConnectionsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListLiveConnectionsOutputBody.json
+             */
+            readonly $schema?: string;
+            connections: components["schemas"]["LiveConnectionDTO"][];
+        };
+        ListMembersOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListMembersOutputBody.json
+             */
+            readonly $schema?: string;
+            members: components["schemas"]["MemberDTO"][];
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        ListMineOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListMineOutputBody.json
+             */
+            readonly $schema?: string;
+            invites: components["schemas"]["MyInviteDTO"][];
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        ListMyOrgsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListMyOrgsOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            orgs: components["schemas"]["OrgDTO"][];
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        ListNotifiersOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListNotifiersOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            notifiers: components["schemas"]["NotifierDTO"][];
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        ListOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListOutputBody.json
+             */
+            readonly $schema?: string;
+            events: components["schemas"]["AuditEventDTO"][];
+            /** @description pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+        };
+        ListRolesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListRolesOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            roles: components["schemas"]["RoleDTO"][];
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        ListRoutesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListRoutesOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            routes: components["schemas"]["RouteDTO"][];
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        ListRunnersOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListRunnersOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            runners: components["schemas"]["RunnerListItemDTO"][];
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        ListTaskRunsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListTaskRunsOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            /** @description around only: the runs go back to the task's first run */
+            reachesFirst?: boolean;
+            runs: components["schemas"]["RunDTO"][];
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        ListTasksOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListTasksOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            tasks: components["schemas"]["TaskListItemDTO"][];
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        ListTokensOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListTokensOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            tokens: components["schemas"]["RunnerTokenDTO"][];
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        ListUpcomingOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListUpcomingOutputBody.json
+             */
+            readonly $schema?: string;
+            upcoming: components["schemas"]["UpcomingRunDTO"][];
+        };
+        LiveConnectionDTO: {
+            agentVersion?: string;
+            /** Format: date-time */
+            connectedAt: string;
+            connectionId: string;
+            /** Format: date-time */
+            lastHeartbeat: string;
+            restart: components["schemas"]["BackendCapabilityDTO"];
+            runnerId: string;
+        };
+        LogLineDTO: {
+            /** @description True if this segment continues an oversized split line */
+            continued?: boolean;
+            /**
+             * Format: int64
+             * @description Absolute, monotonically increasing line index
+             */
+            n: number;
+            /** @enum {string} */
+            stream: "stdout" | "stderr" | "system";
+            text: string;
+            /**
+             * Format: int64
+             * @description Unix milliseconds; 0 if unavailable
+             */
+            ts?: number;
+        };
+        LogPartsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/LogPartsOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Signed, short-lived GET URLs of the gzip-compressed log parts, in order: the archive alone, or the chunks a streamed run uploaded before its runner went away. */
+            parts: string[];
+        };
+        LogRangeOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/LogRangeOutputBody.json
+             */
+            readonly $schema?: string;
+            final: boolean;
+            lines: components["schemas"]["LogLineDTO"][];
+        };
+        LogSearchOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/LogSearchOutputBody.json
+             */
+            readonly $schema?: string;
+            exhausted: boolean;
+            hits: components["schemas"]["LogLineDTO"][];
+            /** Format: int64 */
+            nextLine?: number;
+        };
+        LoginInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/LoginInputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: email */
+            email: string;
+            password: string;
+        };
+        LoginOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/LoginOutputBody.json
+             */
+            readonly $schema?: string;
+            user: components["schemas"]["UserDTO"];
+        };
+        LookupOutputBody: {

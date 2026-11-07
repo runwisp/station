@@ -157,3 +157,47 @@
     </section>
 {/if}
 
+{#snippet item(
+    tone: "crit" | "warn" | "setup",
+    href: string,
+    title: string | Snippet,
+    detail: string,
+    when: string,
+)}
+    <li>
+        <a
+            {href}
+            class="group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-sunken/60"
+        >
+            <span
+                class="grid h-7 w-7 shrink-0 place-items-center rounded-md {tone === 'crit'
+                    ? 'bg-danger-soft text-danger-soft-text'
+                    : tone === 'setup'
+                      ? 'bg-surface-sunken text-on-surface-muted'
+                      : 'bg-warning-soft text-warning-soft-text'}"
+                aria-hidden="true"
+            >
+                {#if tone === "crit"}<WifiOff size={14} />{:else if tone === "setup"}<Server
+                        size={14}
+                    />{:else}<CircleX size={14} />{/if}
+            </span>
+            <div class="min-w-0 flex-1">
+                <p class="flex min-w-0 gap-1.5 text-sm font-medium text-on-surface">
+                    {#if typeof title === "string"}
+                        <span class="truncate" {title}>{title}</span>
+                    {:else}
+                        {@render title()}
+                    {/if}
+                </p>
+                <p class="truncate font-mono text-xs text-on-surface-muted" title={detail}>
+                    {detail}
+                </p>
+            </div>
+            <span class="shrink-0 text-xs text-on-surface-faint">{when}</span>
+            <ArrowRight
+                size={14}
+                class="shrink-0 text-on-surface-faint transition-transform group-hover:translate-x-0.5 group-hover:text-on-surface"
+            />
+        </a>
+    </li>
+{/snippet}
