@@ -21,6 +21,15 @@ func NewAdapter(opener core.OrgDBOpener, reg *metrics.Registry) *Adapter {
 	return &Adapter{opener: opener, reg: reg}
 }
 
+// Open implements RepoFor.
+func (a *Adapter) Open(ctx context.Context, orgID string) (Repo, func(), error) {
+	db, release, err := a.opener.Open(ctx, orgID)
+	if err != nil {
+		return nil, func() {}, err
+	}
+	return &repoAdapter{Repo: orgrepo.New(db, orgID, a.reg)}, release, nil
+}
+
 // repoAdapter embeds *orgrepo.Repo so the bulk of the Repo surface is
 // inherited; only RunInTx needs to bridge the closure signature.
 type repoAdapter struct {
