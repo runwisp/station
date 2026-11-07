@@ -50,5 +50,10 @@ DELETE FROM api_tokens WHERE id = $1 AND org_id = $2;
 -- name: DeleteAPITokensByCreator :exec
 DELETE FROM api_tokens WHERE org_id = $1 AND created_by = $2;
 
+-- name: DeleteAPITokensByCreatorAll :exec
+-- A password set or change revokes every API token the user created, in every
+-- org: a recovery step must not leave a credential the compromise produced.
+DELETE FROM api_tokens WHERE created_by = $1;
+
 -- name: DeleteAPITokensByOrg :exec
 DELETE FROM api_tokens WHERE org_id = $1;

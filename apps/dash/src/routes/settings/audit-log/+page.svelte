@@ -163,3 +163,165 @@
         return undefined;
     }
 
+    // Action codes in words; an action added later shows its code until it is listed.
+    const ACTION_TEXT: Record<string, string> = {
+        "task.create": "Created a task",
+        "task.update": "Changed a task",
+        "task.delete": "Deleted a task",
+        "task.delete_out_of_sync": "Removed out-of-sync tasks",
+        "task.clear_overrides": "Reset a task to its synced config",
+        "service.start": "Started a service",
+        "service.stop": "Stopped a service",
+        "service.restart": "Restarted a service",
+        "run.start": "Started a run",
+        "run.stop": "Stopped a run",
+        "run.bulk_stop": "Stopped runs",
+        "run.bulk_rerun": "Reran runs",
+        "run.bulk_delete": "Moved runs to the trash",
+        "run.bulk_restore": "Restored runs from the trash",
+        "runner.create": "Added a runner",
+        "runner.update": "Changed a runner",
+        "runner.delete": "Deleted a runner",
+        "runner.restart": "Restarted a runner's daemons",
+        "runner.upgrade": "Upgraded a runner's daemons",
+        "runner.token_create": "Created a runner token",
+        "runner.token_revoke": "Revoked a runner token",
+        "member.invite": "Invited a member",
+        "member.invite_link": "Copied an invite link",
+        "member.join": "Joined",
+        "member.update": "Changed a member's access",
+        "member.remove": "Removed a member",
+        "member.leave": "Left the organization",
+        "member.decline": "Declined an invite",
+        "role.create": "Created a role",
+        "role.update": "Changed a role",
+        "role.delete": "Deleted a role",
+        "api_token.create": "Created an API token",
+        "api_token.revoke": "Revoked an API token",
+        "notifier.create": "Added a notification channel",
+        "notifier.update": "Changed a notification channel",
+        "notifier.delete": "Deleted a notification channel",
+        "notifier.test": "Sent a test notification",
+        "notification_route.create": "Added a routing rule",
+        "notification_route.update": "Changed a routing rule",
+        "notification_route.delete": "Deleted a routing rule",
+        "org.update": "Changed the organization",
+        "settings.update": "Changed settings",
+    };
+
+    function targetLabel(e: AuditEvent): string {
+        if (e.targetName) return e.targetName;
+        if (e.targetKind === "run") return `Run #${e.targetId?.slice(-8).toUpperCase()}`;
+        // Routing rules have no name.
+        if (e.targetKind === "notification_route") return "Routing rule";
+        return [e.targetKind?.replace("_", " "), e.targetId].filter(Boolean).join(" ");
+    }
+
+    function detailText(e: AuditEvent): string {
+        return Object.entries(e.details ?? {})
+            .filter(([k]) => k !== "taskId" && k !== "apiTokenId")
+            .map(([k, v]) => {
+                // Permission ids read as their labels ("tasks.read" → "View tasks").
+                const name = (x: unknown) =>
+                    /perm/i.test(k) ? permissionLabel(String(x)) : String(x);
+                return `${k}: ${Array.isArray(v) ? v.map(name).join(", ") || "none" : name(v)}`;
+            })
+            .join(" · ");
+    }
+
+    const columns: Column<AuditEvent>[] = [
+        { key: "at", label: "When", width: "190px", render: whenCell },
+        { key: "actorName", label: "Who", width: "220px", render: whoCell },
+        { key: "actorIp", label: "IP", width: "140px", render: ipCell },
+        { key: "action", label: "What", render: whatCell },
+        { key: "targetName", label: "Target", render: targetCell },
+    ];
+</script>
+
+{#snippet whenCell(e: AuditEvent)}
+    <span class="text-sm whitespace-nowrap text-on-surface-muted" title={e.at}>
+        {formatDateTime(e.at)}
+    </span>
+{/snippet}
+
+{#snippet whoCell(e: AuditEvent)}
+    <span class="text-sm text-on-surface">{actor(e)}</span>
+{/snippet}
+
+{#snippet ipCell(e: AuditEvent)}
+    <span class="font-mono text-xs text-on-surface-muted">{e.actorIp ?? ""}</span>
+{/snippet}
+
+{#snippet whatCell(e: AuditEvent)}
+    <div class="min-w-0">
+        <span class="text-sm text-on-surface" title={e.action}
+            >{ACTION_TEXT[e.action] ?? e.action}</span
+        >
+        {#if detailText(e)}
+            <span class="mt-0.5 block truncate text-xs text-on-surface-muted">{detailText(e)}</span>
+        {/if}
+    </div>
+{/snippet}
+
+{#snippet targetCell(e: AuditEvent)}
+    {@const href = targetHref(e)}
+    {#if href}
+        <Link {href}>{targetLabel(e)}</Link>
+    {:else}
+        <span class="text-sm text-on-surface-muted">{targetLabel(e)}</span>
+    {/if}
+{/snippet}
+
+{#snippet loadMoreFooter()}
+    <div class="flex justify-center">
+        <Button variant="secondary" size="sm" disabled={loadingMore} onclick={loadMore}>
+            {loadingMore ? "Loading…" : "Load more"}
+        </Button>
+    </div>
+{/snippet}
+
+<RequireOrg {user}>
+    <PageContainer>
+        <PageHeader
+            class="mb-6"
+            title="Audit log"
+            subtitle="Who changed what in this organization, newest first."
+        />
+        {#if unlicensed}
+            <EmptyState
+                icon={Lock}
+                title="The audit log needs a license"
+                description="Community installations don't record changes. With a license in force, every change to tasks, runners, members, roles, tokens and settings is recorded here."
+            >
+                {#snippet actions()}
+                    {#if user?.instance.operator}
+                        <LinkButton variant="secondary" href="/station">Add a license</LinkButton>
+                    {/if}
+                {/snippet}
+            </EmptyState>
+        {:else}
+            <div class="mb-4 flex items-end justify-between gap-4">
+                <div class="w-full max-w-xs">
+                    <Select label="Action" bind:value={action} options={actionOptions} />
+                </div>
+                <LinkButton variant="secondary" href={exportHref} download>Export CSV</LinkButton>
+            </div>
+            {#if loadError}
+                <ErrorState
+                    title="Couldn't load the audit log"
+                    message={loadError}
+                    onRetry={reload}
+                />
+            {:else}
+                <DataGrid
+                    {columns}
+                    data={events}
+                    rowKey="id"
+                    {loading}
+                    emptyMessage="Nothing recorded yet."
+                    footer={nextCursor ? loadMoreFooter : undefined}
+                />
+            {/if}
+        {/if}
+    </PageContainer>
+</RequireOrg>
