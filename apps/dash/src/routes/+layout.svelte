@@ -1,0 +1,229 @@
+<script lang="ts">
+    import { pageTitle as detailTitle } from "#lib/page-title.svelte.js";
+    import "./layout.css";
+    import { afterNavigate, beforeNavigate, goto, onNavigate, refreshAll } from "$app/navigation";
+    import { navigating, page } from "$app/state";
+    import { hadSession, logout, setActiveOrg, storeSignedIn } from "#lib/auth/session.js";
+    import { ApiError, errorMessage } from "#lib/api/errors.js";
+    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
+    import { can } from "#lib/auth/permissions.js";
+    import { resolve } from "$app/paths";
+    import { ErrorState, ToastContainer } from "@runwisp/ui";
+    import { pageTrail } from "@runwisp/station-ui";
+    import { makeNavigation, sectionTitle } from "#lib/navigation.js";
+    import { searchScopeFor } from "#lib/top-search.svelte.js";
+    import AppHeader from "#lib/components/AppHeader.svelte";
+    import AppSidebar from "#lib/components/AppSidebar.svelte";
+    import LicenseBanner from "#lib/components/LicenseBanner.svelte";
+    import ProxyBanner from "#lib/components/ProxyBanner.svelte";
+    import { inbox } from "#lib/notifications/inbox.svelte.js";
+    import type { LayoutData } from "./$types";
+
+    import { untrack, type Snippet } from "svelte";
+    let { children, data }: { children: Snippet; data: LayoutData } = $props();
+    type DashboardUser = NonNullable<LayoutData["user"]>;
+
+    let user = $derived(data.user);
+
+    let sidebarOpen = $state(false);
+    let busy = $state(false);
+    let loginRedirecting = $state(false);
+    let selectedOrgId = $state<string>("");
+
+    let activeOrgName = $derived(user?.activeOrgName);
+
+    // The top bar search starts scoped to the task or runner whose pages these
+    // are; the chip's ✕ widens it to the org until the next page.
+    let scopeCleared = $state(false);
+    let searchScope = $derived(
+        scopeCleared ? null : searchScopeFor(page.url.pathname, pageTrail.items),
+    );
+
+    let isAuthRoute = $derived(
+        page.url.pathname === "/login" ||
+            page.url.pathname === "/signup" ||
+            page.url.pathname.startsWith("/signup/success") ||
+            page.url.pathname === "/forgot-password" ||
+            page.url.pathname === "/reset-password" ||
+            page.url.pathname.startsWith("/verify-email") ||
+            page.url.pathname.startsWith("/invite"),
+    );
+    let isOnboardingRoute = $derived(page.url.pathname.startsWith("/onboarding"));
+    // Readable signed out too; signed in they render inside the shell.
+    let isPublicRoute = $derived(page.url.pathname.startsWith("/docs"));
+    let showShell = $derived(!!(user && user.activeOrgId && !isAuthRoute && !isOnboardingRoute));
+
+    function ensureAuthenticatedUser(
+        currentUser: LayoutData["user"],
+    ): currentUser is DashboardUser {
+        if (currentUser) {
+            return true;
+        }
+
+        if (loginRedirecting) {
+            return false;
+        }
+
+        loginRedirecting = true;
+        // Remember where the user was headed so login can send them back, and
+        // tell it when a session we held has ended (expired or revoked).
+        const next = page.url.pathname + page.url.search;
+        const query = [
+            next !== "/" ? `next=${encodeURIComponent(next)}` : "",
+            hadSession() ? "reason=session-ended" : "",
+        ]
+            .filter(Boolean)
+            .join("&");
+        storeSignedIn(false);
+        goto(query ? `${resolve("login")}?${query}` : resolve("login"));
+        return false;
+    }
+
+    function redirectToOnboardingUnlessThere(isOnboarding: boolean) {
+        if (!isOnboarding) {
+            goto(resolve("onboarding"));
+        }
+    }
+
+    function applySelectedOrg(currentUser: DashboardUser) {
+        const activeOrgId = currentUser.activeOrgId;
+        if (selectedOrgId || typeof activeOrgId !== "string") {
+            return;
+        }
+
+        selectedOrgId = activeOrgId;
+    }
+
+    $effect(() => {
+        if (isAuthRoute || data.unreachable) return;
+        if (isPublicRoute && !user?.activeOrgId) return;
+
+        if (!ensureAuthenticatedUser(user)) {
+            return;
+        }
+        storeSignedIn(true);
+
+        // /me names an active org only while the user still belongs to it.
+        if (!user.activeOrgId) {
+            redirectToOnboardingUnlessThere(isOnboardingRoute);
+            return;
+        }
+
+        // ?create is the org menu's "Create organization"; stay for it.
+        if (isOnboardingRoute && !page.url.searchParams.has("create")) {
+            goto(resolve("/"));
+            return;
+        }
+
+        applySelectedOrg(user);
+    });
+
+    // A deep link from outside (a notification's "View run") names its org in
+    // ?org=, since pages show the active org: switch to it, then reload the
+    // same page without the param. Already active, or not a member (the switch is
+    // refused): just drop it.
+    // Only run pages honour it (the one link that carries it), so a crafted
+    // link can't switch the org under a page that writes, like /notifiers/new.
+    $effect(() => {
+        if (!user?.activeOrgId) return;
+        const org = page.url.searchParams.get("org");
+        if (!org) return;
+        const url = new URL(page.url.href);
+        url.searchParams.delete("org");
+        const runPage = /^\/tasks\/[^/]+\/runs\/[^/]+\/?$/.test(url.pathname);
+        const drop = () => goto(url.pathname + url.search + url.hash, { replaceState: true });
+        if (!runPage || org === user.activeOrgId) {
+            drop();
+            return;
+        }
+        busy = true;
+        setActiveOrg(org)
+            .then(() => window.location.replace(url.href))
+            .catch((err: unknown) => {
+                busy = false;
+                if (err instanceof ApiError && (err.status === 403 || err.status === 410)) drop();
+                else toast.error(errorMessage(err, "Failed to switch organization."));
+            });
+    });
+
+    // Switch Org
+    $effect(() => {
+        if (!user?.activeOrgId) return;
+        if (!selectedOrgId) return;
+        if (selectedOrgId === user.activeOrgId) return;
+
+        const previousOrgId = user.activeOrgId;
+        busy = true;
+
+        setActiveOrg(selectedOrgId)
+            .then(() => {
+                // Detail pages (/tasks/<id>) belong to the old org, so land on
+                // the section's list page instead of a "not found".
+                const section = page.url.pathname.split("/")[1];
+                window.location.href = section ? `/${section}` : "/";
+            })
+            .catch((err: unknown) => {
+                console.error("Failed to set active organization", err);
+                toast.error(errorMessage(err, "Failed to switch organization."));
+                // Snap the picker back so it reflects the org still in effect.
+                selectedOrgId = previousOrgId;
+                busy = false;
+            });
+    });
+
+    async function handleSignOut() {
+        busy = true;
+        try {
+            await logout();
+            window.location.href = "/";
+        } catch (err) {
+            console.error("Failed to sign out", err);
+            toast.error(errorMessage(err, "Failed to sign out."));
+            busy = false;
+        }
+    }
+
+    let navigation = $derived(
+        makeNavigation(page.url, user?.permissions ?? [], !!user?.instance.operator),
+    );
+    let title = $derived(sectionTitle(page.url.pathname, navigation));
+    // Only when the path changes: a query-only navigation (a filter, a tab)
+    // keeps the same page, whose title effect wouldn't re-run.
+    beforeNavigate(({ from, to }) => {
+        if (from?.url.pathname !== to?.url.pathname) detailTitle.detail = "";
+    });
+
+    // <main> is the scroll container, not the window, so SvelteKit's own scroll
+    // handling never touches it: without this a new page opens at the previous
+    // page's offset. Back/forward restores the offset the page was left at.
+    // ponytail: keyed by URL, so two history entries of the same URL share one
+    // offset; key by history index if that ever matters.
+    let mainEl: HTMLElement | undefined = $state();
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read only in callbacks, never rendered
+    const scrollByUrl = new Map<string, number>();
+    beforeNavigate(({ from }) => {
+        if (mainEl && from) scrollByUrl.set(from.url.href, mainEl.scrollTop);
+    });
+    afterNavigate(({ type, to }) => {
+        const el = mainEl;
+        if (!el || type === "enter" || to?.url.hash) return;
+        const target = type === "popstate" ? (scrollByUrl.get(to?.url.href ?? "") ?? 0) : 0;
+        el.scrollTop = target;
+        // Pages fetch their data after mounting, so the saved offset may not
+        // exist yet: keep re-applying it as content grows, for up to 2s, unless
+        // the user starts scrolling first.
+        if (el.scrollTop >= target - 1) return;
+        const start = performance.now();
+        let userScrolled = false;
+        const stop = () => (userScrolled = true);
+        const events = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+        events.forEach((e) => el.addEventListener(e, stop, { once: true, passive: true }));
+        const retry = () => {
+            if (!userScrolled) el.scrollTop = target;
+            if (!userScrolled && el.scrollTop < target - 1 && performance.now() - start < 2000)
+                requestAnimationFrame(retry);
+            else events.forEach((e) => el.removeEventListener(e, stop));
+        };
+        requestAnimationFrame(retry);
+    });
+
