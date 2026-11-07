@@ -122,3 +122,59 @@ export function headingId(text: string): string {
         .replace(/ /g, "-");
 }
 
+/** Points links between docs at their /docs pages; other repo files at GitHub. */
+export function docHref(href: string): string {
+    if (/^([a-z]+:|#|\/)/i.test(href)) return href;
+    const [path, hash] = href.split("#");
+    const file = path.replace(/^(\.\.\/|\.\/)+/, "").replace(/^docs\//, "");
+    const page = docPages.find((p) => p.file === file);
+    if (page) return `/docs/${page.slug}${hash ? `#${hash}` : ""}`;
+    return (
+        repoBlob +
+        (path.startsWith("../") ? path.slice(3) : `docs/${path}`) +
+        (hash ? `#${hash}` : "")
+    );
+}
+
+const marked = new Marked({
+    gfm: true,
+    walkTokens(token) {
+        if (token.type === "link") token.href = docHref(token.href);
+    },
+    renderer: {
+        heading({ tokens, depth }) {
+            const html = this.parser.parseInline(tokens);
+            return `<h${depth} id="${headingId(html)}">${html}</h${depth}>\n`;
+        },
+        image({ href, text }) {
+            const svg = images[`../../../../docs/${href}`];
+            if (!svg) return false;
+            // A span: the image sits inside the paragraph marked wraps it in.
+            return `<span class="diagram" role="img" aria-label="${text.replace(/"/g, "&quot;")}">${svg}</span>`;
+        },
+        link({ href, title, tokens }) {
+            const text = this.parser.parseInline(tokens);
+            const external = /^https?:/.test(href);
+            const attrs = external ? ' target="_blank" rel="noopener noreferrer"' : "";
+            return `<a href="${href}"${title ? ` title="${title}"` : ""}${attrs}>${text}</a>`;
+        },
+    },
+});
+
+/** The page's h2 headings, for its "On this page" list. */
+export function docToc(page: DocPage): { id: string; html: string }[] {
+    if (page.plain) return [];
+    return marked
+        .lexer(page.source)
+        .filter((t): t is Tokens.Heading => t.type === "heading" && t.depth === 2)
+        .map((t) => {
+            const html = marked.parseInline(t.text, { async: false });
+            return { id: headingId(html), html };
+        });
+}
+
+// The sources are this repo's own files, compiled in; nothing user-supplied
+// is rendered, so the HTML is trusted.
+export function renderDoc(page: DocPage): string {
+    return marked.parse(page.source, { async: false });
+}

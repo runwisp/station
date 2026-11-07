@@ -1,0 +1,71 @@
+/* Tailwind v4 ignores node_modules by default. station-ui (workspace) and
+   @runwisp/ui (npm, ships raw source) are both linked into node_modules, so
+   we must declare their sources explicitly, or none of their utility classes
+   (bg-wisp-600, text-mist-900, …) make it into the generated CSS. */
+@source "../../../../packages/station-ui/src";
+@source "../../../../node_modules/@runwisp/ui/src";
+@import "@runwisp/ui/src/lib/theme.css";
+
+/* @runwisp/ui names the bare status color only for info; Station's status
+   dots and text use bg-success, text-danger, ... too. Without these the
+   classes generate nothing and the dots render transparent. */
+@theme {
+    --color-success: var(--rw-success);
+    --color-danger: var(--rw-danger);
+    --color-warning: var(--rw-warning);
+}
+
+/* Page changes crossfade only the content (main is view-transition-name:
+   page); the shell around it switches in place. */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+}
+::view-transition-group(page) {
+    animation-duration: 150ms;
+}
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none;
+    }
+}
+
+/* The page-load bar the root layout shows while the next page loads. */
+.nav-progress {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 100;
+    height: 2px;
+    overflow: hidden;
+    pointer-events: none;
+    animation: nav-progress-in 150ms ease-out 150ms both;
+}
+.nav-progress::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 40%;
+    background: var(--rw-primary);
+    animation: nav-progress-slide 1s ease-in-out infinite;
+}
+@keyframes nav-progress-in {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes nav-progress-slide {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(250%);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .nav-progress::before {
+        width: 100%;
+        animation: none;
+    }
+}
