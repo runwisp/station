@@ -271,3 +271,140 @@ export function streamFailureText(last: StreamStatusState | null): string {
     }
 }
 
+export function createRunLogStreaming(callbacks: LogStreamCallbacks) {
+    const state = new LogState();
+    let target: StreamTarget | null = null;
+    const manager = new LogStreamManager(
+        state,
+        (t) => {
+            target = t;
+        },
+        callbacks,
+    );
+
+    // fetchLogs drives scroll-up paging. Cache-first against the mirror;
+    // genuinely missing ranges go to the REST range endpoint (which the
+    // daemon answers from its local log index).
+    const fetchLogs: FetchLogsFn = async (from, to) => {
+        const fromLine = Math.max(0, from);
+        if (state.isRangeComplete(fromLine, to)) {
+            return state.event(state.sliceRange(fromLine, to));
+        }
+        const t = target;
+        if (!t) return undefined;
+        const limit = Math.max(1, to - fromLine + 1);
+        const res = await apiClient.GET(
+            "/api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/logs",
+            {
+                params: {
+                    path: {
+                        orgId: t.orgId,
+                        runnerId: t.runnerId,
+                        runId: t.runId,
+                    },
+                    query: { fromLine, limit },
+                },
+            },
+        );
+        // Errors (runner offline → 409, no reply → 504): nothing to merge; the fetcher
+        // logs and retries on the next viewport change.
+        if (res.error || !res.data) return undefined;
+
+        const lines = res.data.lines ?? [];
+        for (const line of lines) {
+            state.add(line.n, formatLine(line.stream, line.text));
+        }
+        // Rotated-away guard: when the daemon no longer has the start of the
+        // requested range, raise firstAvailableLine so the LogCache treats
+        // the gap as complete and the fetcher stops re-requesting it.
+        if (lines.length === 0) {
+            state.firstAvailable = Math.max(state.firstAvailable, to + 1);
+        } else if (lines[0].n > fromLine) {
+            state.firstAvailable = Math.max(state.firstAvailable, lines[0].n);
+        }
+        if (res.data.final) {
+            state.finished = true;
+        }
+        return state.event(state.sliceRange(fromLine, to));
+    };
+
+    // loadArchive loads a terminal run's whole log. /logs/parts lists
+    // signed URLs for what storage holds: the archive, or the chunks a
+    // streamed run uploaded before its runner went away. Each part is its own
+    // gzip file; concatenated they are the log (lines already stream-prefixed,
+    // index = absolute line number). A 404 means storage holds nothing (the
+    // log stays on the runner, or never got uploaded), so the tail is
+    // fetched from the runner and scroll-up pages the rest via fetchLogs.
+    async function loadArchive(orgId: string, runnerId: string, runId: string): Promise<void> {
+        target = { orgId, runnerId, runId };
+        state.reset();
+        callbacks.onReset?.();
+        const path = { orgId, runnerId, runId };
+        const parts = await apiClient.GET(
+            "/api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/logs/parts",
+            { params: { path } },
+        );
+        if (parts.response.status === 404) {
+            await loadFromRunner(path);
+            return;
+        }
+        if (parts.error || !parts.data) {
+            throw new Error(`logs/parts failed: ${parts.response.status}`);
+        }
+        let text = "";
+        for (const url of parts.data.parts ?? []) {
+            // fsblob URLs are origin-relative to the API, like the old 302.
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`log part fetch failed: ${res.status}`);
+            text += await readArchiveText(res);
+        }
+        state.finished = true;
+        const rows = text.split("\n");
+        // Drop the trailing empty element from the final newline.
+        if (rows.length > 0 && rows[rows.length - 1] === "") rows.pop();
+        const slice: LogSlice = {};
+        for (let n = 0; n < rows.length; n++) {
+            state.add(n, rows[n]);
+            slice[n] = rows[n];
+        }
+        callbacks.onNewLines?.(state.event(slice));
+        callbacks.onFinished?.();
+    }
+
+    async function loadFromRunner(path: StreamTarget): Promise<void> {
+        const res = await apiClient.GET(
+            "/api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/logs",
+            { params: { path, query: { fromLine: -TAIL_LINES, limit: TAIL_LINES } } },
+        );
+        if (res.response.status === 504) {
+            callbacks.onStreamFailed?.({ lastState: "replay-timeout", canRetry: false });
+            return;
+        }
+        if (res.response.status === 409) {
+            callbacks.onStreamFailed?.({ lastState: "runner-offline", canRetry: false });
+            return;
+        }
+        if (res.error || !res.data) {
+            throw new Error(`logs failed: ${res.response.status}`);
+        }
+        const lines = res.data.lines ?? [];
+        const slice: LogSlice = {};
+        for (const line of lines) {
+            const formatted = formatLine(line.stream, line.text);
+            state.add(line.n, formatted);
+            slice[line.n] = formatted;
+        }
+        state.finished = true;
+        callbacks.onNewLines?.(state.event(slice));
+        callbacks.onFinished?.();
+    }
+
+    return {
+        manager,
+        fetchLogs,
+        loadArchive,
+        reset() {
+            state.reset();
+        },
+    };
+}
