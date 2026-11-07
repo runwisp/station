@@ -170,3 +170,158 @@ func TestClearTaskOverridesRevertsField(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "runner-a")
 
+	synced := syncOne(t, svc, "org-1", "runner-a", "v1", SyncTaskInput{
+		Name: "job", Group: "g1", Timeout: new(10),
+	})
+	timeout := 99
+	group := "ops-group"
+	if _, err := svc.UpdateTask(context.Background(), "org-1", synced.ID, UpdateTaskInput{
+		Timeout: &timeout, Group: &group,
+	}); err != nil {
+		t.Fatalf("UpdateTask: %v", err)
+	}
+
+	// Clear just "timeout"; "group" stays sticky.
+	cleared, err := svc.ClearTaskOverrides(context.Background(), "org-1", synced.ID, []string{overrideTimeout})
+	if err != nil {
+		t.Fatalf("ClearTaskOverrides: %v", err)
+	}
+	if hasOverride(cleared.Task, overrideTimeout) {
+		t.Fatalf("timeout override should be gone, have %v", cleared.Task.OverriddenFields)
+	}
+	if !hasOverride(cleared.Task, overrideGroup) {
+		t.Fatalf("group override should remain, have %v", cleared.Task.OverriddenFields)
+	}
+
+	after := syncOne(t, svc, "org-1", "runner-a", "v2", SyncTaskInput{
+		Name: "job", Group: "g2", Timeout: new(20),
+	})
+	if after.Timeout == nil || *after.Timeout != 20 {
+		t.Errorf("cleared timeout = %v, want re-overlaid 20", after.Timeout)
+	}
+	if after.Group != "ops-group" {
+		t.Errorf("still-overridden group = %q, want sticky ops-group", after.Group)
+	}
+
+	// Clear everything → next sync reverts the remaining field too.
+	if _, err := svc.ClearTaskOverrides(context.Background(), "org-1", synced.ID, nil); err != nil {
+		t.Fatalf("ClearTaskOverrides(all): %v", err)
+	}
+	final := syncOne(t, svc, "org-1", "runner-a", "v3", SyncTaskInput{
+		Name: "job", Group: "g3", Timeout: new(30),
+	})
+	if final.Group != "g3" {
+		t.Errorf("after clear-all, group = %q, want g3", final.Group)
+	}
+	if len(final.OverriddenFields) != 0 {
+		t.Errorf("after clear-all, overrides = %v, want none", final.OverriddenFields)
+	}
+}
+
+// TestScriptOverrideStickyThenReverts covers the special script field: an
+// overridden command stays the operator's resolved def across re-sync (so
+// dispatch runs it directly), while ResolvedScript always tracks the daemon's
+// current def; clearing reverts Script to the config reference.
+func TestScriptOverrideStickyThenReverts(t *testing.T) {
+	svc, repo, _ := newService()
+	seedRunner(t, repo, "org-1", "runner-a")
+
+	resolvedV1 := json.RawMessage(`{"type":"shell","script":"echo v1"}`)
+	synced := syncOne(t, svc, "org-1", "runner-a", "v1", SyncTaskInput{
+		Name: "job", Script: resolvedV1,
+	})
+	configRef := string(configScript("job"))
+	if string(synced.Script) != configRef {
+		t.Fatalf("initial Script = %s, want config ref %s", synced.Script, configRef)
+	}
+
+	custom := json.RawMessage(`{"type":"shell","script":"echo operator"}`)
+	if _, err := svc.UpdateTask(context.Background(), "org-1", synced.ID, UpdateTaskInput{
+		Script: &custom,
+	}); err != nil {
+		t.Fatalf("UpdateTask: %v", err)
+	}
+
+	resolvedV2 := json.RawMessage(`{"type":"container","baseImage":"alpine","script":"echo v2"}`)
+	after := syncOne(t, svc, "org-1", "runner-a", "v2", SyncTaskInput{
+		Name: "job", Script: resolvedV2,
+	})
+	if string(after.Script) != string(custom) {
+		t.Errorf("overridden Script = %s, want sticky operator def %s", after.Script, custom)
+	}
+	if string(after.ResolvedScript) != string(resolvedV2) {
+		t.Errorf("ResolvedScript = %s, want refreshed %s", after.ResolvedScript, resolvedV2)
+	}
+
+	if _, err := svc.ClearTaskOverrides(context.Background(), "org-1", synced.ID, []string{overrideScript}); err != nil {
+		t.Fatalf("ClearTaskOverrides: %v", err)
+	}
+	resolvedV3 := json.RawMessage(`{"type":"shell","script":"echo v3"}`)
+	reverted := syncOne(t, svc, "org-1", "runner-a", "v3", SyncTaskInput{
+		Name: "job", Script: resolvedV3,
+	})
+	if string(reverted.Script) != configRef {
+		t.Errorf("after clear, Script = %s, want config ref %s", reverted.Script, configRef)
+	}
+}
+
+// TestReapplyTOMLSyncedServiceAddressesByName asserts a TOML-synced service
+// (Sync != nil) is addressed by its bare name on reconnect and gets an explicit
+// control reassert (so a sticky stop/start survives a daemon bounce). The script
+// is omitted: the daemon keeps its TOML command.
+func TestReapplyTOMLSyncedServiceAddressesByName(t *testing.T) {
+	svc, repo, pub, status := newServiceWithCapture()
+	seedRunner(t, repo, "org-1", "runner-a")
+
+	autostart := true
+	syncOne(t, svc, "org-1", "runner-a", "v1", SyncTaskInput{
+		Name: "web", Kind: domain.KindService, Instances: new(2), Autostart: &autostart,
+		Script: serviceScript(),
+	})
+	pub.calls = nil
+
+	if err := svc.ReapplyServices(context.Background(), "org-1", "runner-a", "c-1"); err != nil {
+		t.Fatalf("ReapplyServices: %v", err)
+	}
+
+	applies := pub.applies()
+	if len(applies) != 1 {
+		t.Fatalf("apply cmds = %d, want 1: %+v", len(applies), applies)
+	}
+	if applies[0].TaskID != "web" {
+		t.Errorf("apply addressed by %q, want bare name web", applies[0].TaskID)
+	}
+	if len(applies[0].Script) != 0 {
+		t.Errorf("TOML-synced service apply must omit script, got %s", applies[0].Script)
+	}
+	if !applies[0].Running {
+		t.Errorf("desired=running service must re-apply as running")
+	}
+	if controls := pub.controls(); len(controls) != 0 {
+		t.Errorf("the apply carries the state; controls = %+v", controls)
+	}
+
+	// Status snapshot is keyed by the same bare name; GetServiceStatus restamps
+	// the station ULID for the dashboard.
+	id := mustTaskID(t, svc, "org-1", "runner-a", "web")
+	status.statuses["org-1|runner-a|web"] = domain.ServiceStatus{
+		TaskID: "web", State: domain.ServiceStateRunning, DesiredInstances: 2, RunningInstances: 2,
+	}
+	got, ok, err := svc.GetServiceStatus(context.Background(), "org-1", id)
+	if err != nil || !ok {
+		t.Fatalf("GetServiceStatus ok=%v err=%v", ok, err)
+	}
+	if got.TaskID != id {
+		t.Errorf("status TaskID = %q, want restamped station ULID %q", got.TaskID, id)
+	}
+}
+
+// A daemon that predates service sync sends no kind; the row must still read
+// as a plain task, or the dashboard's PATCH (kind=task|service) rejects it.
+func TestSyncWithoutKindStoresPlainTask(t *testing.T) {
+	svc, repo, _ := newService()
+	seedRunner(t, repo, "org-1", "runner-a")
+	if got := syncOne(t, svc, "org-1", "runner-a", "v1", SyncTaskInput{Name: "job"}); got.Kind != domain.KindTask {
+		t.Fatalf("Kind = %q, want %q", got.Kind, domain.KindTask)
+	}
+}
