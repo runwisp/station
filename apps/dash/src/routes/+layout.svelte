@@ -227,3 +227,144 @@
         requestAnimationFrame(retry);
     });
 
+    // Pages read their URL query untracked, since their own filter and tab
+    // write-backs (replace gotos) mustn't reload them. A link or back/forward
+    // to the same page with another query (the sidebar's Runs from a filtered
+    // /runs) is a fresh visit, though: rerun the loads and remount the page
+    // with the new data, in the same update, so the old instance never sees
+    // it (it would write its own filter back into the URL).
+    let visit = $state(0);
+    let freshVisit = false;
+    afterNavigate(({ type, from, to }) => {
+        if (
+            (type === "link" || type === "popstate") &&
+            from?.route.id === to?.route.id &&
+            from?.url.pathname === to?.url.pathname &&
+            from?.url.search !== to?.url.search
+        ) {
+            freshVisit = true;
+            void refreshAll();
+        }
+    });
+    $effect.pre(() => {
+        void page.data;
+        if (!freshVisit) return;
+        freshVisit = false;
+        untrack(() => visit++);
+    });
+
+    // Pages load their data before the navigation completes, so the old page
+    // stays up until the new one is ready; crossfade the two. Query-only
+    // navigations (a tab, a filter) keep the page and swap nothing.
+    onNavigate((nav) => {
+        if (!document.startViewTransition || nav.from?.url.pathname === nav.to?.url.pathname)
+            return;
+        return new Promise((resolve) => {
+            document.startViewTransition(async () => {
+                resolve();
+                await nav.complete;
+            });
+        });
+    });
+
+    // Close the mobile drawer on navigation.
+    let lastPath = page.url.pathname;
+    $effect(() => {
+        const path = page.url.pathname;
+        if (path !== lastPath) {
+            lastPath = path;
+            sidebarOpen = false;
+            scopeCleared = false;
+        }
+    });
+
+    let canSeeNotifications = $derived(can(user?.permissions ?? [], "notifications.read"));
+
+    // Keep the in-app inbox store (bell badge + dropdown) bound to the active
+    // org and live over SSE. Gated on the read permission so a member without
+    // it never opens a stream the server would 403.
+    $effect(() => {
+        if (showShell && user?.activeOrgId && canSeeNotifications) {
+            inbox.start(user.activeOrgId);
+        } else {
+            inbox.stop();
+        }
+        return () => inbox.stop();
+    });
+</script>
+
+<svelte:head>
+    <!-- Icons live in app.html; +error.svelte sets its own title. -->
+    {#if !page.error}
+        <!-- The org name only inside the shell: a signed-out sign-in page
+             mustn't show the last org this browser used. -->
+        <title
+            >{[
+                detailTitle.detail || title,
+                // Profile is the user's, not the org's.
+                showShell && page.url.pathname !== "/profile" ? activeOrgName : "",
+                "RunWisp Station",
+            ]
+                .filter(Boolean)
+                .join(" · ")}</title
+        >
+    {/if}
+</svelte:head>
+
+{#if data.unreachable && !isAuthRoute && !isPublicRoute}
+    <div class="flex min-h-screen items-center justify-center bg-surface-sunken p-6">
+        <ErrorState
+            variant="disconnected"
+            title="Can't reach the station"
+            message="The station server isn't responding. Check that it's running, then retry."
+            onRetry={() => window.location.reload()}
+            class="w-full max-w-md"
+        />
+    </div>
+{:else if showShell}
+    <div
+        class="flex h-screen w-full overflow-hidden bg-surface-sunken font-sans text-on-surface antialiased selection:bg-primary-soft selection:text-primary-soft-text"
+    >
+        <AppSidebar user={user!} {navigation} bind:open={sidebarOpen} bind:selectedOrgId />
+
+        <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <AppHeader
+                user={user!}
+                {busy}
+                {searchScope}
+                {canSeeNotifications}
+                onClearScope={() => (scopeCleared = true)}
+                onMenuToggle={() => (sidebarOpen = !sidebarOpen)}
+                onSignOut={handleSignOut}
+            />
+
+            <!-- stable gutter: content mustn't shift sideways when a page starts or
+                 stops needing a scrollbar. A full-bleed page (.page-fill) opts out,
+                 or the gutter shows as a strip beside it. -->
+            <main
+                bind:this={mainEl}
+                class="flex-1 [scrollbar-gutter:stable] overflow-y-auto [view-transition-name:page] has-[.page-fill]:[scrollbar-gutter:auto]"
+            >
+                {#if can(user?.permissions ?? [], "org.manage.settings")}
+                    <LicenseBanner latestVersion={user?.instance.latestVersion} />
+                {/if}
+                {#if user?.instance.untrustedProxy}
+                    <ProxyBanner proxy={user.instance.untrustedProxy} />
+                {/if}
+                {#key visit}
+                    {@render children()}
+                {/key}
+            </main>
+        </div>
+    </div>
+{:else}
+    {@render children()}
+{/if}
+
+<!-- Shown while the next page loads; its delay keeps a quick (preloaded)
+     navigation from flashing it. -->
+{#if navigating.to}
+    <div class="nav-progress" role="progressbar" aria-label="Loading page"></div>
+{/if}
+
+<ToastContainer />

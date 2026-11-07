@@ -132,3 +132,116 @@
     <Search size={18} />
 </button>
 
+<div
+    class="{expanded
+        ? 'bg-surface-raised fixed inset-x-0 top-0 z-40 flex h-[52px] items-center px-3'
+        : 'hidden'} md:relative md:inset-auto md:z-auto md:flex md:h-auto md:w-full md:max-w-xl md:bg-transparent md:px-0"
+    {onfocusout}
+>
+    <div
+        class="border-outline bg-surface focus-within:border-primary flex h-9 w-full items-center gap-2 rounded-md border px-2.5"
+    >
+        <Search size={15} class="text-on-surface-faint shrink-0" />
+        {#if scope}
+            <span
+                class="bg-surface-sunken text-on-surface-muted border-outline-faint flex max-w-[45%] shrink-0 items-center gap-1 rounded-sm border py-0.5 pr-0.5 pl-1.5 text-xs"
+            >
+                <span class="text-on-surface-faint"
+                    >{scope.kind === "task" ? "Task" : "Runner"}:</span
+                >
+                <span class="truncate font-mono">{scope.label}</span>
+                <button
+                    type="button"
+                    onclick={() => {
+                        onClearScope?.();
+                        input?.focus();
+                    }}
+                    class="hover:bg-surface-raised hover:text-on-surface rounded-sm p-0.5"
+                    aria-label="Search everywhere instead"
+                >
+                    <X size={12} />
+                </button>
+            </span>
+        {/if}
+        <input
+            bind:this={input}
+            bind:value={query}
+            onfocus={() => (focused = true)}
+            {onkeydown}
+            type="search"
+            role="combobox"
+            aria-expanded={open}
+            aria-controls="top-search-list"
+            aria-activedescendant={open && options.length ? optionId(active) : undefined}
+            aria-label="Search"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder={logs ? "Search logs, tasks, runners…" : "Find tasks and runners…"}
+            class="text-on-surface placeholder:text-on-surface-faint min-w-0 flex-1 border-0 bg-transparent p-0 text-sm outline-none! focus:[box-shadow:none] [&::-webkit-search-cancel-button]:hidden"
+        />
+        {#if !focused}
+            <Kbd keys="/" size="xs" tone="faint" class="hidden md:inline-flex" />
+        {/if}
+    </div>
+
+    {#if open}
+        <div
+            id="top-search-list"
+            role="listbox"
+            class="border-outline bg-surface-overlay absolute inset-x-3 top-full z-50 mt-1 max-h-[70vh] overflow-y-auto rounded-md border py-1 shadow-lg md:inset-x-0"
+        >
+            {#each groups as group (group.label)}
+                <div
+                    class="text-2xs text-on-surface-faint px-3 pt-2 pb-1 font-mono font-medium tracking-[0.16em] uppercase"
+                >
+                    {group.label}
+                </div>
+                {#each group.options as o (o.kind === "logs" ? `logs:${String(o.scoped)}` : o.item.href)}
+                    {@const i = options.indexOf(o)}
+                    <button
+                        type="button"
+                        id={optionId(i)}
+                        role="option"
+                        aria-selected={i === active}
+                        tabindex="-1"
+                        onmousedown={(e) => e.preventDefault()}
+                        onmousemove={() => (active = i)}
+                        onclick={() => choose(o)}
+                        class="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-sm {i ===
+                        active
+                            ? 'bg-surface-sunken text-on-surface'
+                            : 'text-on-surface-muted'}"
+                    >
+                        {#if o.kind === "logs"}
+                            <TextSearch size={15} class="text-on-surface-faint shrink-0" />
+                            <span class="min-w-0 flex-1 truncate">
+                                Search logs for <span class="text-on-surface font-mono">{q}</span>
+                            </span>
+                            <span class="text-on-surface-faint max-w-[45%] truncate text-xs">
+                                {o.scoped && scope
+                                    ? scope.kind === "task"
+                                        ? "in this task"
+                                        : "on this runner"
+                                    : "everywhere"}
+                            </span>
+                        {:else}
+                            {@const Icon = o.runner ? Server : ListTodo}
+                            <Icon size={15} class="text-on-surface-faint shrink-0" />
+                            <span class="min-w-0 flex-1 truncate">{o.item.label}</span>
+                            {#if o.item.sub}
+                                <span
+                                    class="text-on-surface-faint max-w-[45%] truncate font-mono text-xs"
+                                    >{o.item.sub}</span
+                                >
+                            {/if}
+                        {/if}
+                    </button>
+                {/each}
+            {:else}
+                <div class="text-on-surface-faint px-3 py-2 text-sm">
+                    No tasks or runners match.
+                </div>
+            {/each}
+        </div>
+    {/if}
+</div>

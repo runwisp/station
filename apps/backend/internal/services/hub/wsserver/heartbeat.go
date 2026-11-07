@@ -79,6 +79,39 @@ func (s *Server) handleAgentUpdate(ctx context.Context, conn *WSConn, data json.
 	}
 }
 
+// recordStats stores the daemon's latest host snapshot (agent:stats) in the
+// live registry, with its identity from the handshake. Best-effort: a failure
+// is logged and dropped. Never a DB write.
+func (s *Server) recordStats(ctx context.Context, conn *WSConn, data json.RawMessage) {
+	var st daemon.AgentStats
+	if err := json.Unmarshal(data, &st); err != nil {
+		s.logger.Warn("wsserver: decode agent:stats", "connId", conn.ID, "err", err)
+		return
+	}
+	agent := conn.agentInfo()
+	host, self := ptr.Deref(st.Host), ptr.Deref(st.Daemon)
+	// Stats are kept per connection: several daemons can connect as the same
+	// runner, each with its own host.
+	if err := s.boundedRegistryWrite(ctx, func(c context.Context) error {
+		return s.registry.SetSystemStats(c, conn.OrgID, conn.RunnerID, domain.SystemStats{
+			ConnectionID: conn.ID,
+			InstanceName: agent.Name,
+			CPUUsage:     loadPercent(host.Load1, host.CpuCores),
+			MemUsage:     percent(host.MemUsedBytes, host.MemTotalBytes),
+			MemTotal:     host.MemTotalBytes,
+			MemUsed:      host.MemUsedBytes,
+			CPUCores:     host.CpuCores,
+			Uptime:       formatUptime(self.UptimeMs),
+			Version:      agent.Version,
+			Host:         agent.Host,
+			OS:           agent.Os,
+			Arch:         agent.Arch,
+		})
+	}); err != nil {
+		s.logger.Warn("wsserver: record system stats", "connId", conn.ID, "err", err)
+	}
+}
+
 // formatUptime renders the two largest units, the way the dashboard writes
 // durations ("3m", "2h 5m", "4d 3h"), not Go's "3m0s".
 func formatUptime(ms int64) string {
