@@ -223,3 +223,119 @@
                         </div>
                     {/if}
 
+                    <!-- Org selection / create -->
+                    {#if hasOrganizations && !createOnly}
+                        <div class="space-y-4">
+                            <h2 class="text-on-surface text-sm font-semibold">
+                                Choose an organization
+                            </h2>
+
+                            {#if singleOrg}
+                                <div
+                                    class="border-outline bg-surface-raised rounded-md border p-4 shadow-sm"
+                                >
+                                    <div class="flex items-center gap-3">
+                                        <Avatar name={singleOrg.name} size="md" />
+                                        <div class="min-w-0 flex-1">
+                                            <p class="text-on-surface truncate text-sm font-medium">
+                                                {singleOrg.name}
+                                            </p>
+                                        </div>
+                                        <div class="text-primary">
+                                            <Check size={20} />
+                                        </div>
+                                    </div>
+                                </div>
+                            {:else}
+                                <Select
+                                    label="Organization"
+                                    placeholder="Select an organization"
+                                    options={organizations.map((org) => ({
+                                        value: org.id,
+                                        label: org.name,
+                                    }))}
+                                    value={selectedOrgId}
+                                    onchange={handleOrgChange}
+                                    searchable={!!onSearchOrgs}
+                                    onsearch={onSearchOrgs}
+                                    disabled={busy}
+                                />
+                            {/if}
+
+                            <Button
+                                variant="primary"
+                                fullWidth
+                                disabled={busy || !onContinueToOrg || !selectedOrgId}
+                                loading={busy}
+                                onclick={handleContinueOrg}
+                            >
+                                Continue
+                            </Button>
+                        </div>
+                    {:else}
+                        <div class="space-y-4">
+                            <h2 class="text-on-surface text-sm font-semibold">
+                                {hasOrganizations
+                                    ? "Create an organization"
+                                    : "Create your organization"}
+                            </h2>
+                            {#if firstOwner && !hasOrganizations}
+                                <p class="text-on-surface-muted text-sm">
+                                    An organization holds your runners, tasks and teammates. You'll
+                                    be its owner, and you can invite others once it exists.
+                                </p>
+                            {:else if !hasOrganizations}
+                                <p class="text-on-surface-muted text-sm">
+                                    You don’t belong to any organizations yet. Create one to get
+                                    started. Expecting an invite? Open the link from your invitation
+                                    email instead.
+                                </p>
+                            {/if}
+
+                            <form
+                                class="space-y-4"
+                                onsubmit={(e) => {
+                                    e.preventDefault();
+                                    submitCreateOrg();
+                                }}
+                            >
+                                <Input
+                                    label="Organization name"
+                                    placeholder="Acme Inc"
+                                    maxlength={128}
+                                    bind:value={orgName}
+                                    disabled={busy}
+                                />
+                                <Button
+                                    type="submit"
+                                    variant="primary"
+                                    fullWidth
+                                    disabled={busy || !onCreateOrg || !orgName.trim()}
+                                    loading={busy}
+                                >
+                                    {#snippet icon()}<Plus size={16} />{/snippet}
+                                    Create organization
+                                </Button>
+                            </form>
+                        </div>
+                    {/if}
+
+                    {#if onCancel}
+                        <Button variant="ghost" fullWidth disabled={busy} onclick={onCancel}
+                            >Cancel</Button
+                        >
+                    {:else if onSignOut}
+                        <div class="pt-1">
+                            <Button
+                                variant="ghost"
+                                fullWidth
+                                disabled={busy}
+                                onclick={() => onSignOut?.()}>Sign out</Button
+                            >
+                        </div>
+                    {/if}
+                </div>
+            </Card>
+        </div>
+    </div>
+</div>

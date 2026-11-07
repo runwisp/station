@@ -105,3 +105,59 @@
                             {#snippet leadingIcon()}<Mail size={18} />{/snippet}
                         </Input>
 
+                        <div class="space-y-1">
+                            <Input
+                                label="Password"
+                                type="password"
+                                autocomplete="current-password"
+                                placeholder="••••••••"
+                                bind:value={password}
+                                disabled={busy}
+                                required
+                            >
+                                {#snippet leadingIcon()}<Lock size={18} />{/snippet}
+                            </Input>
+                            {#if onForgotPassword}
+                                <div class="flex justify-end">
+                                    <button
+                                        type="button"
+                                        class="text-primary hover:text-primary-soft-text text-xs font-medium hover:underline"
+                                        onclick={onForgotPassword}
+                                        disabled={busy}
+                                    >
+                                        Forgot password?
+                                    </button>
+                                </div>
+                            {/if}
+                        </div>
+
+                        <Button
+                            variant="primary"
+                            fullWidth
+                            type="submit"
+                            disabled={busy}
+                            loading={busy}
+                        >
+                            Sign in
+                            <ArrowRight size={16} class="ml-2 opacity-60" />
+                        </Button>
+                    </form>
+                {/if}
+
+                {#if onSignUp}
+                    <div class="text-on-surface-muted text-center text-sm">
+                        Don't have an account?
+                        <button
+                            type="button"
+                            class="text-primary hover:text-primary-soft-text font-medium hover:underline"
+                            onclick={onSignUp}
+                            disabled={busy}
+                        >
+                            Sign up
+                        </button>
+                    </div>
+                {/if}
+            </div>
+        </Card>
+    </div>
+</div>
