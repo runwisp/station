@@ -65,6 +65,33 @@ func TestValidateInputDefinition(t *testing.T) {
 	}
 }
 
+func TestValidateInputValues(t *testing.T) {
+	def := domain.InputDefinition{"count": {Type: domain.TaskParamTypeNumber}}
+	cases := []struct {
+		name    string
+		values  domain.InputValues
+		wantErr bool
+	}{
+		{"valid", domain.InputValues{"count": "1"}, false},
+		{"not a number", domain.InputValues{"count": "nope"}, true},
+		{"undeclared key is left alone", domain.InputValues{"other": "1"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateInputValues(def, tc.values)
+			if tc.wantErr {
+				if !errors.Is(err, ErrInvalidInputValues) {
+					t.Fatalf("err = %v, want ErrInvalidInputValues", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("err = %v, want nil", err)
+			}
+		})
+	}
+}
+
 func TestValidateFailures(t *testing.T) {
 	ok := [][]string{
 		nil,
