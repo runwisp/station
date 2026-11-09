@@ -225,6 +225,19 @@ func TestAPIToken_PausedWithoutRecentSSO(t *testing.T) {
 		t.Fatalf("unlinked user's token: ok=%v err=%v", ok, err)
 	}
 
+	vouched := clock.Now()
+	f.repo.mu.Lock()
+	f.repo.oidcCheckedAt = map[string]*time.Time{sess.UserID: &vouched}
+	f.repo.mu.Unlock()
+	clock.Advance(29 * 24 * time.Hour)
+	if ok, err := works(); !ok || err != nil {
+		t.Fatalf("recently vouched: ok=%v err=%v", ok, err)
+	}
+	clock.Advance(2 * 24 * time.Hour)
+	if _, err := works(); !errors.Is(err, core.ErrAPITokenPaused) {
+		t.Fatalf("31 days without the provider: err=%v, want paused", err)
+	}
+
 	f.repo.mu.Lock()
 	f.repo.oidcCheckedAt[sess.UserID] = nil // the provider refused
 	f.repo.mu.Unlock()

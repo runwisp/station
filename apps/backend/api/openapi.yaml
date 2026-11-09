@@ -5110,3 +5110,41 @@ paths:
             schema:
               $ref: "#/components/schemas/DeleteOrgInputBody"
       responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Delete organization
+      tags:
+        - orgs
+    get:
+      operationId: orgs-get
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetOrgOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get organization
+      tags:
+        - orgs
+    patch:
+      operationId: orgs-update
+      parameters:
