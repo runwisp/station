@@ -250,3 +250,147 @@ func (r *fullRepo) ListOrganizationsByUserID(_ context.Context, userID string) (
 	return out, nil
 }
 
+func (r *fullRepo) ListMembersByUser(_ context.Context, userID string) ([]domain.Member, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []domain.Member
+	for _, m := range r.members {
+		if m.UserID != nil && *m.UserID == userID {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+func (r *fullRepo) GetMemberByOrgUser(_ context.Context, orgID, userID string) (domain.Member, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, m := range r.members {
+		if m.OrgID == orgID && m.UserID != nil && *m.UserID == userID {
+			return m, nil
+		}
+	}
+	return domain.Member{}, errNotFound
+}
+
+func (r *fullRepo) InstallationOperator(context.Context) (string, error) { return "", nil }
+
+func (r *fullRepo) SetUserLastActiveOrg(context.Context, string, string) error { return nil }
+
+func (r *fullRepo) CountUsers(_ context.Context) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return int64(len(r.users)), nil
+}
+
+// fakeSessions: same as orgmgmt's, replicated here.
+type fakeSessions struct {
+	mu   sync.Mutex
+	byID map[string]core.Session
+	seq  int
+}
+
+func newFakeSessions() *fakeSessions { return &fakeSessions{byID: map[string]core.Session{}} }
+
+func (s *fakeSessions) Create(_ context.Context, u domain.User, orgID, ip, ua string, perms []string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seq++
+	id := u.ID + ".s"
+	s.byID[id] = core.Session{ID: id, UserID: u.ID, ActiveOrgID: orgID, Permissions: append([]string(nil), perms...), ExpiresAt: time.Now().Add(time.Hour)}
+	return id, nil
+}
+
+func (s *fakeSessions) Lookup(_ context.Context, id string) (core.Session, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.byID[id]
+	return v, ok, nil
+}
+
+func (s *fakeSessions) Revoke(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.byID, id)
+	return nil
+}
+
+func (s *fakeSessions) RevokeAllForUser(_ context.Context, uid string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, v := range s.byID {
+		if v.UserID == uid {
+			delete(s.byID, k)
+		}
+	}
+	return nil
+}
+
+func (s *fakeSessions) RefreshPermissions(_ context.Context, _ string, _ []string) error {
+	return nil
+}
+
+func (s *fakeSessions) RefreshPermissionsForOrg(_ context.Context, userID, orgID string, perms []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, v := range s.byID {
+		if v.UserID == userID && v.ActiveOrgID == orgID {
+			v.Permissions = append([]string(nil), perms...)
+			s.byID[k] = v
+		}
+	}
+	return nil
+}
+
+func (s *fakeSessions) UpdateActiveOrg(_ context.Context, id, orgID string, perms []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v := s.byID[id]
+	v.ActiveOrgID = orgID
+	v.Permissions = append([]string(nil), perms...)
+	s.byID[id] = v
+	return nil
+}
+
+type stubProvisioner struct {
+	calls []string
+	mu    sync.Mutex
+}
+
+func (p *stubProvisioner) ProvisionOrg(_ context.Context, orgID string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.calls = append(p.calls, orgID)
+	return nil
+}
+
+// GetMemberByOrgUser, ListUserOrgPage and CountUserOrgs derive from
+// ListMembersByUser and GetOrganizationByID, as the SQL joins them.
+
+func (f *fullRepo) ListUserOrgPage(ctx context.Context, userID, q, afterName, afterID string, limit int) ([]domain.Organization, error) {
+	ms, _ := f.ListMembersByUser(ctx, userID)
+	var out []domain.Organization
+	for _, m := range ms {
+		org, err := f.GetOrganizationByID(ctx, m.OrgID)
+		if err != nil || m.Status != domain.MemberActive || org.Status.Gone() ||
+			!strings.Contains(strings.ToLower(org.Name), strings.ToLower(q)) ||
+			org.Name < afterName || (org.Name == afterName && org.ID <= afterID) {
+			continue
+		}
+		out = append(out, org)
+	}
+	slices.SortFunc(out, func(a, b domain.Organization) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.ID, b.ID))
+	})
+	return out[:min(len(out), limit)], nil
+}
+
+func (f *fullRepo) CountUserOrgs(ctx context.Context, userID, q string, limit int) (int, error) {
+	rows, err := f.ListUserOrgPage(ctx, userID, q, "", "", limit)
+	return len(rows), err
+}
+
+// proLicense has a Pro license in force, which custom roles need.
+type proLicense struct{ core.License }
+
+func (proLicense) Status() core.LicenseStatus { return core.LicenseStatus{Kind: "pro"} }

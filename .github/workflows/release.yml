@@ -1,0 +1,104 @@
+# Release: push a `v*` tag →
+#   - ci:       the full CI workflow; nothing publishes from a red tag;
+#   - image:    build the station image (dashboard included) for linux/amd64 +
+#               arm64 with SBOM + provenance, push it to GHCR, sign it with
+#               cosign (keyless), then pull it back and check it;
+#   - binaries: build static linux/amd64 + arm64 `station` binaries and attach
+#               them to the GitHub release with a cosign-signed SHA256SUMS
+#               and THIRD_PARTY_NOTICES.txt.
+#
+# Both stamp the tag into buildinfo.Version. Unstamped ("dev") builds never run
+# the update check.
+#
+# Prereleases (tag contains "-", e.g. v1.0.0-rc1) get only their exact image
+# tag; stable releases also move X.Y, X and latest.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/station
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    name: Build and push image
+    needs: [ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cosign keyless signing
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compute image tags
+        id: tags
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          tags=("${IMAGE}:${version}")
+          if [[ "${version}" != *-* ]]; then
+            tags+=("${IMAGE}:${version%.*}" "${IMAGE}:${version%%.*}" "${IMAGE}:latest")
+          fi
+          {
+            echo "TAGS<<TAGS_EOF"
+            printf '%s\n' "${tags[@]}"
+            echo "TAGS_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The root Dockerfile builds the dashboard and the binary itself.
+      - uses: docker/build-push-action@v7
+        id: build
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: mode=max
+          sbom: true
+          build-args: |
+            VERSION=${{ github.ref_name }}
+          tags: ${{ steps.tags.outputs.TAGS }}
+
+      - uses: sigstore/cosign-installer@v4
+
+      # Signing the digest covers every tag that points at it.
+      - name: Sign the image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+      # Pull back what we just pushed: the license label is there, the binary
+      # boots against a Postgres, logs the stamped version, and serves the
+      # dashboard (not the "not bundled" hint a UI-less build falls back to).
+      - name: Verify the published image
+        env:
+          VERSION: ${{ github.ref_name }}
+          TAGS: ${{ steps.tags.outputs.TAGS }}
+        run: |
+          set -euo pipefail
+          tag=$(printf '%s\n' "${TAGS}" | head -1)
+          docker pull --platform linux/amd64 "${tag}"
+
+          license=$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.licenses" }}' "${tag}")
+          [[ "${license}" == "LicenseRef-FCL-1.0-AGPLv3" ]] || { echo "::error::licenses label is '${license}'"; exit 1; }
+

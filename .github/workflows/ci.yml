@@ -1,0 +1,175 @@
+# CI for runwisp-station.
+#
+# Jobs:
+#   - backend         go build + vet + golangci-lint + unit tests (includes the
+#                     daemon wire-compat golden-frame test)
+#   - dash            bun install + type-check (dash and both packages) + format
+#                     check and lint + unit tests + build, then the
+#                     Playwright suite against a station (specs that
+#                     need a real daemon skip themselves)
+#   - protocol-drift  regenerate the daemon types from the AsyncAPI spec in
+#                     github.com/runwisp/runwisp (its station branch) and
+#                     fail if the committed types drift from it
+#   - signoff         PRs only: every commit is signed off by its author
+#                     (DCO + relicensing grant, see CONTRIBUTING.md)
+#
+# The backend job restores its Go build cache keyed on the commit, falling
+# back to its newest entry (setup-go's cache is keyed only on go.sum).
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # release.yml runs this as its gate before publishing anything.
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: backend
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: station
+          POSTGRES_PASSWORD: station
+          POSTGRES_DB: station
+          POSTGRES_INITDB_ARGS: --locale=C --encoding=UTF8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U station -d station"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      RUNWISP_TEST_DATABASE_URL: postgres://station:station@localhost:5432/station?sslmode=disable
+    defaults:
+      run:
+        working-directory: apps/backend
+    steps:
+      # fetch-depth: 0: moon diffs touched files against `main` in CI, which a
+      # shallow checkout lacks.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache: false
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/.cache/golangci-lint
+          key: go-backend-${{ hashFiles('apps/backend/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-backend-${{ hashFiles('apps/backend/go.sum') }}-
+            go-backend-
+
+      # bunx only fetches the pinned moon binary; the Go tasks need no
+      # node_modules.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: build
+        run: bunx @moonrepo/cli@2.6.1 run backend:build
+
+      - name: vet
+        run: go vet ./...
+
+      # backend:lint installs golangci-lint into apps/backend/bin via `tools`.
+      - name: lint
+        run: bunx @moonrepo/cli@2.6.1 run backend:lint
+
+      - name: test
+        run: bunx @moonrepo/cli@2.6.1 run backend:test
+
+  dash:
+    name: dash
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: station
+          POSTGRES_PASSWORD: station
+          POSTGRES_DB: station
+          POSTGRES_INITDB_ARGS: --locale=C --encoding=UTF8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U station -d station"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # SvelteKit 3 / vite 8 need Node >= 22.17 (vite runs under node via its shebang).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: install
+        run: bun install --frozen-lockfile
+
+      # `bun install` installed the pinned @moonrepo/cli, so `bunx moon`
+      # resolves the local copy.
+      - name: type-check
+        run: bunx moon run dash:check station-ui:check station-common:check
+
+      # Prettier --check, then eslint.
+      - name: lint
+        run: bunx moon run dash:lint
+
+      # Includes the check that the script editor's schema takes every daemon
+      # execution spec.
+      - name: unit tests
+        run: bun test ./apps/dash/src ./packages
+
+      - name: build
+        run: bunx moon run dash:build
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache-dependency-path: apps/backend/go.sum
+
+      # Same build as `moon run backend:build-ui backend:build`; build-ui is
+      # runInCI:false, so call its script directly. The first account needs
+      # the setup token, so this step creates it; open signup and no rate
+      # limits then let every spec sign up its own user.
+      - name: start station
+        env:
+          RUNWISP_AUTH_SECRET_KEY: ci-e2e-secret-0123456789abcdef0123456789
+          RUNWISP_AUTH_COOKIE_SECURE: "false"
+          RUNWISP_SIGNUP_MODE: open
+          RUNWISP_SETUP_TOKEN: ci-setup
+          RUNWISP_HTTP_RATELIMIT_DISABLED: "true"
+          RUNWISP_CHECK_UPDATES: "false"
+          RUNWISP_DATA_DIR: ${{ runner.temp }}/runwisp-data
+          RUNWISP_DATABASE_URL: postgres://station:station@localhost:5432/station?sslmode=disable
+        run: |
+          bash scripts/embed-dash.sh
+          (cd apps/backend && CGO_ENABLED=0 go build -o dist/station ./cmd/station)
+          apps/backend/dist/station > "$RUNNER_TEMP/station.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://localhost:8787/healthz && break; sleep 1; done
+          curl -sf -o /dev/null -H 'Content-Type: application/json' \
+            -d '{"email":"owner@ci.test","password":"ci-owner-password","name":"Owner","setupToken":"ci-setup"}' \
+            http://localhost:8787/api/v1/auth/signup && exit 0
+          cat "$RUNNER_TEMP/station.log"
+          exit 1
+
