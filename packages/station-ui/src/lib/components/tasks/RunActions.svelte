@@ -1,0 +1,94 @@
+<script lang="ts">
+    import { Ellipsis, RotateCcw, RotateCw, Square } from "@lucide/svelte";
+    import { Button, Dropdown } from "@runwisp/ui";
+    import ServiceControls from "./ServiceControls.svelte";
+    import type { RunStory } from "./run-story.js";
+    import { serviceActions } from "./status-display.js";
+    import type { ServiceControlAction, ServiceDesiredState, ServiceStatus } from "./types.js";
+
+    // A run page's header buttons: the service's controls on an instance run,
+    // then Stop, Rerun and, for one instance, Restart.
+    let {
+        story,
+        isServiceRun,
+        service,
+        taskName,
+        canStop,
+        canRerun,
+        rerunning,
+        rerunBlocked,
+        onStop,
+        onRerun,
+    }: {
+        story: RunStory;
+        isServiceRun: boolean;
+        service: {
+            status: ServiceStatus | null;
+            desiredState?: ServiceDesiredState;
+            enabled: boolean;
+            onControl?: (action: ServiceControlAction) => Promise<boolean>;
+            allowed?: ServiceControlAction[];
+            onRefresh?: () => void;
+        } | null;
+        taskName: string;
+        /** The run's own stop, which on an instance run restarts it. */
+        canStop: boolean;
+        canRerun: boolean;
+        rerunning: boolean;
+        rerunBlocked: string | null;
+        /** Asks to stop (or restart) the run. */
+        onStop: () => void;
+        onRerun: () => void;
+    } = $props();
+
+    // Restarting one instance is the run's stop. It goes in the menu, and
+    // isn't offered at all when the header's Restart already does just that.
+    const restartsWholeService = $derived(
+        !!service?.onControl &&
+            (service.allowed?.includes("restart") ?? true) &&
+            service.status?.desiredInstances === 1 &&
+            serviceActions(service.status, service.desiredState).includes("restart"),
+    );
+</script>
+
+{#snippet stopIcon()}<Square size={14} />{/snippet}
+{#snippet rerunIcon()}<RotateCcw size={14} />{/snippet}
+
+{#if isServiceRun && service?.onControl}
+    <ServiceControls
+        status={service.status}
+        desiredState={service.desiredState}
+        onControl={service.onControl}
+        allowed={service.allowed}
+        onRefresh={service.onRefresh}
+        serviceName={taskName}
+        noun="service"
+        size="sm"
+        disabledReason={service.enabled ? undefined : "Enable the service to start it"}
+    />
+{/if}
+<!-- A waiting run's panel offers Cancel itself. -->
+{#if canStop && !isServiceRun && story.body !== "waiting"}
+    <Button variant="secondary" size="sm" icon={stopIcon} onclick={onStop}
+        >{story.stop?.label}</Button
+    >
+{/if}
+{#if canRerun && story.body !== "never-ran"}
+    <Button
+        size="sm"
+        variant={story.stop ? "secondary" : "primary"}
+        icon={rerunIcon}
+        loading={rerunning}
+        disabled={!!rerunBlocked}
+        title={rerunBlocked ?? "Start a new run of this task with the same input"}
+        onclick={onRerun}>Rerun</Button
+    >
+{/if}
+{#if canStop && isServiceRun && !restartsWholeService}
+    <Dropdown
+        items={[{ label: "Restart this run", icon: RotateCw, onClick: onStop }]}
+        triggerLabel="More actions"
+    >
+        {#snippet trigger()}<Ellipsis size={16} />{/snippet}
+    </Dropdown>
+{/if}

@@ -91,3 +91,68 @@ export async function dispatchTask(
     return res.runId;
 }
 
+// BulkOp is one of the four bulk run operations. Each takes an explicit list
+// of run IDs (the dashboard's checkbox selection) and returns how many
+// rows the operation actually changed, for a result toast.
+export type BulkOp = "rerun" | "cancel" | "delete" | "restore";
+
+export async function bulkRuns(orgId: string, op: BulkOp, runIds: string[]): Promise<number> {
+    const params = { path: { orgId } };
+    const body = { runIds };
+    // openapi-fetch needs a literal path key, so dispatch per op rather than
+    // interpolating the verb into the path string.
+    const res =
+        op === "rerun"
+            ? await apiClient.POST("/api/v1/orgs/{orgId}/runs/bulk/rerun", { params, body })
+            : op === "cancel"
+              ? await apiClient.POST("/api/v1/orgs/{orgId}/runs/bulk/cancel", {
+                    params,
+                    body,
+                })
+              : op === "delete"
+                ? await apiClient.POST("/api/v1/orgs/{orgId}/runs/bulk/delete", {
+                      params,
+                      body,
+                  })
+                : await apiClient.POST("/api/v1/orgs/{orgId}/runs/bulk/restore", {
+                      params,
+                      body,
+                  });
+    return unwrap(res).applied;
+}
+
+// controlService sends a start/stop/restart action to a service's runner
+// daemons. Returns whether any of them accepted it; an offline runner, or one
+// whose daemons all refused, yields false.
+export async function controlService(
+    orgId: string,
+    taskId: string,
+    action: "start" | "stop" | "restart",
+): Promise<boolean> {
+    const res = unwrap(
+        await apiClient.POST("/api/v1/orgs/{orgId}/tasks/{taskId}/service/control", {
+            params: { path: { orgId, taskId } },
+            body: { action },
+        }),
+    );
+    return res.delivered;
+}
+
+// clearTaskOverrides drops sticky per-field overrides on a TOML-synced task so
+// the daemon's config value re-overlays on the next sync. An empty fields array
+// reverts every overridden field. The field values don't change until that sync
+// lands; the response carries the task with refreshed override markers.
+export async function clearTaskOverrides(
+    orgId: string,
+    taskId: string,
+    fields: string[],
+): Promise<void> {
+    unwrap(
+        await apiClient.POST("/api/v1/orgs/{orgId}/tasks/{taskId}/clear-overrides", {
+            params: { path: { orgId, taskId } },
+            body: { fields },
+        }),
+    );
+}
+
+export type { paths } from "./schema";
