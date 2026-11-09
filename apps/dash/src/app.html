@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>RunWisp Station</title>
+        <script>
+            // Apply the persisted theme before first paint to avoid a flash of the
+            // wrong theme. Key matches @runwisp/ui ThemeToggle ("runwisp:theme").
+            (function () {
+                try {
+                    var p = localStorage.getItem("runwisp:theme");
+                    var dark =
+                        p === "dark" ||
+                        (!p && globalThis.matchMedia("(prefers-color-scheme: dark)").matches);
+                    if (dark) document.documentElement.classList.add("dark");
+                } catch {
+                    /* localStorage unavailable (e.g. private mode); fall back to light */
+                }
+            })();
+        </script>
+        <link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
+        <link rel="icon" href="%sveltekit.assets%/favicon.ico" sizes="any" />
+        <link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
+        <link rel="manifest" href="%sveltekit.assets%/site.webmanifest" />
+        <meta name="theme-color" content="#15a0a8" />
+        <style>
+            /* Boot placeholder: shown until the app mounts. SvelteKit appends the
+               app after it inside the same container, so it stops being the
+               last child and hides itself (CSS only, no JS). Colors mirror
+               --rw-surface / --rw-on-surface; html.dark is set from
+               prefers-color-scheme (or the saved theme) by the script above. */
+            #rw-boot {
+                position: fixed;
+                inset: 0;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 16px;
+                background: #f3f6f6;
+                color: #14262a;
+                font:
+                    600 15px/1.2 system-ui,
+                    sans-serif;
+            }
+            html.dark #rw-boot {
+                background: #0c1719;
+                color: #e8eff4;
+            }
+            #rw-boot:not(:last-child) {
+                display: none;
+            }
+            #rw-boot .brand {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+            #rw-boot .spin {
+                width: 20px;
+                height: 20px;
+                border: 2px solid currentColor;
+                border-top-color: #0e7c86;
+                border-radius: 50%;
+                opacity: 0.6;
+                animation: rw-boot-spin 0.8s linear infinite;
+            }
+            @keyframes rw-boot-spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                #rw-boot .spin {
+                    animation-duration: 2.4s;
+                }
+            }
+        </style>
+        %sveltekit.head%
+    </head>
+    <body data-sveltekit-preload-data="hover">
+        <div style="display: contents">
+            %sveltekit.body%
+            <div id="rw-boot" role="status" aria-label="Loading RunWisp Station">
+                <div class="brand">
+                    <img src="%sveltekit.assets%/favicon.svg" alt="" width="28" height="28" />
+                    RunWisp Station
+                </div>
+                <div class="spin"></div>
+            </div>
+        </div>
+    </body>
+</html>
