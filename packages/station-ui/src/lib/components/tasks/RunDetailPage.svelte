@@ -162,3 +162,131 @@
         return Math.max(run.duration, now - run.startedAt.getTime());
     });
 
+    // Busy until onRerun navigates to the new run, so a double click can't
+    // start two.
+    let rerunning = $state(false);
+    async function handleRerunSafe() {
+        if (rerunning || rerunBlocked) return;
+        rerunning = true;
+        try {
+            await onRerun?.();
+        } catch (err) {
+            if (!alreadyReported(err))
+                toast.error(extractErrorMessage(err, "Couldn't start a new run"));
+        } finally {
+            rerunning = false;
+        }
+    }
+
+    const canRerun = $derived(story.rerun && !!onRerun);
+    const canStopRun = $derived(!!story.stop && !!onStop && !isServiceRun);
+    const canDownload = $derived(isTerminal && !!run.hasStoredLog && !!onDownloadLogs);
+
+    // Stopping can't be undone, so it asks first.
+    let stopConfirmOpen = $state(false);
+    function askStop() {
+        stopConfirmOpen = true;
+    }
+
+    async function handleDownloadSafe() {
+        try {
+            await onDownloadLogs?.();
+        } catch (err) {
+            if (!alreadyReported(err))
+                toast.error(extractErrorMessage(err, "Couldn't download the log"));
+        }
+    }
+
+    let restoring = $state(false);
+    async function handleRestore() {
+        restoring = true;
+        try {
+            await onRestore?.();
+        } catch (err) {
+            if (!alreadyReported(err))
+                toast.error(extractErrorMessage(err, "Couldn't restore the run"));
+        } finally {
+            restoring = false;
+        }
+    }
+
+    // A running instance's process, from the service's snapshot.
+    const pid = $derived(
+        isServiceRun && !isTerminal
+            ? service?.status?.instances.find((i) => i.runId === run.id)?.pid
+            : null,
+    );
+
+    // A finished instance run: the daemon has started the instance again,
+    // so point to the run it is on now (when the snapshot names exactly one).
+    const currentRunId = $derived.by(() => {
+        if (!isServiceRun || !isTerminal || run.instance == null || !service?.status) return null;
+        const same = service.status.instances.filter((i) => i.index === run.instance);
+        const id = same.length === 1 ? same[0].runId : undefined;
+        return id && id !== run.id ? id : null;
+    });
+    // A failed instance run of a crash-looping service says so: one failure
+    // is noise, a loop is the problem.
+    const crashLoop = $derived(
+        isServiceRun && story.tone === "danger" && service?.status
+            ? serviceCrashLoop(service.status)
+            : null,
+    );
+
+    let consoleWrap = $state(false);
+    let activeView = $state<RunView>("output");
+    const views = $derived<{ id: RunView; label: string }[]>([
+        { id: "output", label: story.body === "console" ? "Output" : "Status" },
+        { id: "details", label: "Details" },
+    ]);
+
+    // Find in log, over the console. findLine steers the console's highlight.
+    // Search reads the stored log, which an unreachable one isn't.
+    const canFind = $derived(!!onFindInLog && story.body === "console" && !streamFailed);
+    let findOpen = $state(false);
+    let findLine = $state<number | null>(null);
+    function closeFind() {
+        findOpen = false;
+        findLine = null;
+    }
+
+    function onWindowKey(e: KeyboardEvent) {
+        if (e.defaultPrevented || e.altKey || isTypingTarget(e.target)) return;
+        const mod = e.ctrlKey || e.metaKey;
+        if (canFind && activeView === "output" && (e.key === "/" || (mod && e.key === "f"))) {
+            e.preventDefault();
+            findOpen = true;
+        }
+    }
+
+    // The last line the console received, for the failure strip to quote.
+    const tail = new RunTail();
+    let lastLine = $state<string | null>(null);
+    function noteTail(result: Awaited<ReturnType<FetchLogsFn>>) {
+        tail.note(result);
+        lastLine = tail.last;
+    }
+    const tailedFetchLogs = $derived<FetchLogsFn | undefined>(
+        fetchLogs &&
+            (async (from, to) => {
+                const result = await fetchLogs(from, to);
+                noteTail(result);
+                return result;
+            }),
+    );
+
+    export function onStream(event: LogEvent) {
+        noteTail(event);
+        logConsole?.onStream(event);
+    }
+
+    export function reset() {
+        tail.reset();
+        lastLine = null;
+        closeFind();
+        logConsole?.reset();
+    }
+</script>
+
+<svelte:window onkeydown={onWindowKey} />
+

@@ -102,3 +102,95 @@ jobs:
           license=$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.licenses" }}' "${tag}")
           [[ "${license}" == "LicenseRef-FCL-1.0-AGPLv3" ]] || { echo "::error::licenses label is '${license}'"; exit 1; }
 
+          docker network create verify
+          docker run -d --name postgres --network verify \
+            -e POSTGRES_USER=station -e POSTGRES_PASSWORD=station -e POSTGRES_DB=station \
+            -e POSTGRES_INITDB_ARGS="--locale=C --encoding=UTF8" \
+            postgres:18
+          trap 'docker logs station || true; docker rm -f station postgres >/dev/null' EXIT
+          for i in $(seq 1 60); do
+            docker exec postgres pg_isready -q -h 127.0.0.1 -U station -d station && break
+            [[ "${i}" -eq 60 ]] && { echo "::error::TIMEOUT: postgres never became ready"; exit 1; }
+            sleep 1
+          done
+
+          docker run -d --name station --network verify -p 8787:8787 \
+            -e RUNWISP_AUTH_SECRET_KEY=release-verify-not-secret-0123456789abcdef \
+            -e RUNWISP_DATABASE_URL="postgres://station:station@postgres:5432/station?sslmode=disable" \
+            -e RUNWISP_CHECK_UPDATES=false \
+            -e RUNWISP_LOG_FORMAT=json \
+            --restart on-failure \
+            "${tag}"
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:8787/healthz >/dev/null 2>&1 && break
+            [[ "${i}" -eq 60 ]] && { echo "::error::TIMEOUT: image never became healthy"; exit 1; }
+            sleep 1
+          done
+
+          docker logs station 2>&1 | grep -qF "\"version\":\"${VERSION}\"" \
+            || { echo "::error::startup log does not report version ${VERSION}"; exit 1; }
+          curl -fsS http://localhost:8787/ | grep -qi '<!doctype html>' \
+            || { echo "::error::dashboard is not bundled into the image"; exit 1; }
+
+  binaries:
+    name: Attach binaries to the release
+    needs: [ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write # cosign keyless signing
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+
+      # SvelteKit 3 / vite 8 need Node >= 22.17 (vite runs under node via its shebang).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Build dashboard into the embed dir
+        run: |
+          bun install --frozen-lockfile
+          bash scripts/embed-dash.sh
+          scripts/third-party-notices.sh apps/backend apps/backend/internal/platform/webui/dist/THIRD_PARTY_NOTICES.txt
+
+      - name: Build binaries
+        working-directory: apps/backend
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/out"
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" go build -trimpath \
+              -ldflags="-s -w -X github.com/runwisp/station-backend/internal/platform/buildinfo.Version=${VERSION}" \
+              -o "${RUNNER_TEMP}/out/runwisp-station-${VERSION}-linux-${arch}" ./cmd/station
+          done
+          (cd "${RUNNER_TEMP}/out" && sha256sum runwisp-station-* > SHA256SUMS)
+          cp internal/platform/webui/dist/THIRD_PARTY_NOTICES.txt "${RUNNER_TEMP}/out/"
+
+      - uses: sigstore/cosign-installer@v4
+
+      # One signature over SHA256SUMS vouches for every binary it lists.
+      - name: Sign the checksums
+        working-directory: ${{ runner.temp }}/out
+        run: cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+
+      - name: Upload to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          prerelease=()
+          [[ "${TAG}" == *-* ]] && prerelease=(--prerelease)
+          gh release view "${TAG}" >/dev/null 2>&1 \
+            || gh release create "${TAG}" --verify-tag --generate-notes "${prerelease[@]}"
+          gh release upload "${TAG}" --clobber "${RUNNER_TEMP}"/out/*

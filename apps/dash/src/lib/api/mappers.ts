@@ -190,3 +190,204 @@ export function toTaskRow(t: TaskListItemDTO): TaskRow {
     };
 }
 
+export function toTask(t: TaskDTO, pretty = false): Task {
+    const stringify = (v: unknown) =>
+        pretty ? JSON.stringify(v ?? {}, null, 2) : JSON.stringify(v ?? {});
+    return {
+        id: t.id,
+        name: t.name,
+        displayName: t.displayName,
+        // Empty string, not undefined: these feed text Inputs in the editor via
+        // bind:value, and binding undefined to an Input with a "" fallback throws
+        // Svelte's props_invalid_value. "" round-trips as a cleared field; the
+        // create form initialises the same way.
+        group: t.group ?? "",
+        description: t.description ?? "",
+        runnerId: t.runnerId,
+        enabled: t.enabled,
+        source: t.source,
+        deletedAt: t.deletedAt ? new Date(t.deletedAt) : null,
+        distribution: t.distribution as Task["distribution"],
+        concurrencyLimit: t.concurrencyLimit ?? null,
+        concurrencyBehavior: t.concurrencyBehavior as Task["concurrencyBehavior"],
+        maxQueueSize: t.maxQueueSize ?? null,
+        restartPolicy: t.restartPolicy as Task["restartPolicy"],
+        retryDelay: t.retryDelay ?? null,
+        retryBackoff: (t.retryBackoff ?? null) as Task["retryBackoff"],
+        maxRetries: t.maxRetries ?? null,
+        timeout: t.timeout ?? null,
+        env: t.env ?? undefined,
+        gracefulStop: t.gracefulStop ?? null,
+        logMaxSize: t.logMaxSize ?? null,
+        logOnFull: (t.logOnFull ?? undefined) as Task["logOnFull"],
+        logStorage: t.logStorage as Task["logStorage"],
+        failures: t.failures ?? [],
+        catchUp: (t.catchUp ?? undefined) as Task["catchUp"],
+        maxCatchUpRuns: t.maxCatchUpRuns ?? null,
+        jitter: t.jitter ?? null,
+        kind: (t.kind ?? undefined) as Task["kind"],
+        instances: t.instances ?? null,
+        autostart: t.autostart ?? false,
+        restartDelay: t.restartDelay ?? null,
+        restartBackoff: (t.restartBackoff ?? null) as Task["restartBackoff"],
+        backoffResetAfter: t.backoffResetAfter ?? null,
+        desiredState: (t.desiredState ?? undefined) as Task["desiredState"],
+        serviceStatus: t.serviceStatus ? toServiceStatus(t.serviceStatus) : null,
+        overriddenFields: t.overriddenFields ?? [],
+        tomlValues: t.tomlValues ?? {},
+        priority: t.priority,
+        // Empty while a runwisp.toml task runs its TOML's command.
+        script: t.script ? stringify(t.script) : "",
+        resolvedScript: t.resolvedScript ? stringify(t.resolvedScript) : undefined,
+        defaultInput: stringify(t.inputValues),
+        // Getting one task carries its next and last run; a create or update
+        // answer omits them, which maps to null.
+        scheduleSummary: t.nextRunCron ?? null,
+        scheduleTimezone: t.nextRunTimezone ?? null,
+        nextRunAt: t.nextRunAt ? new Date(t.nextRunAt) : null,
+        lastRunAt: t.lastRunAt ? new Date(t.lastRunAt) : null,
+        lastRunId: t.lastRunId ?? null,
+        lastRunStatus: t.lastRunStatus ?? null,
+        retentionInterval: t.retentionInterval ?? null,
+        retentionRuns: t.retentionRuns ?? null,
+    };
+}
+
+// toRole projects a role DTO to the org-scoped Role view used by the roles
+// pages. orgId is threaded in by the caller (it owns the active-org context).
+export function toRole(r: RoleDTO, orgId: string): Role {
+    return {
+        id: r.id,
+        orgId,
+        name: r.name,
+        description: r.description,
+        permissions: r.permissions ?? [],
+        memberCount: r.memberCount,
+        invitedCount: r.invitedCount,
+    };
+}
+
+export function toMemberRole(r: RoleDTO): MemberRole {
+    return {
+        id: r.id,
+        name: r.name,
+        description: r.description ?? "",
+        permissions: r.permissions ?? [],
+    };
+}
+
+// serializeSchedules maps the editor's schedule rows onto the API's nested
+// schedule-input shape. Each schedule round-trips its own input (parsed from
+// the editor's JSON string): a runner-synced schedule keeps its SDK default,
+// and nothing clobbers a schedule's input with a task-level value.
+export function serializeSchedules(
+    schedules: { cron: string; timezone: string; enabled: boolean; input?: string }[],
+) {
+    return schedules.map((s) => ({
+        cron: s.cron,
+        timezone: s.timezone,
+        enabled: s.enabled,
+        inputValues: parseJsonStringRecord(s.input ?? "{}"),
+    }));
+}
+
+// CLEARABLE are the optional task fields a PATCH resets through `clear`:
+// serializeTaskPayload omits a null one, which the backend reads as unchanged.
+export const CLEARABLE = [
+    "concurrencyLimit",
+    "maxQueueSize",
+    "retryDelay",
+    "retryBackoff",
+    "maxRetries",
+    "timeout",
+    "gracefulStop",
+    "logMaxSize",
+    "maxCatchUpRuns",
+    "jitter",
+    "instances",
+    "restartDelay",
+    "restartBackoff",
+    "backoffResetAfter",
+    "retentionRuns",
+    "retentionInterval",
+] as const satisfies readonly (keyof Task)[];
+
+// serializeTaskPayload builds the task body fields shared by create (POST) and
+// edit (PATCH). Callers add the request-specific fields on top: runnerId +
+// enabled on create, enabled on edit.
+export function serializeTaskPayload(
+    task: Pick<
+        Task,
+        | "name"
+        | "group"
+        | "description"
+        | "distribution"
+        | "concurrencyLimit"
+        | "concurrencyBehavior"
+        | "maxQueueSize"
+        | "restartPolicy"
+        | "retryDelay"
+        | "retryBackoff"
+        | "maxRetries"
+        | "timeout"
+        | "env"
+        | "gracefulStop"
+        | "logMaxSize"
+        | "logOnFull"
+        | "logStorage"
+        | "failures"
+        | "catchUp"
+        | "maxCatchUpRuns"
+        | "jitter"
+        | "kind"
+        | "instances"
+        | "autostart"
+        | "restartDelay"
+        | "restartBackoff"
+        | "backoffResetAfter"
+        | "retentionInterval"
+        | "retentionRuns"
+        | "priority"
+    >,
+    /** undefined leaves the script as it is (a runwisp.toml task's command). */
+    script: Record<string, unknown> | undefined,
+    inputValues: Record<string, string>,
+    schedules: ReturnType<typeof serializeSchedules>,
+) {
+    return {
+        name: task.name,
+        group: task.group ?? undefined,
+        description: task.description ?? undefined,
+        distribution: task.distribution,
+        concurrencyLimit: task.concurrencyLimit ?? undefined,
+        concurrencyBehavior: task.concurrencyBehavior,
+        maxQueueSize: task.maxQueueSize ?? undefined,
+        restartPolicy: task.restartPolicy,
+        retryDelay: task.retryDelay ?? undefined,
+        retryBackoff: task.retryBackoff ?? undefined,
+        maxRetries: task.maxRetries ?? undefined,
+        timeout: task.timeout ?? undefined,
+        env: task.env ?? undefined,
+        gracefulStop: task.gracefulStop ?? undefined,
+        logMaxSize: task.logMaxSize ?? undefined,
+        logOnFull: task.logOnFull ?? undefined,
+        logStorage: task.logStorage ?? undefined,
+        failures: task.failures ?? [],
+        catchUp: task.catchUp ?? undefined,
+        maxCatchUpRuns: task.maxCatchUpRuns ?? undefined,
+        jitter: task.jitter ?? undefined,
+        kind: task.kind ?? "task",
+        instances: task.instances ?? undefined,
+        autostart: task.autostart ?? undefined,
+        restartDelay: task.restartDelay ?? undefined,
+        restartBackoff: task.restartBackoff ?? undefined,
+        backoffResetAfter: task.backoffResetAfter ?? undefined,
+        retentionInterval: task.retentionInterval ?? undefined,
+        retentionRuns: task.retentionRuns ?? undefined,
+        priority: task.priority,
+        script,
+        inputValues,
+        schedules,
+    };
+}
+
