@@ -7,6 +7,15 @@
     let perm = $derived(page.url.searchParams.get("perm") ?? "");
     let label = $derived(perm ? permissionLabel(perm) : "");
 
+    function goBack() {
+        if (window.history.length > 1) {
+            window.history.back();
+        } else {
+            window.location.href = "/";
+        }
+    }
+</script>
+
 <div class="flex min-h-full items-center justify-center p-8">
     <div
         class="flex max-w-md flex-col items-center gap-4 rounded-md border border-outline bg-surface-raised p-8 text-center shadow-sm"
