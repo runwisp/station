@@ -116,3 +116,90 @@
         "text-on-surface-muted border-outline border-b px-4 py-2.5 text-xs font-semibold tracking-wide uppercase";
 </script>
 
+{#snippet field(row: Row)}
+    <div class="flex min-h-10 items-center gap-4 px-4 py-2 text-sm">
+        <dt class="text-on-surface-muted w-28 shrink-0">{row.label}</dt>
+        <dd class="m-0 flex min-w-0 flex-1 items-center gap-2">
+            {#if row.dot}
+                <span class="size-2 shrink-0 rounded-full {row.dot}"></span>
+            {/if}
+            {#if row.href}
+                <a
+                    class="text-primary truncate hover:underline {row.mono
+                        ? 'font-mono text-[13px]'
+                        : ''}"
+                    href={row.href}>{row.value}</a
+                >
+            {:else}
+                <span
+                    class="truncate {row.tone ?? 'text-on-surface'} {row.mono
+                        ? 'font-mono text-[13px]'
+                        : ''}">{row.value}</span
+                >
+            {/if}
+            {#if row.note}
+                <span class="text-on-surface-faint truncate text-xs">{row.note}</span>
+            {/if}
+            {#if row.copy}
+                <button
+                    type="button"
+                    class="text-on-surface-faint hover:text-primary ml-auto shrink-0 cursor-pointer"
+                    title="Copy {row.label}"
+                    aria-label="Copy {row.label}"
+                    onclick={() => void copy.copy(row.value, row.label)}
+                >
+                    {#if copy.isCopied(row.label)}
+                        <Check size={14} class="text-success" />
+                    {:else}
+                        <Copy size={14} />
+                    {/if}
+                </button>
+            {/if}
+        </dd>
+    </div>
+{/snippet}
+
+<div class="mx-auto w-full max-w-5xl space-y-4 p-4 md:p-6">
+    <!-- Columns, not a grid: cards of different heights stack without gaps.
+         The times live in the Timeline below, so no Timing card repeats them. -->
+    <div class="gap-4 lg:columns-2">
+        {#each cards as c (c.title)}
+            <section class="{card} mb-4 break-inside-avoid">
+                <h2 class={cardTitle}>{c.title}</h2>
+                <dl class="divide-outline m-0 divide-y">
+                    {#each c.rows as row (row.label)}
+                        {@render field(row)}
+                    {/each}
+                </dl>
+            </section>
+        {/each}
+    </div>
+
+    {#if inputEntries.length}
+        <section class={card}>
+            <h2 class={cardTitle}>Input</h2>
+            <dl class="divide-outline m-0 divide-y">
+                {#each inputEntries as [key, value] (key)}
+                    <div class="flex gap-4 px-4 py-2 font-mono text-xs">
+                        <dt class="text-on-surface-muted w-28 shrink-0 truncate" title={key}>
+                            {key}
+                        </dt>
+                        <dd
+                            class="text-on-surface m-0 min-w-0 flex-1 break-all whitespace-pre-wrap"
+                        >
+                            {#if value === ""}<span class="text-on-surface-faint">(empty)</span
+                                >{:else}{value}{/if}
+                        </dd>
+                    </div>
+                {/each}
+            </dl>
+        </section>
+    {/if}
+
+    <section class={card}>
+        <h2 class={cardTitle}>Timeline</h2>
+        <div class="p-4">
+            <RunTimeline {events} loading={eventsLoading} />
+        </div>
+    </section>
+</div>

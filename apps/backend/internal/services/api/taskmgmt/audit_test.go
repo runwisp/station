@@ -10,6 +10,10 @@ import (
 // auditSink keeps what the service recorded.
 type auditSink struct{ entries []domain.AuditEntry }
 
+func (a *auditSink) Record(_ context.Context, _ string, e domain.AuditEntry) {
+	a.entries = append(a.entries, e)
+}
+
 // A task update is recorded once it committed, naming the task and saying
 // its schedules changed.
 func TestUpdateTaskRecordsAudit(t *testing.T) {

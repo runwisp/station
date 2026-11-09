@@ -391,3 +391,87 @@ export function serializeTaskPayload(
     };
 }
 
+// toServiceStatus projects the service-status DTO onto the station-ui ServiceStatus
+// view (dates parsed, nulls normalised to []). available=false on the wire is
+// represented by the caller passing null rather than calling this.
+export function toServiceStatus(s: ServiceStatusDTO): ServiceStatus {
+    return {
+        taskId: s.taskId,
+        state: s.state,
+        desiredInstances: s.desiredInstances,
+        runningInstances: s.runningInstances,
+        reportedAt: new Date(s.reportedAt),
+        instances: (s.instances ?? []).map((i) => ({
+            index: i.index,
+            state: i.state,
+            pid: i.pid ?? null,
+            startedAt: i.startedAt ? new Date(i.startedAt) : null,
+            restartCount: i.restartCount,
+            startFails: i.startFails ?? null,
+            lastExitCode: i.lastExitCode ?? null,
+            daemon: i.daemon || undefined,
+            runId: i.runId || undefined,
+        })),
+    };
+}
+
+/**
+ * ServiceStatusFrame is the live SSE payload Hub publishes on each supervisor
+ * change (msg.ServiceStatusEvent). It mirrors ServiceStatusDTO field-for-field
+ * except timestamps arrive as unix-ms numbers rather than ISO strings (and it
+ * carries orgId/runnerId the view ignores). SSE endpoints aren't modelled in
+ * the OpenAPI doc, so the shape is declared here.
+ */
+export interface ServiceStatusFrame {
+    taskId: string;
+    /** removed: no daemon has the service any more. */
+    state: ServiceStatus["state"] | "removed";
+    desiredInstances: number;
+    runningInstances: number;
+    reportedAt: number;
+    instances: {
+        index: number;
+        state: ServiceStatus["instances"][number]["state"];
+        pid?: number;
+        startedAt?: number;
+        restartCount: number;
+        startFails?: number;
+        lastExitCode?: number | null;
+        daemon?: string;
+        runId?: string;
+    }[];
+}
+
+// serviceStatusFrameToStatus projects a live SSE frame onto the same station-ui
+// ServiceStatus view as toServiceStatus, parsing the unix-ms timestamps. A
+// startedAt of 0 (instance never started) normalises to null.
+export function serviceStatusFrameToStatus(
+    f: ServiceStatusFrame & { state: ServiceStatus["state"] },
+): ServiceStatus {
+    return {
+        taskId: f.taskId,
+        state: f.state,
+        desiredInstances: f.desiredInstances,
+        runningInstances: f.runningInstances,
+        reportedAt: new Date(f.reportedAt),
+        instances: (f.instances ?? []).map((i) => ({
+            index: i.index,
+            state: i.state,
+            pid: i.pid ?? null,
+            startedAt: i.startedAt ? new Date(i.startedAt) : null,
+            restartCount: i.restartCount,
+            startFails: i.startFails ?? null,
+            lastExitCode: i.lastExitCode ?? null,
+            daemon: i.daemon || undefined,
+            runId: i.runId || undefined,
+        })),
+    };
+}
+
+// approxTotalFromPage approximates a "total rows" count for pagination UIs
+// that need one but the backing endpoint doesn't return it. Returns the
+// known offset+page when fewer than `limit` rows came back (last page),
+// otherwise overestimates by 1 to signal "more available".
+export function approxTotalFromPage(rows: number, limit: number, offset: number): number {
+    return rows < limit ? offset + rows : offset + rows + 1;
+}
