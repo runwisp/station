@@ -159,3 +159,77 @@ function scoped(required: string, id: string): string {
   return `${required.slice(0, dot)}.[${id}]${required.slice(dot)}`;
 }
 
+// Whether granted holds a "tasks.verb" (or "logs.verb") permission on one
+// task: globally, through "tasks.[taskId].verb", or through
+// "runners.[runnerId].tasks.verb". Mirrors the backend's middleware.Permitted.
+export function canTask(
+  granted: readonly string[],
+  required: string,
+  taskId?: string,
+  runnerId?: string,
+): boolean {
+  return (
+    can(granted, required) ||
+    (!!taskId && can(granted, scoped(required, taskId))) ||
+    (!!runnerId &&
+      required.startsWith("tasks.") &&
+      can(granted, `runners.[${runnerId}].${required}`))
+  );
+}
+
+// Whether granted holds a "runners.verb" permission on one runner: globally
+// or through "runners.[runnerId].verb".
+export function canRunner(
+  granted: readonly string[],
+  required: string,
+  runnerId?: string,
+): boolean {
+  return (
+    can(granted, required) ||
+    (!!runnerId && can(granted, scoped(required, runnerId)))
+  );
+}
+
+// Whether granted holds a "runners.verb" permission globally or on some
+// runner. A list then offers the action; the station refuses other runners.
+export function canSomeRunners(
+  granted: readonly string[],
+  required: string,
+): boolean {
+  if (can(granted, required)) return true;
+  return granted.some((g) => {
+    const m = /^runners\.\[[^\]]+\]\.(.+)$/.exec(g);
+    return m !== null && matchPermission("runners." + m[1], required);
+  });
+}
+
+// permissionLabel names a permission in words: a known one by its label (the
+// label already names its group), a wildcard by what it covers.
+export function permissionLabel(id: string): string {
+  if (id === "*") return "Full access";
+  const found = SYSTEM_PERMISSIONS.find((p) => p.id === id);
+  if (found) return found.label;
+  const parent = PARENT_LABELS[id.replace(/\.\*$/, "")];
+  if (parent) return parent;
+  if (id.endsWith(".*")) {
+    const prefix = id.slice(0, -1);
+    const group = SYSTEM_PERMISSIONS.find((p) =>
+      p.id.startsWith(prefix),
+    )?.group;
+    if (group) return `All ${group.toLowerCase()} permissions`;
+  }
+  if (id.startsWith("*.")) {
+    if (id === "*.read") return "View everything";
+  }
+  return id;
+}
+
+export type Permission = (typeof SYSTEM_PERMISSIONS)[number];
+
+export function groupPermissions(permissions: typeof SYSTEM_PERMISSIONS) {
+  const groups: Record<string, typeof SYSTEM_PERMISSIONS> = {};
+  for (const p of permissions) {
+    (groups[p.group] ??= []).push(p);
+  }
+  return groups;
+}

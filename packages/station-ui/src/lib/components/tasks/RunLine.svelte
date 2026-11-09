@@ -167,3 +167,96 @@
     );
 </script>
 
+<div
+    class="run-line border-outline-faint shrink-0 space-y-3 border-b px-4 pt-3 pb-2.5 md:px-6"
+    style={tone.wash ? `--rw-oc: ${tone.wash}` : undefined}
+>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1
+            class="flex min-w-0 flex-1 basis-full flex-wrap items-baseline gap-x-2 font-sans text-[17px] leading-tight sm:basis-auto"
+        >
+            <Icon
+                size={16}
+                strokeWidth={2.5}
+                class="shrink-0 self-center {tone.icon} {story.busy
+                    ? 'animate-spin [animation-duration:2.5s]'
+                    : ''}"
+                aria-hidden="true"
+            />
+            <span class="font-semibold {tone.text}">{story.headline}</span>
+            {#if story.clock}
+                <span class="text-on-surface font-mono text-[15px] font-medium tabular-nums"
+                    >{formatDuration(clockMs)}</span
+                >
+            {/if}
+            {#if exitCode != null}
+                <span class="font-mono text-[15px] font-medium tabular-nums">
+                    <span class="text-on-surface-faint" aria-hidden="true">·</span>
+                    <span class="text-danger">exit {exitCode}</span>
+                </span>
+            {/if}
+        </h1>
+        <!-- Wraps on a phone rather than pushing the page sideways. -->
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+            {@render nav?.()}
+            {@render actions?.()}
+        </div>
+    </div>
+
+    <div class="flex flex-wrap items-end gap-x-6 gap-y-2">
+        <dl class="flex min-w-0 flex-1 basis-full flex-wrap gap-x-6 gap-y-2 sm:basis-auto">
+            {#each facts as fact (fact.label)}
+                <div class="min-w-0" title={fact.title}>
+                    <dt
+                        class="text-on-surface-faint text-[10px] font-medium tracking-wider uppercase"
+                    >
+                        {fact.label}
+                    </dt>
+                    <dd class="m-0 text-[13px] whitespace-nowrap tabular-nums">
+                        {#if fact.href}
+                            <a
+                                class="text-on-surface hover:text-primary underline-offset-2 hover:underline"
+                                href={fact.href}>{fact.text}</a
+                            >
+                        {:else}
+                            <span class={fact.tone ?? "text-on-surface"}>{fact.text}</span>
+                        {/if}
+                        {#if fact.sub}
+                            <span class="text-on-surface-faint">{fact.sub}</span>
+                        {/if}
+                    </dd>
+                </div>
+            {/each}
+        </dl>
+
+        <!-- Tools sit left of the tabs so the tabs never shift when the
+             tools come and go with the view. -->
+        <div class="flex shrink-0 items-center gap-2">
+            {@render tools?.()}
+        </div>
+        {#if views.length > 1}
+            <!-- -mb: the tabs' underline sits on the header's bottom border. -->
+            <div class="-mb-[11px] flex shrink-0 text-[13px] font-medium" role="tablist">
+                {#each views as view (view.id)}
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeView === view.id}
+                        class="cursor-pointer border-b-2 px-3 py-2 {activeView === view.id
+                            ? 'border-primary text-on-surface'
+                            : 'text-on-surface-muted hover:text-on-surface border-transparent'}"
+                        onclick={() => (activeView = view.id)}>{view.label}</button
+                    >
+                {/each}
+            </div>
+        {/if}
+    </div>
+</div>
+
+<style>
+    /* Only a run that needs a look is washed in its outcome colour. */
+    .run-line {
+        --rw-oc: var(--color-surface-raised);
+        background: color-mix(in srgb, var(--rw-oc) 7%, var(--color-surface-raised));
+    }
+</style>

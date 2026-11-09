@@ -290,3 +290,162 @@
 
 <svelte:window onkeydown={onWindowKey} />
 
+<!-- page-fill: the console reaches the window's right edge, so <main>
+     drops its reserved scrollbar gutter here. -->
+<PageContainer variant="flush" class="page-fill">
+    <RunLine
+        {run}
+        {story}
+        {clockMs}
+        now={clock.now}
+        {timeoutMs}
+        usualMs={context.usualMs}
+        {retryHref}
+        {retryOf}
+        {views}
+        bind:activeView
+        {runnerHref}
+        {pid}
+    >
+        {#snippet nav()}
+            <RunTrail
+                {run}
+                {taskName}
+                {tasksHref}
+                {taskHref}
+                {from}
+                prev={context.prev}
+                next={context.next}
+                {runHref}
+            />
+        {/snippet}
+        {#snippet tools()}
+            <RunTools
+                console={activeView === "output" && story.body === "console"}
+                onToggleFind={canFind
+                    ? () => (findOpen ? closeFind() : (findOpen = true))
+                    : undefined}
+                {findOpen}
+                bind:wrap={consoleWrap}
+                onDownload={canDownload ? handleDownloadSafe : undefined}
+            />
+        {/snippet}
+        {#snippet actions()}
+            <RunActions
+                {story}
+                {isServiceRun}
+                {service}
+                {taskName}
+                canStop={!!story.stop && !!onStop}
+                {canRerun}
+                {rerunning}
+                {rerunBlocked}
+                onStop={askStop}
+                onRerun={handleRerunSafe}
+            />
+        {/snippet}
+    </RunLine>
+
+    <RunNotices
+        {run}
+        now={clock.now}
+        onRestore={onRestore ? handleRestore : undefined}
+        {restoring}
+        currentHref={currentRunId && runHref ? runHref(currentRunId) : null}
+        crashRestarts={crashLoop?.restarts}
+    />
+    <!-- A state panel says it all itself; the strip would repeat it. -->
+    {#if story.body === "console" && !(currentRunId && runHref)}
+        <RunStatusBanner
+            {run}
+            {story}
+            {streamState}
+            {streamDetail}
+            {streamFailed}
+            {streamFailedReason}
+            {stopOutcome}
+            {onRetryStream}
+            {lastLine}
+            streak={context.streak}
+            newer={context.newer && runHref
+                ? { label: context.newer.label, href: runHref(context.newer.run.id) }
+                : null}
+        />
+    {/if}
+
+    <!-- Output: the console, or the state panel of a run with no log. The
+         console stays mounted (hidden) behind the other views and under a
+         waiting run's panel: it holds the live stream and its scroll. -->
+    <div
+        class={[
+            "bg-term relative flex min-h-[20rem] flex-1 flex-col",
+            story.body === "console" && "pt-2",
+            activeView !== "output" && "hidden",
+        ]}
+    >
+        {#if story.body !== "never-ran"}
+            {#key run.id}
+                <LogConsole
+                    bind:this={logConsole}
+                    bind:wrap={consoleWrap}
+                    startAtTop={isTerminal}
+                    fetchLogs={tailedFetchLogs}
+                    highlightLine={findLine ?? highlightLine}
+                    unavailable={streamFailed}
+                    class="min-h-0 flex-1"
+                />
+            {/key}
+        {/if}
+        {#if story.body !== "console"}
+            <div class={story.body === "waiting" ? "absolute inset-0 flex" : "flex flex-1"}>
+                <RunStatePanel
+                    {story}
+                    runnerId={run.runnerId}
+                    {runnerHref}
+                    onCancel={canStopRun ? askStop : undefined}
+                    onRerun={canRerun ? handleRerunSafe : undefined}
+                    {rerunning}
+                    {rerunBlocked}
+                    onTimeline={() => (activeView = "details")}
+                    note={context.streak}
+                />
+            </div>
+        {/if}
+        {#if findOpen && canFind && onFindInLog}
+            <RunLogFind
+                search={onFindInLog}
+                onJump={(line) => (findLine = line)}
+                onClose={closeFind}
+            />
+        {/if}
+    </div>
+
+    <!-- Details scrolls in its own pane: a page scrollbar would shift the
+         header (and its tabs) sideways on switching views. -->
+    {#if activeView === "details"}
+        <div class="min-h-0 flex-1 overflow-y-auto">
+            <RunDetails
+                {run}
+                {taskName}
+                {taskHref}
+                {runnerHref}
+                {retryHref}
+                {retryOf}
+                {inputs}
+                {events}
+                {eventsLoading}
+            />
+        </div>
+    {/if}
+</PageContainer>
+
+<AlertDialog
+    bind:open={stopConfirmOpen}
+    title={isServiceRun ? "Restart this run?" : (story.stop?.confirmTitle ?? "Stop this run?")}
+    description={isServiceRun
+        ? "This run stops and the runner starts it again as a new run. Output so far is kept."
+        : story.stop?.confirmText}
+    confirmLabel={isServiceRun ? "Restart" : (story.stop?.confirmLabel ?? "Stop")}
+    cancelLabel={story.stop?.label === "Cancel" ? "Keep it queued" : undefined}
+    onConfirm={() => onStop?.()}
+/>
