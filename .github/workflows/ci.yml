@@ -173,3 +173,92 @@ jobs:
           cat "$RUNNER_TEMP/station.log"
           exit 1
 
+      - name: e2e
+        working-directory: apps/dash
+        run: |
+          bunx playwright install --with-deps chromium
+          bun run test:e2e
+
+      - name: station log
+        if: failure()
+        run: cat "$RUNNER_TEMP/station.log" || true
+
+      # Screenshots and traces of failed specs.
+      - name: e2e results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-results
+          path: apps/dash/test-results/
+          retention-days: 7
+
+  # The daemon WebSocket types are generated from the AsyncAPI spec in the
+  # daemon repo. Regenerate them and fail if the committed copy drifts.
+  protocol-drift:
+    name: protocol-drift
+    runs-on: ubuntu-latest
+    env:
+      RUNWISP_REF: station
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache: false
+
+      # The generator runs under node/bun in the daemon repo.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: clone the daemon repo (AsyncAPI spec + generator)
+        run: |
+          git clone --depth 1 --branch "$RUNWISP_REF" https://github.com/runwisp/runwisp.git "$RUNNER_TEMP/runwisp"
+          echo "RUNWISP_DIR=$RUNNER_TEMP/runwisp" >> "$GITHUB_ENV"
+
+      - name: regenerate daemon types
+        working-directory: apps/backend
+        # gen-daemon is runInCI:false (a generator, kept out of `moon ci`), and
+        # moon refuses such targets while CI is set, so clear it here.
+        run: env -u CI bunx @moonrepo/cli@2.6.1 run backend:gen-daemon
+
+      - name: fail on drift
+        run: |
+          if ! git diff --quiet apps/backend/internal/protocol/daemon/; then
+            git diff --stat apps/backend/internal/protocol/daemon/
+            echo "::error::generated daemon types drift from the AsyncAPI spec." \
+              "Run 'moon run backend:gen-daemon' and commit the result."
+            exit 1
+          fi
+
+  # Every PR commit carries a Signed-off-by matching its author: that accepts
+  # the DCO and the relicensing grant in CONTRIBUTING.md. Bots are exempt.
+  signoff:
+    name: signoff
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: check Signed-off-by
+        env:
+          RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+        run: |
+          bad=0
+          for c in $(git rev-list --no-merges "$RANGE"); do
+            email=$(git log -1 --format=%ae "$c")
+            case "$email" in *'[bot]@users.noreply.github.com') continue ;; esac
+            if ! git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$c" | grep -qiF "<$email>"; then
+              echo "::error::$(git log -1 --format='%h %s' "$c") has no Signed-off-by for <$email>"
+              bad=1
+            fi
+          done
+          if [ "$bad" = 1 ]; then
+            echo "Sign off with 'git rebase --signoff ${{ github.event.pull_request.base.sha }}' and force-push. See CONTRIBUTING.md."
+            exit 1
+          fi
