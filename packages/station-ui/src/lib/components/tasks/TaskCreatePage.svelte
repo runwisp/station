@@ -1,0 +1,216 @@
+<script lang="ts">
+    import { onMount, untrack } from "svelte";
+    import { AlertDialog, PageContainer } from "@runwisp/ui";
+    import { UnsavedEditController } from "../../utils/unsaved-edit-controller.svelte.js";
+    import EntityDetailHeader from "../EntityDetailHeader.svelte";
+
+    import TaskDefinition from "./TaskDefinition.svelte";
+    import TaskRuntime from "./TaskRuntime.svelte";
+    import TaskScheduling from "./TaskScheduling.svelte";
+
+    import { ListTodo, ChevronRight, Info } from "@lucide/svelte";
+    import type {
+        Task,
+        TaskRunner,
+        TaskSchedule,
+        TaskDistribution,
+        ConcurrencyBehavior,
+        RestartPolicy,
+        LogOnFull,
+        LogStorage,
+        CatchUpPolicy,
+        TaskKind,
+        ServiceRestartBackoff,
+    } from "./types.js";
+    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
+
+    let {
+        runners,
+        onSearchRunners,
+        schedules = $bindable([]),
+        onCreate,
+    } = $props<{
+        /** The runners to pick from: the first page, or the latest search's. */
+        runners: TaskRunner[];
+        /** Searches the runners; the host answers by replacing runners. */
+        onSearchRunners?: (query: string) => unknown;
+        schedules?: TaskSchedule[];
+        /** Reports its own failure (and rejects); the page reports success. */
+        onCreate: (
+            task: Omit<
+                Task,
+                | "id"
+                | "runnerId"
+                | "enabled"
+                | "lastRunAt"
+                | "lastRunStatus"
+                | "nextRunAt"
+                | "scheduleSummary"
+            > & {
+                /** One task is created on each. */
+                runnerIds: string[];
+                taskSchedules: TaskSchedule[];
+            },
+        ) => Promise<void>;
+    }>();
+
+    let isSaving = $state(false);
+
+    let name = $state("");
+    let group = $state("");
+    let description = $state("");
+    // Preselect a runner that can take the task now: online first, then any
+    // that accepts Station tasks.
+    const usable = untrack(() => runners.filter((r: TaskRunner) => r.stationDispatch !== false));
+    const preselected = (usable.find((r: TaskRunner) => r.online) ?? usable[0])?.id;
+    let runnerIds = $state<string[]>(preselected ? [preselected] : []);
+    // Every runner seen, so a picked one stays listed (with its capabilities)
+    // after a search that doesn't match it.
+    const seen = new Map<string, TaskRunner>();
+    const shownRunners = $derived.by(() => {
+        for (const r of runners) seen.set(r.id, r);
+        const picked = runnerIds
+            .filter((id: string) => !runners.some((r: TaskRunner) => r.id === id))
+            .flatMap((id: string) => seen.get(id) ?? []);
+        return [...picked, ...runners];
+    });
+    let kind = $state<TaskKind | undefined>("task");
+    let script = $state(
+        JSON.stringify(
+            {
+                type: "container",
+                script: '#!/bin/sh\nset -eu\n\necho "Hello from RunWisp"',
+                baseImage: "alpine",
+                blocks: [],
+                env: [],
+                volumes: [],
+                ports: [],
+            },
+            null,
+            2,
+        ),
+    );
+    let distribution = $state<TaskDistribution>("load-balanced");
+    let concurrencyLimit = $state<number | null>(1);
+    let timeout = $state<number | null>(null);
+    let concurrencyBehavior = $state<ConcurrencyBehavior>("queue");
+    let maxQueueSize = $state<number | null>(null);
+    // Mirror a daemon task that sets no retry keys: no retries, 5s delay once enabled.
+    let restartPolicy = $state<RestartPolicy>("never");
+    let maxRetries = $state<number | null>(3);
+    let retryDelay = $state<number | null>(5000);
+    let retryBackoff = $state<"linear" | "exponential" | null>("exponential");
+    let env = $state<Record<string, string> | undefined>(undefined);
+    let gracefulStop = $state<number | null>(null);
+    let logMaxSize = $state<number | null>(null);
+    let logOnFull = $state<LogOnFull | undefined>(undefined);
+    let logStorage = $state<LogStorage>("inherit");
+    let failures = $state<string[]>([]);
+    let catchUp = $state<CatchUpPolicy | undefined>(undefined);
+    let maxCatchUpRuns = $state<number | null>(null);
+    let jitter = $state<number | null>(null);
+    let instances = $state<number | null>(null);
+    // A daemon service autostarts unless it says otherwise; so does a new one here.
+    let autostart = $state(true);
+    let restartDelay = $state<number | null>(null);
+    let restartBackoff = $state<ServiceRestartBackoff | null>(null);
+    let backoffResetAfter = $state<number | null>(null);
+    let retentionInterval = $state<number | null>(null);
+    let retentionRuns = $state<number | null>(null);
+
+    const isService = $derived(kind === "service");
+
+    const hasRunner = $derived(runnerIds.length > 0);
+    const isValid = $derived(name.trim() !== "" && hasRunner);
+    // Said next to the title: a disabled button's tooltip never shows on touch.
+    const missing = $derived(
+        !name.trim() && !hasRunner
+            ? "Needs a name and a runner"
+            : !name.trim()
+              ? "Needs a name"
+              : !hasRunner
+                ? "Needs a runner"
+                : "",
+    );
+
+    // Leave guard: warn before navigating away from a half-filled form.
+    // ponytail: only watches the fields worth losing (name, description,
+    // script body, schedules), not every runtime knob.
+    // Only the script body counts: on mount the editor rewrites the rest of the
+    // execution by itself (shell vs container for the preselected runner, a
+    // generated dockerfile, base image and blocks), so comparing it all reads
+    // a blank form as edited.
+    function scriptBody(text: string): string {
+        try {
+            return String(JSON.parse(text).script ?? "");
+        } catch {
+            return text;
+        }
+    }
+    const initialScript = untrack(() => scriptBody(script));
+    let created = false;
+    const isDirty = $derived(
+        name.trim() !== "" ||
+            description.trim() !== "" ||
+            scriptBody(script) !== initialScript ||
+            schedules.length > 0,
+    );
+    const editController = new UnsavedEditController();
+    onMount(() =>
+        editController.attachNavigationProtection(
+            () => !created && editController.shouldBlockNavigation(isDirty),
+        ),
+    );
+
+    async function handleCreate() {
+        if (isSaving || !isValid) return;
+        isSaving = true;
+        try {
+            await onCreate({
+                name,
+                group,
+                description,
+                runnerIds,
+                script,
+                // The form has no input editor; a new task starts with an empty input.
+                defaultInput: "{}",
+                distribution,
+                concurrencyLimit,
+                timeout,
+                concurrencyBehavior,
+                maxQueueSize,
+                restartPolicy,
+                maxRetries,
+                retryDelay,
+                retryBackoff,
+                env,
+                gracefulStop,
+                logMaxSize,
+                logOnFull,
+                logStorage,
+                failures,
+                catchUp,
+                maxCatchUpRuns,
+                jitter,
+                kind,
+                instances,
+                autostart,
+                restartDelay,
+                restartBackoff,
+                backoffResetAfter,
+                priority: 0,
+                retentionInterval,
+                retentionRuns,
+                // A service can't have schedules; the hidden ones would fail the create.
+                taskSchedules: isService ? [] : schedules,
+            });
+            created = true;
+            toast.success(runnerIds.length > 1 ? "Tasks created" : "Task created");
+        } catch {
+            // onCreate reported it; the form stays as it was.
+        } finally {
+            isSaving = false;
+        }
+    }
+</script>
+
