@@ -348,3 +348,111 @@
     {/if}
 {/snippet}
 
+{#snippet exitCodeCell(row: TaskRun)}
+    {@const code = row.exitCode}
+    {#if code != null}
+        <span
+            class="font-mono text-xs {code === 0
+                ? 'text-success-soft-text'
+                : row.isFailure === false
+                  ? 'text-on-surface-muted'
+                  : 'text-danger-soft-text'}"
+        >
+            {code}
+        </span>
+    {:else}
+        <span class="text-on-surface-faint text-xs">&mdash;</span>
+    {/if}
+{/snippet}
+
+{#snippet deletedAtCell(row: TaskRun)}
+    {#if row.deletedAt}
+        <span
+            class="text-on-surface-muted text-xs tabular-nums"
+            title={formatFullDateTime(row.deletedAt)}
+        >
+            {formatRelativeTime(row.deletedAt, clock.now)}
+        </span>
+    {:else}
+        <span class="text-on-surface-faint text-xs">&mdash;</span>
+    {/if}
+{/snippet}
+
+{#snippet taskCell(row: TaskRun)}
+    <!-- min-w-44 holds the column open for a runner/task pair on a phone (the
+         table scrolls sideways instead); the w-0 row inside truncates. -->
+    <div class="min-w-32 sm:min-w-44">
+        <span class="text-on-surface flex w-0 min-w-full gap-1.5 text-sm">
+            <TaskRef
+                runnerId={row.runnerId}
+                name={row.taskDisplayName ?? row.taskName ?? row.taskId ?? "—"}
+                fullName={row.taskName}
+            />
+            <span class="text-on-surface-faint shrink-0 tabular-nums">{runNumber(row)}</span>
+        </span>
+    </div>
+{/snippet}
+
+{#if bulkEnabled && onBulk}
+    <RunBulkBar bind:selectedRows {onBulk} {bulkOps} {trashView} {service} />
+{/if}
+
+<div class="border-outline bg-surface/30 border-b px-4 py-3">
+    <div class="flex flex-wrap items-center gap-2">
+        {#if scope}
+            <RunScopeFilters
+                bind:taskFilter
+                bind:runnerFilter
+                searchTasks={scope.searchTasks}
+                searchRunners={scope.searchRunners}
+            />
+        {/if}
+        <FilterBar fields={filterFields} bind:values={filterValues} />
+    </div>
+</div>
+
+<DataGrid
+    {columns}
+    data={runs}
+    selectable={bulkEnabled}
+    bind:selectedRows
+    {sortKey}
+    {sortDirection}
+    onSort={handleSort}
+    {loading}
+    compact
+    hoverable
+    emptyMessage={trashView ? "Trash is empty" : "No runs found"}
+    rowKey="id"
+    onRowClick={trashView ? undefined : onRowClick}
+>
+    {#snippet emptyState()}
+        <div class="text-on-surface-faint flex flex-col items-center gap-2 py-8">
+            {#if trashView}
+                <Trash size={28} class="opacity-40" />
+                <span class="text-sm">
+                    {hasActiveFilters ? "No deleted runs match filters" : "No deleted runs"}
+                </span>
+            {:else}
+                <Clock size={28} class="opacity-40" />
+                <span class="text-sm">
+                    {hasActiveFilters ? "No runs match filters" : "No runs yet"}
+                </span>
+                {#if emptyHint && !hasActiveFilters}
+                    <span class="text-xs">{emptyHint}</span>
+                {/if}
+            {/if}
+            {#if hasActiveFilters}
+                <button
+                    class="text-primary hover:text-primary-soft-text mt-1 text-xs font-medium"
+                    onclick={clearFilters}
+                >
+                    Clear all filters
+                </button>
+            {/if}
+        </div>
+    {/snippet}
+    {#snippet footer()}
+        <CursorPager {pages} count={runs.length} bind:pageSize />
+    {/snippet}
+</DataGrid>
