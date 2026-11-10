@@ -1,0 +1,395 @@
+<script lang="ts">
+    import { savedPageSize } from "../../utils/page-size.js";
+    import { untrack } from "svelte";
+    import { MediaQuery } from "svelte/reactivity";
+    import { taskRef } from "@runwisp/station-common";
+    import {
+        Dropdown,
+        Button,
+        PageContainer,
+        PageHeader,
+        DataGrid,
+        isBlank,
+        type FilterField,
+        type FilterValues,
+        type TableQuery,
+        seedValues,
+        FilterBar,
+        Select,
+        AlertDialog,
+        EmptyState,
+        LinkButton,
+        TickingNow,
+        Spinner,
+    } from "@runwisp/ui";
+    import CrudToolbar from "../crud/CrudToolbar.svelte";
+    import CursorPager from "../crud/CursorPager.svelte";
+    import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
+
+    import { Plus, SquarePen, Trash, Play, Zap, Server, Trash2 } from "@lucide/svelte";
+    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
+    import { formatFullDateTime } from "@runwisp/ui/utils/format.js";
+    import { formatRelativeTime } from "@runwisp/ui";
+    import type { SelectOption } from "@runwisp/ui/components/Select.svelte";
+    import type { TaskRow } from "./types.js";
+    import { getStatusDisplay } from "./status-display.js";
+    import TaskScheduleCell from "./TaskScheduleCell.svelte";
+    import TaskNameCell from "./TaskNameCell.svelte";
+
+    let {
+        tasks = [] as TaskRow[],
+        searchRunners,
+        hasRunners = true,
+        pages,
+        removedCount = 0,
+        showRemoved = $bindable(false),
+        onCreate,
+        canConnectRunner = false,
+        onEdit,
+        onDelete,
+        onRunNow,
+        onRunMany,
+        initialQuery,
+        onQueryChange,
+        loading = false,
+    } = $props<{
+        /** The page on screen; the host loads it for the emitted query. */
+        tasks: TaskRow[];
+        /** The runner filter's picker: options matching the query (values are runner ids). */
+        searchRunners: (query: string) => Promise<SelectOption[]>;
+        /** False when the org has no runner yet: the empty state says to connect one. */
+        hasRunners?: boolean;
+        pages: CursorPages;
+        /** Tasks in the trash; the Removed view shows them. */
+        removedCount?: number;
+        showRemoved?: boolean;
+        /** True until the first fetch lands, so the empty state doesn't flash. */
+        loading?: boolean;
+        /**
+         * Write actions (onCreate, onDelete, ...): omit for read-only members to
+         * hide controls. onDelete and onRunNow report their own failures (and
+         * reject); the page reports success.
+         */
+        onCreate?: () => void;
+        /** Shows the empty state's Connect runner button (runners.manage.create + .tokens). */
+        canConnectRunner?: boolean;
+        onEdit: (task: TaskRow) => void;
+        onDelete?: (ids: string[]) => Promise<void>;
+        onRunNow?: (task: TaskRow) => Promise<void>;
+        /** Starts a run of each task and reports the outcome itself. */
+        onRunMany?: (tasks: TaskRow[]) => Promise<void>;
+        initialQuery?: TableQuery;
+        onQueryChange?: (query: TableQuery) => void;
+    }>();
+
+    // The search runs on the station: it matches name, runner, group and id.
+    // The runner filter is a picker beside it that searches the station.
+    const filterFields: FilterField[] = [
+        {
+            type: "search",
+            key: "q",
+            fields: ["name", "runnerId", "group", "id"],
+            placeholder: "Filter tasks…",
+        },
+    ];
+
+    // Seed once from the host's initial (URL-derived) query; untracked reads
+    // (neither mutates after mount) avoid state_referenced_locally. filterFields
+    // is derived, but seedValues only reads its static keys.
+    const iq = untrack(() => initialQuery);
+
+    let selectedRows = $state<TaskRow[]>([]);
+    let filterValues = $state<FilterValues>(seedValues(filterFields, iq?.values));
+    const seededRunner = String(iq?.values?.runner ?? "").replace(/^all$/, "");
+    let runnerFilter = $state(seededRunner);
+
+    // Each search answers with its options; only the newest answer lands.
+    let runnerOptions = $state<SelectOption[]>(
+        seededRunner ? [{ value: seededRunner, label: seededRunner }] : [],
+    );
+    let runnerSeq = 0;
+    async function searchRunnerOptions(q: string) {
+        const seq = ++runnerSeq;
+        const found = await searchRunners(q);
+        if (seq !== runnerSeq) return;
+        // Keep the picked runner listed so the trigger still shows it.
+        const kept =
+            runnerFilter && !found.some((o: SelectOption) => o.value === runnerFilter)
+                ? [{ value: runnerFilter, label: runnerFilter }]
+                : [];
+        runnerOptions = [{ value: "", label: "All runners" }, ...kept, ...found];
+    }
+    let currentSortKey = $state<string | undefined>(iq?.sortKey);
+    let currentSortDir = $state<"asc" | "desc" | undefined>(iq?.sortDir);
+    // The group order until a click on Task; then A–Z, Z–A and back.
+    function handleSort(key: string) {
+        if (currentSortKey !== key) {
+            currentSortKey = key;
+            currentSortDir = "asc";
+        } else if (currentSortDir === "asc") {
+            currentSortDir = "desc";
+        } else {
+            currentSortKey = undefined;
+            currentSortDir = undefined;
+        }
+    }
+    let currentPageSize = $state(iq?.pageSize ?? savedPageSize());
+    let isListLoading = $state(false);
+    let listConfirmOpen = $state(false);
+    let listToDeleteIds = $state<string[]>([]);
+
+    // Tasks their runner's runwisp.toml dropped sit in the trash, a view of
+    // their own: they don't run, and only they (and Station tasks) delete.
+    $effect(() => {
+        if (removedCount === 0) showRemoved = false;
+    });
+    // A selection belongs to the page it was made on.
+    $effect(() => {
+        void pages.after;
+        selectedRows = [];
+    });
+    const filtering = $derived(
+        !!runnerFilter || Object.values(filterValues).some((v) => !isBlank(v) && v !== "all"),
+    );
+    const deletable = (t: TaskRow) => t.source === "station" || t.deletedAt != null;
+    const deletableSelected = $derived(selectedRows.filter(deletable));
+    // A service is never dispatched as a one-off run.
+    const runnableSelected = $derived(
+        selectedRows.filter(
+            (t: TaskRow) => t.kind !== "service" && t.enabled && t.deletedAt == null,
+        ),
+    );
+
+    const query = $derived<TableQuery>({
+        values: runnerFilter ? { ...filterValues, runner: runnerFilter } : filterValues,
+        sortKey: currentSortKey,
+        sortDir: currentSortDir,
+        page: 1,
+        pageSize: currentPageSize,
+    });
+    $effect(() => onQueryChange?.(query));
+
+    // Ticks the relative times without a refetch.
+    const clock = new TickingNow(1000);
+    const wide = new MediaQuery("min-width: 640px");
+    $effect(() => clock.start());
+
+    const runnerOffline = (t: TaskRow) => t.runnerOnline === false;
+
+    // "Delete nightly/backup?" for one task, "Delete 3 tasks?" for several.
+    const deleteName = $derived.by(() => {
+        if (listToDeleteIds.length !== 1) return "";
+        const t = tasks.find((x: TaskRow) => x.id === listToDeleteIds[0]);
+        return t ? taskRef(t.runnerId, t.name) : "";
+    });
+
+    function listPromptDelete(ids: string[]) {
+        listToDeleteIds = ids;
+        listConfirmOpen = true;
+    }
+
+    async function handleConfirmDelete() {
+        listConfirmOpen = false;
+        isListLoading = true;
+        try {
+            await onDelete?.(listToDeleteIds);
+            selectedRows = [];
+            toast.success(
+                `Deleted ${listToDeleteIds.length} task${listToDeleteIds.length === 1 ? "" : "s"}`,
+            );
+        } catch {
+            // onDelete reported it; keep the selection for a retry.
+        } finally {
+            isListLoading = false;
+        }
+    }
+
+    // The row shows "Starting…" until onRunNow opens the new run, and a
+    // second click meanwhile can't start a second run.
+    let startingId = $state<string | null>(null);
+
+    let runningMany = $state(false);
+    async function handleRunMany() {
+        if (runningMany) return;
+        runningMany = true;
+        try {
+            await onRunMany?.(runnableSelected);
+            selectedRows = [];
+        } finally {
+            runningMany = false;
+        }
+    }
+    async function handleRunNow(task: TaskRow) {
+        if (startingId) return;
+        startingId = task.id;
+        try {
+            await onRunNow?.(task);
+            // No success toast: onRunNow opens the run, which says it started.
+            if (task.runnerOnline === false) {
+                toast.warning(
+                    `${taskRef(task.runnerId, task.displayName)} is queued: ${task.runnerId} is offline. The run starts when it reconnects.`,
+                );
+            }
+        } catch {
+            // onRunNow reported it.
+        } finally {
+            startingId = null;
+        }
+    }
+</script>
+
+{#snippet taskNameCell(row: TaskRow)}
+    <TaskNameCell {row} now={clock.now} />
+{/snippet}
+
+{#snippet taskScheduleCell(row: TaskRow)}
+    <TaskScheduleCell {row} runnerOffline={runnerOffline(row)} now={clock.now} />
+{/snippet}
+
+{#snippet taskLastRunCell(row: TaskRow)}
+    <div class="flex items-center gap-2">
+        {#if startingId === row.id}
+            <Spinner size="xs" label="" class="text-primary" />
+            <span class="text-on-surface-muted text-sm">Starting…</span>
+        {:else if row.lastRunStatus}
+            {@const status = getStatusDisplay(row.lastRunStatus)}
+            <div class="h-2 w-2 shrink-0 rounded-full {status.dotColor}"></div>
+            <div class="flex flex-col text-sm whitespace-nowrap">
+                {#if row.lastRunId}
+                    <a
+                        href="/tasks/{row.id}/runs/{row.lastRunId}"
+                        class="{status.textColor} hover:underline">{status.label}</a
+                    >
+                {:else}
+                    <span class={status.textColor}>{status.label}</span>
+                {/if}
+                <span
+                    class="text-on-surface-muted text-xs"
+                    title={row.lastRunAt ? formatFullDateTime(row.lastRunAt) : undefined}
+                >
+                    {row.lastRunAt ? formatRelativeTime(row.lastRunAt, clock.now) : "—"}
+                </span>
+            </div>
+        {:else}
+            <span class="text-on-surface-faint text-sm">—</span>
+        {/if}
+    </div>
+{/snippet}
+
+{#snippet taskAction(row: TaskRow)}
+    <Dropdown
+        items={[
+            // A service is always-on and driven from its page header (start/stop/
+            // restart), never dispatched as a one-off run, so omit "Run now" for it.
+            ...(row.kind === "service" || !onRunNow
+                ? []
+                : [
+                      {
+                          label: "Run now",
+                          icon: Play,
+                          disabled: row.deletedAt != null || startingId != null,
+                          onClick: () => handleRunNow(row),
+                      },
+                  ]),
+            {
+                label: onDelete ? "Edit configuration" : "View configuration",
+                icon: SquarePen,
+                onClick: () => onEdit(row),
+            },
+            ...(onDelete
+                ? [
+                      { divider: true },
+                      {
+                          label: row.deletedAt ? "Delete permanently" : "Delete",
+                          icon: Trash,
+                          danger: true,
+                          disabled: !deletable(row),
+                          title: deletable(row)
+                              ? undefined
+                              : "Defined in the runner's runwisp.toml. Disable it instead, or remove it from the TOML.",
+                          onClick: () => listPromptDelete([row.id]),
+                      },
+                  ]
+                : []),
+        ]}
+        triggerLabel="Actions for {taskRef(row.runnerId, row.displayName)}"
+    />
+{/snippet}
+
+<PageContainer>
+    <PageHeader
+        class="mb-6"
+        title="Tasks & Services"
+        subtitle="Scheduled tasks and always-on services."
+    >
+        {#snippet actions()}
+            {#if onCreate}
+                <Button variant="primary" onclick={onCreate}>
+                    {#snippet icon()}<Plus size={16} />{/snippet}
+                    New task
+                </Button>
+            {/if}
+        {/snippet}
+    </PageHeader>
+
+    <div class="flex flex-col space-y-4">
+        <CrudToolbar
+            selectedCount={selectedRows.length}
+            onClearSelection={() => (selectedRows = [])}
+        >
+            {#snippet filters()}
+                <div class="w-44">
+                    <Select
+                        bind:value={runnerFilter}
+                        options={runnerOptions}
+                        searchable
+                        onsearch={searchRunnerOptions}
+                        placeholder="All runners"
+                    />
+                </div>
+                <FilterBar fields={filterFields} bind:values={filterValues} />
+                {#if removedCount > 0}
+                    <Button
+                        variant={showRemoved ? "primary" : "ghost"}
+                        size="sm"
+                        onclick={() => {
+                            showRemoved = !showRemoved;
+                            selectedRows = [];
+                        }}
+                        title="Tasks their runner's runwisp.toml no longer declares"
+                    >
+                        {#snippet icon()}<Trash2 size={14} />{/snippet}
+                        {showRemoved ? "Back to tasks" : `Removed (${removedCount})`}
+                    </Button>
+                {/if}
+            {/snippet}
+            {#snippet bulkActions()}
+                {#if onRunMany && runnableSelected.length > 0}
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={runningMany}
+                        title={runnableSelected.length < selectedRows.length
+                            ? "Services, disabled and removed tasks are skipped"
+                            : undefined}
+                        onclick={handleRunMany}
+                    >
+                        {#snippet icon()}<Play size={14} />{/snippet} Run {runnableSelected.length}
+                    </Button>
+                {/if}
+                {#if onDelete && deletableSelected.length > 0}
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        title={deletableSelected.length < selectedRows.length
+                            ? "runwisp.toml tasks are skipped: disable them, or remove them from the TOML"
+                            : undefined}
+                        onclick={() =>
+                            listPromptDelete(deletableSelected.map((t: TaskRow) => t.id))}
+                    >
+                        {#snippet icon()}<Trash size={14} />{/snippet} Delete {deletableSelected.length}
+                    </Button>
+                {/if}
+            {/snippet}
+        </CrudToolbar>
+

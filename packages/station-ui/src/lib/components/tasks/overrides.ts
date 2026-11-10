@@ -1,0 +1,100 @@
+import { getContext, setContext } from "svelte";
+import { formatBytes, formatDurationExact } from "@runwisp/ui/utils/format.js";
+
+/**
+ * What the per-field "Overridden" marks of a runwisp.toml task read. Set by
+ * the task detail page; absent (create page, Station tasks) means no marks.
+ */
+export interface TaskOverrides {
+    /** The task comes from runwisp.toml (TaskDTO.source === "toml"). */
+    readonly toml: boolean;
+    /** Override keys (TaskDTO.overriddenFields) currently pinned. */
+    readonly fields: string[];
+    /** The runwisp.toml value behind each pinned key (TaskDTO.tomlValues). */
+    readonly values: Record<string, unknown>;
+    /** Reset the keys to their runwisp.toml value; undefined = read-only. */
+    readonly reset?: (fields: string[]) => Promise<void>;
+}
+
+const KEY = Symbol("task-overrides");
+
+export const setTaskOverrides = (o: TaskOverrides) => setContext(KEY, o);
+export const getTaskOverrides = () => getContext<TaskOverrides | undefined>(KEY);
+
+/**
+ * Human labels for the override keys (the JSON field names the dashboard
+ * PATCHes). An unmapped key renders raw, so a newer server field still shows.
+ */
+export const OVERRIDE_LABELS: Record<string, string> = {
+    group: "Group",
+    description: "Description",
+    distribution: "Distribution",
+    concurrencyLimit: "Concurrency limit",
+    concurrencyBehavior: "Concurrency behavior",
+    maxQueueSize: "Max queue size",
+    restartPolicy: "Restart policy",
+    retryDelay: "Retry delay",
+    retryBackoff: "Retry backoff",
+    maxRetries: "Max retries",
+    timeout: "Timeout",
+    env: "Environment",
+    gracefulStop: "Graceful stop",
+    logMaxSize: "Log max size",
+    logOnFull: "Log overflow policy",
+    priority: "Priority",
+    script: "Script",
+    enabled: "Enabled",
+    inputDefinition: "Input definition",
+    inputValues: "Default input",
+    schedules: "Schedules",
+    instances: "Instances",
+    autostart: "Autostart",
+    restartDelay: "Restart delay",
+    restartBackoff: "Restart backoff",
+    backoffResetAfter: "Backoff reset after",
+    catchUp: "Missed runs",
+    maxCatchUpRuns: "Max catch-up runs",
+    jitter: "Jitter",
+    failures: "Counts as failure",
+};
+
+export const overrideLabel = (key: string) => OVERRIDE_LABELS[key] ?? key;
+
+const MS_FIELDS = new Set([
+    "timeout",
+    "retryDelay",
+    "gracefulStop",
+    "restartDelay",
+    "backoffResetAfter",
+    "jitter",
+]);
+
+/**
+ * Renders a TaskDTO.tomlValues entry for the "runwisp.toml: …" hint under an
+ * overridden field; undefined when the server sent none for the key.
+ */
+export function formatTomlValue(key: string, value: unknown): string | undefined {
+    if (value === undefined) return undefined;
+    if (value === null || value === "") return "not set";
+    if (typeof value === "number") {
+        if (MS_FIELDS.has(key)) return formatDurationExact(value);
+        if (key === "logMaxSize") return formatBytes(value);
+        return String(value);
+    }
+    if (typeof value === "boolean") return value ? "on" : "off";
+    if (typeof value === "string") return value;
+    if (key === "schedules" && Array.isArray(value)) {
+        if (value.length === 0) return "none";
+        return (value as { cron: string; timezone?: string; enabled?: boolean }[])
+            .map(
+                (s) =>
+                    `${s.cron}${s.timezone ? ` (${s.timezone})` : ""}${s.enabled === false ? " paused" : ""}`,
+            )
+            .join(", ");
+    }
+    if (key === "env" && typeof value === "object") {
+        const entries = Object.entries(value as Record<string, string>);
+        return entries.length ? entries.map(([k, v]) => `${k}=${v}`).join(", ") : "none";
+    }
+    return JSON.stringify(value);
+}

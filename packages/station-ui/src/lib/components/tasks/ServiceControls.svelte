@@ -124,3 +124,45 @@
     });
     const actions = $derived((frozen ?? live).filter((a) => allowed.includes(a)));
 
+    const BUTTONS = {
+        start: { label: "Start", icon: Play, variant: "secondary" },
+        restart: { label: "Restart", icon: RotateCw, variant: "secondary" },
+        stop: { label: "Stop", icon: Square, variant: "secondary" },
+    } as const;
+    // Stop with nothing up (a crash loop, a fatal service) only records that it
+    // should stay down; next to Start, a plain "Stop" reads as a contradiction.
+    const idle = $derived(!!status && status.runningInstances === 0);
+    function label(action: ServiceControlAction): string {
+        if (action === "stop" && idle) return noun ? `Keep ${noun} stopped` : "Keep stopped";
+        return noun ? `${BUTTONS[action].label} ${noun}` : BUTTONS[action].label;
+    }
+</script>
+
+{#each actions as action (action)}
+    {@const b = BUTTONS[action]}
+    {@const blocked = action !== "stop" && !!disabledReason}
+    <Button
+        variant={b.variant}
+        {size}
+        onclick={() => (action === "start" ? control("start") : ask(action))}
+        loading={inFlight === action}
+        disabled={!!inFlight || blocked}
+        title={blocked ? disabledReason : undefined}
+    >
+        {#snippet icon()}
+            <b.icon size={size === "sm" ? 14 : 16} strokeWidth={2} />
+        {/snippet}
+        {label(action)}
+    </Button>
+{/each}
+
+<AlertDialog
+    bind:open={confirmOpen}
+    title={confirmAction === "stop" ? `Stop ${name}?` : `Restart ${name}?`}
+    description={confirmAction === "stop"
+        ? "Every instance stops, and the service stays down until you start it again."
+        : "Every instance stops and starts again, each as a new run. Work in progress is interrupted."}
+    confirmLabel={confirmAction === "stop" ? "Stop" : "Restart"}
+    confirmVariant={confirmAction === "stop" ? "danger" : "primary"}
+    onConfirm={() => control(confirmAction)}
+/>

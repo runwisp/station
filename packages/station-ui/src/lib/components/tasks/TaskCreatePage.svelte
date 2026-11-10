@@ -214,3 +214,91 @@
     }
 </script>
 
+<PageContainer class="space-y-8">
+    <EntityDetailHeader
+        title="New task"
+        breadcrumbItems={[{ label: "Tasks & Services", href: "/tasks" }, { label: "New task" }]}
+        icon={ListTodo}
+        meta={missing ? [{ label: missing, icon: Info }] : []}
+        primaryAction={{
+            label: runnerIds.length > 1 ? `Create on ${runnerIds.length} runners` : "Create task",
+            onClick: handleCreate,
+            loading: isSaving,
+            disabled: !isValid,
+            title: !name.trim()
+                ? "Enter a task name first"
+                : !hasRunner
+                  ? "Pick a runner first"
+                  : undefined,
+        }}
+    />
+
+    <!-- One page, in the order a task is thought about: what and where
+         (Definition), when (Schedule), then the rarely touched knobs folded away. -->
+    <TaskDefinition
+        bind:name
+        bind:group
+        bind:description
+        bind:runnerIds
+        bind:kind
+        bind:distribution
+        editableRunner
+        runners={shownRunners}
+        {onSearchRunners}
+        bind:script
+    />
+
+    {#if !isService}
+        <TaskScheduling bind:schedules bind:catchUp bind:maxCatchUpRuns bind:jitter />
+    {/if}
+
+    <details class="group max-w-4xl">
+        <summary
+            class="text-on-surface-muted hover:text-on-surface flex cursor-pointer list-none items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+        >
+            <ChevronRight size={16} class="transition-transform group-open:rotate-90" />
+            More settings
+            <span class="text-on-surface-faint text-xs font-normal tracking-normal normal-case">
+                {isService ? "Instances, restarts" : "Concurrency, retries"}, environment, logs,
+                retention
+            </span>
+        </summary>
+        <div class="mt-6">
+            <TaskRuntime
+                {kind}
+                bind:concurrencyLimit
+                bind:timeout
+                bind:concurrencyBehavior
+                bind:maxQueueSize
+                bind:restartPolicy
+                bind:maxRetries
+                bind:retryDelay
+                bind:retryBackoff
+                bind:env
+                bind:gracefulStop
+                bind:logMaxSize
+                bind:logOnFull
+                bind:logStorage
+                bind:failures
+                bind:instances
+                bind:autostart
+                bind:restartDelay
+                bind:restartBackoff
+                bind:backoffResetAfter
+                bind:retentionInterval
+                bind:retentionRuns
+            />
+        </div>
+    </details>
+</PageContainer>
+
+<AlertDialog
+    bind:open={editController.leaveGuardModalOpen}
+    title="Leave without creating the task?"
+    description="What you've entered so far will be lost."
+    confirmLabel="Leave"
+    cancelLabel="Stay"
+    confirmVariant="danger"
+    onConfirm={() => editController.confirmLeaveNavigation()}
+    onCancel={() => editController.cancelLeaveNavigation()}
+/>

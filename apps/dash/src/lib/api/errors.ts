@@ -62,6 +62,19 @@ export class NetworkError extends Error {
     }
 }
 
+// errorMessage extracts a user-facing string from a thrown error, falling
+// back to a friendly default for non-ApiError values. A 422 names the first
+// field that failed, since "Validation failed" alone says nothing.
+export function errorMessage(err: unknown, fallback = "An unexpected error occurred."): string {
+    if (err instanceof NetworkError) return err.message;
+    if (!(err instanceof ApiError) || !err.detail) return fallback;
+    const field = err.fieldErrors[0];
+    if (!field?.message) return err.detail;
+    const where = field.location?.replace(/^body\./, "");
+    const detail = err.detail.replace(/\.$/, "");
+    return where ? `${detail}: ${where} ${field.message}.` : `${detail}: ${field.message}.`;
+}
+
 // toastError reports a failed action or page load: "<message> <why>", unless
 // the client interceptor already toasted it (401/403, 5xx, unreachable
 // server). Use this instead of toast.error(errorMessage(err)).

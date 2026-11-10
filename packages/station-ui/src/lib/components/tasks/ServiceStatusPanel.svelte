@@ -113,3 +113,82 @@
             </div>
         {/if}
 
+        <div>
+            <h3
+                class="text-on-surface-faint mb-2 text-[11px] font-medium tracking-wider uppercase"
+                title="Reported {formatFullDateTime(status.reportedAt)}"
+            >
+                Instances
+            </h3>
+            <div
+                class="border-outline bg-surface-raised divide-outline-faint divide-y overflow-hidden rounded-md border"
+            >
+                <!-- Keyed by position: two daemons can share a label (same
+                     host or NAT address), and a duplicate key crashes the page. -->
+                {#each status.instances as inst, n (n)}
+                    {@const style = instanceStyles[inst.state]}
+                    {@const href = inst.runId && runHref ? runHref(inst.runId) : undefined}
+                    {@const facts = instanceFacts(inst)}
+                    <svelte:element
+                        this={href ? "a" : "div"}
+                        {href}
+                        class={[
+                            "flex items-center gap-3 px-4 py-3",
+                            href && "hover:bg-surface-sunken/60 group transition-colors",
+                        ]}
+                    >
+                        <span
+                            class={[
+                                "h-2.5 w-2.5 shrink-0 rounded-full transition-colors duration-300",
+                                style.dot,
+                            ]}
+                        ></span>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm">
+                                <span class="text-on-surface font-medium"
+                                    >Instance {inst.index + 1}</span
+                                >
+                                <span class="text-on-surface-faint" aria-hidden="true">·</span>
+                                <span
+                                    class={[
+                                        "capitalize transition-colors duration-300",
+                                        style.text,
+                                    ]}>{inst.state}</span
+                                >
+                            </p>
+                            {#if facts.length}
+                                <p
+                                    class="text-on-surface-muted mt-0.5 truncate text-xs tabular-nums"
+                                >
+                                    {#each facts as fact, i (i)}
+                                        {#if i > 0}<span
+                                                class="text-on-surface-faint mx-1"
+                                                aria-hidden="true">·</span
+                                            >{/if}
+                                        <span class={fact.tone}>{fact.text}</span>
+                                    {/each}
+                                </p>
+                            {/if}
+                        </div>
+                        {#if href}
+                            <span
+                                class="text-primary inline-flex shrink-0 items-center gap-1 text-sm font-medium whitespace-nowrap group-hover:underline"
+                            >
+                                {inst.state === "running" ? "Live output" : "Last run"}
+                                <ArrowRight size={14} />
+                            </span>
+                        {/if}
+                    </svelte:element>
+                {:else}
+                    <div class="text-on-surface-faint px-6 py-6 text-center text-sm">
+                        No instances running.
+                    </div>
+                {/each}
+            </div>
+        </div>
+    </section>
+{:else if !runnerOffline}
+    <p class="text-on-surface-faint text-sm">
+        No status from the runner yet. Its instances show here once the service reports.
+    </p>
+{/if}

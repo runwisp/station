@@ -172,3 +172,179 @@
     // Duration) key off it.
     const trashView = $derived(filterValues.deleted === "true");
 
+    // Column set: Time | (Task, as runner/task, in org-wide mode) | Status | Trigger |
+    // then Duration + Exit code, or Exit code + Deleted in the trash view.
+    // Only Task (org-wide) claims the spare width; otherwise the auto-layout grid spreads it across
+    // these short columns in proportion to their content, so none wraps and
+    // Time doesn't swallow the row.
+    const wideColumns = $derived([
+        { key: "startedAt", label: "Time", sortable: true, render: startedAtCell },
+        ...(scope
+            ? [
+                  // width 100% + a zero-width cell body (taskCell): the column
+                  // takes the spare width and a long name truncates instead
+                  // of stretching the table past its container.
+                  { key: "taskId", label: "Task", width: "100%", render: taskCell },
+              ]
+            : []),
+        { key: "status", label: "Status", render: statusCell },
+        { key: "trigger", label: "Trigger", render: triggerCell },
+        ...(trashView
+            ? [
+                  {
+                      key: "exitCode",
+                      label: "Exit code",
+                      align: "right" as const,
+                      render: exitCodeCell,
+                  },
+                  {
+                      key: "deletedAt",
+                      label: "Deleted",
+                      align: "right" as const,
+                      render: deletedAtCell,
+                  },
+              ]
+            : [
+                  {
+                      key: "duration",
+                      label: "Duration",
+                      sortable: true,
+                      align: "right" as const,
+                      render: durationCell,
+                  },
+                  {
+                      key: "exitCode",
+                      label: "Exit code",
+                      align: "right" as const,
+                      render: exitCodeCell,
+                  },
+              ]),
+    ]);
+
+    // Phones keep Time, Task (org-wide) and Status.
+    const columns = $derived(
+        wide.current
+            ? wideColumns
+            : wideColumns.filter((c) => ["startedAt", "taskId", "status"].includes(c.key)),
+    );
+
+    function parseExitCode(value: string): number | undefined {
+        if (value.trim() === "") return undefined;
+        const parsed = Number.parseInt(value, 10);
+        return Number.isNaN(parsed) ? undefined : parsed;
+    }
+
+    // Map the FilterBar values + sort + page into the typed query the host
+    // forwards to the API and mirrors to the URL.
+    const query = $derived<RunQuery>({
+        pageSize,
+        sortKey,
+        sortDirection,
+        status: isBlank(filterValues.status)
+            ? undefined
+            : (filterValues.status as TaskRun["status"]),
+        trigger: isBlank(filterValues.trigger)
+            ? undefined
+            : (filterValues.trigger as TaskRun["trigger"]),
+        taskId: taskFilter || undefined,
+        runnerId: runnerFilter || undefined,
+        exitCode: parseExitCode(filterValues.exitCode ?? ""),
+        dateFrom: filterValues.startedAtFrom || undefined,
+        dateTo: filterValues.startedAtTo || undefined,
+        deleted: trashView || undefined,
+    });
+    $effect(() => {
+        onQueryChange?.(query);
+    });
+
+    // Excludes "deleted" itself: in the trash view that key is always
+    // "active" (it's the toggle), which would otherwise make an
+    // always-empty trash look like an over-filtered one.
+    const hasActiveFilters = $derived(
+        !!taskFilter ||
+            !!runnerFilter ||
+            filterFields
+                .filter((f) => f.key !== "deleted")
+                .some((f) =>
+                    f.type === "daterange"
+                        ? !isBlank(filterValues.startedAtFrom) || !isBlank(filterValues.startedAtTo)
+                        : !isBlank(filterValues[f.key]),
+                ),
+    );
+
+    function clearFilters() {
+        for (const k of Object.keys(filterValues)) filterValues[k] = "";
+        taskFilter = "";
+        runnerFilter = "";
+    }
+
+    // A selection belongs to the page and view it was made on.
+    $effect(() => {
+        void [JSON.stringify(filterValues), taskFilter, runnerFilter, pages.after];
+        selectedRows = [];
+    });
+</script>
+
+{#snippet startedAtCell(row: TaskRun)}
+    {@const href = trashView ? undefined : runHref(row)}
+    <div class="flex min-w-0 flex-col gap-0.5">
+        <!-- A real link, so keyboard, middle-click and "open in new tab" work;
+             stopPropagation keeps the row's own click from navigating twice. -->
+        {#if href}
+            <a
+                {href}
+                class="text-on-surface text-sm whitespace-nowrap hover:underline"
+                title={wide.current ? undefined : formatFullDateTime(row.startedAt)}
+                onclick={(e) => e.stopPropagation()}
+                >{formatRelativeTime(row.startedAt, clock.now)}</a
+            >
+        {:else}
+            <span class="text-on-surface text-sm whitespace-nowrap"
+                >{formatRelativeTime(row.startedAt, clock.now)}</span
+            >
+        {/if}
+        {#if wide.current}
+            <span class="text-on-surface-faint text-xs whitespace-nowrap tabular-nums">
+                {formatFullDateTime(row.startedAt)}
+            </span>
+        {/if}
+    </div>
+{/snippet}
+
+{#snippet statusCell(row: TaskRun)}
+    {@const cfg = RUN_STATUS[row.status]}
+    <!-- Dot + label, the same shape as the overview and Tasks list. The
+         org-wide table on a phone keeps only the dot. -->
+    {@const dotOnly = !wide.current && !!scope}
+    <span
+        class="inline-flex items-center gap-2 text-sm whitespace-nowrap"
+        title={dotOnly ? cfg.label : undefined}
+    >
+        <span
+            class="h-2 w-2 shrink-0 rounded-full {cfg.dotColor} {cfg.loading
+                ? 'animate-pulse'
+                : ''}"
+        ></span>
+        <span class={[cfg.textColor, dotOnly && "sr-only"]}>{cfg.label}</span>
+    </span>
+{/snippet}
+
+{#snippet triggerCell(row: TaskRun)}
+    {@const info = TRIGGER_DISPLAY[row.trigger]}
+    <span class="text-on-surface-muted inline-flex items-center gap-1.5 text-xs whitespace-nowrap">
+        <info.icon size={13} class="shrink-0" />
+        {triggerLabel(row)}
+    </span>
+{/snippet}
+
+{#snippet durationCell(row: TaskRun)}
+    {#if row.status !== "pending" && row.status !== "skip"}
+        <span class="text-on-surface-muted inline-flex items-center gap-1 font-mono text-xs">
+            <Timer size={12} />
+            {formatDuration(row.duration)}
+        </span>
+    {:else}
+        <span class="text-on-surface-faint text-xs">&mdash;</span>
+    {/if}
+{/snippet}
+

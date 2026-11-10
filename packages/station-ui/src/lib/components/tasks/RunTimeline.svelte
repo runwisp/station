@@ -213,3 +213,50 @@
     }
 </script>
 
+{#if loading}
+    <div class="text-on-surface-faint py-6 text-center text-sm">Loading timeline…</div>
+{:else if events.length === 0}
+    <div class="text-on-surface-faint py-6 text-center text-sm">
+        Nothing has happened to this run yet.
+    </div>
+{:else}
+    <ol class="relative ml-1">
+        {#each ordered as event, i (event.id)}
+            {@const d = displayFor(event.kind)}
+            {@const detailText = describe(event.kind, event.detail)}
+            {@const after = gap(i)}
+            <li class="relative flex gap-3 pb-5 last:pb-0">
+                {#if i < ordered.length - 1}
+                    <span
+                        class="bg-outline-faint absolute top-7 left-[13px] h-[calc(100%-1.25rem)] w-px"
+                        aria-hidden="true"
+                    ></span>
+                {/if}
+                <span
+                    class="z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full {TONE_DOT[
+                        toneFor(event.kind, event.detail)
+                    ]}"
+                >
+                    <d.icon size={14} />
+                </span>
+                <div class="min-w-0 flex-1 pt-0.5">
+                    <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+                        <span class="text-on-surface text-sm font-medium">{d.label}</span>
+                        <span
+                            class="text-on-surface-faint font-mono text-xs tabular-nums"
+                            title={formatFullDateTime(new Date(event.ts))}
+                        >
+                            {#if after}<span class="text-on-surface-muted mr-2">{after}</span>{/if}
+                            {formatClockTime(new Date(event.ts))}
+                        </span>
+                    </div>
+                    {#if detailText}
+                        <p class="text-on-surface-muted mt-0.5 text-xs break-words">
+                            {detailText}
+                        </p>
+                    {/if}
+                </div>
+            </li>
+        {/each}
+    </ol>
+{/if}
