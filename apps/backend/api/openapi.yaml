@@ -5148,3 +5148,314 @@ paths:
     patch:
       operationId: orgs-update
       parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrgInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateOrgOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Update organization
+      tags:
+        - orgs
+  /api/v1/orgs/{orgId}/api-tokens:
+    get:
+      operationId: api-tokens-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListAPITokensOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List API tokens
+      tags:
+        - api-tokens
+    post:
+      description: "Returns the plaintext token *once*. Send it as `Authorization: Bearer rwapi_...`. Permissions are fixed at creation and must be a subset of the caller's own."
+      operationId: api-tokens-create
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAPITokenInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateAPITokenOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Create an API token
+      tags:
+        - api-tokens
+  /api/v1/orgs/{orgId}/api-tokens/{tokenId}:
+    delete:
+      operationId: api-tokens-revoke
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: tokenId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Revoke an API token
+      tags:
+        - api-tokens
+  /api/v1/orgs/{orgId}/audit-events:
+    get:
+      description: "Who changed what in the organization, newest first: tasks and their schedules, runners, members, roles, API tokens, notifiers, notification routes, settings, manual runs and stops. Events are kept for the configured retention (RUNWISP_AUDIT_RETENTION). Needs a license: without one nothing is recorded and this returns 403."
+      operationId: audit-events-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: nextCursor of the previous page; empty for the newest events
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; empty for the newest events
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: only events by this user id
+          explode: false
+          in: query
+          name: actor
+          schema:
+            description: only events by this user id
+            type: string
+        - description: only actions starting with this prefix, e.g. 'task.' or 'member.update'
+          explode: false
+          in: query
+          name: action
+          schema:
+            description: only actions starting with this prefix, e.g. 'task.' or 'member.update'
+            type: string
+        - description: only events on this kind of target (task, runner, member, ...)
+          explode: false
+          in: query
+          name: targetKind
+          schema:
+            description: only events on this kind of target (task, runner, member, ...)
+            type: string
+        - description: only events on this target id
+          explode: false
+          in: query
+          name: targetId
+          schema:
+            description: only events on this target id
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List the audit log
+      tags:
+        - audit
+  /api/v1/orgs/{orgId}/audit-events/export:
+    get:
+      description: Every event matching the filters, newest first, as CSV (one header row, details as JSON).
+      operationId: audit-events-export
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: only events by this user id
+          explode: false
+          in: query
+          name: actor
+          schema:
+            description: only events by this user id
+            type: string
+        - description: only actions starting with this prefix, e.g. 'task.' or 'member.update'
+          explode: false
+          in: query
+          name: action
+          schema:
+            description: only actions starting with this prefix, e.g. 'task.' or 'member.update'
+            type: string
+        - description: only events on this kind of target (task, runner, member, ...)
+          explode: false
+          in: query
+          name: targetKind
+          schema:
+            description: only events on this kind of target (task, runner, member, ...)
+            type: string
+        - description: only events on this target id
+          explode: false
+          in: query
+          name: targetId
+          schema:
+            description: only events on this target id
+            type: string
+      responses:
+        "200":
+          content:
+            text/csv:
+              schema:
+                type: string
+          description: CSV
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Export the audit log as CSV
+      tags:
+        - audit
+  /api/v1/orgs/{orgId}/leave:
+    post:
+      description: Remove the signed-in user's own membership. The org's last owner can't leave.
+      operationId: orgs-leave
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Leave organization
+      tags:
+        - orgs
+  /api/v1/orgs/{orgId}/members:
+    get:
+      operationId: members-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+        - description: substring of the member's or the invite's name or email, any case
+          explode: false

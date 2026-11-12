@@ -216,3 +216,133 @@
         ),
     );
 
+    // The service's live state, for the header chip and its controls.
+    let serviceInFlight = $state<ServiceControlAction | null>(null);
+
+    // Tab visibility follows the *edited* kind, not the saved one: flipping the
+    // Task/Service switch hides Scheduling immediately, before a save.
+    const isServiceForm = $derived(pageState.form.kind === "service");
+
+    // A service has no schedules; don't strand the user on a vanishing tab.
+    // Live likewise, when the page moves to (or a ?tab= link opens) a task
+    // that isn't long-running.
+    $effect(() => {
+        if (isServiceForm && activeEditTab === "scheduling") activeEditTab = "definition";
+        if (activeEditTab === "live" && !(isLongRunning && !isService)) activeEditTab = "history";
+    });
+
+    // Ticks "Last run" and "Next run" without a refetch.
+    const clock = new TickingNow(1000);
+    $effect(() => clock.start());
+
+    // "Last run": when the task's newest run started (the route fills
+    // lastRunAt), so a run that is only queued doesn't count.
+    const lastRunText = $derived(
+        task.lastRunAt ? formatRelativeTime(task.lastRunAt, clock.now) : "",
+    );
+
+    // Next scheduled fire, for the header and the empty Runs tab.
+    const nextRun = $derived(nextScheduledRun(schedules, task));
+    const nextRunText = $derived(
+        task.enabled && nextRun ? formatRelativeTime(nextRun.at, clock.now) : "",
+    );
+    const nextRunClock = $derived(nextRun ? zonedClock(nextRun.at, nextRun.zone) : "");
+
+    const currentTask = $derived({ ...task, ...pageState.form });
+    // Against the saved baseline (it holds the schedules too), so the tab's
+    // dot agrees with "Save changes" and survives a reload that kept the edits.
+    const isSchedulesDirty = $derived.by(() => {
+        if (!pageState.baselineSnapshot) return false;
+        const saved = JSON.parse(pageState.baselineSnapshot).schedules;
+        return createTaskSchedulesSnapshot(schedules) !== saved;
+    });
+
+    // Runs per loaded task, not per schedule edit (hence untrack).
+    $effect(() => {
+        if (!task.id) return;
+        untrack(() => {
+            if (schedules.some((s: TaskSchedule) => s.nextRunAt instanceof Date)) {
+                schedules = normalizeTaskSchedules(schedules);
+            }
+            pageState.loadEntity(task, task.id);
+        });
+    });
+
+    $effect(() => {
+        if (!readonly) pageState.$effect_persistDraft();
+    });
+
+    onMount(() => (readonly ? undefined : pageState.attachNavigationProtection()));
+
+    function handleWindowKeydown(event: KeyboardEvent) {
+        if (!readonly) pageState.handleWindowKeydown(event, handleSave);
+    }
+
+    async function handleSave(): Promise<boolean> {
+        if (!onSave || readonly) return false;
+        // A failure throws through to pageState, which toasts it once.
+        return pageState.handleSave(async () => {
+            // A service can't have schedules, and its Scheduling tab is hidden,
+            // so the ones left from its task days go instead of failing the save.
+            await onSave?.({ ...currentTask, taskSchedules: isServiceForm ? [] : schedules });
+            return { success: true };
+        });
+    }
+
+    let isRunningTask = $state(false);
+
+    // Run now on an offline runner only queues the run; say so before, not after.
+    let offlineConfirmOpen = $state(false);
+    const runner = $derived(runners.find((r: TaskRunner) => r.id === task.runnerId));
+    const runnerOffline = $derived(runner?.online === false);
+    const serviceState = $derived(
+        serviceListState(serviceStatusAvailable ? serviceStatus : null, runnerOffline),
+    );
+
+    function requestRunNow() {
+        if (runnerOffline) offlineConfirmOpen = true;
+        else void handleRunNow();
+    }
+
+    async function handleRunNow() {
+        if (isRunningTask) return;
+        isRunningTask = true;
+        try {
+            // Run now dispatches the saved task, so save pending edits first;
+            // otherwise the user runs the old script without noticing.
+            if (canSave && pageState.hasUnsavedChanges && !(await handleSave())) return;
+            // No success toast: onRunNow opens the new run's page.
+            await onRunNow?.(task);
+        } catch (err) {
+            if (!alreadyReported(err))
+                toast.error(extractErrorMessage(err, "Failed to start the run"));
+        } finally {
+            isRunningTask = false;
+        }
+    }
+</script>
+
+<svelte:window onkeydown={handleWindowKeydown} />
+
+<PageContainer class="space-y-5">
+    <TaskDetailHeader
+        {task}
+        serviceStatus={serviceStatusAvailable ? serviceStatus : null}
+        {serviceState}
+        {lastRunText}
+        {nextRunText}
+        {nextRunClock}
+        dirty={canSave && pageState.hasUnsavedChanges}
+        saving={pageState.isSaving}
+        onSave={() => void handleSave()}
+        onRunNow={onRunNow ? requestRunNow : undefined}
+        runningNow={isRunningTask}
+        {onSetEnabled}
+        {onDelete}
+        {onServiceControl}
+        {serviceControlActions}
+        {onRefreshServiceStatus}
+        {runner}
+        bind:serviceInFlight
+    />
+

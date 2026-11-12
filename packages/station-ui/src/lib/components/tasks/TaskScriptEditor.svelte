@@ -260,3 +260,127 @@
         />
     </div>
 
+    {#if parseError}
+        <Alert variant="warning" title="This task JSON is not supported by the editor">
+            <div class="space-y-2">
+                <div>{parseError}</div>
+                <div class="text-on-surface-muted">
+                    The editor will not overwrite it until you start fresh.
+                </div>
+            </div>
+            {#snippet actions()}
+                <Button variant="primary" size="sm" onclick={resetToDefault} disabled={readonly}>
+                    Start fresh
+                </Button>
+            {/snippet}
+        </Alert>
+    {/if}
+
+    <div class="border-outline bg-surface-raised rounded-md border p-4 shadow-sm">
+        <!-- Not the shared Tabs: a greyed-out type here stays hoverable and
+             clickable, so it can say why it's off (tooltip, then a dialog). -->
+        <div
+            class="border-outline bg-surface-sunken flex flex-wrap gap-1 rounded-[4px] border p-1"
+            role="radiogroup"
+            aria-label="Execution type"
+        >
+            {#each TYPES as t (t.id)}
+                {@const Icon = t.icon}
+                {@const active = draft.type === t.id}
+                {@const reason = unavailableReason(t.id)}
+                {#snippet typeButton()}
+                    <button
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        aria-disabled={reason ? true : undefined}
+                        class={[
+                            "inline-flex items-center justify-center gap-2 rounded-[3px] px-4 py-2.5 font-mono text-sm",
+                            active
+                                ? "bg-primary-soft text-primary-soft-text"
+                                : "text-on-surface-muted",
+                            reason ? "cursor-help opacity-50" : !active && "hover:text-primary",
+                        ]}
+                        onclick={() => setExecutionType(t.id)}
+                    >
+                        <Icon size={16} class={active ? "text-primary" : "text-on-surface-faint"} />
+                        <span>{t.label}</span>
+                    </button>
+                {/snippet}
+                {#if reason}
+                    <Tooltip content={reason} wide>{@render typeButton()}</Tooltip>
+                {:else}
+                    {@render typeButton()}
+                {/if}
+            {/each}
+        </div>
+
+        {#if disabledReason}
+            <div
+                class="border-warning-soft-border bg-warning-soft text-warning-soft-text mt-3 rounded-md border px-3 py-2 text-sm"
+            >
+                {disabledReason}
+            </div>
+        {/if}
+
+        <div class="mt-4">
+            {#if draft.type === "container"}
+                <ExecutionContainerComponent bind:execution={draft} {readonly} />
+            {:else if draft.type === "shell"}
+                <ExecutionShell
+                    bind:execution={draft}
+                    {readonly}
+                    onSwitchToContainer={recommendContainer ? switchToContainer : undefined}
+                />
+            {:else if draft.type === "http"}
+                <ExecutionHttp bind:execution={draft} {readonly} />
+            {:else if draft.type === "compose"}
+                <ExecutionCompose bind:execution={draft} {readonly} />
+            {/if}
+        </div>
+    </div>
+
+    {#if jsonPreviewOpen}
+        <div class="space-y-2">
+            <div class="flex items-center justify-between gap-3">
+                <div class="text-on-surface text-sm font-medium">Output JSON</div>
+                <button
+                    type="button"
+                    class="border-outline bg-surface-raised text-on-surface hover:bg-surface-sunken rounded-md border px-2 py-1 text-xs font-medium shadow-sm"
+                    onclick={() => (jsonPreviewOpen = false)}
+                >
+                    Hide
+                </button>
+            </div>
+            <CodeEditor value={value ?? ""} language="json" readonly rows={10} />
+        </div>
+    {/if}
+</div>
+
+<AlertDialog
+    bind:open={discardOpen}
+    title="Replace the current script?"
+    description="This swaps your edits for a fresh default. Unsaved changes to the script are lost."
+    confirmLabel="Replace"
+    onConfirm={() => pendingApply?.()}
+/>
+
+<Modal
+    open={explained !== null}
+    title={`${explained?.label ?? ""} isn't available`}
+    size="sm"
+    onClose={() => (explained = null)}
+>
+    <div class="text-on-surface-muted space-y-2 text-sm">
+        <p>{explainedReason}</p>
+        {#if explained && executionAvailability[explained.id]?.disabled}
+            <p>
+                A runner reports what it can run each time it connects. Fix this on the runner's
+                host, then restart its daemon to offer {explained.label} here.
+            </p>
+        {/if}
+    </div>
+    {#snippet footer()}
+        <Button variant="primary" onclick={() => (explained = null)}>OK</Button>
+    {/snippet}
+</Modal>

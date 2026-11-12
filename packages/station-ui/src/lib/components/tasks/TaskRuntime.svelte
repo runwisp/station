@@ -171,3 +171,121 @@
         </Card>
     </section>
 
+    <!-- Logging: output limits and the shutdown window. -->
+    <section class="space-y-4">
+        <h3
+            class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+        >
+            <ScrollText size={16} /> Logging &amp; Shutdown
+        </h3>
+        <Card>
+            <div class="grid grid-cols-1 gap-6 p-6 sm:grid-cols-2">
+                <Overridable field="logMaxSize">
+                    <UnitInput
+                        label="Log size cap"
+                        bind:value={logMaxSize}
+                        units={byteUnits}
+                        defaultUnit={KiB ** 2}
+                        placeholder="Default (100 MB)"
+                        hint="Max log size per run."
+                    />
+                </Overridable>
+                <Overridable field="logOnFull">
+                    <Select
+                        label="On log overflow"
+                        bind:value={logOnFull}
+                        placeholder="Drop old (default)"
+                        options={[
+                            {
+                                value: "drop_new",
+                                label: "Drop new",
+                                icon: Ban,
+                                description: "Discard new log lines once the cap is hit.",
+                            },
+                            {
+                                value: "drop_old",
+                                label: "Drop old",
+                                icon: Archive,
+                                description: "Evict oldest lines to make room.",
+                            },
+                            {
+                                value: "kill",
+                                label: "Kill task",
+                                icon: ShieldAlert,
+                                description: "Terminate the run when the cap is hit.",
+                            },
+                        ]}
+                        hint="What to do when the log cap is reached."
+                    />
+                </Overridable>
+                <Select
+                    label="Log storage"
+                    bind:value={logStorage}
+                    options={[
+                        {
+                            value: "inherit",
+                            label: "Organization default",
+                            description: "Follow the organization's log storage setting.",
+                        },
+                        {
+                            value: "archive",
+                            label: "Upload when finished",
+                            description: "The runner uploads the log once the run ends.",
+                        },
+                        {
+                            value: "stream",
+                            label: "Upload while running",
+                            description:
+                                "The runner also uploads new output every few seconds, so the log survives losing the runner.",
+                        },
+                        {
+                            value: "runner",
+                            label: "Keep on runner",
+                            description:
+                                "Nothing is uploaded; logs are read from the runner while it is online.",
+                        },
+                    ]}
+                    hint="Where this task's logs are kept."
+                />
+                <Overridable field="gracefulStop">
+                    <DurationInput
+                        label="Graceful stop"
+                        bind:value={gracefulStop}
+                        placeholder="Default (5s)"
+                        hint="Time a stopping run gets after SIGTERM before SIGKILL."
+                    />
+                </Overridable>
+            </div>
+        </Card>
+    </section>
+
+    <!-- Retention: how long run history is kept. -->
+    <section class="space-y-4">
+        <h3
+            class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+        >
+            <Archive size={16} /> Retention
+        </h3>
+        <Card>
+            <div class="space-y-4 p-6">
+                <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                    <UnitInput
+                        label="Keep for"
+                        bind:value={retentionInterval}
+                        units={ageUnits}
+                        defaultUnit={24 * HOUR}
+                        placeholder="No age limit"
+                    />
+                    <Input
+                        type="number"
+                        min="0"
+                        label="Max runs"
+                        bind:value={retentionRuns}
+                        placeholder={retentionInterval ? "No count limit" : "Organization default"}
+                    />
+                </div>
+                <p class="text-on-surface-muted text-sm">{retentionSummary}</p>
+            </div>
+        </Card>
+    </section>
+</div>
