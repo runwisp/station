@@ -135,3 +135,88 @@ test("run story", () => {
     assert(runNeverStarted(run({ status: "skip", hasStarted: false })), "skip loads no log");
     assert(!runNeverStarted(run({ status: "err", exitCode: 1 })), "a failure loads its log");
 
+    // Services never offer Rerun.
+    assert(!story({ status: "err" }, { service: true }).rerun, "service rerun");
+
+    // Every status x reason x started: a headline, no raw reason code, no 0s
+    // clock for a run that never ran.
+    const reasons = [
+        "",
+        "queue-limit",
+        "concurrency-limit",
+        "connection-lost",
+        "manual-stop",
+        "timeout",
+        "abandoned",
+        "dispatch-timeout",
+        "rejected",
+        "superseded",
+        "task-disabled",
+        "start-failed",
+        "crashed",
+        "log-overflow",
+        "unhealthy",
+        "daemon-stopped",
+        "missed",
+        "dst-skipped",
+        "brand-new",
+    ];
+    for (const status of STATION_RUN_STATUSES)
+        for (const endReason of reasons)
+            for (const hasStarted of [true, false]) {
+                const s = story({ status, endReason, hasStarted });
+                const label = `${status}/${endReason}/${hasStarted}`;
+                assert(!!s.headline, `${label}: headline`);
+                assert(
+                    !s.why || !s.why.includes(endReason) || endReason === "",
+                    `${label}: raw reason in "${s.why}"`,
+                );
+                if (!hasStarted)
+                    assert(s.clock !== "run", `${label}: run clock on a run that never ran`);
+                if (!s.clock)
+                    assert(
+                        !/ (after|in|for)$/.test(s.headline),
+                        `${label}: dangling "${s.headline}"`,
+                    );
+            }
+
+    // Context
+    const ok = (n: number, d = 40_000) => run({ taskCounter: n, id: `c${n}`, duration: d });
+    const bad = (n: number) => run({ taskCounter: n, id: `c${n}`, status: "err", exitCode: 1 });
+    let ctx = runContext(bad(10), [ok(7), ok(8), ok(9), bad(10), ok(11)]);
+    assert(ctx.prev?.taskCounter === 9 && ctx.next?.taskCounter === 11, "neighbours");
+    assert(ctx.streak === "First failure after 3+ successes", `first failure: ${ctx.streak}`);
+    assert(ctx.newer?.label === "#11 succeeded", `newer: ${ctx.newer?.label}`);
+    assert(ctx.usualMs === 40_000, "usual");
+    assert(runContext(bad(10), [bad(11)]).newer === null, "a later failure isn't news");
+    const lostRun = run({
+        taskCounter: 9,
+        id: "c9",
+        status: "crashed",
+        endReason: "connection-lost",
+    });
+    assert(
+        runContext(bad(10), [bad(8), lostRun], true).streak === "2nd failure in a row",
+        "lost contact isn't a failure",
+    );
+    ctx = runContext(bad(10), [ok(7), bad(8), bad(9)], true);
+    assert(ctx.streak === "3rd failure in a row", `streak: ${ctx.streak}`);
+    ctx = runContext(ok(10), [ok(7), bad(8), bad(9)], true);
+    assert(ctx.streak === "Back to normal after 2 failures", `recovered: ${ctx.streak}`);
+    ctx = runContext(ok(10), [ok(9)]);
+    assert(ctx.streak === null && ctx.usualMs === null, "too little history says nothing");
+    assert(runContext(bad(10), [bad(9)], false, true).streak === null, "no streaks for services");
+    assert(slowerThanUsual(90_000, 40_000) && !slowerThanUsual(45_000, 40_000), "slower");
+    assert(!slowerThanUsual(4_000, 1_000), "a few seconds is never slow");
+
+    assert(
+        runTitleMark({ status: "crashed", endReason: "connection-lost" }) === "?",
+        "lost-contact mark",
+    );
+    assert(runTitleMark({ status: "err", isFailure: false }) === "✓", "forgiven mark");
+    assert(
+        story({ status: "crashed", exitCode: -2, endReason: "crashed" }).headline ===
+            "Crashed after",
+        "crash headline",
+    );
+});
