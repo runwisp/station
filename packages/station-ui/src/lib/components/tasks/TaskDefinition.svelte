@@ -361,3 +361,107 @@
                         </p>
                     {/if}
 
+                    {#if !isService}
+                        <Overridable field="distribution">
+                            <div class="space-y-3">
+                                <div
+                                    class="text-on-surface flex items-center gap-2 text-sm font-medium"
+                                >
+                                    <ArrowLeftRight size={15} /> Distribution
+                                </div>
+                                <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                    {#each distributions as option (option.value)}
+                                        {@const Icon = option.icon}
+                                        {@const active = distribution === option.value}
+                                        <button
+                                            type="button"
+                                            class={[
+                                                "hover:border-primary relative flex flex-col gap-2 rounded-md border p-4 text-left transition-all",
+                                                active
+                                                    ? "border-primary bg-primary-soft ring-primary ring-1"
+                                                    : "border-outline bg-surface-raised",
+                                            ]}
+                                            onclick={() => (distribution = option.value)}
+                                        >
+                                            <div
+                                                class={[
+                                                    "text-primary flex h-8 w-8 items-center justify-center rounded-full",
+                                                    active
+                                                        ? "bg-surface-raised"
+                                                        : "bg-surface-sunken",
+                                                ]}
+                                            >
+                                                <Icon size={18} />
+                                            </div>
+                                            <div>
+                                                <div class="text-on-surface font-medium">
+                                                    {option.label}
+                                                </div>
+                                                <div class="text-on-surface-muted mt-1 text-xs">
+                                                    {option.description}
+                                                </div>
+                                            </div>
+                                        </button>
+                                    {/each}
+                                </div>
+                            </div>
+                        </Overridable>
+                    {/if}
+                </div>
+            </Card>
+        </section>
+    </fieldset>
+
+    <!-- Script: the work itself, the centrepiece of the definition. -->
+    <section class="space-y-4">
+        <h3
+            class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+        >
+            <Terminal size={16} /> Script
+        </h3>
+        <!-- No script: the task runs its TOML's command. -->
+        {#if fromToml && !script}
+            <TomlScript
+                runnerId={runnerId ?? ""}
+                resolved={resolvedScript}
+                {readonly}
+                onOverride={(execution) => (script = JSON.stringify(execution, null, 2))}
+            />
+        {:else}
+            {#if fromToml}
+                <div
+                    class="border-warning-soft-border bg-warning-soft text-warning-soft-text flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-2.5 text-sm"
+                >
+                    <span class="flex items-center gap-2">
+                        <Pin size={14} class="shrink-0" />
+                        {scriptSaved
+                            ? "Overrides the command in runwisp.toml."
+                            : "Overrides the command in runwisp.toml once you save."}
+                    </span>
+                    {#if canRevertScript}
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            onclick={revertScript}
+                            loading={reverting}
+                        >
+                            {#snippet icon()}<RotateCcw size={14} />{/snippet}
+                            Back to runwisp.toml
+                        </Button>
+                    {/if}
+                </div>
+            {/if}
+            <TaskScriptEditor
+                bind:value={script}
+                class="min-h-[500px]"
+                executionAvailability={availability}
+                recommendContainer={containerCaps.length > 0 &&
+                    containerCaps.every((c) => c?.available === true)}
+                {readonly}
+                revert={fromToml && canRevertScript
+                    ? { label: "Back to runwisp.toml", run: revertScript }
+                    : undefined}
+            />
+        {/if}
+    </section>
+</div>
