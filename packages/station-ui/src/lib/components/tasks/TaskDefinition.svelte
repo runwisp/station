@@ -195,3 +195,169 @@
     ] as const;
 </script>
 
+<div class="max-w-4xl space-y-8">
+    <!-- A disabled fieldset locks the controls for a read-only viewer; the
+         script editor sits outside it (its tabs must stay clickable) and takes
+         readonly itself. -->
+    {#if fromToml}
+        <!-- Said once here instead of on every locked field. -->
+        <p
+            class="border-outline bg-surface-sunken text-on-surface-muted rounded-md border px-4 py-3 text-sm"
+        >
+            Defined in the runner's <code class="font-mono">runwisp.toml</code>. Name and type come
+            from the file. Anything else you change here, the script included, overrides it, and you
+            can go back to the file's value later.
+        </p>
+    {/if}
+    <fieldset disabled={readonly} class="min-w-0 space-y-8">
+        <!-- Type: the leading decision; reshapes Scheduling + Runtime. -->
+        <section class="space-y-4">
+            <h3
+                class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+            >
+                <Shapes size={16} /> Type
+            </h3>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {#each kinds as option (option.value)}
+                    {@const Icon = option.icon}
+                    {@const active = isService === (option.value === "service")}
+                    <button
+                        type="button"
+                        class={[
+                            "relative flex flex-col gap-2 rounded-md border p-4 text-left transition-all",
+                            active
+                                ? "border-primary bg-primary-soft ring-primary ring-1"
+                                : "border-outline bg-surface-raised",
+                            fromToml ? "cursor-not-allowed" : "hover:border-primary",
+                            fromToml && !active && "opacity-50",
+                        ]}
+                        disabled={fromToml}
+                        title={fromToml ? "Set in the runner's runwisp.toml" : undefined}
+                        onclick={() => (kind = option.value)}
+                    >
+                        <div
+                            class={[
+                                "text-primary flex h-8 w-8 items-center justify-center rounded-full",
+                                active ? "bg-surface-raised" : "bg-surface-sunken",
+                            ]}
+                        >
+                            <Icon size={18} />
+                        </div>
+                        <div>
+                            <div class="text-on-surface font-medium">{option.label}</div>
+                            <div class="text-on-surface-muted mt-1 text-xs">
+                                {option.description}
+                            </div>
+                        </div>
+                    </button>
+                {/each}
+            </div>
+        </section>
+
+        <!-- Details: what this task is called. -->
+        <section class="space-y-4">
+            <h3
+                class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+            >
+                <FileText size={16} /> Details
+            </h3>
+            <Card>
+                <div class="space-y-6 p-6">
+                    <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                        <Input
+                            label="Name"
+                            bind:value={name}
+                            placeholder="e.g. nightly-backup"
+                            disabled={fromToml}
+                            hint={fromToml
+                                ? "Set in the runner's runwisp.toml. Rename it there; the task keeps its runs."
+                                : "Required. A short, unique name used in lists, logs and the API."}
+                        />
+                        <Overridable field="group">
+                            <Input
+                                label="Group"
+                                bind:value={group}
+                                placeholder="(none)"
+                                hint="Optional label for grouping tasks in lists."
+                            />
+                        </Overridable>
+                    </div>
+                    <Overridable field="description">
+                        <Textarea
+                            label="Description"
+                            bind:value={description}
+                            placeholder="What does this task do?"
+                            rows={2}
+                            hint="Optional."
+                        />
+                    </Overridable>
+
+                    <!-- Where it runs: which runner, and whether a run goes to one
+                         or all its daemons. Part of the same card, not one of its own. -->
+                    {#if editableRunner && runnerOptions.length === 0 && !runnerQuery}
+                        <p class="text-on-surface-muted text-sm">
+                            No runners yet. A task needs a runner to execute on.
+                            <a
+                                href="/runners/connect"
+                                class="text-primary font-medium hover:underline">Connect a runner</a
+                            > first.
+                        </p>
+                    {:else if editableRunner}
+                        <fieldset>
+                            <legend
+                                class="text-on-surface-muted mb-1.5 block font-mono text-xs font-medium"
+                            >
+                                Runners
+                            </legend>
+                            {#if onSearchRunners}
+                                <div class="mb-2">
+                                    <SearchInput
+                                        bind:value={runnerQuery}
+                                        placeholder="Search runners"
+                                    />
+                                </div>
+                            {/if}
+                            {#if runnerOptions.length === 0}
+                                <p class="text-on-surface-muted py-2 text-sm">No runners match.</p>
+                            {/if}
+                            <div
+                                class="border-outline divide-outline-faint max-h-64 divide-y overflow-y-auto rounded-md border"
+                            >
+                                {#each runnerOptions as option (option.value)}
+                                    <Checkbox
+                                        class="flex w-full p-3"
+                                        label={option.label}
+                                        description={option.description}
+                                        disabled={option.disabled}
+                                        checked={runnerIds.includes(option.value)}
+                                        onchange={(
+                                            e: Event & { currentTarget: HTMLInputElement },
+                                        ) =>
+                                            (runnerIds = e.currentTarget.checked
+                                                ? [...runnerIds, option.value]
+                                                : runnerIds.filter(
+                                                      (id: string) => id !== option.value,
+                                                  ))}
+                                    />
+                                {/each}
+                            </div>
+                            {#if !hasBlockedRunner}
+                                <p class="text-on-surface-muted mt-1.5 text-xs">
+                                    The task is created on each runner you pick.
+                                </p>
+                            {/if}
+                        </fieldset>
+                        {#if hasBlockedRunner}
+                            <p class="text-on-surface-muted mt-1.5 text-xs">
+                                Greyed-out runners don't accept tasks from Station. To allow it,
+                                restart the runner's daemon with
+                                <code class="font-mono">RUNWISP_ALLOW=station-defaults</code>.
+                            </p>
+                        {/if}
+                    {:else}
+                        <p class="text-on-surface-muted flex items-center gap-2 text-sm">
+                            <Server size={15} class="text-on-surface-faint" />
+                            Runs on <span class="text-on-surface font-mono">{runnerId}</span>
+                        </p>
+                    {/if}
+
