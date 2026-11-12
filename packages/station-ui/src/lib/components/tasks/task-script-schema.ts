@@ -75,3 +75,84 @@ export type TaskContainerExecution = z.infer<typeof taskContainerExecutionSchema
 
 // ── Shell execution (host-level, requires privilege) ──────────
 
+// The shell and compose schemas mirror the runwisp.v1 wire spec
+// (ShellSpec, ComposeSpec, ... in apps/backend/internal/protocol/daemon/protocol.go):
+// those scripts go to the daemon verbatim, and a synced task's resolved script
+// arrives in the same shape, so their property names ARE the wire contract.
+// Container and HTTP scripts keep the editor's shape and are converted at the
+// hub (daemon.WireSpec / StoredScript). wire-specs.test.ts checks them all.
+const taskShellExecutionSchema = z.object({
+    type: z.literal("shell"),
+    script: z.string(),
+    shell: z.string().optional(),
+    workingDir: z.string().optional(),
+    umask: z.string().optional(),
+    envBase: z.enum(["inherit", "clean"]).optional(),
+});
+
+export type TaskShellExecution = z.infer<typeof taskShellExecutionSchema>;
+
+// ── Compose execution (docker compose service/stack) ──────────
+
+const composeModeSchema = z.enum(["run", "stack", "exec"]);
+const composePullSchema = z.enum(["missing", "always", "never"]);
+
+const taskComposeExecutionSchema = z.object({
+    type: z.literal("compose"),
+    file: z.string().min(1),
+    projectName: z.string(),
+    service: z.string().optional(),
+    mode: composeModeSchema,
+    profiles: z.array(z.string()).optional(),
+    envFile: z.array(z.string()).optional(),
+    workingDir: z.string().optional(),
+    withDeps: z.boolean().optional(),
+    pull: composePullSchema.optional(),
+    servicePorts: z.boolean().optional(),
+    command: z.string().optional(),
+});
+
+export type TaskComposeExecution = z.infer<typeof taskComposeExecutionSchema>;
+
+// ── HTTP execution ────────────────────────────────────────────
+
+const httpMethodSchema = z.enum(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
+
+export type HttpMethod = z.infer<typeof httpMethodSchema>;
+
+const taskHttpBodySchema = z.discriminatedUnion("kind", [
+    z.object({
+        kind: z.literal("none"),
+    }),
+    z.object({
+        kind: z.literal("json"),
+        json: z.string().default(""),
+    }),
+    z.object({
+        kind: z.literal("formData"),
+        fields: z.array(taskKeyValueSchema).default([]),
+    }),
+]);
+
+export type TaskHttpBody = z.infer<typeof taskHttpBodySchema>;
+
+const taskHttpExecutionSchema = z.object({
+    type: z.literal("http"),
+    method: httpMethodSchema,
+    url: z.string().min(1),
+    headers: z.array(taskKeyValueSchema).optional(),
+    body: taskHttpBodySchema.optional(),
+});
+
+export type TaskHttpExecution = z.infer<typeof taskHttpExecutionSchema>;
+
+// ── Discriminated union ───────────────────────────────────────
+
+export const taskExecutionSchema = z.discriminatedUnion("type", [
+    taskContainerExecutionSchema,
+    taskShellExecutionSchema,
+    taskHttpExecutionSchema,
+    taskComposeExecutionSchema,
+]);
+
+export type TaskExecution = z.infer<typeof taskExecutionSchema>;

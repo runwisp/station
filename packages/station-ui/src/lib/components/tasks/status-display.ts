@@ -205,3 +205,104 @@ export function serviceCrashLoop(
     };
 }
 
+// A service's live state from its supervisor snapshot; crash loops read
+// as Crashing even while the supervisor says running between restarts.
+// With no snapshot, an offline runner is the likely reason, so say so.
+// statusVariant is for the page header's status chip.
+export function serviceListState(
+    st: ServiceStatus | null | undefined,
+    runnerOffline = false,
+): {
+    label: string;
+    tone: string;
+    dot: string;
+    statusVariant: StatusDisplay["statusVariant"];
+} {
+    if (!st)
+        return {
+            label: runnerOffline ? "Runner offline" : "No status yet",
+            tone: "text-on-surface-muted",
+            dot: "bg-outline-hover",
+            statusVariant: "paused",
+        };
+    const counts = `${st.runningInstances}/${st.desiredInstances}`;
+    const loop = serviceCrashLoop(st);
+    if (loop && st.state !== "stopped" && st.state !== "fatal")
+        return {
+            // A clean exit isn't a crash: the process keeps quitting on its own.
+            label: loop.exit === 0 ? "Exits too soon" : "Crashing",
+            tone: "text-warning",
+            dot: "bg-warning",
+            statusVariant: "pending",
+        };
+    switch (st.state) {
+        case "running":
+            return {
+                label: `Running ${counts}`,
+                tone: "text-on-surface",
+                dot: "bg-success",
+                statusVariant: "success",
+            };
+        case "degraded":
+            return {
+                label: `Degraded ${counts}`,
+                tone: "text-warning",
+                dot: "bg-warning",
+                statusVariant: "pending",
+            };
+        case "fatal":
+            return {
+                label: "Fatal",
+                tone: "text-danger",
+                dot: "bg-danger",
+                statusVariant: "failed",
+            };
+        default:
+            return {
+                label: "Stopped",
+                tone: "text-on-surface-muted",
+                dot: "bg-on-surface-faint",
+                statusVariant: "cancelled",
+            };
+    }
+}
+
+// The service controls worth showing now. Start while not every instance is
+// up; Restart while any is; Stop while any is up or the daemon is still trying
+// (a crash loop, a fatal service: Stop records that it should stay down). With
+// no snapshot (runner offline, nothing reported) the station still stores the
+// wish: offer the opposite of it.
+export function serviceActions(
+    st: ServiceStatus | null | undefined,
+    desired?: ServiceDesiredState,
+): ServiceControlAction[] {
+    if (!st) return desired === "stopped" ? ["start"] : ["stop"];
+    const up = st.runningInstances > 0;
+    const allUp = st.state === "running" && st.runningInstances >= st.desiredInstances;
+    const actions: ServiceControlAction[] = [];
+    if (!allUp) actions.push("start");
+    if (up) actions.push("restart");
+    if (up || (st.state !== "stopped" && desired !== "stopped")) actions.push("stop");
+    return actions;
+}
+
+export interface TriggerDisplay {
+    label: string;
+    icon: Component;
+}
+
+export const TRIGGER_DISPLAY: Record<RunTrigger, TriggerDisplay> = {
+    schedule: { label: "Scheduled", icon: Clock },
+    manual: { label: "Manual", icon: Zap },
+    success: { label: "On success", icon: CircleCheck },
+    failure: { label: "On failure", icon: CircleX },
+    service: { label: "Service", icon: InfinityIcon },
+};
+
+/** A run's trigger label. A service run past its first instance names it,
+ *  counted from 1 ("Service · instance 2"); most services run one, so the
+ *  first stays plain "Service". */
+export function triggerLabel(run: { trigger: RunTrigger; instance?: number | null }): string {
+    const label = TRIGGER_DISPLAY[run.trigger]?.label ?? run.trigger;
+    return run.instance ? `${label} · instance ${run.instance + 1}` : label;
+}

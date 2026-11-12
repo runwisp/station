@@ -31,6 +31,27 @@ func (s *Service) UpdateProfile(ctx context.Context, sess core.Session, name, em
 		return domain.User{}, fmt.Errorf("authsvc: update profile: user: %w", err)
 	}
 
+	email = util.NormalizeEmail(email)
+	oldEmail := user.Email
+	emailChanged := email != oldEmail
+	if emailChanged {
+		if user.PasswordHash == nil {
+			if !orgmgmt.SignedInRecently(sess, s.clock.Now()) {
+				return domain.User{}, ErrSignInTooOld
+			}
+		} else if err := password.Throttle(ctx, s.attempts, user.ID); err != nil {
+			return domain.User{}, err
+		} else if password.Check(*user.PasswordHash, currentPassword) != nil {
+			return domain.User{}, ErrInvalidCredentials
+		}
+		if existing, err := s.repo.GetUserByEmail(ctx, email); err == nil && existing.ID != "" {
+			return domain.User{}, ErrEmailTaken
+		}
+		// The new address is unproven whether or not sign-in requires
+		// verification; invites and single sign-on trust a verified one.
+		user.EmailVerifiedAt = nil
+	}
+
 	user.Name = strings.TrimSpace(name)
 	user.Email = email
 	user.Image = nil

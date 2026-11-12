@@ -346,3 +346,121 @@
         bind:serviceInFlight
     />
 
+    {#if onClearOverrides && fromToml && !trashed && task.overriddenFields.length > 0}
+        <OverriddenFieldsBanner fields={task.overriddenFields} onClear={resetOverrides} />
+    {/if}
+
+    <Tabs
+        tabs={[
+            ...(isLongRunning && !isService ? [{ id: "live", label: "Live", icon: Radio }] : []),
+            { id: "history", label: "Runs", icon: RotateCcwClock },
+            {
+                id: "definition",
+                label: "Definition",
+                icon: FileCode,
+                dirty: pageState.getSectionDirty("definition"),
+            },
+            ...(isServiceForm
+                ? []
+                : [
+                      {
+                          id: "scheduling",
+                          label: "Scheduling",
+                          icon: CalendarClock,
+                          dirty: pageState.getSectionDirty("scheduling") || isSchedulesDirty,
+                      },
+                  ]),
+            {
+                id: "runtime",
+                label: "Settings",
+                icon: SlidersHorizontal,
+                dirty: pageState.getSectionDirty("runtime"),
+            },
+        ]}
+        bind:activeTab={activeEditTab}
+        onChange={onTabChange}
+        variant="underline"
+        class="w-full"
+    >
+        {#snippet children(tabId)}
+            <div class="animate-in fade-in slide-in-from-bottom-2 duration-300">
+                {#if tabId === "live"}
+                    <TaskLiveLog
+                        bind:this={liveLog}
+                        run={liveRun}
+                        fetchLogs={liveFetchLogs}
+                        {onRunClick}
+                    />
+                {:else if tabId === "history"}
+                    {#if isService}
+                        <div class="mb-5">
+                            <ServiceStatusPanel
+                                status={serviceStatus}
+                                available={serviceStatusAvailable}
+                                {runnerOffline}
+                                busy={!!serviceInFlight}
+                                {runHref}
+                            />
+                        </div>
+                    {/if}
+                    <Card padding="none">
+                        <RunHistory
+                            runs={runs ?? []}
+                            pages={runPages}
+                            loading={runsLoading}
+                            initialQuery={runsInitialQuery}
+                            onQueryChange={onRunsQueryChange}
+                            onRowClick={onRunClick}
+                            onBulk={onRunsBulk}
+                            bulkOps={runsBulkOps}
+                            service={isService}
+                            emptyHint={isService
+                                ? "Each start of an instance shows up here as a run."
+                                : nextRunText
+                                  ? `The next run is ${nextRunText} (${nextRunClock}), or press Run now above.`
+                                  : "Press Run now above to start one."}
+                        />
+                    </Card>
+                {:else if !pageState.loaded}
+                    <!-- The form fills in from an effect after the first render;
+                         the editors below bind to its fields, so wait for it
+                         (matters when ?tab= opens straight onto one). -->
+                {:else}
+                    <TaskEditTab
+                        {tabId}
+                        bind:form={pageState.form}
+                        bind:schedules
+                        {task}
+                        {runners}
+                        {readonly}
+                        {triggers}
+                        {triggerTargets}
+                        {onSearchTriggerTargets}
+                        onTriggersChange={trashed ? undefined : onTriggersChange}
+                    />
+                {/if}
+            </div>
+        {/snippet}
+    </Tabs>
+</PageContainer>
+
+<AlertDialog
+    bind:open={offlineConfirmOpen}
+    title="{task.runnerId} is offline"
+    description="The run will wait until the runner reconnects, then start."
+    confirmLabel="Queue run"
+    confirmVariant="primary"
+    cancelLabel="Cancel"
+    onConfirm={handleRunNow}
+/>
+
+<AlertDialog
+    bind:open={pageState.leaveGuardModalOpen}
+    title="Leave with unsaved changes?"
+    description="You have unsaved task edits. If you leave now, those changes will be lost."
+    confirmLabel="Leave without saving"
+    cancelLabel="Stay"
+    confirmVariant="danger"
+    onConfirm={() => pageState.confirmLeaveNavigation()}
+    onCancel={() => pageState.cancelLeaveNavigation()}
+/>
