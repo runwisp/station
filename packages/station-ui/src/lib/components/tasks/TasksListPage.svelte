@@ -393,3 +393,90 @@
             {/snippet}
         </CrudToolbar>
 
+        <DataGrid
+            columns={[
+                {
+                    key: "name",
+                    label: "Name",
+                    width: "100%",
+                    sortable: true,
+                    render: taskNameCell,
+                },
+                { key: "schedule", label: "Schedule", render: taskScheduleCell },
+                // Phones keep the name and schedule; the row opens the rest.
+                ...(wide.current
+                    ? [{ key: "lastRun", label: "Last run", render: taskLastRunCell }]
+                    : []),
+            ]}
+            data={tasks}
+            selectable={!!onDelete || !!onRunMany}
+            bind:selectedRows
+            sortKey={currentSortKey}
+            sortDirection={currentSortDir}
+            onSort={handleSort}
+            stickyHeader
+            class="border-outline shadow-sm [&_th]:whitespace-nowrap"
+            loading={isListLoading || loading}
+            emptyState={tasks.length === 0 && pages.index === 0 && !showRemoved && !filtering
+                ? tasksEmpty
+                : undefined}
+            emptyMessage="No tasks match your filters."
+        >
+            {#snippet rowAction(row)}
+                {@render taskAction(row)}
+            {/snippet}
+            {#snippet footer()}
+                <CursorPager {pages} count={tasks.length} bind:pageSize={currentPageSize} />
+            {/snippet}
+        </DataGrid>
+    </div>
+
+    <AlertDialog
+        bind:open={listConfirmOpen}
+        title={deleteName ? `Delete ${deleteName}?` : `Delete ${listToDeleteIds.length} tasks?`}
+        confirmLabel="Delete"
+        onConfirm={handleConfirmDelete}
+    >
+        <div class="text-on-surface-muted">
+            {#if deleteName}
+                Delete <strong class="break-all">{deleteName}</strong>, with its schedules and runs?
+                This can't be undone.
+            {:else}
+                Delete <strong>{listToDeleteIds.length} tasks</strong>, with their schedules and
+                runs? This can't be undone.
+            {/if}
+        </div>
+    </AlertDialog>
+</PageContainer>
+
+{#snippet tasksEmpty()}
+    {#if !hasRunners}
+        <EmptyState
+            icon={Server}
+            title="Connect a runner first"
+            description="Tasks run on a runner: the RunWisp daemon on one of your machines. Connect one, then create your first task."
+        >
+            {#snippet actions()}
+                {#if canConnectRunner}
+                    <LinkButton variant="primary" href="/runners/connect">Connect runner</LinkButton
+                    >
+                {/if}
+            {/snippet}
+        </EmptyState>
+    {:else}
+        <EmptyState
+            icon={Zap}
+            title="No tasks yet"
+            description="A task is a script your runner executes, on demand or on a schedule."
+        >
+            {#snippet actions()}
+                {#if onCreate}
+                    <Button variant="primary" onclick={onCreate}>
+                        {#snippet icon()}<Plus size={16} />{/snippet}
+                        New task
+                    </Button>
+                {/if}
+            {/snippet}
+        </EmptyState>
+    {/if}
+{/snippet}
