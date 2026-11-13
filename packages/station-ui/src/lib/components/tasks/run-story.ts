@@ -392,3 +392,41 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
     };
 }
 
+function stoppedWhy(reason: string, runner: string, Runner: string): string | undefined {
+    switch (reason) {
+        case "":
+        case "manual-stop":
+            return undefined;
+        case "abandoned":
+            return `${Runner} never confirmed the stop. If it is still running it, the stop is sent again when it reconnects.`;
+        case "concurrency-limit":
+            return "Stopped to make room for a newer run of this task.";
+        case "daemon-stopped":
+            return `${Runner} shut down while this was running.`;
+        case "task-disabled":
+            return `The task was disabled or removed from ${runner}.`;
+        default:
+            return getEndReasonText(reason);
+    }
+}
+
+function skippedWhy(reason: string, Runner: string): string | undefined {
+    switch (reason) {
+        case "concurrency-limit":
+            return "The previous run of this task was still going, and the task skips overlapping runs.";
+        case "queue-limit":
+            return "The task's queue was already full when this run was due.";
+        case "task-disabled":
+            return "The task was disabled or removed from its runner before this run could start.";
+        case "superseded":
+            return "It retried a run that turned out to be still running, so it wasn't needed.";
+        case "missed":
+            return `${Runner} was down when this run was due.`;
+        case "dst-skipped":
+            return "Its time came round twice when the clocks went back. Only the first one runs.";
+        case "":
+            return undefined;
+        default:
+            return getEndReasonText(reason);
+    }
+}
