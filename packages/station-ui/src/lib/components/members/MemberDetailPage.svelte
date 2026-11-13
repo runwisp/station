@@ -114,3 +114,127 @@
         }
     }
 
+    let isCopying = $state(false);
+    async function handleCopyInviteLink() {
+        isCopying = true;
+        try {
+            const url = await onCopyInviteLink!();
+            if (await copyText(url)) {
+                toast.success("Invite link copied. Links shared earlier no longer work.");
+            } else {
+                // No clipboard access (the copy ran too long after the click): let them copy it.
+                window.prompt("Copy the invite link:", url);
+            }
+        } catch (err) {
+            if (!alreadyReported(err))
+                toast.error(extractErrorMessage(err, "Failed to create an invite link"));
+        } finally {
+            isCopying = false;
+        }
+    }
+
+    const headerMeta = $derived<HeaderMetaItem[]>([
+        {
+            type: "status",
+            label: pageState.form.status.charAt(0).toUpperCase() + pageState.form.status.slice(1),
+            variant: statusVariant,
+        },
+    ]);
+</script>
+
+<svelte:window onkeydown={handleWindowKeydown} />
+
+<PageContainer class="space-y-8">
+    <EntityDetailHeader
+        title={pageState.form.name || "Loading…"}
+        breadcrumbItems={[
+            { label: "Members", href: "/members" },
+            { label: pageState.form.name || "Member details" },
+        ]}
+        icon={User}
+        meta={headerMeta}
+        deleteAction={canRemove
+            ? {
+                  label: "Remove member",
+                  modalTitle: "Remove member?",
+                  modalDescription: `Are you sure you want to remove ${pageState.form.name}? They will lose all access immediately.`,
+                  // The host toasts a failure; rethrowing keeps the dialog open.
+                  onDelete: () => onDelete(member.id),
+              }
+            : undefined}
+        secondaryAction={member.status !== "invited"
+            ? undefined
+            : onResendInvite
+              ? {
+                    label: "Re-send invite",
+                    icon: Mail,
+                    onClick: handleResendInvite,
+                    loading: isResending,
+                    disabled: !!inviteReason,
+                    title: inviteReason,
+                }
+              : onCopyInviteLink
+                ? {
+                      label: "Copy invite link",
+                      icon: Link,
+                      onClick: handleCopyInviteLink,
+                      loading: isCopying,
+                      disabled: !!inviteReason,
+                      title: inviteReason,
+                  }
+                : undefined}
+        primaryAction={{
+            label: pageState.hasUnsavedChanges ? "Save changes" : "Saved",
+            onClick: handleSave,
+            loading: pageState.isSaving,
+            disabled: !pageState.hasUnsavedChanges || !!lockedReason,
+            title: lockedReason,
+            shortcut: true,
+            dot: pageState.hasUnsavedChanges,
+        }}
+    />
+
+    <!-- Identity (read-only) -->
+    <section
+        class="border-outline bg-surface-raised flex items-center gap-4 rounded-md border p-6 shadow-sm"
+    >
+        <Avatar name={pageState.form.name} src={member.avatarUrl} size="lg" />
+        <div class="min-w-0 flex-1">
+            <div class="text-on-surface truncate text-lg font-semibold">
+                {pageState.form.name}
+            </div>
+            <div class="text-on-surface-muted truncate text-sm">{pageState.form.email}</div>
+        </div>
+        <StatusIndicator
+            status={statusVariant}
+            label={pageState.form.status.charAt(0).toUpperCase() + pageState.form.status.slice(1)}
+        />
+    </section>
+
+    <!-- Access & Roles (editable) -->
+    <section class="border-outline bg-surface-raised rounded-md border p-6 shadow-sm">
+        {#if lockedReason}
+            <p class="text-on-surface-muted mb-4 text-sm">{lockedReason}</p>
+        {/if}
+        <!-- A disabled fieldset natively disables every control inside the editor. -->
+        <fieldset disabled={!!lockedReason} class="disabled:opacity-60">
+            <MemberAccessEditor
+                bind:roles={pageState.form.roles}
+                bind:customPermissions={pageState.form.customPermissions}
+                {availableRoles}
+                {licensed}
+            />
+        </fieldset>
+    </section>
+</PageContainer>
+
+<AlertDialog
+    bind:open={pageState.leaveGuardModalOpen}
+    title="Leave with unsaved changes?"
+    description="You have unsaved member edits. If you leave now, those changes will be lost."
+    confirmLabel="Leave without saving"
+    cancelLabel="Stay"
+    confirmVariant="danger"
+    onConfirm={() => pageState.confirmLeaveNavigation()}
+    onCancel={() => pageState.cancelLeaveNavigation()}
+/>

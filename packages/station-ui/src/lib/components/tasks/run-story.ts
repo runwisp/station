@@ -160,3 +160,235 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
         panelTitle,
     });
 
+    // As string: a status a newer backend adds still reaches the fallback below.
+    switch (run.status as string) {
+        case "pending": {
+            const offline =
+                run.runnerOnline === false || (run.runnerOnline == null && !!run.nextDispatchAt);
+            return offline
+                ? {
+                      ...base,
+                      headline: "Waiting for runner",
+                      clock: "wait",
+                      tone: "warn",
+                      icon: Clock,
+                      why: "The run starts the moment it connects.",
+                      body: "waiting",
+                      panelTitle: `${Runner} isn't connected`,
+                      stop: CANCEL,
+                  }
+                : {
+                      ...base,
+                      headline: "Queued",
+                      clock: "wait",
+                      tone: "muted",
+                      icon: Hourglass,
+                      why: `It starts as soon as one opens on ${runner}.`,
+                      body: "waiting",
+                      panelTitle: "Waiting for a free slot",
+                      stop: CANCEL,
+                  };
+        }
+        case "dispatched": {
+            const tries = (run.ackAttempts ?? 0) + 1;
+            return {
+                ...base,
+                headline: "Starting",
+                clock: "wait",
+                tone: "info",
+                icon: Send,
+                busy: true,
+                why:
+                    tries > 1
+                        ? `It hasn't confirmed it yet, so it was sent again (try ${tries} of ${ACK_TRIES}).`
+                        : "Waiting for it to confirm it has started.",
+                body: "waiting",
+                panelTitle: `Sent to ${runner}`,
+                stop: CANCEL,
+            };
+        }
+        case "running":
+            return {
+                ...base,
+                headline: "Running for",
+                clock: "run",
+                tone: "info",
+                icon: LoaderCircle,
+                busy: true,
+                stop: STOP,
+            };
+        case "stopping":
+            return {
+                ...base,
+                headline: "Stopping after",
+                clock: started ? "run" : null,
+                tone: "warn",
+                icon: LoaderCircle,
+                busy: true,
+                why: `Asked ${runner} to stop it, waiting for it to confirm.`,
+            };
+        case "ok":
+            return {
+                ...base,
+                headline: "Succeeded in",
+                clock: "run",
+                tone: "calm",
+                icon: CircleCheck,
+            };
+        case "err":
+            switch (reason) {
+                case "start-failed":
+                    return {
+                        ...base,
+                        // A service that exits 0 before healthy_after did start; it
+                        // just didn't stay up (often a command that daemonizes).
+                        headline:
+                            ctx.service && run.exitCode === 0
+                                ? "Exited too soon"
+                                : "Couldn't start",
+                        clock: null,
+                        tone: "danger",
+                        icon: CircleX,
+                        why: ctx.service
+                            ? run.exitCode === 0
+                                ? "It exited before it counted as healthy, so the runner stopped restarting it."
+                                : "It kept failing right after starting, so the runner stopped restarting it."
+                            : "The runner couldn't start the process.",
+                        quote: true,
+                        showExit: true,
+                    };
+                case "dispatch-timeout":
+                    return never(
+                        "Never started",
+                        "danger",
+                        Ban,
+                        `${Runner} never confirmed it, even after ${(run.ackAttempts ?? 0) + 1} tries.`,
+                    );
+                case "rejected":
+                    return never(
+                        "Rejected by runner",
+                        "danger",
+                        Ban,
+                        ctx.detail?.trim()
+                            ? `${Runner} said: ${ctx.detail.trim()}`
+                            : "It didn't say why.",
+                        `${Runner} refused this run`,
+                    );
+            }
+            if (run.isFailure === false) {
+                return {
+                    ...base,
+                    headline:
+                        run.exitCode != null && run.exitCode > 0
+                            ? `Exited with code ${run.exitCode} after`
+                            : "Ended after",
+                    clock: "run",
+                    tone: "calm",
+                    icon: CircleCheck,
+                    why: "This task's failure rules don't count it as a failure.",
+                };
+            }
+            return {
+                ...base,
+                headline: reason === "crashed" ? "Crashed after" : "Failed after",
+                clock: "run",
+                tone: "danger",
+                icon: CircleX,
+                why:
+                    reason === "log-overflow"
+                        ? "Killed because its output passed the task's log size limit."
+                        : reason === "unhealthy"
+                          ? "Stopped by its health check."
+                          : reason === "crashed"
+                            ? (exitWhy() ?? "The process died unexpectedly.")
+                            : reason
+                              ? getEndReasonText(reason)
+                              : exitWhy(),
+                quote: true,
+                showExit: true,
+            };
+        case "timeout":
+            return {
+                ...base,
+                headline: "Timed out after",
+                clock: "run",
+                tone: "danger",
+                icon: TimerOff,
+                why: ctx.timeoutMs
+                    ? `It ran past the task's ${formatDuration(ctx.timeoutMs)} limit and was stopped.`
+                    : "It ran past the task's time limit and was stopped.",
+                quote: true,
+            };
+        case "crashed":
+            if (reason === "connection-lost")
+                return {
+                    ...base,
+                    headline: "Lost contact after",
+                    clock: "run",
+                    tone: "warn",
+                    icon: Unplug,
+                    why: `${Runner} disconnected while this was running. It may still be running there; the real result shows here once ${runner} reconnects.`,
+                    stop: {
+                        label: "Stop",
+                        confirmTitle: "Stop it on the runner?",
+                        confirmText: `If it is still running on ${runner}, the runner is told to stop it as soon as it reconnects.`,
+                        confirmLabel: "Stop",
+                    },
+                };
+            if (reason === "abandoned" && !started)
+                return never(
+                    "Gave up waiting",
+                    "danger",
+                    Ban,
+                    `${Runner} didn't connect in time, so the run was dropped${run.dispatchAttempts ? ` after ${run.dispatchAttempts} tries` : ""}.`,
+                );
+            if (reason === "timeout")
+                return {
+                    ...base,
+                    headline: "No result after",
+                    clock: "run",
+                    tone: "danger",
+                    icon: TimerOff,
+                    why: `${Runner} never reported how it ended, and its time limit passed.`,
+                };
+            return {
+                ...base,
+                headline: "Crashed after",
+                clock: started ? "run" : null,
+                tone: "danger",
+                icon: CircleX,
+                why: reason ? getEndReasonText(reason) : exitWhy(),
+                quote: true,
+                showExit: true,
+            };
+        case "stopped":
+            if (!started)
+                return never(
+                    "Cancelled before it started",
+                    "muted",
+                    CircleSlash,
+                    run.stoppedBy
+                        ? `${run.stoppedBy} cancelled it while it was queued.`
+                        : (stoppedWhy(reason, runner, Runner) ??
+                              "It was cancelled while it was queued."),
+                );
+            return {
+                ...base,
+                headline: "Stopped after",
+                clock: "run",
+                tone: reason === "abandoned" ? "warn" : "muted",
+                icon: reason === "abandoned" ? Hand : Square,
+                why: stoppedWhy(reason, runner, Runner),
+            };
+        case "skip":
+            return never("Skipped", "muted", CircleSlash, skippedWhy(reason, Runner));
+    }
+    return {
+        ...base,
+        headline: getEndReasonText(run.status),
+        clock: null,
+        tone: "muted",
+        icon: CircleSlash,
+    };
+}
+
