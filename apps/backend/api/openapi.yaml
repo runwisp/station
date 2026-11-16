@@ -5459,3 +5459,157 @@ paths:
             type: string
         - description: substring of the member's or the invite's name or email, any case
           explode: false
+          in: query
+          name: q
+          schema:
+            description: substring of the member's or the invite's name or email, any case
+            maxLength: 200
+            type: string
+        - description: only members holding this role id
+          explode: false
+          in: query
+          name: role
+          schema:
+            description: only members holding this role id
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListMembersOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List members
+      tags:
+        - members
+  /api/v1/orgs/{orgId}/members/invite:
+    post:
+      description: Creates a pending membership row and emails a magic-link invite. When email is not configured the response carries inviteUrl instead, for the inviter to send.
+      operationId: members-invite
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InviteMemberInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InviteMemberOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Invite member
+      tags:
+        - members
+  /api/v1/orgs/{orgId}/members/me:
+    get:
+      description: The caller's membership in the org, with lastOwner. Any member may read their own.
+      operationId: members-me
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetMemberOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get your own membership
+      tags:
+        - members
+  /api/v1/orgs/{orgId}/members/{memberId}:
+    delete:
+      operationId: members-delete
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: memberId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Remove member
+      tags:
+        - members
+    get:
+      operationId: members-get
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: memberId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetMemberOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get member
+      tags:
+        - members
+    patch:
+      operationId: members-update
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: memberId
+          required: true
