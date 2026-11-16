@@ -169,3 +169,59 @@ export class DetailPageState<
 
         this.isSaving = true;
 
+        try {
+            const result = await onSave();
+
+            if (result.success) {
+                this.updateBaselines();
+                this.editController.markSaved();
+
+                if (this.entityId) {
+                    removeDraft(`${this.config.draftKeyPrefix}:${this.entityId}`);
+                }
+
+                toast.success("Changes saved");
+                onSuccess?.();
+                return true;
+            } else {
+                toast.error(result.error || "Failed to save changes");
+                return false;
+            }
+        } catch (err) {
+            // A thrown error the API client already toasted needs no second toast.
+            if (!alreadyReported(err))
+                toast.error(extractErrorMessage(err, "Failed to save changes"));
+            return false;
+        } finally {
+            this.isSaving = false;
+        }
+    }
+
+    handleWindowKeydown(event: KeyboardEvent, onSave: () => void): void {
+        this.editController.handleWindowKeydown(event, {
+            hasUnsavedChanges: this.hasUnsavedChanges,
+            isSaving: this.isSaving,
+            onSave,
+        });
+    }
+
+    attachNavigationProtection(): () => void {
+        return this.editController.attachNavigationProtection(() => this.shouldBlockNavigation);
+    }
+
+    cancelLeaveNavigation(): void {
+        this.editController.cancelLeaveNavigation();
+    }
+
+    confirmLeaveNavigation(): void {
+        this.editController.confirmLeaveNavigation();
+    }
+
+    $effect_persistDraft(): void {
+        $effect(() => {
+            if (!this.entityId) return;
+
+            this.persistDraft();
+        });
+    }
+}
