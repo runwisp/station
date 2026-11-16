@@ -192,3 +192,141 @@
                     </AccordionItem>
                 </div>
 
+                {#if error}
+                    <div
+                        class="bg-danger-soft text-danger-soft-text rounded-md p-3 text-sm"
+                        transition:slide
+                    >
+                        {error}
+                    </div>
+                {/if}
+
+                <div class="flex items-center justify-between pt-4">
+                    <Button type="button" variant="ghost" onclick={onCancel}>Cancel</Button>
+                    <Button
+                        type="submit"
+                        variant="primary"
+                        loading={isSubmitting}
+                        disabled={!formData.id}
+                    >
+                        Create runner <ArrowRight size={16} class="ml-2" />
+                    </Button>
+                </div>
+            </form>
+        {:else if step === 2 && result}
+            <div in:fade={{ duration: 200 }} class="mx-auto max-w-2xl text-center">
+                <div
+                    class="bg-success-soft text-success-soft-text mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full shadow-sm"
+                >
+                    <Check size={28} strokeWidth={3} />
+                </div>
+                <h2 class="text-on-surface text-xl font-bold">Runner created</h2>
+                <p class="text-on-surface-muted mt-2">
+                    Run the command below on the machine to connect. Run it on more machines to
+                    share this runner's tasks between them.
+                </p>
+
+                <div class="mt-6 space-y-5 text-left">
+                    <Alert variant="warning">
+                        Copy the token now. It is shown only once; if you lose it, generate a new
+                        one from the runner's page.
+                        {#if result.expiresAt}
+                            It expires on {formatCalendarDate(result.expiresAt)}; generate a new one
+                            before then.
+                        {/if}
+                    </Alert>
+                    <RunnerDeployInstructions token={result.token} {stationUrl} />
+                </div>
+
+                {#if tomlOnly}
+                    <div class="mt-4 text-left" role="status">
+                        <Alert
+                            variant="warning"
+                            title="Connected, but this runner only runs its runwisp.toml tasks"
+                        >
+                            <div class="space-y-2">
+                                <p>
+                                    To also run tasks you create in Station, restart its daemon with
+                                    <code class="font-mono">RUNWISP_ALLOW=station-defaults</code>.
+                                </p>
+                            </div>
+                        </Alert>
+                    </div>
+                {:else}
+                    <div
+                        class="mt-4 flex items-center justify-center gap-2 text-sm {connected
+                            ? 'text-success-soft-text font-medium'
+                            : 'text-on-surface-muted'}"
+                        role="status"
+                    >
+                        {#if connected}
+                            <Check size={16} /> Connected. Your runner is online.
+                        {:else}
+                            <span class="bg-warning inline-block h-2 w-2 animate-pulse rounded-full"
+                            ></span>
+                            Waiting for the daemon to connect…
+                        {/if}
+                    </div>
+                    {#if stuck}
+                        <div class="mt-4 text-left" role="status">
+                            <Alert variant="info" title="Still waiting? Check the runner's log">
+                                <div class="space-y-2">
+                                    <p>
+                                        Run <code class="font-mono">docker logs runwisp</code> (or
+                                        <code class="font-mono">journalctl -u runwisp</code> for the binary)
+                                        on the machine. The usual causes:
+                                    </p>
+                                    <ul class="list-disc space-y-1 pl-4">
+                                        <li>
+                                            <code class="font-mono">connection refused</code> or a timeout:
+                                            the station URL isn't reachable from that machine. Fix the
+                                            URL above and run the command again.
+                                        </li>
+                                        <li>
+                                            <code class="font-mono"
+                                                >insecure http:// station URL rejected</code
+                                            >: the command needs
+                                            <code class="font-mono"
+                                                >RUNWISP_STATION_ALLOW_INSECURE=true</code
+                                            >, or put HTTPS in front of the station.
+                                        </li>
+                                        <li>
+                                            <code class="font-mono">AUTH_ERROR</code>: the token was
+                                            mistyped or revoked. Generate a new one on the runner's
+                                            page.
+                                        </li>
+                                        <li>
+                                            Nothing at all: a firewall or proxy drops the WebSocket
+                                            upgrade on <code class="font-mono"
+                                                >/api/v1/runner/ws</code
+                                            >.
+                                        </li>
+                                    </ul>
+                                </div>
+                            </Alert>
+                        </div>
+                    {/if}
+                {/if}
+
+                <div class="mt-8 flex justify-center gap-3">
+                    <Button variant="secondary" onclick={connectAnother}>Connect another</Button>
+                    {#if connected && tomlTaskCount > 0}
+                        <LinkButton variant="secondary" href="/tasks/new"
+                            >{tomlOnly ? "Create a task anyway" : "Create a task"}</LinkButton
+                        >
+                        <Button variant="primary" onclick={onFinish}>View its tasks</Button>
+                    {:else if connected}
+                        <Button variant="secondary" onclick={onFinish}>View runner</Button>
+                        <LinkButton variant="primary" href="/tasks/new"
+                            >{tomlOnly
+                                ? "Create a task anyway"
+                                : "Create your first task"}</LinkButton
+                        >
+                    {:else}
+                        <Button variant="primary" onclick={onFinish}>Done</Button>
+                    {/if}
+                </div>
+            </div>
+        {/if}
+    </div>
+</div>

@@ -55,6 +55,10 @@ func (s *fakeSender) ReissueOrgInvite(ctx context.Context, orgID, email string) 
 	return s.delegate.ReissueOrgInvite(ctx, orgID, email)
 }
 
+func (s *fakeSender) VerifyTokenForIdentifier(identifier, fullToken string, expiresAt, now time.Time) error {
+	return s.delegate.VerifyTokenForIdentifier(identifier, fullToken, expiresAt, now)
+}
+
 func (s *fakeSender) lastToken() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
