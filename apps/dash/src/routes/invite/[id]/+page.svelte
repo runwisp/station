@@ -130,3 +130,104 @@
     </dl>
 {/snippet}
 
+<div class="flex min-h-screen items-center justify-center bg-surface p-6">
+    <div class="w-full max-w-md" in:fade={{ duration: 300 }}>
+        {#if invalid}
+            {#snippet body()}
+                <p class="text-center text-sm text-on-surface-muted">
+                    It has expired, was already accepted, or was withdrawn. Ask an admin of the
+                    organization to send you a new one.
+                </p>
+                <Button variant="secondary" fullWidth onclick={() => goto("/")}>
+                    {user ? "Go to dashboard" : "Sign in"}
+                </Button>
+            {/snippet}
+            {@render panel(MailX, "warning", "This invitation can't be used", body)}
+        {:else if failed}
+            {#snippet body()}
+                <p class="text-center text-sm text-on-surface-muted">{failed}</p>
+                <Button variant="secondary" fullWidth onclick={() => window.location.reload()}>
+                    Try again
+                </Button>
+            {/snippet}
+            {@render panel(MailX, "warning", "Something went wrong", body)}
+        {:else if invite && mismatch && user}
+            {#snippet body()}
+                <p class="text-center text-sm text-on-surface-muted">
+                    The invitation to join <strong class="text-on-surface">{invite!.orgName}</strong
+                    >
+                    was sent to a different account. Sign out to accept it with the invited one.
+                </p>
+                {@render details([
+                    ["Invited", invite!.email],
+                    ["Signed in as", user!.email],
+                ])}
+                <div class="space-y-2">
+                    <Button
+                        variant="primary"
+                        fullWidth
+                        loading={busy}
+                        disabled={busy}
+                        onclick={signOutAndContinue}
+                    >
+                        Sign out and continue
+                    </Button>
+                    <Button variant="ghost" fullWidth disabled={busy} onclick={() => goto("/")}>
+                        Stay signed in
+                    </Button>
+                </div>
+            {/snippet}
+            {@render panel(UserX, "warning", "This invitation is for someone else", body)}
+        {:else if invite && user && confirm}
+            {#snippet body()}
+                <p class="text-center text-sm text-on-surface-muted">
+                    {invite!.invitedBy ? `${invite!.invitedBy} invited you` : "You've been invited"} to
+                    join
+                    <strong class="text-on-surface">{invite!.orgName}</strong>{#if invite!.roleName}
+                        as <strong class="text-on-surface">{invite!.roleName}</strong>{/if}.
+                </p>
+                {@render details([
+                    ["Invited", invite!.email],
+                    ["Expires", expires],
+                ])}
+                <div class="space-y-2">
+                    <Button
+                        variant="primary"
+                        fullWidth
+                        loading={busy}
+                        disabled={busy}
+                        onclick={() => accept(token)}
+                    >
+                        Accept invitation
+                    </Button>
+                    <Button variant="ghost" fullWidth disabled={busy} onclick={() => goto("/")}>
+                        Not now
+                    </Button>
+                </div>
+            {/snippet}
+            {@render panel(MailOpen, "primary", `Join ${invite.orgName}`, body)}
+        {:else if invite && !user}
+            {#snippet body()}
+                <p class="text-center text-sm text-on-surface-muted">
+                    {invite!.invitedBy ? `${invite!.invitedBy} invited you` : "You've been invited"} to
+                    join
+                    <strong class="text-on-surface">{invite!.orgName}</strong>{#if invite!.roleName}
+                        as <strong class="text-on-surface">{invite!.roleName}</strong>{/if}.
+                </p>
+                {@render details([
+                    ["Invited", invite!.email],
+                    ["Expires", expires],
+                ])}
+                <Button variant="primary" fullWidth onclick={continueToAuth}>
+                    {invite!.hasAccount ? "Sign in to accept" : "Create account to accept"}
+                </Button>
+            {/snippet}
+            {@render panel(MailOpen, "primary", `Join ${invite.orgName}`, body)}
+        {:else}
+            <div class="flex items-center justify-center gap-3 text-on-surface-muted">
+                <Spinner size="sm" />
+                {invite ? `Joining ${invite.orgName}…` : "Loading invitation…"}
+            </div>
+        {/if}
+    </div>
+</div>

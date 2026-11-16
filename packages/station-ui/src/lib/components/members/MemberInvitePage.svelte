@@ -86,3 +86,88 @@
     }
 </script>
 
+<PageContainer class="space-y-8">
+    <EntityDetailHeader
+        title="Invite member"
+        breadcrumbItems={[{ label: "Members", href: "/members" }, { label: "Invite member" }]}
+        icon={UserPlus}
+        meta={[{ type: "text", label: "Add a new user to your organization." }]}
+        primaryAction={{
+            label: "Send invitation",
+            onClick: handleInvite,
+            loading: isInviteSaving,
+            // Once the share link is shown the invite exists; a second send would duplicate it.
+            disabled: !canManage || !!inviteUrl,
+            title: !canManage ? manageReason : undefined,
+        }}
+    />
+
+    {#if inviteUrl}
+        <section class="border-outline bg-surface-raised space-y-3 rounded-md border p-6 shadow-sm">
+            <p class="text-on-surface text-sm font-medium">
+                Email isn't configured. Send this link to the invitee yourself.
+            </p>
+            <div class="flex items-center gap-2">
+                <Input
+                    readonly
+                    value={inviteUrl}
+                    class="bg-surface text-on-surface min-w-0 flex-1 font-mono text-sm font-medium"
+                />
+                <Button
+                    variant="secondary"
+                    class="shrink-0"
+                    aria-label="Copy invite link"
+                    onclick={() => linkCopy.copy(inviteUrl)}
+                >
+                    {#snippet icon()}
+                        {#if linkCopy.copied}
+                            <Check size={16} class="text-success" />
+                        {:else}
+                            <Copy size={16} />
+                        {/if}
+                    {/snippet}
+                </Button>
+            </div>
+            <LinkButton variant="secondary" href="/members">Back to members</LinkButton>
+        </section>
+    {/if}
+
+    <!-- Identity (editable: this is the invite payload) -->
+    <section class="border-outline bg-surface-raised rounded-md border p-6 shadow-sm">
+        <!-- A form so Enter sends the invite, like the header's button. -->
+        <form
+            class="grid max-w-2xl grid-cols-1 gap-5 md:grid-cols-2"
+            onsubmit={(e) => {
+                e.preventDefault();
+                if (canManage && !inviteUrl) handleInvite();
+            }}
+        >
+            <Input
+                label="Full name (optional)"
+                bind:value={inviteForm.name}
+                placeholder="e.g. John Doe"
+                hint="Will be used if user is new"
+                autocomplete="off"
+                maxlength={128}
+            />
+            <Input
+                label="Email"
+                bind:value={inviteForm.email}
+                type="email"
+                placeholder="john@example.com"
+                error={emailError}
+            />
+            <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
+        </form>
+    </section>
+
+    <!-- Access & Roles -->
+    <section class="border-outline bg-surface-raised rounded-md border p-6 shadow-sm">
+        <MemberAccessEditor
+            bind:roles={inviteForm.roles}
+            bind:customPermissions={inviteForm.customPermissions}
+            {availableRoles}
+            {licensed}
+        />
+    </section>
+</PageContainer>

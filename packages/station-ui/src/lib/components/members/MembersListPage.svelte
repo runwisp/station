@@ -233,3 +233,153 @@
     />
 {/snippet}
 
+{#snippet memberRowAction(row: MemberRow)}
+    <Dropdown
+        triggerLabel={`Actions for ${row.user?.name ?? row.invitedEmail ?? "member"}`}
+        items={[
+            {
+                label: "Edit",
+                icon: SquarePen,
+                onClick: () => onEdit(row),
+                disabled: !canEdit,
+                title: !canEdit ? editReason : undefined,
+            },
+            ...(onCopyInviteLink && row.status === "invited"
+                ? [
+                      {
+                          label: "Copy invite link",
+                          icon: Link,
+                          onClick: () => copyInviteLink(row),
+                          disabled: !canInvite,
+                          title: !canInvite
+                              ? inviteReason
+                              : "Creates a new link; links shared earlier stop working.",
+                      },
+                  ]
+                : []),
+            { divider: true },
+            {
+                label: "Remove",
+                icon: Trash,
+                danger: true,
+                disabled: !canRemove || row.lastOwner || isSelf(row),
+                title: !canRemove
+                    ? removeReason
+                    : row.lastOwner
+                      ? LAST_OWNER_REASON
+                      : isSelf(row)
+                        ? "To leave this organization, use Settings."
+                        : undefined,
+                onClick: () => listPromptDelete([row.id]),
+            },
+        ]}
+    />
+{/snippet}
+
+<PageContainer>
+    <PageHeader
+        class="mb-6"
+        title="Members"
+        subtitle="People in this organization and the roles they hold."
+    >
+        {#snippet actions()}
+            <Button
+                variant="primary"
+                onclick={onCreate}
+                disabled={!canInvite}
+                title={!canInvite ? inviteReason : undefined}
+            >
+                {#snippet icon()}<Plus size={16} />{/snippet}
+                Invite member
+            </Button>
+        {/snippet}
+    </PageHeader>
+
+    <div class="flex flex-col space-y-4">
+        <CrudToolbar
+            selectedCount={selectedRows.length}
+            onClearSelection={() => (selectedRows = [])}
+        >
+            {#snippet filters()}
+                <FilterBar fields={filterFields} bind:values={filterValues} />
+            {/snippet}
+            {#snippet bulkActions(count)}
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={!canRemove}
+                    title={!canRemove ? removeReason : undefined}
+                    onclick={() =>
+                        listPromptDelete(
+                            // The last owner and you can't be removed here; the server
+                            // would reject them after removing the rest.
+                            selectedRows
+                                .filter((row) => !row.lastOwner && !isSelf(row))
+                                .map((row) => row.id),
+                        )}
+                >
+                    {#snippet icon()}<Trash size={14} />{/snippet} Remove {count}
+                </Button>
+            {/snippet}
+        </CrudToolbar>
+
+        <DataGrid
+            emptyMessage="No members match your filters."
+            columns={[
+                {
+                    key: "user.name",
+                    label: "User",
+                    render: memberNameCell,
+                },
+                {
+                    key: "roles",
+                    label: "Roles",
+                    render: memberRolesCell,
+                    width: "300px",
+                },
+                {
+                    key: "status",
+                    label: "Status",
+                    render: memberStatusCell,
+                    width: "120px",
+                },
+            ]}
+            data={members}
+            selectable={canRemove}
+            bind:selectedRows
+            stickyHeader
+            class="border-outline shadow-sm"
+            loading={isListLoading}
+        >
+            {#snippet rowAction(row)}
+                {@render memberRowAction(row)}
+            {/snippet}
+            {#snippet footer()}
+                <CursorPager {pages} count={members.length} bind:pageSize={currentPageSize} />
+            {/snippet}
+        </DataGrid>
+    </div>
+
+    <AlertDialog
+        bind:open={listConfirmOpen}
+        title={deleteTarget?.status === "invited" ? "Cancel invite?" : "Remove access?"}
+        confirmLabel={deleteTarget?.status === "invited" ? "Cancel invite" : "Remove"}
+        cancelLabel={deleteTarget?.status === "invited" ? "Keep invite" : "Cancel"}
+        onConfirm={listConfirmDelete}
+    >
+        <div class="text-on-surface-muted">
+            {#if deleteTarget?.status === "invited"}
+                The invite for <strong
+                    >{deleteTarget.invitedEmail ?? deleteTarget.invitedName}</strong
+                > stops working.
+            {:else if deleteTarget}
+                Remove <strong
+                    >{deleteTarget.user?.name ?? deleteTarget.user?.email ?? "this member"}</strong
+                >? They lose access immediately.
+            {:else}
+                Remove <strong>{listToDeleteIds.length} members</strong>? They lose access
+                immediately.
+            {/if}
+        </div>
+    </AlertDialog>
+</PageContainer>
