@@ -316,3 +316,114 @@ func (x *indexSearch) admits(run domain.RunTask) bool {
 		(len(x.req.Runners) == 0 || slices.Contains(x.req.Runners, run.RunnerID))
 }
 
+// grepBlock reads one block of a run's archive back and returns its matching
+// lines with their context, numbered from the block's first line. It holds
+// one of the org's stored-log scan slots while it decompresses.
+//
+// ponytail: context stops at the block's edges; read the neighbouring
+// block's edge lines if a hit at a block boundary needs them.
+func (x *indexSearch) grepBlock(ctx context.Context, e logindex.Entry, b logindex.Block, run domain.RunTask) ([]Hit, error) {
+	if x.s.slot != nil {
+		release, err := x.s.slot(ctx, x.req.OrgID)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
+	rc, err := x.openBlock(ctx, e.Key, b)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	g := blockGrep{q: x.req.Query, hit: Hit{RunID: e.RunID, TaskID: run.TaskID, TaskName: run.TaskName, RunnerID: run.RunnerID}}
+	sc := logquery.NewLineScanner(logindex.OpenBlock(rc, b))
+	budget := int64(maxBlockScanBytes)
+	for n := b.FirstLine; sc.Scan(); n++ {
+		size := int64(len(sc.Bytes())) + 1
+		x.progress.BytesScanned += size
+		if budget -= size; budget < 0 || len(g.hits) >= DefaultMaxHits {
+			x.truncated = true
+			break
+		}
+		if n%searchCtxEvery == 0 && ctx.Err() != nil {
+			return g.end(), ctx.Err()
+		}
+		g.visit(n, sc.Text())
+	}
+	return g.end(), sc.Err()
+}
+
+// searchCtxEvery is how many lines pass between cancellation checks.
+const searchCtxEvery = 4096
+
+// openBlock opens a block's compressed bytes. An archive without a block
+// table is one block, from Offset to the end of its deflate stream.
+func (x *indexSearch) openBlock(ctx context.Context, key string, b logindex.Block) (io.ReadCloser, error) {
+	if b.Seekable {
+		return x.s.blobs.OpenRange(ctx, key, b.Offset, b.CompLen)
+	}
+	rc, err := x.s.blobs.OpenKey(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := io.CopyN(io.Discard, rc, b.Offset); err != nil {
+		_ = rc.Close()
+		return nil, err
+	}
+	return rc, nil
+}
+
+// blockGrep matches a block's lines, giving each hit the HitContext lines
+// before and after it as the daemon's log:search does.
+type blockGrep struct {
+	q      logquery.Query
+	hit    Hit           // the run's fields every hit carries
+	before []msg.LogLine // the last HitContext lines, oldest first
+	open   []Hit         // hits still reading their after-context
+	hits   []Hit
+}
+
+func (g *blockGrep) visit(n int64, text string) {
+	line := hitLine(n, text)
+	kept := g.open[:0]
+	for _, h := range g.open {
+		if h.After = append(h.After, line); len(h.After) < HitContext {
+			kept = append(kept, h)
+		} else {
+			g.hits = append(g.hits, h)
+		}
+	}
+	g.open = kept
+	if g.q.Match(logquery.Visible(text)) {
+		h := g.hit
+		h.Line, h.Before = line, slices.Clone(g.before)
+		g.open = append(g.open, h)
+	}
+	g.before = append(g.before, line)
+	g.before = g.before[max(len(g.before)-HitContext, 0):]
+}
+
+// end returns the hits, those whose after-context the block cut short too.
+func (g *blockGrep) end() []Hit {
+	return append(g.hits, g.open...)
+}
+
+// hitLine is a stored line as the daemons send it: its stream read from its
+// prefix, its text without it, cut to maxHitLineBytes on a rune boundary.
+func hitLine(n int64, text string) msg.LogLine {
+	stream, text := logquery.SplitStream(text)
+	line := msg.LogLine{N: n, Stream: stream, Text: text}
+	if len(text) > maxHitLineBytes {
+		cut := maxHitLineBytes
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		line.Text, line.Continued = text[:cut], true
+	}
+	return line
+}
+
+// utcDay is the UTC day t falls on, as a midnight.
+func utcDay(t time.Time) time.Time {
+	return t.UTC().Truncate(24 * time.Hour)
+}
