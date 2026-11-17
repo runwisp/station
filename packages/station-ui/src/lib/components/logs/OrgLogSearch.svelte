@@ -1,0 +1,229 @@
+<!--
+  Org-wide log search: one query over every runner's local logs and the
+  station's stored logs. The host owns the stream (it opens it when `filters`
+  changes and feeds `results`), so this stays presentation only: the form,
+  a progress chip per source, and the hits grouped by run, each line linking
+  to the run's log at that line.
+-->
+<script lang="ts">
+    import { onMount, untrack } from "svelte";
+    import { LoaderCircle, Lock, Search, SearchX, TextSearch } from "@lucide/svelte";
+    import {
+        Alert,
+        Badge,
+        Button,
+        Card,
+        Checkbox,
+        EmptyState,
+        Input,
+        Link,
+        PageContainer,
+        PageHeader,
+        Progress,
+        Select,
+        formatBytes,
+        formatDuration,
+    } from "@runwisp/ui";
+    import type { SelectOption } from "@runwisp/ui/components/Select.svelte";
+    import { plural, taskRef } from "@runwisp/station-common";
+    import LogSearchRunCard from "./LogSearchRunCard.svelte";
+    import { termPattern } from "./search-view.js";
+    import type {
+        LogSearchRange,
+        LogSearchResults,
+        LogSearchSource,
+        OrgLogSearchFilters,
+    } from "./types.js";
+
+    interface Props {
+        /** The search on show (the URL's); the form starts from it. */
+        filters: OrgLogSearchFilters;
+        results: LogSearchResults;
+        /** Searches behind the task and runner pickers. */
+        searchTasks: (query: string) => Promise<SelectOption[]>;
+        searchRunners: (query: string) => Promise<SelectOption[]>;
+        onSearch: (filters: OrgLogSearchFilters) => void;
+        /** Stops the search on show, keeping what it found. */
+        onStop?: () => void;
+        /** Load the next page of matches (results.next). */
+        onMore?: () => void;
+    }
+
+    let { filters, results, searchTasks, searchRunners, onSearch, onStop, onMore }: Props =
+        $props();
+
+    // Asks for the next page while the end of the list is in view. The
+    // sentinel is drawn anew after each page, so one still in view asks again.
+    function whenVisible(node: HTMLElement) {
+        const io = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((e) => e.isIntersecting)) onMore?.();
+            },
+            { rootMargin: "600px" },
+        );
+        io.observe(node);
+        return { destroy: () => io.disconnect() };
+    }
+
+    // The form, reseeded whenever the search on show changes.
+    let draft = $state<OrgLogSearchFilters>(untrack(() => ({ ...filters })));
+    let fromText = $state("");
+    let toText = $state("");
+    $effect.pre(() => {
+        const f = filters;
+        untrack(() => {
+            draft = { ...f };
+            fromText = localInput(f.from);
+            toText = localInput(f.to);
+        });
+    });
+
+    // <input type="datetime-local"> speaks local wall time without a zone.
+    function localInput(ms: number | undefined): string {
+        if (ms === undefined) return "";
+        const d = new Date(ms);
+        return new Date(ms - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+    }
+    function fromLocalInput(s: string): number | undefined {
+        const ms = s ? new Date(s).getTime() : NaN;
+        return Number.isFinite(ms) ? ms : undefined;
+    }
+
+    function submit(e?: SubmitEvent) {
+        e?.preventDefault();
+        const q = draft.q.trim();
+        if (!q) return;
+        const custom = draft.range === "custom";
+        onSearch({
+            ...draft,
+            q,
+            from: custom ? fromLocalInput(fromText) : undefined,
+            to: custom ? fromLocalInput(toText) : undefined,
+        });
+    }
+
+    // A filter change reruns a search already on show; before the first
+    // search it only sets up the next one.
+    function refilter(patch: Partial<OrgLogSearchFilters>) {
+        draft = { ...draft, ...patch };
+        if (results.status !== "idle") submit();
+    }
+
+    const RANGES: SelectOption[] = [
+        { value: "any", label: "Any time" },
+        { value: "1h", label: "Last hour" },
+        { value: "24h", label: "Last 24 hours" },
+        { value: "7d", label: "Last 7 days" },
+        { value: "30d", label: "Last 30 days" },
+        { value: "custom", label: "Custom range" },
+    ];
+
+    // The task and runner pickers: each search answers with its options; only
+    // the newest answer lands. The picked one stays listed so the trigger
+    // keeps its label.
+    let options = $state<Record<"task" | "runner", SelectOption[]>>({ task: [], runner: [] });
+    const seq = { task: 0, runner: 0 };
+    async function pickerSearch(kind: "task" | "runner", q: string) {
+        const mine = ++seq[kind];
+        const found = await (kind === "task" ? searchTasks(q) : searchRunners(q));
+        if (mine !== seq[kind]) return;
+        const picked = draft[kind];
+        const all = { value: "", label: kind === "task" ? "All tasks" : "All runners" };
+        const kept =
+            picked && !found.some((o) => o.value === picked)
+                ? [options[kind].find((o) => o.value === picked) ?? pickedOption(kind, picked)]
+                : [];
+        options[kind] = [all, ...kept, ...found];
+    }
+    function pickedOption(kind: "task" | "runner", id: string): SelectOption {
+        const run = kind === "task" ? results.runs.find((r) => r.taskId === id) : undefined;
+        return { value: id, label: run ? taskRef(run.runnerId, run.taskName) : id };
+    }
+    onMount(() => {
+        void pickerSearch("task", "");
+        void pickerSearch("runner", "");
+    });
+
+    // Highlight what the search on show asked for, not what's being typed.
+    const pattern = $derived(termPattern(results.widened?.to ?? filters.q, filters.caseSensitive));
+    const TONE = {
+        searching: "info",
+        done: "success",
+        not_searched: "default",
+        timeout: "warning",
+        error: "danger",
+        unavailable: "default",
+    } as const;
+
+    function runs(s: LogSearchSource): string {
+        const { runsScanned, runsTotal } = s.progress;
+        return runsTotal > 0 ? `${String(runsScanned)}/${String(runsTotal)} runs` : "";
+    }
+
+    function notSearched(reason: string | undefined): [short: string, long: string] {
+        if (reason === "offline") return ["offline", "Not searched: the runner is offline."];
+        if (reason === "unsupported") {
+            return [
+                "daemon too old",
+                "Not searched: its daemon is too old to search logs. Upgrade runwisp on its host.",
+            ];
+        }
+        return ["not searched", `Not searched: ${reason ?? "no reason given"}.`];
+    }
+
+    function days(s: LogSearchSource): string {
+        const d = s.days;
+        return d && d.total > 0 ? `${String(d.scanned)}/${String(d.total)} days` : "";
+    }
+
+    function chipDetail(s: LogSearchSource): string {
+        switch (s.state) {
+            case "searching":
+                return [days(s), runs(s)].filter(Boolean).join(" · ") || "searching";
+            case "done":
+                return runs(s) || "nothing to search";
+            case "not_searched":
+                return notSearched(s.reason)[0];
+            case "timeout":
+                return `timed out${runs(s) ? ` at ${runs(s)}` : ""}`;
+            default:
+                return "failed";
+        }
+    }
+
+    function chipTooltip(s: LogSearchSource): string {
+        switch (s.state) {
+            case "not_searched":
+                return notSearched(s.reason)[1];
+            case "timeout":
+                return "Didn't finish in time; the matches found so far are shown.";
+            case "error":
+                return s.reason ?? "The search failed.";
+            default:
+                return `${formatBytes(s.progress.bytesScanned)} scanned`;
+        }
+    }
+
+    const notSearchedCount = $derived(
+        results.runners.filter((s) => s.state === "not_searched").length,
+    );
+    const storedLocked = $derived(results.index?.state === "unavailable");
+
+    // How far the whole search is: the share done of the source furthest
+    // behind, as it decides when the search ends. A runner's share is its
+    // runs; the stored logs' is their days.
+    function share(s: LogSearchSource): number {
+        if (s.state !== "searching") return 1;
+        const [done, total] = s.days
+            ? [s.days.scanned, s.days.total]
+            : [s.progress.runsScanned, s.progress.runsTotal];
+        return total > 0 ? Math.min(done / total, 1) : 0;
+    }
+    const percent = $derived(
+        100 *
+            Math.min(
+                1,
+                ...[...results.runners, ...(results.index ? [results.index] : [])].map(share),
+            ),
+    );
+

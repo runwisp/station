@@ -3863,3 +3863,458 @@ export interface components {
             allowCustom?: boolean;
             choices?: string[];
             default?: string;
+            description?: string;
+            kind?: string;
+            required?: boolean;
+            type?: string;
+        };
+        TaskTriggerDTO: {
+            condition: string;
+            sourceTaskId: string;
+            /** @description runner/name of the target task; set when getting the source task */
+            targetName?: string;
+            targetTaskId: string;
+        };
+        TaskWithChildrenDTO: {
+            schedules: components["schemas"]["ScheduleDTO"][];
+            task: components["schemas"]["TaskDTO"];
+            triggers: components["schemas"]["TaskTriggerDTO"][];
+        };
+        TriggerInputDTO: {
+            /** @enum {string} */
+            condition?: "success" | "failure" | "always";
+            targetTaskId: string;
+        };
+        UnreadCountOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UnreadCountOutputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            unreadCount: number;
+        };
+        UpcomingRunDTO: {
+            /** Format: date-time */
+            at: string;
+            /** @description the task's displayName */
+            displayName: string;
+            name: string;
+            runnerId: string;
+            taskId: string;
+        };
+        UpdateMeInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateMeInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Current password, required when the email changes (ignored for an account without one) */
+            currentPassword?: string;
+            /**
+             * Format: email
+             * @description Email address; changing it requires currentPassword, or a sign-in within the last 10 minutes for an account without a password
+             */
+            email: string;
+            /** @description Use the Gravatar for email as the avatar */
+            gravatar: boolean;
+            /** @description Display name */
+            name: string;
+        };
+        UpdateMeOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateMeOutputBody.json
+             */
+            readonly $schema?: string;
+            user: components["schemas"]["UserDTO"];
+        };
+        UpdateMemberInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateMemberInputBody.json
+             */
+            readonly $schema?: string;
+            permissions: string[];
+            roles: string[];
+        };
+        UpdateMemberOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateMemberOutputBody.json
+             */
+            readonly $schema?: string;
+            member: components["schemas"]["MemberDTO"];
+        };
+        UpdateOrgInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateOrgInputBody.json
+             */
+            readonly $schema?: string;
+            name: string;
+        };
+        UpdateOrgOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateOrgOutputBody.json
+             */
+            readonly $schema?: string;
+            org: components["schemas"]["OrganizationDTO"];
+        };
+        UpdateRoleInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateRoleInputBody.json
+             */
+            readonly $schema?: string;
+            description?: string;
+            name: string;
+            permissions: string[];
+        };
+        UpdateRoleOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateRoleOutputBody.json
+             */
+            readonly $schema?: string;
+            role: components["schemas"]["RoleDTO"];
+        };
+        UpdateRunnerInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateRunnerInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field */
+            clear?: "concurrencyLimit"[];
+            /** Format: int64 */
+            concurrencyLimit?: number;
+            enabled?: boolean;
+        };
+        UpdateRunnerOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateRunnerOutputBody.json
+             */
+            readonly $schema?: string;
+            runner: components["schemas"]["RunnerDTO"];
+        };
+        UpdateTaskInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateTaskInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description for services: bring instances up the moment the service is applied */
+            autostart?: boolean;
+            /**
+             * Format: int64
+             * @description for services: healthy-run threshold in milliseconds that resets the restart counter
+             */
+            backoffResetAfter?: number;
+            /**
+             * @description missed-cron-tick policy
+             * @enum {string}
+             */
+            catchUp?: "latest" | "all" | "skip";
+            /** @description optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field */
+            clear?: ("concurrencyLimit" | "maxQueueSize" | "retryDelay" | "retryBackoff" | "maxRetries" | "timeout" | "gracefulStop" | "logMaxSize" | "maxCatchUpRuns" | "jitter" | "instances" | "restartDelay" | "restartBackoff" | "backoffResetAfter" | "retentionRuns" | "retentionInterval")[];
+            /** @enum {string} */
+            concurrencyBehavior?: "queue" | "skip" | "terminate";
+            /** Format: int64 */
+            concurrencyLimit?: number;
+            description?: string;
+            /** @enum {string} */
+            distribution?: "load-balanced" | "fan-out";
+            enabled?: boolean;
+            env?: {
+                [key: string]: string;
+            };
+            /** @description failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply */
+            failures?: string[];
+            /**
+             * Format: int64
+             * @description SIGTERM→SIGKILL window in milliseconds
+             */
+            gracefulStop?: number;
+            group?: string;
+            inputDefinition?: {
+                [key: string]: components["schemas"]["TaskParam"];
+            };
+            inputValues?: {
+                [key: string]: string;
+            };
+            /**
+             * Format: int64
+             * @description for services: desired number of always-running instances
+             */
+            instances?: number;
+            /**
+             * Format: int64
+             * @description cap on how far a scheduled fire may slip, in milliseconds, to spread tasks sharing a fire time
+             */
+            jitter?: number;
+            /**
+             * @description task (scheduled/manual) or service (always-on)
+             * @enum {string}
+             */
+            kind?: "task" | "service";
+            /**
+             * Format: int64
+             * @description per-run log cap in bytes
+             */
+            logMaxSize?: number;
+            /** @enum {string} */
+            logOnFull?: "drop_new" | "drop_old" | "kill";
+            /**
+             * @description where this task's run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand), or inherit (the org setting)
+             * @enum {string}
+             */
+            logStorage?: "inherit" | "archive" | "stream" | "runner";
+            /**
+             * Format: int64
+             * @description cap on catch-up runs when catchUp=all
+             */
+            maxCatchUpRuns?: number;
+            /**
+             * Format: int64
+             * @description cap on queued runs per runner; unset = 1, 0 = unlimited
+             */
+            maxQueueSize?: number;
+            /** Format: int64 */
+            maxRetries?: number;
+            name?: string;
+            /** Format: int64 */
+            priority?: number;
+            /**
+             * @description for services: restart backoff curve
+             * @enum {string}
+             */
+            restartBackoff?: "constant" | "linear" | "exponential";
+            /**
+             * Format: int64
+             * @description for services: base backoff before each instance restart, in milliseconds
+             */
+            restartDelay?: number;
+            /** @enum {string} */
+            restartPolicy?: "never" | "always" | "on-failure";
+            /**
+             * Format: int64
+             * @description retention age clamp in milliseconds
+             */
+            retentionInterval?: number;
+            /** Format: int64 */
+            retentionRuns?: number;
+            /** @enum {string} */
+            retryBackoff?: "linear" | "exponential";
+            /** Format: int64 */
+            retryDelay?: number;
+            runnerId?: string;
+            schedules?: components["schemas"]["ScheduleInputDTO"][];
+            script?: unknown;
+            /** Format: int64 */
+            timeout?: number;
+            triggers?: components["schemas"]["TriggerInputDTO"][];
+        };
+        UpdateTaskOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateTaskOutputBody.json
+             */
+            readonly $schema?: string;
+            task: components["schemas"]["TaskWithChildrenDTO"];
+        };
+        UpgradeRunnerInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpgradeRunnerInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The daemon version to install, e.g. 1.9.0. */
+            version: string;
+        };
+        UserDTO: {
+            /** Format: date-time */
+            createdAt: string;
+            email: string;
+            /** Format: date-time */
+            emailVerifiedAt?: string;
+            id: string;
+            image?: string;
+            name: string;
+        };
+        VerifyEmailInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/VerifyEmailInputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: email */
+            email: string;
+            token: string;
+        };
+    };
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
+}
+export type $defs = Record<string, never>;
+export interface operations {
+    "auth-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthConfigOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "auth-forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "auth-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "auth-logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "auth-oidc-callback": {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                /** @description Set by the provider when sign-in was refused or cancelled */
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                runwisp_oidc?: string;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Found */
+            302: {
