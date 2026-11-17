@@ -110,3 +110,133 @@
         goto("/runners/connect");
     }
 
+    function handleNavigateEdit(runner: Runner) {
+        goto(`/runners/${runner.id}`);
+    }
+
+    async function handleDelete(ids: string[]) {
+        if (!user?.activeOrgId) return;
+        const orgId = user.activeOrgId;
+        // Reload even when one delete fails: the others went through and must
+        // disappear from the list.
+        try {
+            await Promise.all(
+                ids.map(async (runnerId) =>
+                    unwrapVoid(
+                        await apiClient.DELETE("/api/v1/orgs/{orgId}/runners/{runnerId}", {
+                            params: { path: { orgId, runnerId } },
+                        }),
+                    ),
+                ),
+            );
+            toast.success(ids.length === 1 ? `Runner ${ids[0]} deleted.` : "Runners deleted.");
+        } catch (err) {
+            toastError(
+                err,
+                ids.length === 1 ? `Couldn't delete runner ${ids[0]}.` : "Couldn't delete runners.",
+            );
+        } finally {
+            await loadData();
+        }
+    }
+
+    // Settled one by one: the runners that went through stay changed and are
+    // reported alongside the ones that didn't.
+    async function handleSetEnabled(ids: string[], enabled: boolean) {
+        if (!user?.activeOrgId) return;
+        const orgId = user.activeOrgId;
+        const verb = enabled ? "enable" : "disable";
+        const results = await Promise.allSettled(
+            ids.map(async (runnerId) =>
+                unwrapVoid(
+                    await apiClient.PATCH("/api/v1/orgs/{orgId}/runners/{runnerId}", {
+                        params: { path: { orgId, runnerId } },
+                        body: { enabled },
+                    }),
+                ),
+            ),
+        );
+        const failed = results.filter((r) => r.status === "rejected");
+        if (failed.length === 0) {
+            toast.success(ids.length === 1 ? `Runner ${ids[0]} ${verb}d.` : `Runners ${verb}d.`);
+        } else {
+            toastError(
+                failed[0].reason,
+                `Couldn't ${verb} ${failed.length} of ${ids.length} runners.`,
+            );
+        }
+        await loadData();
+    }
+
+    // A new token per runner; with revokeOld the station revokes its other
+    // tokens once the new one is stored, so a failure never loses it.
+    async function handleRotateTokens(ids: string[], revokeOld: boolean) {
+        if (!user?.activeOrgId) return [];
+        const orgId = user.activeOrgId;
+        const results = await Promise.allSettled(
+            ids.map(async (runnerId) => {
+                const minted = unwrap(
+                    await apiClient.POST("/api/v1/orgs/{orgId}/runners/{runnerId}/tokens", {
+                        params: { path: { orgId, runnerId } },
+                        body: { revokeOthers: revokeOld || undefined },
+                    }),
+                );
+                return { runnerId, token: minted.token };
+            }),
+        );
+        const rotated = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+        const failed = results.filter((r) => r.status === "rejected");
+        if (failed.length > 0) {
+            toastError(
+                failed[0].reason,
+                `Couldn't mint a token for ${failed.length} of ${ids.length} runners.`,
+            );
+        }
+        await loadData();
+        return rotated;
+    }
+
+    async function handleToggle(runner: Runner) {
+        if (!user?.activeOrgId) return;
+        const verb = runner.enabled ? "disable" : "enable";
+        try {
+            unwrapVoid(
+                await apiClient.PATCH("/api/v1/orgs/{orgId}/runners/{runnerId}", {
+                    params: { path: { orgId: user.activeOrgId, runnerId: runner.id } },
+                    body: { enabled: !runner.enabled },
+                }),
+            );
+            toast.success(`Runner ${runner.id} ${verb}d.`);
+        } catch (err) {
+            toastError(err, `Couldn't ${verb} runner ${runner.id}.`);
+            return;
+        }
+        await loadData();
+    }
+</script>
+
+<RequireOrg {user}>
+    {#if loadError}
+        <div class="p-8">
+            <ErrorState
+                title="Couldn't load runners"
+                message={loadError}
+                onRetry={() => loadData()}
+            />
+        </div>
+    {:else}
+        <RunnersListPage
+            {runners}
+            {pages}
+            {loading}
+            onCreate={canConnect ? handleNavigateCreate : undefined}
+            onEdit={handleNavigateEdit}
+            onDelete={canDelete ? handleDelete : undefined}
+            onToggle={canEdit ? handleToggle : undefined}
+            onSetEnabled={canEdit ? handleSetEnabled : undefined}
+            onRotateTokens={canManageTokens ? handleRotateTokens : undefined}
+            initialQuery={data.query}
+            onQueryChange={handleQueryChange}
+        />
+    {/if}
+</RequireOrg>

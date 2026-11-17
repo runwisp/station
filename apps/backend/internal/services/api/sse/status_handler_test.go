@@ -29,6 +29,14 @@ func (b *statusStubBroker) Subscribe(_ string) (<-chan msg.ServiceStatusEvent, f
 	return b.ch, func() {}
 }
 
+func newStatusServer(h *ServiceStatusHandler, sessions map[string]core.Session) http.Handler {
+	store := &realSessionStore{sessions: sessions}
+	mux := chi.NewRouter()
+	mux.Use(middleware.Auth(store, config.AuthConfig{CookieName: "runwisp_session"}))
+	mux.Get("/api/v1/orgs/{orgId}/tasks/{taskId}/service/status/stream", h.ServeHTTP)
+	return mux
+}
+
 func statusRequest(orgID, taskID string, sess *core.Session) *http.Request {
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/orgs/"+orgID+"/tasks/"+taskID+"/service/status/stream", nil)
 	if sess != nil {
