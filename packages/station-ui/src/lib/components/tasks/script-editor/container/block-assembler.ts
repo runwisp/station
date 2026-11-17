@@ -105,3 +105,99 @@ export function reconcileBlocks(
         if (reconciled) result.push(reconciled);
     }
 
+    for (const feature of relevantFeatures) {
+        if (processedKeys.has(feature.packageKey)) continue;
+        const block = createBlockForPackage(feature, baseImageFamily);
+        if (block) result.push(block);
+    }
+
+    return result;
+}
+
+const DIRECTIVE =
+    /^(FROM|RUN|CMD|LABEL|MAINTAINER|EXPOSE|ENV|ADD|COPY|ENTRYPOINT|VOLUME|USER|WORKDIR|ARG|ONBUILD|STOPSIGNAL|HEALTHCHECK|SHELL)\b/i;
+
+/**
+ * Assemble the final Dockerfile from blocks + base image + script.
+ *
+ * Managed packages (apk/apt names) are batched into a single RUN layer each,
+ * minimising image layers and avoiding repeated `apt-get update` calls.
+ * Blocks the user has modified are emitted verbatim and never batched.
+ */
+export function assembleDockerfile(
+    baseImageFamily: BaseImageFamily,
+    blocks: DockerfileBlock[],
+    script: string,
+): string {
+    const lines: string[] = [`FROM ${getImageRef(baseImageFamily)}`, ""];
+    const pm = BASE_IMAGES[baseImageFamily].packageManager;
+
+    let batchPackages: string[] = [];
+    const flushBatchedPackages = () => {
+        if (batchPackages.length === 0) return;
+        lines.push(`# Install packages`);
+        if (pm === "apk") {
+            lines.push(`RUN apk add --no-cache ${batchPackages.join(" ")}`);
+        } else if (pm === "apt") {
+            lines.push(
+                `RUN apt-get update && apt-get install -y --no-install-recommends ${batchPackages.join(" ")} && rm -rf /var/lib/apt/lists/*`,
+            );
+        }
+        lines.push("");
+        batchPackages = [];
+    };
+
+    for (const block of blocks) {
+        if (!block.enabled) continue;
+        const managed = block.managedPackages?.[pm];
+        if (!block.modified && managed) {
+            batchPackages.push(managed);
+            continue;
+        }
+        flushBatchedPackages();
+        lines.push(`# ${block.label}`);
+        const hasDirective = DIRECTIVE.test(block.dockerfile.trimStart());
+        lines.push(hasDirective ? block.dockerfile : `RUN ${block.dockerfile}`);
+        lines.push("");
+    }
+    flushBatchedPackages();
+
+    lines.push("WORKDIR /task");
+    lines.push("");
+
+    if (script.trim()) {
+        lines.push("COPY script.sh /task/script.sh");
+        lines.push("RUN chmod +x /task/script.sh");
+        lines.push("");
+        lines.push('CMD ["/task/script.sh"]');
+    }
+
+    return lines.join("\n");
+}
+
+/**
+ * Regenerate an auto-detected block back to its default auto-generated state.
+ * Returns null if the block is not a package block or the package isn't found.
+ */
+export function regenerateBlock(
+    block: DockerfileBlock,
+    baseImageFamily: BaseImageFamily,
+): DockerfileBlock | null {
+    if (!block.id.startsWith("pkg-")) return null;
+    const install = packageInstall(block.id.replace(/^pkg-/, ""), baseImageFamily);
+    return install ? { ...block, ...install, modified: false } : null;
+}
+
+/** Create a user-custom block with a unique ID. */
+export function createCustomBlock(label: string, dockerfile: string): DockerfileBlock {
+    return {
+        id: `user-${Date.now().toString(36)}`,
+        label: label || "Custom setup",
+        reason: "Manually added",
+        dockerfile,
+        enabled: true,
+        autoDetected: false,
+        modified: false,
+        pinned: true,
+    };
+}
