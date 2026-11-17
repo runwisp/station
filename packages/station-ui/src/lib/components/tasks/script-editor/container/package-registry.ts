@@ -155,3 +155,79 @@ export const PACKAGE_REGISTRY: Record<string, PackageRegistryEntry> = {
         install: { apk: "ca-certificates", apt: "ca-certificates" },
     },
 
+    // ── Languages / runtimes ──────────────────────────────────
+    python3: {
+        label: "Python 3",
+        detect: [/\bpython3?\s/, /\bpip3?\s+(install|freeze)\b/, /\.py\b/],
+        install: { apk: "python3 py3-pip", apt: "python3 python3-pip" },
+        autoImage: { family: "python", priority: 20 },
+    },
+    node: {
+        label: "Node.js",
+        detect: [/\bnode\s/, /\bnpm\s+(install|run|ci|start)\b/, /\bnpx\s/, /\.js\b/, /\.mjs\b/],
+        install: { apk: "nodejs npm", apt: "nodejs npm" },
+        autoImage: { family: "node", priority: 15 },
+    },
+    rust: {
+        label: "Rust",
+        detect: [/\bcargo\s+(build|run|test|install)\b/, /\brustc\s/],
+        install: {
+            apk: "rust cargo",
+            // No small apt package; use the official rustup installer
+            apt: "RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && . $HOME/.cargo/env",
+        },
+        autoImage: { family: "rust", priority: 50 },
+    },
+    php: {
+        label: "PHP",
+        detect: [/\bphp\s/, /\bcomposer\s+(install|require|update)\b/, /\.php\b/],
+        install: { apk: "php83 php83-phar php83-mbstring php83-openssl", apt: "php-cli" },
+        autoImage: { family: "php", priority: 35 },
+    },
+    go_lang: {
+        label: "Go",
+        detect: [/\bgo\s+(build|run|test|install|get|mod)\b/],
+        install: { apk: "go", apt: "golang" },
+        autoImage: { family: "go", priority: 40 },
+    },
+    ruby: {
+        label: "Ruby",
+        detect: [/\bruby\s/, /\bgem\s+(install|update)\b/, /\bbundle\s+(install|exec)\b/, /\.rb\b/],
+        install: { apk: "ruby", apt: "ruby" },
+    },
+    perl: {
+        label: "Perl",
+        detect: [/\bperl\s/, /\.pl\b/],
+        install: { apk: "perl", apt: "perl" },
+    },
+    java: {
+        label: "Java (OpenJDK)",
+        detect: [/\bjava\s/, /\bjavac\s/, /\bmvn\s/, /\bgradle\s/, /\.jar\b/],
+        install: { apk: "openjdk17-jre", apt: "default-jre" },
+    },
+    dotnet: {
+        label: ".NET",
+        detect: [/\bdotnet\s+(build|run|test|publish)\b/],
+        install: { apk: "dotnet8-runtime", apt: "dotnet-runtime-8.0" },
+    },
+    deno: {
+        label: "Deno",
+        detect: [/\bdeno\s+(run|task|compile|test)\b/],
+        install: {
+            apk: "RUN curl -fsSL https://deno.land/install.sh | sh",
+            apt: "RUN curl -fsSL https://deno.land/install.sh | sh",
+        },
+    },
+    bun_runtime: {
+        label: "Bun",
+        detect: [/\bbun\s+(run|install|i|build|test)\b/],
+        install: {
+            apk: "RUN curl -fsSL https://bun.sh/install | bash",
+            apt: "RUN curl -fsSL https://bun.sh/install | bash",
+        },
+        autoImage: { family: "bun", priority: 10 },
+    },
+};
+
+/** All registry keys sorted alphabetically */
+export const PACKAGE_KEYS = Object.keys(PACKAGE_REGISTRY).sort();
