@@ -275,3 +275,142 @@
     </DataGrid>
 </PageContainer>
 
+<Modal
+    bind:open={createOpen}
+    title={view === "form" ? "Create API token" : "Token created"}
+    size="lg"
+    closable={view !== "result"}
+    {footer}
+>
+    {#if view === "form"}
+        <!-- A real form so Enter creates the token; the footer button submits it. -->
+        <form
+            id="create-api-token"
+            class="space-y-4"
+            onsubmit={(e) => {
+                e.preventDefault();
+                submit();
+            }}
+        >
+            <Input
+                label="Name"
+                bind:value={name}
+                placeholder="e.g. GitHub Actions deploy"
+                maxlength={64}
+            />
+            <Select
+                label="Expiration"
+                bind:value={expiry}
+                options={[
+                    { value: "30d", label: "30 days" },
+                    { value: "90d", label: "90 days" },
+                    { value: "1y", label: "1 year" },
+                    { value: "never", label: "Never" },
+                ]}
+            />
+            <Select
+                label="Permissions"
+                bind:value={preset}
+                options={[
+                    { value: "trigger", label: "Trigger runs (view and run tasks)" },
+                    { value: "read", label: "Read-only (view everything)" },
+                    { value: "custom", label: "Custom" },
+                ]}
+            />
+            {#if preset === "custom"}
+                <div class="grid gap-2 sm:grid-cols-2">
+                    {#each grantable as p (p.id)}
+                        <Checkbox
+                            size="sm"
+                            label={p.label}
+                            description={p.id}
+                            checked={custom.includes(p.id)}
+                            onchange={(e) => toggleCustom(p.id, e.currentTarget.checked)}
+                        />
+                    {/each}
+                </div>
+            {:else}
+                <p class="text-on-surface-muted text-xs">
+                    Grants: {chosen.map(permissionLabel).join(", ") || "nothing you hold"}
+                </p>
+            {/if}
+            {#if formError}<Alert variant="danger" title={formError} />{/if}
+        </form>
+    {:else}
+        <div class="space-y-5">
+            <div class="space-y-2">
+                <p class="text-on-surface text-sm font-medium">
+                    Copy your token now. It won't be shown again.
+                </p>
+                <div class="flex items-center gap-2">
+                    <Input
+                        readonly
+                        value={createdToken}
+                        class="bg-surface text-on-surface min-w-0 flex-1 font-mono text-sm font-medium"
+                    />
+                    <Button
+                        variant="secondary"
+                        class="shrink-0"
+                        aria-label="Copy token"
+                        onclick={() => tokenCopy.copy(createdToken)}
+                    >
+                        {#snippet icon()}
+                            {#if tokenCopy.copied}
+                                <Check size={16} class="text-success" />
+                            {:else}
+                                <Copy size={16} />
+                            {/if}
+                        {/snippet}
+                    </Button>
+                </div>
+            </div>
+            <div>
+                <p class="text-on-surface-muted mb-1.5 text-xs font-medium">
+                    Dispatch a task from CI
+                </p>
+                {#if tasks.length > 0}
+                    <Select
+                        class="mb-2"
+                        size="sm"
+                        searchable
+                        placeholder="Pick a task to fill in its ids"
+                        bind:value={sampleTaskId}
+                        options={tasks.map((t) => ({
+                            value: t.id,
+                            label: taskRef(t.runnerId, t.name),
+                        }))}
+                    />
+                {/if}
+                <CodeBlock code={curl} size="sm" class="text-left" />
+                <p class="text-on-surface-muted mt-1.5 text-xs">
+                    Every endpoint is in the
+                    <Link href="{origin}/api-docs/" external>API reference</Link>.
+                </p>
+            </div>
+        </div>
+    {/if}
+</Modal>
+
+<AlertDialog
+    open={!!revokeTarget}
+    title="Revoke token?"
+    confirmLabel="Revoke token"
+    confirmVariant="danger"
+    onConfirm={confirmRevoke}
+    onCancel={() => (revokeTarget = null)}
+>
+    <div class="text-on-surface-muted space-y-3">
+        <p>
+            Revoke <strong>{revokeTarget?.name}</strong>
+            <span class="bg-surface-sunken text-on-surface rounded px-1 font-mono"
+                >rwapi_{revokeTarget?.hint}</span
+            >?
+        </p>
+        <div
+            class="border-danger-soft-border bg-danger-soft text-danger-soft-text flex items-start gap-3 rounded-md border p-3 text-sm"
+        >
+            <TriangleAlert size={18} class="mt-0.5 shrink-0" />
+            <p>Anything using this token stops working immediately.</p>
+        </div>
+    </div>
+</AlertDialog>
