@@ -362,3 +362,86 @@
             {/snippet}
         </CrudToolbar>
 
+        <DataGrid
+            columns={[
+                {
+                    key: "id",
+                    label: "Runner",
+                    render: runnerNameCell,
+                },
+                {
+                    key: "status",
+                    label: "Status",
+                    width: "120px",
+                    render: runnerStatusCell,
+                },
+                { key: "system.host", label: "Host", render: runnerHostCell },
+                { key: "taskCount", label: "Tasks", align: "right" },
+                { key: "system.cpuUsage", label: "CPU / Memory", render: runnerLoadCell },
+                {
+                    key: "lastSeenAt",
+                    label: "Last seen",
+                    width: "160px",
+                    render: runnerLastSeenCell,
+                },
+            ]}
+            data={onlineFirst}
+            selectable={!!onDelete}
+            bind:selectedRows
+            stickyHeader
+            class="border-outline shadow-sm"
+            loading={isListLoading || loading}
+            emptyState={runners.length === 0 && pages.index === 0 && !filtering
+                ? runnersEmpty
+                : undefined}
+            emptyMessage="No runners match your filters."
+        >
+            {#snippet rowAction(row)}
+                {@render runnerAction(row)}
+            {/snippet}
+            {#snippet footer()}
+                <CursorPager {pages} count={runners.length} bind:pageSize={currentPageSize} />
+            {/snippet}
+        </DataGrid>
+    </div>
+
+    <AlertDialog
+        bind:open={listConfirmOpen}
+        title={listToDeleteIds.length === 1
+            ? `Delete runner ${listToDeleteIds[0]}?`
+            : `Delete ${listToDeleteIds.length} runners?`}
+        confirmLabel="Delete"
+        onConfirm={handleConfirmDelete}
+    >
+        <div class="text-on-surface-muted">
+            {#if listToDeleteIds.length === 1}
+                Delete runner <strong>{listToDeleteIds[0]}</strong>? This also permanently deletes
+                its tasks, schedules and runs. To pause it instead, disable it.
+            {:else}
+                Delete <strong>{listToDeleteIds.length} runners</strong>? This also permanently
+                deletes their tasks, schedules and runs. To pause a runner instead, disable it.
+            {/if}
+        </div>
+    </AlertDialog>
+
+    {#if onRotateTokens}
+        <RotateTokensDialog bind:this={rotateDialog} onRotate={rotateTokens} />
+    {/if}
+</PageContainer>
+
+{#snippet runnersEmpty()}
+    <EmptyState
+        icon={Server}
+        title="No runners yet"
+        description="A runner is the RunWisp daemon on one of your machines. Connect one to start running tasks."
+    >
+        {#snippet actions()}
+            {#if onCreate}
+                <Button variant="primary" onclick={onCreate}>
+                    {#snippet icon()}<Plus size={16} />{/snippet}
+                    Connect runner
+                </Button>
+            {/if}
+        {/snippet}
+    </EmptyState>
+{/snippet}
