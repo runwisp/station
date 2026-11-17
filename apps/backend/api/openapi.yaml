@@ -5613,3 +5613,576 @@ paths:
         - in: path
           name: memberId
           required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMemberInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateMemberOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Update member roles + permissions
+      tags:
+        - members
+  /api/v1/orgs/{orgId}/members/{memberId}/invite-link:
+    post:
+      description: Replaces a pending invite's token and returns the new accept link, for the inviter to send. Links handed out earlier stop working.
+      operationId: members-invite-link
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: memberId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InviteLinkOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: New invite link
+      tags:
+        - members
+  /api/v1/orgs/{orgId}/notification-routes:
+    get:
+      operationId: notification-routes-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListRoutesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List notification routing rules
+      tags:
+        - notifications
+    post:
+      operationId: notification-routes-create
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RouteBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteOutputBody"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Create a notification routing rule
+      tags:
+        - notifications
+  /api/v1/orgs/{orgId}/notification-routes/{routeId}:
+    delete:
+      operationId: notification-routes-delete
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: routeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Delete a notification routing rule
+      tags:
+        - notifications
+    patch:
+      operationId: notification-routes-update
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: routeId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RouteBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Update a notification routing rule
+      tags:
+        - notifications
+  /api/v1/orgs/{orgId}/notifications:
+    get:
+      operationId: notifications-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: Page size (1-200, default 50)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Page size (1-200, default 50)
+            format: int64
+            type: integer
+        - description: nextCursor of the previous page; omit for the newest page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the newest page
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListInboxOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List in-app notifications
+      tags:
+        - notifications
+  /api/v1/orgs/{orgId}/notifications/read-all:
+    post:
+      operationId: notifications-mark-all-read
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Mark all notifications read
+      tags:
+        - notifications
+  /api/v1/orgs/{orgId}/notifications/unread-count:
+    get:
+      operationId: notifications-unread-count
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnreadCountOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Count unread in-app notifications
+      tags:
+        - notifications
+  /api/v1/orgs/{orgId}/notifications/{notificationId}/read:
+    post:
+      operationId: notifications-mark-read
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: notificationId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Mark a notification read
+      tags:
+        - notifications
+  /api/v1/orgs/{orgId}/notifications/{notificationId}/unread:
+    post:
+      operationId: notifications-mark-unread
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: notificationId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Mark a notification unread
+      tags:
+        - notifications
+  /api/v1/orgs/{orgId}/notifiers:
+    get:
+      operationId: notifiers-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListNotifiersOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List notification channels
+      tags:
+        - notifications
+    post:
+      operationId: notifiers-create
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotifierBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotifierOutputBody"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Create a notification channel
+      tags:
+        - notifications
+  /api/v1/orgs/{orgId}/notifiers/{notifierId}:
+    delete:
+      operationId: notifiers-delete
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: notifierId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Delete a notification channel
+      tags:
+        - notifications
+    get:
+      operationId: notifiers-get
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: notifierId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotifierOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get a notification channel
+      tags:
+        - notifications
+    patch:
+      operationId: notifiers-update
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: notifierId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotifierBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotifierOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Update a notification channel
+      tags:
+        - notifications
+  /api/v1/orgs/{orgId}/notifiers/{notifierId}/test:
+    post:
+      description: Deliver a test message through the channel right away, bypassing routing rules. Fails with the channel's error.
+      operationId: notifiers-test
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: notifierId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Send a test notification
+      tags:
+        - notifications
+  /api/v1/orgs/{orgId}/roles:
+    get:
+      operationId: roles-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+        - description: Substring of the name or description, any case
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Substring of the name or description, any case
+            maxLength: 200
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListRolesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List roles
+      tags:
+        - roles
+    post:
+      operationId: roles-create
