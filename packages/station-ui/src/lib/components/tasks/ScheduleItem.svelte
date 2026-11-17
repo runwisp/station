@@ -105,6 +105,20 @@
                 />
             </div>
 
+            <button
+                type="button"
+                class="focus-visible:ring-ring text-on-surface-faint rounded transition-transform duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 {isOpen
+                    ? 'rotate-180'
+                    : ''}"
+                aria-label={isOpen ? "Collapse schedule" : "Expand schedule"}
+                aria-expanded={isOpen}
+                onclick={onToggle}
+            >
+                <ChevronDown size={20} />
+            </button>
+        </div>
+    </div>
+
     {#if isOpen}
         <div
             class="animate-in slide-in-from-top-2 fade-in border-outline-faint border-t px-4 pt-4 pb-6 duration-200"

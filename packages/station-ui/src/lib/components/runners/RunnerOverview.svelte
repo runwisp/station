@@ -157,3 +157,71 @@
     </Card>
 {/snippet}
 
+<div class="space-y-6">
+    {#if pooled}
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
+            <RunnerDaemons
+                {connections}
+                {liveConnections}
+                {daemonStats}
+                {onCreateToken}
+                {stationUrl}
+            />
+
+            {@render capacityCard()}
+        </div>
+
+        <!-- Tokens authorize every daemon of the runner, so they live beside the
+             daemon list. -->
+        {#if onCreateToken && onRevokeToken}
+            <div class="flex justify-end">
+                <RunnerTokenList {tokens} onCreate={onCreateToken} onRevoke={onRevokeToken} />
+            </div>
+        {/if}
+    {:else if connected}
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[1.5fr_1fr]">
+            <RunnerConnectivity
+                connected
+                connection={connections[0]}
+                stats={systemStats}
+                {heartbeatAt}
+                {tokens}
+                {onCreateToken}
+                {onRevokeToken}
+                {stationUrl}
+            />
+            {#if systemStats}
+                <RunnerHostVitals
+                    stats={systemStats}
+                    {runningNow}
+                    {runningServices}
+                    {heartbeatAt}
+                    {settings}
+                />
+            {:else}
+                {@render capacityCard()}
+            {/if}
+        </div>
+    {:else}
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[1.5fr_1fr]">
+            <RunnerConnectivity
+                connected={false}
+                lastSeenAt={runner.lastSeenAt ?? null}
+                {tokens}
+                {onCreateToken}
+                {onRevokeToken}
+                {stationUrl}
+            />
+            {@render capacityCard()}
+        </div>
+    {/if}
+
+    <RunnerTaskActivity
+        {tasks}
+        pages={taskPages}
+        showDistribution={pooled}
+        offline={!connected && !!runner.lastSeenAt}
+        {onRunTask}
+        {onOpenTask}
+    />
+</div>

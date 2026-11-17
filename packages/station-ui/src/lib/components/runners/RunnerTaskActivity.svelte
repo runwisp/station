@@ -179,3 +179,59 @@
     </div>
 {/snippet}
 
+<Card padding="none" class="overflow-hidden">
+    <div class="border-outline-faint flex items-center justify-between gap-3 border-b px-4 py-3">
+        <div>
+            <h3 class="text-on-surface text-sm font-semibold">Task activity</h3>
+            <p class="text-on-surface-muted text-xs">
+                Latest run per task.{#if offline}
+                    {" "}<span class="text-warning">The runner is offline, so runs are paused.</span
+                    >
+                {/if}
+            </p>
+        </div>
+    </div>
+
+    {#if tasks.length === 0 && pages.index === 0}
+        <div class="px-4 py-12 text-center">
+            <List size={28} class="text-on-surface-faint mx-auto mb-3" />
+            <h4 class="text-on-surface text-sm font-medium">No tasks yet</h4>
+            <p class="text-on-surface-muted mt-1 text-xs">
+                Tasks assigned to this runner will appear here with their latest run.
+            </p>
+        </div>
+    {:else}
+        <DataGrid
+            bare
+            compact
+            emptyMessage="No tasks yet. They appear when a daemon syncs its config, or when you create one under Tasks."
+            rowKey="id"
+            data={tasks}
+            onRowClick={(task) => onOpenTask?.(task)}
+            rowClass={(task) => (failing(task) ? "shadow-[inset_3px_0_0_var(--color-danger)]" : "")}
+            columns={[
+                { key: "name", label: "Task", render: taskCell },
+                { key: "latest", label: "Latest run", width: "150px", render: latestCell },
+                { key: "when", label: "When", width: "130px", render: whenCell },
+                { key: "duration", label: "Duration", width: "120px", render: durationCell },
+                ...(showDistribution
+                    ? [
+                          {
+                              key: "distribution",
+                              label: "Distribution",
+                              width: "150px",
+                              render: distributionCell,
+                          },
+                      ]
+                    : []),
+            ]}
+        >
+            {#snippet rowAction(task)}
+                {@render taskRowAction(task)}
+            {/snippet}
+            {#snippet footer()}
+                <CursorPager {pages} count={tasks.length} bind:pageSize={pages.pageSize} />
+            {/snippet}
+        </DataGrid>
+    {/if}
+</Card>

@@ -186,3 +186,179 @@
     );
 </script>
 
+{#snippet runnerNameCell(row: Runner)}
+    <!-- A real link, so middle-click and "open in new tab" work. -->
+    <a
+        href="/runners/{row.id}"
+        class="flex cursor-pointer items-center gap-3 text-left transition-opacity hover:opacity-75"
+    >
+        <div
+            class="border-outline bg-surface text-on-surface-muted flex h-9 w-9 items-center justify-center rounded-md border"
+        >
+            <Server size={18} />
+        </div>
+        <div class="min-w-0">
+            <div class="text-on-surface flex items-center gap-2 truncate font-medium">
+                {row.id}
+                {#if row.stationDispatch === false}
+                    <Badge
+                        variant="default"
+                        size="sm"
+                        tooltip="Station dispatch is off: it only runs tasks from its runwisp.toml"
+                        >runwisp.toml only</Badge
+                    >
+                {/if}
+                {#if tokenExpiryDays(row.tokenExpiresAt, clock.now.getTime()) !== null}
+                    <Badge
+                        variant="warning"
+                        size="sm"
+                        tooltip="Rotate it: create a new token, put it in the daemon's config, then revoke the old one"
+                        >{tokenExpiryLabel(
+                            tokenExpiryDays(row.tokenExpiresAt, clock.now.getTime()) ?? 0,
+                        )}</Badge
+                    >
+                {/if}
+            </div>
+            <!-- With no daemon connected the Status column already says so. -->
+            <div class="text-on-surface-muted text-xs">
+                {#if row.activeConnections > 0}
+                    {row.activeConnections}
+                    {row.activeConnections === 1 ? "daemon" : "daemons"}{#if row.version}{" "}· v{row.version.replace(
+                            /^v/,
+                            "",
+                        )}{#if newestVersion && isOlderVersion(row.version, newestVersion)}
+                            <span class="text-warning"> · update available</span>{/if}{/if}
+                {/if}
+            </div>
+        </div>
+    </a>
+{/snippet}
+
+{#snippet runnerStatusCell(row: Runner)}
+    {@const st = runnerStatus(row.status !== "disabled", row.status === "active", row.lastSeenAt)}
+    <span class="flex items-center gap-2 text-sm whitespace-nowrap {RUNNER_TONE_TEXT[st.tone]}">
+        <StatusDot tone={st.tone} />
+        {st.label}
+    </span>
+{/snippet}
+
+{#snippet runnerHostCell(row: Runner)}
+    {#if row.system}
+        <div class="max-w-48 text-sm">
+            <div class="text-on-surface truncate font-mono" title={row.system.host}>
+                {row.system.host || "—"}
+            </div>
+            <div class="text-on-surface-muted text-xs">{row.system.os} / {row.system.arch}</div>
+        </div>
+    {:else}
+        <span class="text-on-surface-faint text-sm">—</span>
+    {/if}
+{/snippet}
+
+{#snippet runnerLoadCell(row: Runner)}
+    {#if row.system}
+        <div class="text-sm whitespace-nowrap tabular-nums">
+            <div class="text-on-surface">{row.system.cpuUsage.toFixed(0)}% CPU</div>
+            <div class="text-on-surface-muted text-xs">
+                {formatBytes(row.system.memUsed)} / {formatBytes(row.system.memTotal)}
+            </div>
+        </div>
+    {:else}
+        <span class="text-on-surface-faint text-sm">—</span>
+    {/if}
+{/snippet}
+
+{#snippet runnerLastSeenCell(row: Runner)}
+    <!-- The live heartbeat while connected (a stale one reads as its age),
+         else when the newest connection closed. -->
+    {@const seen = row.lastHeartbeat ?? row.lastSeenAt}
+    <div class="text-on-surface-muted text-sm whitespace-nowrap">
+        {#if row.lastHeartbeat && clock.now.getTime() - new Date(row.lastHeartbeat).getTime() <= FRESH_MS}
+            Now
+        {:else if seen}
+            {formatRelativeTime(new Date(seen), clock.now)}
+        {:else}
+            <span class="text-on-surface-faint">—</span>
+        {/if}
+    </div>
+{/snippet}
+
+{#snippet runnerAction(row: Runner)}
+    <Dropdown
+        triggerLabel="Actions for {row.id}"
+        items={[
+            {
+                label: onDelete ? "Edit configuration" : "View runner",
+                icon: SquarePen,
+                onClick: () => onEdit(row),
+            },
+            ...(onToggle && onDelete
+                ? [
+                      {
+                          label: row.enabled ? "Disable runner" : "Enable runner",
+                          icon: row.enabled ? Pause : Play,
+                          onClick: () => handleToggle(row),
+                      },
+                      { divider: true },
+                      {
+                          label: "Delete",
+                          icon: Trash,
+                          danger: true,
+                          onClick: () => listPromptDelete([row.id]),
+                      },
+                  ]
+                : []),
+        ]}
+    />
+{/snippet}
+
+<PageContainer>
+    <PageHeader class="mb-6" title="Runners" subtitle="The RunWisp daemons that run your tasks.">
+        {#snippet actions()}
+            {#if onCreate}
+                <Button variant="primary" onclick={onCreate}>
+                    {#snippet icon()}<Plus size={16} />{/snippet}
+                    Connect runner
+                </Button>
+            {/if}
+        {/snippet}
+    </PageHeader>
+
+    <div class="flex flex-col space-y-4">
+        <CrudToolbar
+            selectedCount={selectedRows.length}
+            onClearSelection={() => (selectedRows = [])}
+        >
+            {#snippet filters()}
+                <FilterBar fields={filterFields} bind:values={filterValues} />
+            {/snippet}
+            {#snippet bulkActions(count)}
+                {#if onSetEnabled}
+                    <Button variant="secondary" size="sm" onclick={() => handleSetEnabled(false)}>
+                        {#snippet icon()}<Pause size={14} />{/snippet} Disable {count}
+                    </Button>
+                    <Button variant="secondary" size="sm" onclick={() => handleSetEnabled(true)}>
+                        {#snippet icon()}<Play size={14} />{/snippet} Enable {count}
+                    </Button>
+                {/if}
+                {#if onRotateTokens}
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        onclick={() => rotateDialog?.prompt(selectedRows.map((r: Runner) => r.id))}
+                    >
+                        {#snippet icon()}<KeyRound size={14} />{/snippet} Rotate tokens
+                    </Button>
+                {/if}
+                {#if onDelete}
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        onclick={() => listPromptDelete(selectedRows.map((m) => m.id))}
+                    >
+                        {#snippet icon()}<Trash size={14} />{/snippet} Delete {count}
+                    </Button>
+                {/if}
+            {/snippet}
+        </CrudToolbar>
+

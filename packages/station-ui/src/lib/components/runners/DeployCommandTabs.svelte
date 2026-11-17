@@ -119,3 +119,70 @@ volumes:
         ].join("\n"),
     );
 
+    const snippets = $derived({
+        docker: dockerSnippet,
+        compose: composeSnippet,
+        binary: binarySnippet,
+    });
+
+    const tabs: { id: DeployTab; label: string; icon: typeof Container }[] = [
+        { id: "docker", label: "Docker", icon: Container },
+        { id: "compose", label: "Docker Compose", icon: Layers },
+        { id: "binary", label: "Binary", icon: Terminal },
+    ];
+</script>
+
+<div class="space-y-3">
+    <div>
+        <label
+            for="deploy-station-url"
+            class="text-on-surface-faint mb-1.5 block text-xs font-semibold tracking-wider uppercase"
+        >
+            Station URL the runner connects to
+        </label>
+        <Input id="deploy-station-url" bind:value={urlInput} size="sm" spellcheck={false} />
+    </div>
+
+    <div>
+        <!-- Tab bar: scrolls sideways when the labels outgrow the container. -->
+        <div class="overflow-x-auto">
+            <Tabs
+                {tabs}
+                {activeTab}
+                onChange={(id) => (activeTab = id as DeployTab)}
+                variant="enclosed"
+                class="w-max min-w-full whitespace-nowrap"
+            />
+        </div>
+        <div class="mt-3">
+            <CodeBlock
+                code={snippets[activeTab]}
+                size="sm"
+                class="text-left [&_pre]:break-all [&_pre]:whitespace-pre-wrap"
+            />
+        </div>
+    </div>
+
+    <p class="text-on-surface-muted text-xs">
+        {#if activeTab === "binary"}
+            Installs a systemd service (Linux) that runs as root and starts on boot.
+            {#if dockerUrl}
+                A localhost URL works on this machine only; for another machine, put this server's
+                address in the URL above.
+            {/if}
+        {:else}
+            {#if dockerUrl}
+                This station is on localhost, so the command reaches it through
+                <code class="font-mono">host.docker.internal</code>, which works on this machine
+                only. For another machine, put this server's address in the URL above.
+            {/if}
+            The Docker socket gives whoever can create tasks root on this machine; drop it and use
+            <code class="font-mono">runwisp/runwisp:latest</code> for Shell and HTTP tasks only.
+            Keep the <code class="font-mono">runwisp-data</code> volume: it holds the runner's identity.
+        {/if}
+        {#if insecure}
+            Plain <code class="font-mono">http://</code> sends the token unencrypted: fine on a network
+            you trust, use HTTPS anywhere else.
+        {/if}
+    </p>
+</div>
