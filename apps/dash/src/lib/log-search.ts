@@ -229,3 +229,85 @@ export function startLogSearch(
     return () => close();
 }
 
+/**
+ * Loads the next page of a finished search's stored-log matches
+ * (results.next) and adds them to its results. Returns the function that
+ * closes it.
+ */
+export function moreLogSearch(
+    orgId: string,
+    f: OrgLogSearchFilters,
+    results: LogSearchResults,
+    onChange: (r: LogSearchResults) => void,
+): () => void {
+    const q = results.widened?.to ?? f.q;
+    return runSearch(orgId, { ...f, q }, onChange, results);
+}
+
+function runSearch(
+    orgId: string,
+    f: OrgLogSearchFilters,
+    onChange: (r: LogSearchResults) => void,
+    // The results a later page adds to.
+    more?: LogSearchResults,
+): () => void {
+    const abort = new AbortController();
+    let r: LogSearchResults = more
+        ? { ...more, loadingMore: true, next: undefined }
+        : { ...idleLogSearch, status: "searching" };
+    const after = more?.next;
+    const emit = (next: LogSearchResults) => {
+        r = next;
+        if (!abort.signal.aborted) onChange(r);
+    };
+    emit(r);
+
+    async function run() {
+        const res = await fetch(searchUrl(orgId, f, Date.now(), after), {
+            credentials: "include",
+            headers: { Accept: "text/event-stream" },
+            signal: abort.signal,
+        });
+        if (!res.ok || !res.body) {
+            if (res.status === 401 && handleAuthRedirect(401)) return;
+            const error = await refusal(res);
+            emit({
+                ...r,
+                status: "failed",
+                loadingMore: false,
+                error,
+                invalid: res.status === 422,
+            });
+            return;
+        }
+        const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buf = "";
+        for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            const [frames, rest] = takeFrames(buf + value);
+            buf = rest;
+            for (const fr of frames) emit(reduce(r, fr.event, fr.data));
+        }
+        if (r.status === "searching" || r.loadingMore) {
+            emit({
+                ...r,
+                status: "failed",
+                loadingMore: false,
+                error: "The connection closed before the search finished.",
+            });
+        }
+    }
+
+    run().catch((err: unknown) => {
+        if (abort.signal.aborted) return;
+        console.error("log search failed", err);
+        emit({
+            ...r,
+            status: "failed",
+            loadingMore: false,
+            error: "Lost the connection to the station.",
+        });
+    });
+    return () => abort.abort();
+}
