@@ -204,3 +204,115 @@ func (x *indexSearch) search(ctx context.Context) error {
 	return nil
 }
 
+// dayCandidates asks one day's shards which of their runs may match, and
+// returns those with the day's staged candidates, newest run first, each run
+// once across the search.
+func (x *indexSearch) dayCandidates(ctx context.Context, shards []logindex.Shard, staged []logindex.Candidate, f logindex.Filter) []logindex.Candidate {
+	all := staged
+	for _, sh := range shards {
+		cs, err := logindex.ShardCandidates(ctx, x.s.index, x.s.blobs, sh, x.req.Query, f)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			// A merge or repack that replaced the shard since its row was
+			// read deletes its blob; its runs are in a shard this search
+			// did not list.
+			x.s.logger.Warn("logsearch: read log index shard", "orgId", x.req.OrgID, "shard", sh.ID, "err", err)
+			x.truncated = true
+			continue
+		}
+		all = append(all, cs...)
+	}
+	// The filter keeps the runs that overlap the range, as the daemons do.
+	all = slices.DeleteFunc(all, func(c logindex.Candidate) bool {
+		dup := x.seen[c.Entry.RunID]
+		x.seen[c.Entry.RunID] = true
+		return dup
+	})
+	slices.SortFunc(all, func(a, b logindex.Candidate) int {
+		return cmp.Or(cmp.Compare(b.Entry.Started, a.Entry.Started), strings.Compare(b.Entry.RunID, a.Entry.RunID))
+	})
+	return all
+}
+
+// stop reports that the page ends before the next candidate: it has hits
+// from pageRuns runs, or it is full. The next page starts after the last
+// candidate read; one stopped partway through doesn't get its other blocks
+// read, which keeps a run with more candidate blocks than a page may read
+// from coming back on every page.
+func (x *indexSearch) stop(ctx context.Context) bool {
+	if x.runsHit < pageRuns && !x.full(ctx) {
+		return false
+	}
+	x.truncated = true
+	if x.last != nil {
+		x.m.SetNext(*x.last)
+	}
+	return true
+}
+
+// full reports that the search must stop reading blocks.
+func (x *indexSearch) full(ctx context.Context) bool {
+	return ctx.Err() != nil || x.m.Full() || x.blocks >= maxVerifyBlocks
+}
+
+// verify checks day's candidates against their runs' rows, a batch per
+// read, and reads back the candidate blocks of those still there that the
+// caller may read.
+func (x *indexSearch) verify(ctx context.Context, day int64, cands []logindex.Candidate) error {
+	var runs map[string]domain.RunTask
+	for i, c := range cands {
+		if x.stop(ctx) {
+			return nil
+		}
+		if i%validateBatch == 0 {
+			batch := cands[i:min(i+validateBatch, len(cands))]
+			ids := make([]string, len(batch))
+			for j, b := range batch {
+				ids[j] = b.Entry.RunID
+			}
+			var err error
+			if runs, err = x.s.store.RunTasks(ctx, x.req.OrgID, ids); err != nil {
+				return fmt.Errorf("logsearch: resolve runs: %w", err)
+			}
+		}
+		x.progress.RunsScanned++
+		x.last = &IndexCursor{Day: day, Started: c.Entry.Started, RunID: c.Entry.RunID}
+		run, ok := runs[c.Entry.RunID]
+		if !ok || !x.admits(run) {
+			continue // deleted, or not the caller's to read
+		}
+		found := false
+		for _, bi := range c.Matched {
+			if x.full(ctx) {
+				x.truncated = true
+				break
+			}
+			x.blocks++
+			hits, err := x.grepBlock(ctx, c.Entry, c.Entry.Blocks[bi], run)
+			if err != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				x.s.logger.Warn("logsearch: read stored log block", "orgId", x.req.OrgID, "executionId", c.Entry.RunID, "err", err)
+				x.truncated = true
+			}
+			found = found || len(hits) > 0
+			x.m.Hits(SourceIndex, "", hits)
+		}
+		if found {
+			x.runsHit++
+		}
+		x.report(StateSearching)
+	}
+	return nil
+}
+
+// admits reports whether the request covers run's task and runner. The
+// index already filtered on both; this is the check against the row.
+func (x *indexSearch) admits(run domain.RunTask) bool {
+	return (len(x.req.Tasks) == 0 || slices.Contains(x.req.Tasks, run.TaskID)) &&
+		(len(x.req.Runners) == 0 || slices.Contains(x.req.Runners, run.RunnerID))
+}
+

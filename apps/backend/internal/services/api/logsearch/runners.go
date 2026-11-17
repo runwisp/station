@@ -179,3 +179,162 @@ func (rs *runnerSearch) plan(ctx context.Context) error {
 	return nil
 }
 
+// taskKeys maps each runner to the keys its daemon knows the requested
+// tasks' runs by, and sets allowed; both nil when every task is searched.
+// The daemon matches a key as the id of a task the station dispatched or
+// declared, or as the name of a runwisp.toml task.
+func (rs *runnerSearch) taskKeys(ctx context.Context) (map[string][]string, error) {
+	if len(rs.req.Tasks) == 0 {
+		return nil, nil
+	}
+	rs.allowed = make(map[string]bool, len(rs.req.Tasks))
+	for _, id := range rs.req.Tasks {
+		rs.allowed[id] = true
+	}
+	tasks, err := rs.s.store.Tasks(ctx, rs.req.OrgID, rs.req.Tasks)
+	if err != nil {
+		return nil, err
+	}
+	keys := make(map[string][]string, len(tasks))
+	for _, t := range tasks {
+		keys[t.RunnerID] = append(keys[t.RunnerID], t.ID)
+		if t.Sync != nil {
+			keys[t.RunnerID] = append(keys[t.RunnerID], t.Name)
+		}
+	}
+	return keys, nil
+}
+
+// publish reports each runner searching and sends a grep to each of its
+// daemons. A grep that can't be published counts as failed.
+func (rs *runnerSearch) publish(ctx context.Context) {
+	for _, id := range slices.Sorted(maps.Keys(rs.runners)) {
+		g := rs.runners[id]
+		rs.m.Source(rs.event(id, StateSearching))
+		for connID := range g.daemons {
+			err := rs.s.publisher.Publish(ctx, msg.TopicLogGrep(rs.req.OrgID, id), msg.LogGrepCmd{
+				RequestID:     rs.requestID,
+				OrgID:         rs.req.OrgID,
+				RunnerID:      id,
+				ConnectionID:  connID,
+				Terms:         rs.req.Query.Terms(),
+				CaseSensitive: rs.req.CaseSensitive,
+				Tasks:         g.tasks,
+				Since:         rs.req.Since,
+				Until:         rs.req.Until,
+				Context:       HitContext,
+				MaxHits:       DefaultMaxHits,
+				MaxBytes:      maxGrepBytes,
+				Timeout:       grepTimeout,
+			})
+			if err != nil {
+				rs.handle(ctx, msg.LogGrepEvent{RunnerID: id, ConnectionID: connID, Done: true, Err: "the search could not be sent"})
+			}
+		}
+	}
+}
+
+// handle applies one daemon's event: its hits, its progress, and its end.
+func (rs *runnerSearch) handle(ctx context.Context, ev msg.LogGrepEvent) {
+	g := rs.runners[ev.RunnerID]
+	if g == nil || g.pending == 0 {
+		return
+	}
+	d := g.daemons[ev.ConnectionID]
+	if d == nil || d.done {
+		return
+	}
+	rs.admit(ctx, ev)
+	d.progress = ev.Progress
+	state := StateSearching
+	if ev.Done {
+		d.done = true
+		g.pending--
+		switch ev.Stopped {
+		case "timeout":
+			g.state = cmp.Or(g.state, StateTimeout)
+			rs.truncated = true
+		case "maxHits", "maxBytes":
+			rs.truncated = true
+		}
+		if ev.Err != "" {
+			g.state, g.reason = StateError, ev.Err
+		}
+		if g.pending == 0 {
+			rs.pending--
+			state = cmp.Or(g.state, StateDone)
+		}
+	}
+	rs.m.Source(rs.event(ev.RunnerID, state))
+}
+
+// admit checks a frame's hits against their runs' rows with one read and
+// hands the merger those of a live run of this runner and of a task the
+// caller may read. The daemon is not trusted to have filtered them.
+func (rs *runnerSearch) admit(ctx context.Context, ev msg.LogGrepEvent) {
+	if len(ev.Hits) == 0 {
+		return
+	}
+	seen := map[string]bool{}
+	ids := make([]string, 0, len(ev.Hits))
+	for _, h := range ev.Hits {
+		if !seen[h.ExecutionID] {
+			seen[h.ExecutionID] = true
+			ids = append(ids, h.ExecutionID)
+		}
+	}
+	runs, err := rs.s.store.RunTasks(ctx, rs.req.OrgID, ids)
+	if err != nil {
+		if ctx.Err() == nil {
+			rs.s.logger.Warn("logsearch: resolve hits", "requestId", rs.requestID, "err", err)
+		}
+		return
+	}
+	hits := make([]Hit, 0, len(ev.Hits))
+	for _, h := range ev.Hits {
+		run, ok := runs[h.ExecutionID]
+		if !ok || run.RunnerID != ev.RunnerID || rs.allowed != nil && !rs.allowed[run.TaskID] {
+			continue
+		}
+		hits = append(hits, Hit{
+			RunID: h.ExecutionID, TaskID: run.TaskID, TaskName: run.TaskName, RunnerID: run.RunnerID,
+			Line: h.Line, Before: h.Before, After: h.After,
+		})
+	}
+	rs.m.Hits(SourceRunner, ev.RunnerID, hits)
+}
+
+// end gives up on the runners still searching: each gets a cancel and
+// state as its final one.
+func (rs *runnerSearch) end(ctx context.Context, state string) {
+	ctx = context.WithoutCancel(ctx) // ctx may be what ended
+	for _, id := range slices.Sorted(maps.Keys(rs.runners)) {
+		g := rs.runners[id]
+		if g.pending == 0 {
+			continue
+		}
+		g.pending = 0
+		if err := rs.s.publisher.Publish(ctx, msg.TopicLogGrep(rs.req.OrgID, id), msg.LogGrepCancel{
+			RequestID: rs.requestID, OrgID: rs.req.OrgID, RunnerID: id, Cancel: true,
+		}); err != nil {
+			rs.s.logger.Warn("logsearch: cancel grep", "requestId", rs.requestID, "runnerId", id, "err", err)
+		}
+		rs.m.Source(rs.event(id, state))
+	}
+	rs.pending = 0
+}
+
+// event is the runner's source state, its daemons' progress summed.
+func (rs *runnerSearch) event(id, state string) SourceEvent {
+	g := rs.runners[id]
+	ev := SourceEvent{Source: SourceRunner, RunnerID: id, Name: id, State: state}
+	if state == StateError {
+		ev.Reason = g.reason
+	}
+	for _, d := range g.daemons {
+		ev.Progress.RunsScanned += d.progress.RunsScanned
+		ev.Progress.RunsTotal += d.progress.RunsTotal
+		ev.Progress.BytesScanned += d.progress.BytesScanned
+	}
+	return ev
+}
