@@ -11,6 +11,10 @@
     let { data }: { data: PageData } = $props();
     let user = $derived(data.user);
 
+    $effect(() => {
+        if (data.rolesError) toast.error(data.rolesError);
+    });
+
     async function handleSave(formData: {
         name: string;
         email: string;

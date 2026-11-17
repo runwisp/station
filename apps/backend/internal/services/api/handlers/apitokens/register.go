@@ -32,6 +32,38 @@ func Register(api huma.API, deps Deps) {
 	}
 
 	huma.Register(api, huma.Operation{
+		OperationID: "api-tokens-list",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/orgs/{orgId}/api-tokens",
+		Summary:     "List API tokens",
+		Tags:        []string{"api-tokens"},
+		Metadata:    meta,
+	}, func(ctx context.Context, in *ListAPITokensInput) (*ListAPITokensOutput, error) {
+		var after string
+		if in.After != "" {
+			if err := pagecursor.Decode(in.After, apiTokenListSort, &after); err != nil {
+				return nil, huma.Error400BadRequest("invalid cursor")
+			}
+		}
+		tokens, more, total, err := deps.Service.ListAPITokens(ctx, in.OrgID, after, in.Limit)
+		if err != nil {
+			return nil, err
+		}
+		out := &ListAPITokensOutput{}
+		out.Body.Tokens = make([]APITokenDTO, len(tokens))
+		for i, t := range tokens {
+			out.Body.Tokens[i] = toAPITokenDTO(t)
+		}
+		if more {
+			out.Body.NextCursor = pagecursor.Encode(apiTokenListSort, tokens[len(tokens)-1].ID)
+		}
+		if total != nil {
+			out.Body.SetTotal(*total)
+		}
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "api-tokens-create",
 		Method:      http.MethodPost,
 		Path:        "/api/v1/orgs/{orgId}/api-tokens",

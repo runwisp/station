@@ -27,6 +27,21 @@ func (f *fakeLister) ListActiveOrganizationIDs(context.Context) ([]string, error
 	return f.ids, f.err
 }
 
+func TestSeeder_SeedEnsuresMembers(t *testing.T) {
+	wake := memstate.NewWakeIndex()
+	s := &Seeder{
+		Orgs:  &fakeLister{ids: []string{"org1", "org2"}},
+		Wake:  wake,
+		Clock: timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+	}
+	s.seed(context.Background(), slog.Default())
+	for _, org := range []string{"org1", "org2"} {
+		if _, ok := wake.Score(org); !ok {
+			t.Errorf("%s not seeded", org)
+		}
+	}
+}
+
 func TestSeeder_SeedListErrorSkipsEnsure(t *testing.T) {
 	wake := memstate.NewWakeIndex()
 	s := &Seeder{
