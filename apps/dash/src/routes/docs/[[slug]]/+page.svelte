@@ -171,3 +171,229 @@
         font-size: 0.9em;
     }
 
+    /* The rendered markdown. Plain CSS rather than the typography plugin: the
+       brand's mono headings, dark terminal code blocks and teal code chips. */
+    .doc-title,
+    .doc :global(h1) {
+        margin: 0 0 0.6em;
+        font-family: var(--rw-font-mono);
+        font-size: 2.1rem;
+        font-weight: 800;
+        line-height: 1.15;
+        letter-spacing: -0.03em;
+        color: var(--rw-on-surface);
+        text-wrap: balance;
+    }
+    .doc {
+        font-size: 16px;
+        line-height: 1.7;
+        color: var(--rw-on-surface);
+    }
+    .doc :global(:is(h2, h3, h4)) {
+        font-family: var(--rw-font-mono);
+        color: var(--rw-on-surface);
+        letter-spacing: -0.02em;
+        scroll-margin-top: 1.5rem;
+        text-wrap: balance;
+    }
+    .doc :global(h2) {
+        margin: 2.6em 0 0.8em;
+        padding-top: 1.2em;
+        border-top: 1px solid var(--rw-outline);
+        font-size: 1.45rem;
+        font-weight: 800;
+        line-height: 1.25;
+    }
+    .doc :global(h1 + h2),
+    .doc :global(h1 + p + h2) {
+        border-top: 0;
+        padding-top: 0;
+    }
+    .doc :global(h3) {
+        margin: 2em 0 0.6em;
+        font-size: 1.1rem;
+        font-weight: 700;
+    }
+    .doc :global(h4) {
+        margin: 1.6em 0 0.5em;
+        font-size: 0.95rem;
+        font-weight: 700;
+    }
+    .doc :global(:is(h2, h3, h4) code) {
+        font-size: 0.9em;
+    }
+    .doc :global(p),
+    .doc :global(:is(ul, ol)) {
+        margin: 1em 0;
+    }
+    .doc :global(:is(ul, ol)) {
+        padding-left: 1.5em;
+    }
+    .doc :global(ul) {
+        list-style: disc;
+    }
+    .doc :global(ol) {
+        list-style: decimal;
+    }
+    .doc :global(li) {
+        margin: 0.35em 0;
+        padding-left: 0.2em;
+    }
+    .doc :global(li::marker) {
+        color: var(--rw-primary);
+        font-family: var(--rw-font-mono);
+        font-size: 0.9em;
+    }
+    .doc :global(:is(li > ul, li > ol)) {
+        margin: 0.3em 0;
+    }
+    .doc :global(strong) {
+        font-weight: 650;
+        color: var(--rw-on-surface);
+    }
+    .doc :global(a) {
+        color: var(--rw-primary-hover);
+        text-decoration: underline;
+        text-decoration-color: var(--rw-primary-soft-border);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 3px;
+        transition: text-decoration-color 0.15s;
+    }
+    .doc :global(a:hover) {
+        text-decoration-color: currentColor;
+    }
+    .doc :global(:not(pre) > code) {
+        font-family: var(--rw-font-mono);
+        font-size: 0.85em;
+        padding: 0.1em 0.38em;
+        border-radius: 3px;
+        background: var(--rw-primary-soft);
+        color: var(--rw-primary-active);
+        overflow-wrap: break-word;
+    }
+    :global(:root.dark) .doc :global(:not(pre) > code) {
+        color: var(--rw-primary);
+    }
+    .doc :global(pre) {
+        margin: 1.4em 0;
+        padding: 16px 18px;
+        overflow-x: auto;
+        border: 1px solid var(--rw-term-line);
+        border-radius: 3px;
+        background: var(--rw-term);
+        color: var(--rw-term-text);
+        font-family: var(--rw-font-mono);
+        font-size: 13.5px;
+        line-height: 1.6;
+    }
+    .doc :global(pre code) {
+        font: inherit;
+        color: inherit;
+        background: none;
+        padding: 0;
+    }
+    .doc :global(blockquote) {
+        margin: 1.4em 0;
+        padding: 0.6em 1em;
+        border-left: 3px solid var(--rw-primary);
+        border-radius: 0 3px 3px 0;
+        background: var(--rw-primary-soft);
+        color: var(--rw-on-surface);
+    }
+    .doc :global(blockquote > :first-child) {
+        margin-top: 0;
+    }
+    .doc :global(blockquote > :last-child) {
+        margin-bottom: 0;
+    }
+    .doc :global(table) {
+        display: block;
+        max-width: 100%;
+        margin: 1.4em 0;
+        overflow-x: auto;
+        border-collapse: collapse;
+        font-size: 14.5px;
+        line-height: 1.5;
+    }
+    .doc :global(:is(th, td)) {
+        padding: 9px 14px;
+        border: 1px solid var(--rw-outline);
+        text-align: left;
+        vertical-align: top;
+    }
+    .doc :global(th) {
+        background: var(--rw-surface);
+        font-family: var(--rw-font-mono);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--rw-on-surface-muted);
+        white-space: nowrap;
+    }
+    .doc :global(td:first-child:has(> code:only-child)) {
+        white-space: nowrap;
+    }
+    .doc :global(thead:not(:has(th:not(:empty)))) {
+        display: none;
+    }
+    .doc :global(hr) {
+        margin: 2.5em 0;
+        border: 0;
+        border-top: 1px solid var(--rw-outline);
+    }
+    .doc :global(img) {
+        max-width: 100%;
+        border: 1px solid var(--rw-outline);
+        border-radius: 3px;
+    }
+    /* Diagrams from docs/images/, inlined. Their own styles follow the OS
+       theme (for GitHub); here they follow the dashboard's. */
+    .doc :global(.diagram) {
+        display: block;
+        margin: 1.6em 0;
+    }
+    .doc :global(.diagram svg) {
+        display: block;
+        width: 100%;
+        height: auto;
+        font-family: var(--rw-font-mono);
+    }
+    .doc :global(.diagram .rwd-box) {
+        fill: var(--rw-surface-raised);
+        stroke: var(--rw-outline-hover);
+    }
+    .doc :global(.diagram .rwd-sta) {
+        fill: var(--rw-primary-soft);
+        stroke: var(--rw-primary);
+    }
+    .doc :global(.diagram .rwd-chip) {
+        fill: var(--rw-surface-raised);
+        stroke: var(--rw-primary-soft-border);
+    }
+    .doc :global(.diagram .rwd-bus) {
+        fill: var(--rw-primary-soft);
+        stroke: var(--rw-primary-soft-border);
+    }
+    .doc :global(.diagram .rwd-dash) {
+        stroke: var(--rw-primary-soft-border);
+    }
+    .doc :global(.diagram .rwd-line) {
+        stroke: var(--rw-on-surface-faint);
+    }
+    .doc :global(.diagram .rwd-head) {
+        fill: var(--rw-on-surface-faint);
+    }
+    .doc :global(.diagram .rwd-t) {
+        fill: var(--rw-on-surface);
+    }
+    .doc :global(.diagram .rwd-s) {
+        fill: var(--rw-on-surface-muted);
+    }
+    .doc :global(.diagram .rwd-a) {
+        fill: var(--rw-primary);
+    }
+    .doc > :global(:first-child) {
+        margin-top: 0;
+    }
+</style>

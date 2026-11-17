@@ -227,3 +227,123 @@
             ),
     );
 
+    // A ticking clock while searching. Keyed on the derived flag, so the
+    // stream's frames don't restart it.
+    const searching = $derived(results.status === "searching");
+    let elapsed = $state(0);
+    $effect(() => {
+        if (!searching) return;
+        const start = performance.now();
+        elapsed = 0;
+        const t = setInterval(() => (elapsed = performance.now() - start), 100);
+        return () => clearInterval(t);
+    });
+</script>
+
+<PageContainer>
+    <PageHeader
+        class="mb-6"
+        title="Log search"
+        subtitle="Search the logs of runs across every runner and task."
+    />
+
+    <Card class="mb-4">
+        <form class="flex flex-col gap-3" onsubmit={submit}>
+            <div class="flex items-start gap-2">
+                <div class="min-w-0 flex-1">
+                    <Input
+                        size="sm"
+                        aria-label="Search query"
+                        placeholder="*Exception, &quot;connection refused&quot;, a1b2c3d*…"
+                        bind:value={draft.q}
+                        error={results.invalid ? results.error : undefined}
+                        autofocus
+                    >
+                        {#snippet leadingIcon()}
+                            <Search size={16} />
+                        {/snippet}
+                    </Input>
+                </div>
+                <Button type="submit" variant="primary" size="sm" disabled={!draft.q.trim()}>
+                    Search
+                </Button>
+                {#if results.status === "searching" && onStop}
+                    <Button type="button" variant="secondary" size="sm" onclick={onStop}>
+                        Stop
+                    </Button>
+                {/if}
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="w-56">
+                    <Select
+                        size="sm"
+                        value={draft.task}
+                        options={options.task}
+                        searchable
+                        onsearch={(q) => pickerSearch("task", q)}
+                        onchange={(v) => refilter({ task: String(v ?? "") })}
+                        placeholder="All tasks"
+                    />
+                </div>
+                <div class="w-44">
+                    <Select
+                        size="sm"
+                        value={draft.runner}
+                        options={options.runner}
+                        searchable
+                        onsearch={(q) => pickerSearch("runner", q)}
+                        onchange={(v) => refilter({ runner: String(v ?? "") })}
+                        placeholder="All runners"
+                    />
+                </div>
+                <div class="w-40">
+                    <Select
+                        size="sm"
+                        value={draft.range}
+                        options={RANGES}
+                        onchange={(v) => {
+                            if (v === "custom") draft.range = "custom";
+                            else refilter({ range: v as LogSearchRange });
+                        }}
+                    />
+                </div>
+                {#if draft.range === "custom"}
+                    <Input
+                        size="sm"
+                        type="datetime-local"
+                        aria-label="Runs active from"
+                        bind:value={fromText}
+                        onchange={() => refilter({})}
+                    />
+                    <span class="text-on-surface-muted text-xs">to</span>
+                    <Input
+                        size="sm"
+                        type="datetime-local"
+                        aria-label="Runs active until"
+                        bind:value={toText}
+                        onchange={() => refilter({})}
+                    />
+                {/if}
+                <Checkbox
+                    size="sm"
+                    label="Case sensitive"
+                    class="ml-1"
+                    checked={draft.caseSensitive}
+                    onchange={(e) => refilter({ caseSensitive: e.currentTarget.checked })}
+                />
+            </div>
+            <p class="text-on-surface-faint text-xs leading-5">
+                Terms match whole words, all on one line: <code class="text-on-surface-muted"
+                    >timeout</code
+                >
+                won't find <code class="text-on-surface-muted">timeouts</code>.
+                <code class="text-on-surface-muted">*</code> matches anything:
+                <code class="text-on-surface-muted">*Exception</code>,
+                <code class="text-on-surface-muted">a1b2c3d*</code>. Quotes keep spaces:
+                <code class="text-on-surface-muted">"connection refused"</code>. A query needs a
+                word of 3 or more letters or digits.
+                <Link href="/docs/log-search">More about search</Link>
+            </p>
+        </form>
+    </Card>
+
