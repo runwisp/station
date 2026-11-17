@@ -158,3 +158,151 @@
         }
     }
 
+    function handleWindowKeydown(event: KeyboardEvent) {
+        pageState.handleWindowKeydown(event, handleSave);
+    }
+
+    $effect(() => {
+        pageState.loadEntity(runner, runner.id);
+    });
+
+    $effect(() => {
+        pageState.$effect_persistDraft();
+    });
+
+    onMount(() => pageState.attachNavigationProtection());
+
+    async function handleSave() {
+        if (!onSave) return;
+        // A failure throws through to pageState, which toasts it once.
+        await pageState.handleSave(async () => {
+            await onSave?.(currentRunner);
+            return { success: true };
+        });
+    }
+</script>
+
+<svelte:window onkeydown={handleWindowKeydown} />
+
+<PageContainer class="space-y-8">
+    <EntityDetailHeader
+        title={currentRunner.id}
+        breadcrumbItems={[{ label: "Runners", href: "/runners" }, { label: currentRunner.id }]}
+        icon={Server}
+        meta={headerMeta}
+        dropdownActions={[
+            ...(onToggle
+                ? [
+                      {
+                          label: runner.enabled ? "Disable runner" : "Enable runner",
+                          icon: runner.enabled ? Pause : Play,
+                          onClick: toggleRunnerEnabled,
+                          disabled: toggling,
+                      },
+                  ]
+                : []),
+            ...(onRestartAgent
+                ? [
+                      {
+                          label: "Restart daemons",
+                          icon: RotateCw,
+                          onClick: handleRestartAgent,
+                          disabled: restartable.length === 0,
+                          title: !connected
+                              ? "No daemon is connected."
+                              : restartable.length === 0
+                                ? `Can't restart from Station: ${restartRefusal ?? "the daemons can't restart themselves"}.`
+                                : undefined,
+                      },
+                  ]
+                : []),
+        ]}
+        deleteAction={onDelete && {
+            label: "Delete runner",
+            modalTitle: "Delete runner?",
+            modalDescription: `Delete runner "${currentRunner.id}"? This also permanently deletes ${taskCounts?.total === 1 ? "its task" : `its ${taskCounts?.total ?? 0} tasks`}, their schedules and runs. To pause the runner instead, disable it.`,
+            onDelete: () => onDelete?.(currentRunner.id),
+        }}
+    />
+
+    <Tabs
+        tabs={[
+            { id: "overview", label: "Overview", icon: Zap },
+            { id: "runs", label: "Runs", icon: RotateCcwClock },
+        ]}
+        bind:activeTab={activeEditTab}
+        onChange={onTabChange}
+        variant="underline"
+        class="w-full"
+    >
+        {#snippet children(tabId)}
+            <div class="animate-in fade-in slide-in-from-bottom-2 duration-300">
+                {#if tabId === "overview"}
+                    <!-- The saved runner: capacity shouldn't move while the limit is typed. -->
+                    <RunnerOverview
+                        {runner}
+                        connections={activeConnections}
+                        {liveConnections}
+                        {systemStats}
+                        {daemonStats}
+                        tasks={activeTasks}
+                        {taskPages}
+                        {taskCounts}
+                        tokens={activeTokens}
+                        {onCreateToken}
+                        {onRevokeToken}
+                        {onRunTask}
+                        {onOpenTask}
+                        {stationUrl}
+                    >
+                        {#snippet settings()}
+                            <RunnerSettings
+                                bind:concurrencyLimit={pageState.form.concurrencyLimit}
+                                onSave={onSave ? handleSave : undefined}
+                                isSaving={pageState.isSaving}
+                                dirty={pageState.getSectionDirty("config")}
+                            />
+                        {/snippet}
+                    </RunnerOverview>
+                {:else if tabId === "runs"}
+                    <Card padding="none">
+                        <RunHistory
+                            {runs}
+                            pages={runPages}
+                            loading={runsLoading}
+                            initialQuery={runsInitialQuery}
+                            onQueryChange={onRunsQueryChange}
+                            onRowClick={onRunClick}
+                        />
+                    </Card>
+                {/if}
+            </div>
+        {/snippet}
+    </Tabs>
+</PageContainer>
+
+<AlertDialog
+    bind:open={restartModalOpen}
+    title="Restart daemons?"
+    description={`This asks every daemon connected as runner "${currentRunner.id}" to restart. Runs in progress on them may be interrupted.${
+        skippedRestarts > 0
+            ? ` ${skippedRestarts} of them can't restart from Station and ${skippedRestarts === 1 ? "is" : "are"} skipped: ${restartRefusal ?? "no service manager to bring it back"}.`
+            : ""
+    }`}
+    confirmLabel="Restart daemons"
+    cancelLabel="Cancel"
+    onConfirm={async () => {
+        await onRestartAgent?.();
+    }}
+/>
+
+<AlertDialog
+    bind:open={pageState.leaveGuardModalOpen}
+    title="Leave with unsaved changes?"
+    description="You have unsaved runner edits. If you leave now, those changes will be lost."
+    confirmLabel="Leave without saving"
+    cancelLabel="Stay"
+    confirmVariant="danger"
+    onConfirm={() => pageState.confirmLeaveNavigation()}
+    onCancel={() => pageState.cancelLeaveNavigation()}
+/>
