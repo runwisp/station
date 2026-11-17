@@ -371,3 +371,89 @@
             : null,
     );
 
+    async function handleStop() {
+        if (!user?.activeOrgId || !run) return;
+        try {
+            stopOutcome = await stopRun(user.activeOrgId, run.runnerId, run.id);
+        } catch (err) {
+            toastError(err, "Couldn't stop the run.");
+            return;
+        }
+        await Promise.all([loadRun(), loadEvents()]);
+    }
+
+    async function handleDownloadLogs() {
+        if (!user?.activeOrgId || !run) return;
+        await downloadArchive(user.activeOrgId, run.runnerId, run.id);
+    }
+
+    async function handleRestore() {
+        if (!user?.activeOrgId || !run) return;
+        await bulkRuns(user.activeOrgId, "restore", [run.id]);
+        await loadRun();
+    }
+
+    function handleFind(q: string) {
+        if (!user?.activeOrgId || !run) return Promise.reject(new Error("no run"));
+        return findInRunLog(user.activeOrgId, run.runnerId, run.id, q);
+    }
+
+    // Keeps ?from= so the breadcrumb stays put while stepping between runs.
+    function runHref(id: string) {
+        return `/tasks/${taskId}/runs/${id}${fromParam ? `?from=${fromParam}` : ""}`;
+    }
+
+    async function handleRerun() {
+        if (!user?.activeOrgId || !run || !taskId) return;
+        // Same input as this run, as the bulk rerun does.
+        const runId = await dispatchTask(user.activeOrgId, run.runnerId, taskId, chosenInputs);
+        // The $effect keyed on the runId param loads it.
+        await goto(runHref(runId));
+    }
+</script>
+
+{#if user && user.activeOrgId && run}
+    <RunDetailPage
+        bind:this={runDetailPage}
+        {run}
+        {taskName}
+        tasksHref="/tasks"
+        taskHref="/tasks/{taskId}"
+        from={fromParam}
+        {inputs}
+        {fetchLogs}
+        {highlightLine}
+        {events}
+        {eventsLoading}
+        {streamState}
+        {streamDetail}
+        {streamFailed}
+        {streamFailedReason}
+        {stopOutcome}
+        onRetryStream={handleRetryStream}
+        onStop={canStop ? handleStop : undefined}
+        onRerun={canStart ? handleRerun : undefined}
+        {rerunBlocked}
+        onDownloadLogs={handleDownloadLogs}
+        onFindInLog={handleFind}
+        onRestore={canRestore ? handleRestore : undefined}
+        timeoutMs={taskInfo?.timeoutMs}
+        recentRuns={neighbours?.runs}
+        recentComplete={neighbours?.complete}
+        {service}
+        {runHref}
+        runnerHref="/runners/{run.runnerId}"
+    />
+{:else if data.loadError}
+    <div class="p-8">
+        <ErrorState
+            title="Couldn't open this run"
+            message={data.loadError}
+            onRetry={() => refreshAll()}
+        >
+            {#snippet actions()}
+                <LinkButton variant="ghost" href="/tasks/{taskId}">Back to task</LinkButton>
+            {/snippet}
+        </ErrorState>
+    </div>
+{/if}

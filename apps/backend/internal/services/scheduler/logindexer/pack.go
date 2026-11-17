@@ -86,3 +86,110 @@ func (x *Indexer) pass(ctx context.Context, repo Repo, org string, repack bool) 
 	return nil
 }
 
+// packDay packs up to packAt of the entries staged for day into one shard
+// and returns how many it packed: 0 when another pass claimed them first.
+func (x *Indexer) packDay(ctx context.Context, repo Repo, org string, day time.Time) (int, error) {
+	ids, staged, err := repo.StagedLogIndexEntries(ctx, day, packAt)
+	if err != nil || len(ids) == 0 {
+		return 0, err
+	}
+	srcs := make([]logindex.ShardSource, len(staged))
+	for i, b := range staged {
+		srcs[i] = logindex.ShardSource{R: bytes.NewReader(b), Size: int64(len(b))}
+	}
+	m, err := x.d.Index.Merge(ctx, srcs, func(string) bool { return true })
+	if err != nil {
+		return 0, err
+	}
+	s := newShard(org, day, m.Entries, m.Size)
+	if err := x.put(ctx, s, m); err != nil {
+		return 0, err
+	}
+	ok, err := repo.AddLogIndexShard(ctx, s, ids)
+	if !ok {
+		x.deleteBlobs(ctx, org, s.Key)
+		return 0, err
+	}
+	return len(ids), nil
+}
+
+// putShard stores data as a new shard of day and moves the entries of ids
+// into it. false when they were claimed first; the blob is deleted again.
+func (x *Indexer) putShard(ctx context.Context, repo Repo, org string, day time.Time, data []byte, ids []string) (bool, error) {
+	s := newShard(org, day, len(ids), int64(len(data)))
+	if err := x.d.Store.Put(ctx, s.Key, bytes.NewReader(data), s.Bytes); err != nil {
+		return false, err
+	}
+	ok, err := repo.AddLogIndexShard(ctx, s, ids)
+	if !ok {
+		x.deleteBlobs(ctx, org, s.Key)
+	}
+	return ok, err
+}
+
+// put stores a merged shard as s, streaming it from the merge.
+func (x *Indexer) put(ctx context.Context, s logindex.Shard, m logindex.Merged) error {
+	pr, pw := io.Pipe()
+	go func() { pw.CloseWithError(m.Write(pw)) }()
+	err := x.d.Store.Put(ctx, s.Key, pr, s.Bytes)
+	pr.CloseWithError(err) // stops the merge if Put gave up early
+	return err
+}
+
+// rewrite replaces shards, all of day, with one shard of their entries whose
+// rows still name them (none when no row does), then deletes the old blobs:
+// the entries dropped are those whose runs were deleted. A merge and a
+// repack are both this. The merge streams: it holds the shards' directories
+// and records, and a window of their rows.
+func (x *Indexer) rewrite(ctx context.Context, repo Repo, org string, day time.Time, shards []logindex.Shard) error {
+	ids := make([]string, len(shards))
+	keys := make([]string, len(shards))
+	srcs := make([]logindex.ShardSource, len(shards))
+	for i, s := range shards {
+		ids[i], keys[i] = s.ID, s.Key
+		srcs[i] = logindex.Source(ctx, x.d.Store, s)
+	}
+	liveIDs, err := repo.LiveLogIndexEntries(ctx, ids)
+	if err != nil {
+		return err
+	}
+	live := make(map[string]bool, len(liveIDs))
+	for _, id := range liveIDs {
+		live[id] = true
+	}
+	m, err := x.d.Index.Merge(ctx, srcs, func(run string) bool { return live[run] })
+	if err != nil {
+		return err
+	}
+	var next *logindex.Shard
+	if m.Entries > 0 {
+		s := newShard(org, day, m.Entries, m.Size)
+		if err := x.put(ctx, s, m); err != nil {
+			return err
+		}
+		next = &s
+	}
+	ok, err := repo.ReplaceLogIndexShards(ctx, ids, next)
+	if !ok {
+		if next != nil {
+			x.deleteBlobs(ctx, org, next.Key)
+		}
+		return err
+	}
+	x.deleteBlobs(ctx, org, keys...)
+	return nil
+}
+
+// deleteBlobs deletes shard blobs no row points to. Best-effort: a failure
+// leaves an orphan blob, which only the org's deletion removes.
+func (x *Indexer) deleteBlobs(ctx context.Context, org string, keys ...string) {
+	if err := x.d.Store.DeleteBatch(ctx, keys); err != nil {
+		x.d.Logger.Warn("logindexer: delete shard blobs", "orgId", org, "count", len(keys), "err", err)
+	}
+}
+
+// newShard names a new shard of org's runs that ended on day.
+func newShard(org string, day time.Time, entries int, size int64) logindex.Shard {
+	id := ulid.Make().String()
+	return logindex.Shard{ID: id, Day: day, Key: logobject.IndexKey(org, day, id), Entries: entries, Bytes: size}
+}

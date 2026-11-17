@@ -236,3 +236,156 @@ func commands(t *testing.T, b *fakeBus, n int) map[string]msg.LogGrepCmd {
 	return out
 }
 
+func TestSearchRunners_MergesAndReportsNotSearched(t *testing.T) {
+	store := &fakeStore{
+		runners: []string{"r1", "r2", "r3"},
+		runs: map[string]domain.RunTask{
+			"e1": {TaskID: "t1", TaskName: "backup", RunnerID: "r1"},
+			"e3": {TaskID: "t3", TaskName: "deploy", RunnerID: "r2"},
+		},
+	}
+	fleet := fakeFleet{conns: map[string][]domain.RunnerConnection{
+		"r1": {conn("c1")},
+		"r2": {conn("c2")},
+	}}
+	s := startSearch(t, store, fleet, Request{}, DefaultMaxHits)
+	cmds := commands(t, s.bus, 2)
+	if c := cmds["c1"]; c.MaxHits != DefaultMaxHits || c.Timeout != grepTimeout || c.Tasks != nil || len(c.Terms) != 1 || c.Context != HitContext {
+		t.Fatalf("command = %+v", c)
+	}
+
+	s.bus.answer(t, msg.LogGrepEvent{RunnerID: "r1", ConnectionID: "c1", Hits: []msg.LogGrepHit{hitOf("e1", 4)},
+		Progress: msg.LogGrepProgress{RunsScanned: 1, RunsTotal: 2}})
+	s.bus.answer(t, msg.LogGrepEvent{RunnerID: "r1", ConnectionID: "c1", Hits: []msg.LogGrepHit{hitOf("e1", 4), hitOf("e1", 9)}})
+	s.bus.answer(t, msg.LogGrepEvent{RunnerID: "r1", ConnectionID: "c1", Done: true, Stopped: "done",
+		Progress: msg.LogGrepProgress{RunsScanned: 2, RunsTotal: 2, BytesScanned: 10}})
+	s.bus.answer(t, msg.LogGrepEvent{RunnerID: "r2", ConnectionID: "c2", Hits: []msg.LogGrepHit{hitOf("e3", 1)}, Done: true, Stopped: "done"})
+	if truncated := s.wait(t); truncated {
+		t.Fatal("truncated")
+	}
+
+	src := s.sources()
+	for id, want := range map[string]SourceEvent{
+		"r1": {State: StateDone, Progress: msg.LogGrepProgress{RunsScanned: 2, RunsTotal: 2, BytesScanned: 10}},
+		"r2": {State: StateDone},
+		"r3": {State: StateNotSearched, Reason: ReasonOffline},
+	} {
+		got := src[id]
+		if got.State != want.State || got.Reason != want.Reason || got.Progress != want.Progress || got.Source != SourceRunner || got.Name != id {
+			t.Errorf("%s: source = %+v, want %+v", id, got, want)
+		}
+	}
+	hits := s.hits()
+	if len(hits) != 3 {
+		t.Fatalf("hits = %+v", hits)
+	}
+	if h := hits[0]; h.RunID != "e1" || h.TaskID != "t1" || h.TaskName != "backup" || h.RunnerID != "r1" || h.Before == nil || h.After == nil {
+		t.Fatalf("hit = %+v", h)
+	}
+	if hits[1].Line.N != 9 || hits[2].RunID != "e3" {
+		t.Fatalf("hits = %+v", hits)
+	}
+}
+
+// At the cap the search stops: every runner still searching gets a cancel.
+func TestSearchRunners_CapCancels(t *testing.T) {
+	store := &fakeStore{runners: []string{"r1", "r2"}, runs: map[string]domain.RunTask{"e1": {TaskID: "t1", RunnerID: "r1"}}}
+	fleet := fakeFleet{conns: map[string][]domain.RunnerConnection{"r1": {conn("c1")}, "r2": {conn("c2")}}}
+	s := startSearch(t, store, fleet, Request{}, 2)
+	commands(t, s.bus, 2)
+	s.bus.answer(t, msg.LogGrepEvent{RunnerID: "r1", ConnectionID: "c1", Hits: []msg.LogGrepHit{hitOf("e1", 1), hitOf("e1", 2), hitOf("e1", 3)}})
+	if !s.wait(t) {
+		t.Fatal("not truncated")
+	}
+	if n := len(s.hits()); n != 2 || !s.merger.Full() {
+		t.Fatalf("hits = %d, full = %v", n, s.merger.Full())
+	}
+	cancelled := map[string]bool{}
+	for range 2 {
+		p := s.bus.next(t)
+		c, ok := p.payload.(msg.LogGrepCancel)
+		if !ok || !c.Cancel || c.RequestID != "req-1" || p.topic != msg.TopicLogGrep("org-1", c.RunnerID) {
+			t.Fatalf("published %+v on %s", p.payload, p.topic)
+		}
+		cancelled[c.RunnerID] = true
+	}
+	if !cancelled["r1"] || !cancelled["r2"] {
+		t.Fatalf("cancelled %v", cancelled)
+	}
+}
+
+// A runner that doesn't answer in time is reported timed out and cancelled.
+func TestSearchRunners_Timeout(t *testing.T) {
+	store := &fakeStore{runners: []string{"r1"}}
+	fleet := fakeFleet{conns: map[string][]domain.RunnerConnection{"r1": {conn("c1")}}}
+	s := startSearch(t, store, fleet, Request{}, DefaultMaxHits)
+	commands(t, s.bus, 1)
+	s.clock.Advance(orgSearchTimeout)
+	if !s.wait(t) {
+		t.Fatal("not truncated")
+	}
+	if src := s.sources()["r1"]; src.State != StateTimeout {
+		t.Fatalf("source = %+v", src)
+	}
+	if c, ok := s.bus.next(t).payload.(msg.LogGrepCancel); !ok || c.RunnerID != "r1" {
+		t.Fatalf("no cancel: %+v", c)
+	}
+}
+
+// A caller limited to some tasks searches only their runners, sends the
+// daemons their keys, and gets only their hits: not another task's, nor a
+// deleted run's.
+func TestSearchRunners_TaskScope(t *testing.T) {
+	store := &fakeStore{
+		runners: []string{"r1", "r2"},
+		tasks: []domain.Task{
+			{ID: "t1", RunnerID: "r1", Name: "backup", Sync: new("h")},
+			{ID: "t2", RunnerID: "r1", Name: "other"},
+			{ID: "t3", RunnerID: "r2", Name: "deploy"},
+		},
+		runs: map[string]domain.RunTask{
+			"e1": {TaskID: "t1", RunnerID: "r1"},
+			"e2": {TaskID: "t2", RunnerID: "r1"},
+		},
+	}
+	fleet := fakeFleet{conns: map[string][]domain.RunnerConnection{"r1": {conn("c1")}, "r2": {conn("c2")}}}
+	s := startSearch(t, store, fleet, Request{Tasks: []string{"t1"}}, DefaultMaxHits)
+	cmds := commands(t, s.bus, 1)
+	if c, ok := cmds["c1"]; !ok || !slices.Equal(c.Tasks, []string{"t1", "backup"}) {
+		t.Fatalf("commands = %+v", cmds)
+	}
+	s.bus.answer(t, msg.LogGrepEvent{RunnerID: "r1", ConnectionID: "c1", Done: true,
+		Hits: []msg.LogGrepHit{hitOf("e1", 1), hitOf("e2", 1), hitOf("e9", 1)}})
+	s.wait(t)
+	if hits := s.hits(); len(hits) != 1 || hits[0].RunID != "e1" {
+		t.Fatalf("hits = %+v", hits)
+	}
+	if _, listed := s.sources()["r2"]; listed {
+		t.Fatal("r2 is out of the caller's scope")
+	}
+}
+
+// A daemon's failure is the runner's error state; its hits still count.
+func TestSearchRunners_DaemonError(t *testing.T) {
+	store := &fakeStore{runners: []string{"r1"}}
+	fleet := fakeFleet{conns: map[string][]domain.RunnerConnection{"r1": {conn("c1")}}}
+	s := startSearch(t, store, fleet, Request{}, DefaultMaxHits)
+	commands(t, s.bus, 1)
+	s.bus.answer(t, msg.LogGrepEvent{RunnerID: "r1", ConnectionID: "c1", Done: true, Err: "unsupported: nope"})
+	s.wait(t)
+	if src := s.sources()["r1"]; src.State != StateError || src.Reason != "unsupported: nope" {
+		t.Fatalf("source = %+v", src)
+	}
+}
+
+// The merger keeps the first copy of a line, whichever source sends it.
+func TestMergerDedupesAcrossSources(t *testing.T) {
+	var got []HitsEvent
+	m := NewMerger(10, func() {}, func(_ string, data any) { got = append(got, data.(HitsEvent)) })
+	m.Hits("index", "", []Hit{{RunID: "e1", Line: msg.LogLine{N: 4}}})
+	m.Hits(SourceRunner, "r1", []Hit{{RunID: "e1", Line: msg.LogLine{N: 4}}, {RunID: "e1", Line: msg.LogLine{N: 5}}})
+	m.Hits(SourceRunner, "r1", []Hit{{RunID: "e1", Line: msg.LogLine{N: 5}}})
+	if len(got) != 2 || got[0].Source != "index" || len(got[1].Hits) != 1 || got[1].Hits[0].Line.N != 5 {
+		t.Fatalf("emitted %+v", got)
+	}
+}
