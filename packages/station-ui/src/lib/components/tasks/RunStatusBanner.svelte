@@ -32,6 +32,20 @@
         newer?: { label: string; href: string } | null;
     }
 
+    let {
+        run,
+        story,
+        streamState = null,
+        streamDetail = null,
+        streamFailed = false,
+        streamFailedReason = null,
+        stopOutcome = null,
+        onRetryStream,
+        lastLine = null,
+        streak = null,
+        newer = null,
+    }: Props = $props();
+
     const terminal = $derived(isTerminalExecStatus(run.status));
     const why = $derived(story.body === "console" ? story.why : undefined);
     const quote = $derived(story.body === "console" && story.quote ? lastLine : null);

@@ -111,3 +111,134 @@
         pages.reset();
     }
 
+    // Load the page on screen when the filter, sort, page or trash view
+    // changes. A short wait folds a burst of keystrokes in the search box
+    // into one request.
+    $effect(() => {
+        const key = keyOf();
+        if (!user?.activeOrgId || key === shownKey) return;
+        const t = setTimeout(() => {
+            shownKey = key;
+            untrack(() => loadData());
+        }, 150);
+        return () => clearTimeout(t);
+    });
+    // Toggling the trash view starts over from the first page; the first
+    // run is skipped so it doesn't drop the loaded page's cursor.
+    let shownRemoved = false;
+    $effect(() => {
+        if (showRemoved === shownRemoved) return;
+        shownRemoved = showRemoved;
+        untrack(() => pages.reset());
+    });
+
+    // Last runs, service states and runner presence change on their own.
+    $effect(() => {
+        if (user?.activeOrgId) return liveRefresh(() => loadData(true));
+    });
+
+    function handleNavigateCreate() {
+        goto("/tasks/new");
+    }
+
+    function handleNavigateEdit(task: TaskRow) {
+        goto(`/tasks/${task.id}`);
+    }
+
+    async function handleDelete(ids: string[]) {
+        if (!user?.activeOrgId) return;
+        const orgId = user.activeOrgId;
+        // unwrapVoid so any failed delete rejects instead of TasksListPage
+        // toasting a false success.
+        try {
+            await Promise.all(
+                ids.map(async (taskId) =>
+                    unwrapVoid(
+                        await apiClient.DELETE("/api/v1/orgs/{orgId}/tasks/{taskId}", {
+                            params: { path: { orgId, taskId } },
+                        }),
+                    ),
+                ),
+            );
+        } catch (err) {
+            toastError(
+                err,
+                ids.length === 1 ? "Couldn't delete the task." : "Couldn't delete the tasks.",
+            );
+            await loadData(true);
+            throw err;
+        }
+        await loadData(true);
+    }
+
+    async function handleRunNow(task: TaskRow) {
+        if (!user?.activeOrgId) return;
+        try {
+            const runId = await dispatchTask(user.activeOrgId, task.runnerId, task.id);
+            // Awaited so the row stays on "Starting…" until the run opens.
+            await goto(`/tasks/${task.id}/runs/${runId}`);
+        } catch (err) {
+            toastError(err, "Couldn't start the run.");
+            throw err;
+        }
+    }
+
+    // Starts one run per task and stays on the list; reports its own outcome.
+    async function handleRunMany(list: TaskRow[]) {
+        if (!user?.activeOrgId) return;
+        const orgId = user.activeOrgId;
+        const results = await Promise.allSettled(
+            list.map((t) => dispatchTask(orgId, t.runnerId, t.id)),
+        );
+        let started = 0;
+        let queued = false;
+        const failures: string[] = [];
+        list.forEach((t, i) => {
+            const r = results[i];
+            if (r.status === "fulfilled") {
+                started++;
+                queued ||= t.runnerOnline === false;
+            } else {
+                failures.push(`${taskRef(t.runnerId, t.displayName)} (${errorMessage(r.reason)})`);
+            }
+        });
+        if (started > 0) {
+            toast.success(
+                `Started ${started} run${started === 1 ? "" : "s"}` +
+                    (queued ? ". Runs for offline runners are queued until they reconnect." : ""),
+            );
+        }
+        if (failures.length > 0) toast.warning(`Couldn't start ${failures.join(", ")}.`);
+        await loadData(true);
+    }
+</script>
+
+<RequireOrg {user}>
+    {#if loadError}
+        <div class="p-8">
+            <ErrorState
+                title="Couldn't load tasks"
+                message={loadError}
+                onRetry={() => loadData()}
+            />
+        </div>
+    {:else}
+        <TasksListPage
+            {tasks}
+            {loading}
+            {searchRunners}
+            {hasRunners}
+            {pages}
+            {removedCount}
+            bind:showRemoved
+            onCreate={canCreate ? handleNavigateCreate : undefined}
+            {canConnectRunner}
+            onEdit={handleNavigateEdit}
+            onDelete={canDelete ? handleDelete : undefined}
+            onRunNow={canStart ? handleRunNow : undefined}
+            onRunMany={canStart ? handleRunMany : undefined}
+            initialQuery={data.query}
+            onQueryChange={handleQueryChange}
+        />
+    {/if}
+</RequireOrg>

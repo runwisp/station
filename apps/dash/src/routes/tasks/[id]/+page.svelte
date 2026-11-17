@@ -166,3 +166,279 @@
         }
     }
 
+    // The trigger picker searches the org's tasks on the station, one short
+    // page per query; only the newest answer lands.
+    let targetSeq = 0;
+    async function searchTriggerTargets(q: string) {
+        if (!user?.activeOrgId || !task) return;
+        const orgId = user.activeOrgId;
+        const self = task.id;
+        const seq = ++targetSeq;
+        try {
+            const res = unwrap(
+                await apiClient.GET("/api/v1/orgs/{orgId}/tasks", {
+                    params: {
+                        path: { orgId },
+                        query: { sort: "name", q: q.trim() || undefined, limit: 20 },
+                    },
+                }),
+            );
+            if (seq !== targetSeq) return;
+            // runner/task: the same name can exist on several runners.
+            triggerTargets = res.tasks
+                .filter((o) => o.id !== self)
+                .map((o) => ({ id: o.id, name: taskRef(o.runnerId, o.displayName) }));
+        } catch (err) {
+            console.error("Failed to search tasks", err);
+        }
+    }
+
+    // A quiet refresh of what changes on its own: runner presence and the last
+    // run. It leaves the task form and schedules alone, so edits survive.
+    async function refreshLive() {
+        if (!user?.activeOrgId || !task) return;
+        const orgId = user.activeOrgId;
+        const { id, runnerId } = task;
+        try {
+            const [runnerRes, taskRes] = await Promise.all([
+                canReadRunners ? getTaskRunner(orgId, runnerId).then((r) => [r]) : [],
+                apiClient
+                    .GET("/api/v1/orgs/{orgId}/tasks/{taskId}", {
+                        params: { path: { orgId, taskId: id } },
+                    })
+                    .then(unwrap),
+            ]);
+            // Navigated to another task meanwhile: don't paint this one's
+            // runner and last run onto it.
+            if (task?.id !== id) return;
+            runners = runnerRes;
+            const t = taskRes.task.task;
+            task.lastRunAt = t.lastRunAt ? new Date(t.lastRunAt) : null;
+            task.lastRunStatus = t.lastRunStatus ?? null;
+            task.lastRunId = t.lastRunId ?? null;
+        } catch (err) {
+            console.error("Failed to refresh the task", err);
+        }
+    }
+
+    // background: a quiet refetch (live refresh) that keeps the rows and
+    // stays silent on failure. Only the newest request lands, so a slow
+    // refetch can't undo a filter change.
+    async function loadRuns(background = false) {
+        if (!user?.activeOrgId || !taskId) return;
+        const orgId = user.activeOrgId;
+        const seq = ++runsSeq;
+        if (!background) runsLoading = true;
+        try {
+            const res = unwrap(
+                await apiClient.GET("/api/v1/orgs/{orgId}/tasks/{taskId}/runs", {
+                    params: {
+                        path: { orgId, taskId },
+                        query: runListParams(runsQuery, runPages.after),
+                    },
+                }),
+            );
+            if (seq !== runsSeq) return;
+            runs = res.runs.map(toTaskRun);
+            runPages.settle(res);
+        } catch (err) {
+            // A missing task already gets the page-level error state.
+            if (
+                !background &&
+                seq === runsSeq &&
+                !(err instanceof ApiError && err.status === 404)
+            ) {
+                toastError(err, "Failed to load runs.");
+            }
+        } finally {
+            if (seq === runsSeq) runsLoading = false;
+        }
+    }
+
+    // Runs change status on their own; keep the Runs tab and the header's
+    // runner and last-run state current while the page is open.
+    $effect(() => {
+        if (!user?.activeOrgId || !taskId) return;
+        return liveRefresh(() => Promise.all([loadRuns(true), refreshLive()]));
+    });
+
+    async function handleServiceControl(action: ServiceControlAction): Promise<boolean> {
+        if (!user?.activeOrgId || !taskId) return false;
+        const delivered = await controlService(user.activeOrgId, taskId, action);
+        // The station stored the intent whether or not the runner took it;
+        // mirror it so the "Manually stopped" badge and Stop button follow.
+        if (task) task.desiredState = action === "stop" ? "stopped" : "running";
+        return delivered;
+    }
+
+    // Reset overridden fields (empty = all) to their runwisp.toml value; the
+    // server applies it at once, so reload to show the TOML values.
+    async function handleClearOverrides(fields: string[]): Promise<void> {
+        if (!user?.activeOrgId || !taskId) return;
+        const resetsSchedules = (
+            fields.length > 0 ? fields : (task?.overriddenFields ?? [])
+        ).includes("schedules");
+        await clearTaskOverrides(user.activeOrgId, taskId, fields);
+        await loadTask(!resetsSchedules);
+    }
+
+    // Watch the service snapshot while viewing a service; torn down on
+    // navigate-away or kind change.
+    let refreshServiceStatus = $state<() => void>(() => {});
+    $effect(() => {
+        if (!isService || !user?.activeOrgId || !taskId) return;
+        const watch = watchServiceStatus(user.activeOrgId, taskId, (status, available) => {
+            serviceStatus = status;
+            serviceStatusAvailable = available;
+        });
+        refreshServiceStatus = watch.refresh;
+        return watch.stop;
+    });
+
+    // Refetch the runs when the filter, sort or page changes. runsKeyOf()
+    // reads them all synchronously, which is what subscribes the effect.
+    $effect(() => {
+        const key = runsKeyOf();
+        // Not behind the error page: Retry brings the task, then its runs.
+        if (!user?.activeOrgId || !task || key === runsKey) return;
+        runsKey = key;
+        void loadRuns();
+    });
+
+    function handleRunsQueryChange(query: RunQuery) {
+        if (sameRunQuery(query, runsQuery)) return;
+        runsQuery = query;
+        runPages.reset();
+        writeRunQuery(query); // mirror filter/sort to the URL
+    }
+
+    // Refetch after: delete/restore move rows across the live/deleted
+    // filter, so whichever one is showing is the list that needs a refresh.
+    async function handleRunsBulk(op: RunBulkOp, ids: string[]) {
+        if (!user?.activeOrgId) return;
+        await runBulk(user.activeOrgId, op, ids, () => loadRuns(true));
+    }
+
+    async function handleSave(updatedTask: Task & { taskSchedules: TaskSchedule[] }) {
+        if (!user?.activeOrgId || !task) return;
+        const orgId = user.activeOrgId;
+
+        // No script: a runwisp.toml task running its TOML's command; leave it be.
+        const parsedScript = updatedTask.script ? parseJsonRecord(updatedTask.script) : undefined;
+        // The form doesn't edit defaultInput; it round-trips from the loaded
+        // task so the saved input is kept.
+        const parsedInput = parseJsonStringRecord(updatedTask.defaultInput);
+        const schedules = serializeSchedules(updatedTask.taskSchedules);
+
+        // Throw on a non-2xx so TaskDetailPage's save flow reports the failure
+        // and keeps the unsaved-changes state instead of looking saved.
+        unwrapVoid(
+            await apiClient.PATCH("/api/v1/orgs/{orgId}/tasks/{taskId}", {
+                params: { path: { orgId, taskId: task.id } },
+                body: {
+                    ...serializeTaskPayload(updatedTask, parsedScript, parsedInput, schedules),
+                    enabled: updatedTask.enabled,
+                    // An omitted field is left unchanged, so an emptied input
+                    // has to be cleared by name.
+                    clear: CLEARABLE.filter((k) => updatedTask[k] == null),
+                },
+            }),
+        );
+
+        await loadTask();
+    }
+
+    // Only `enabled` goes out, so pending form edits are neither saved nor lost.
+    async function handleSetEnabled(enabled: boolean) {
+        if (!user?.activeOrgId || !task) return;
+        unwrapVoid(
+            await apiClient.PATCH("/api/v1/orgs/{orgId}/tasks/{taskId}", {
+                params: { path: { orgId: user.activeOrgId, taskId: task.id } },
+                body: { enabled },
+            }),
+        );
+        await loadTask(true);
+    }
+
+    async function handleTriggersChange(next: TaskTrigger[]) {
+        if (!user?.activeOrgId || !task) return;
+        const res = unwrap(
+            await apiClient.PATCH("/api/v1/orgs/{orgId}/tasks/{taskId}", {
+                params: { path: { orgId: user.activeOrgId, taskId: task.id } },
+                body: {
+                    triggers: next.map((t) => ({
+                        targetTaskId: t.targetTaskId,
+                        condition: t.condition,
+                    })),
+                },
+            }),
+        );
+        triggers = toTriggers(res.task.triggers, next);
+    }
+
+    async function handleRunNow(t: Task) {
+        if (!user?.activeOrgId) return;
+        const runId = await dispatchTask(user.activeOrgId, t.runnerId, t.id);
+        await goto(`/tasks/${t.id}/runs/${runId}`); // keeps Run now busy until it opens
+    }
+
+    async function handleDelete(id: string) {
+        if (!user?.activeOrgId) return;
+        try {
+            unwrapVoid(
+                await apiClient.DELETE("/api/v1/orgs/{orgId}/tasks/{taskId}", {
+                    params: { path: { orgId: user.activeOrgId, taskId: id } },
+                }),
+            );
+        } catch (err) {
+            // Surface the failure and re-throw so the confirm modal stays open.
+            toastError(err, "Couldn't delete the task.");
+            throw err;
+        }
+        goto("/tasks");
+    }
+</script>
+
+{#if user && user.activeOrgId && task}
+    <TaskDetailPage
+        bind:this={taskDetailPage}
+        initialTab={page.url.searchParams.get("tab") ?? undefined}
+        onTabChange={setTab}
+        {task}
+        {runners}
+        {runs}
+        {runPages}
+        {runsLoading}
+        runsInitialQuery={data.runsQuery}
+        onRunsQueryChange={handleRunsQueryChange}
+        onRunsBulk={bulkOps.length > 0 ? handleRunsBulk : undefined}
+        runsBulkOps={bulkOps}
+        bind:schedules
+        onSave={canEdit ? handleSave : undefined}
+        onRunNow={canStart ? handleRunNow : undefined}
+        onDelete={canDelete ? handleDelete : undefined}
+        onRunClick={(exec) => goto(`/tasks/${taskId}/runs/${exec.id}`)}
+        {liveRun}
+        {liveFetchLogs}
+        {serviceStatus}
+        {serviceStatusAvailable}
+        runHref={(runId: string) => `/tasks/${taskId}/runs/${runId}`}
+        onServiceControl={handleServiceControl}
+        serviceControlActions={allowedServiceActions(allowed)}
+        onRefreshServiceStatus={refreshServiceStatus}
+        onClearOverrides={canEdit ? handleClearOverrides : undefined}
+        onSetEnabled={canEdit ? handleSetEnabled : undefined}
+        {triggers}
+        {triggerTargets}
+        onSearchTriggerTargets={searchTriggerTargets}
+        onTriggersChange={canEdit ? handleTriggersChange : undefined}
+    />
+{:else if loadError}
+    <div class="p-8">
+        <ErrorState title="Couldn't open this task" message={loadError} onRetry={() => loadTask()}>
+            {#snippet actions()}
+                <LinkButton variant="ghost" href="/tasks">Back to tasks</LinkButton>
+            {/snippet}
+        </ErrorState>
+    </div>
+{/if}

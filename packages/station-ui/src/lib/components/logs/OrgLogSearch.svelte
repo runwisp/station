@@ -347,3 +347,112 @@
         </form>
     </Card>
 
+    {#if results.status !== "idle" && !results.invalid}
+        <div class="mb-4 flex flex-col gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+                {#each results.runners as s (s.runnerId ?? "")}
+                    <Badge
+                        size="sm"
+                        variant={TONE[s.state]}
+                        loading={s.state === "searching"}
+                        tooltip={chipTooltip(s)}
+                    >
+                        {s.name ?? "Runners"}
+                        <span class="opacity-75">· {chipDetail(s)}</span>
+                    </Badge>
+                {/each}
+                {#if results.index && !storedLocked}
+                    <Badge
+                        size="sm"
+                        variant={TONE[results.index.state]}
+                        loading={results.index.state === "searching"}
+                        tooltip={chipTooltip(results.index)}
+                    >
+                        Stored logs
+                        <span class="opacity-75">· {chipDetail(results.index)}</span>
+                    </Badge>
+                {/if}
+                <span class="text-on-surface-muted ml-auto text-xs">
+                    {#if results.status === "searching"}
+                        Searching… {plural(results.hitCount, "match", "matches")} so far ·
+                        {Math.floor(percent)}% · {(elapsed / 1000).toFixed(1)} s
+                    {:else}
+                        {plural(results.hitCount, "match", "matches")} in
+                        {plural(results.runs.length, "run", "runs")}{results.elapsedMs !== undefined
+                            ? ` · ${formatDuration(results.elapsedMs)}`
+                            : ""}
+                    {/if}
+                </span>
+            </div>
+            {#if results.status === "searching"}
+                <Progress size="sm" value={percent} />
+            {/if}
+            {#if storedLocked}
+                <div
+                    class="border-outline-faint bg-surface-sunken text-on-surface-muted flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                >
+                    <Lock size={14} class="shrink-0" />
+                    Search of stored logs isn't enabled for this organization.
+                </div>
+            {/if}
+            {#if results.status === "failed"}
+                <Alert variant="danger" title="Search failed">
+                    {results.error}
+                    {#snippet actions()}
+                        <Button size="sm" variant="secondary" onclick={() => onSearch(filters)}>
+                            Search again
+                        </Button>
+                    {/snippet}
+                </Alert>
+            {/if}
+            {#if results.widened && (results.status === "searching" || results.hitCount > 0)}
+                <p class="text-on-surface-muted text-sm">
+                    <code class="text-on-surface">{results.widened.from}</code> found nothing,
+                    {results.status === "searching" ? "looking for" : "showing matches for"}
+                    <code class="text-on-surface">{results.widened.to}</code> instead.
+                </p>
+            {/if}
+            {#if results.stopped}
+                <Alert variant="info">
+                    Stopped. Showing the {plural(results.hitCount, "match", "matches")} found until then.
+                </Alert>
+            {:else if results.truncated && !results.next}
+                <Alert variant="info">
+                    Showing the first {plural(results.hitCount, "result", "results")}. Narrow the
+                    search to see the rest.
+                </Alert>
+            {/if}
+        </div>
+    {/if}
+
+    {#if results.runs.length > 0}
+        <ul class="flex flex-col gap-3">
+            {#each results.runs as run (run.runId)}
+                <LogSearchRunCard {run} {pattern} />
+            {/each}
+        </ul>
+        {#if results.loadingMore}
+            <div class="text-on-surface-muted flex items-center justify-center gap-2 py-4 text-sm">
+                <LoaderCircle size={14} class="animate-spin" /> Loading more matches…
+            </div>
+        {:else if results.next && results.status === "done"}
+            <div use:whenVisible class="h-px"></div>
+        {/if}
+    {:else if results.status === "done"}
+        <EmptyState
+            icon={SearchX}
+            title={results.widened
+                ? `No matches for ${results.widened.from} or ${results.widened.to}`
+                : "No matches"}
+            description={notSearchedCount > 0
+                ? `${plural(notSearchedCount, "runner wasn't", "runners weren't")} searched, so their logs may still hold matches.`
+                : "Try fewer terms, a * wildcard, or a wider time range."}
+        />
+    {:else if results.status === "idle"}
+        <EmptyState
+            icon={TextSearch}
+            title="Search logs across runs"
+            description="Type a query and press Enter to search the logs of every run you can see."
+        />
+    {/if}
+</PageContainer>
