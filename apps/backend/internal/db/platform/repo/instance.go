@@ -30,6 +30,32 @@ func (r *Repo) CountInstanceOrganizations(ctx context.Context, q string, limit i
 	return int(n), err
 }
 
+// ListInstanceUserPage reads one page of the users with their newest session
+// activity, by sign-up time then id after (afterAt, afterID) (afterID ""
+// for the first page); q is a substring of the email or name, any case.
+func (r *Repo) ListInstanceUserPage(ctx context.Context, q string, afterAt time.Time, afterID string, limit int) ([]domain.InstanceUser, error) {
+	var afterMS int64
+	if afterID != "" {
+		afterMS = timeToEpochMS(afterAt)
+	}
+	rows, err := r.q.ListInstanceUserPage(ctx, platformsqlc.ListInstanceUserPageParams{Q: strings.ToLower(q), AfterAt: afterMS, AfterID: afterID, Limit: int64(limit)})
+	if err != nil {
+		return nil, err
+	}
+	return mapRowsOK(rows, func(row platformsqlc.ListInstanceUserPageRow) domain.InstanceUser {
+		u := domain.InstanceUser{
+			ID: row.ID, Email: row.Email, Name: row.Name,
+			CreatedAt:       epochMSToTime(row.CreatedAt),
+			EmailVerifiedAt: nullableEpochMS(row.EmailVerifiedAt),
+		}
+		if row.LastActiveAt > 0 {
+			t := epochMSToTime(row.LastActiveAt)
+			u.LastActiveAt = &t
+		}
+		return u
+	}), nil
+}
+
 // CountInstanceUsers counts the users ListInstanceUserPage would list, up to
 // limit.
 func (r *Repo) CountInstanceUsers(ctx context.Context, q string, limit int) (int, error) {

@@ -50,6 +50,10 @@ type SessionStore interface {
 	// password change / explicit log-out-everywhere).
 	RevokeAllForUser(ctx context.Context, userID string) error
 
+	// RefreshPermissions updates the cached permission slice on every
+	// session for a user. Called when membership or roles change.
+	RefreshPermissions(ctx context.Context, userID string, perms []string) error
+
 	// RefreshPermissionsForOrg is the per-org variant of RefreshPermissions:
 	// it rewrites permissions only on sessions whose ActiveOrgID matches
 	// orgID. Used when a member's role or permissions change in one org but

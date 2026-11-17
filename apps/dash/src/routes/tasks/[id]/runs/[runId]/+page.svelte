@@ -208,3 +208,166 @@
         }
     }
 
+    // The run's input values the task wouldn't use on its own: what a rerun
+    // must send to run the same way. Sending any needs tasks.run.inputs.
+    const chosenInputs = $derived.by(() => {
+        const own = taskInfo?.inputValues ?? {};
+        const diff = Object.entries(inputs ?? {}).filter(([k, v]) => own[k] !== v);
+        return diff.length > 0 ? Object.fromEntries(diff) : null;
+    });
+
+    // Why a rerun can't start a run right now; the server would refuse it.
+    const rerunBlocked = $derived(
+        taskInfo?.trashed
+            ? "The task is in the trash"
+            : taskInfo && !taskInfo.enabled
+              ? "The task is disabled"
+              : chosenInputs && !canChooseInputs
+                ? "This run used input values you can't choose"
+                : null,
+    );
+
+    // Promote a not-yet-running row the moment the daemon proves the run is
+    // live (output arrives, or the `live` status frame) so the banner shows
+    // "Running" instead of "Dispatching" until the task finishes.
+    function promoteToRunning() {
+        if (run && (run.status === "pending" || run.status === "dispatched")) {
+            // hasStarted too, or the header keeps saying "Queued … ago".
+            run = { ...run, status: "running", hasStarted: true };
+        }
+    }
+
+    // After the stream closes terminal, the org DB row can still be a tick
+    // behind the daemon's terminal event (statewriter write lag). Re-fetch
+    // until the row reads terminal (bounded, mirroring the mount 404-grace
+    // retry), so the banner never lands on a stale non-terminal status.
+    async function refetchUntilTerminal() {
+        const forId = runId;
+        for (let attempt = 0; attempt < 12; attempt++) {
+            await loadRun();
+            if (runId !== forId) return; // navigated away
+            if (run && isTerminalExecStatus(run.status)) return;
+            await new Promise((r) => setTimeout(r, 250));
+        }
+    }
+
+    // Each load (a new run, or Retry) starts the page's own state over:
+    // the log, the banner and the timeline. Only the loaded run is tracked.
+    $effect(() => {
+        const exec = data.detail?.run;
+        if (!exec) return;
+        untrack(() => {
+            const orgId = user?.activeOrgId;
+            if (!orgId) return;
+            resetLogs();
+            streamedLineCount = 0;
+            archiveFallbackDone = false;
+            streamState = null;
+            streamDetail = null;
+            streamFailed = false;
+            streamFailedReason = null;
+            stopOutcome = null;
+            events = [];
+            void loadEvents();
+            if (runNeverStarted(exec)) {
+                // Never started: there is no log to load.
+                archiveFallbackDone = true;
+            } else if (isTerminalExecStatus(exec.status)) {
+                archiveFallbackDone = true;
+                void loadArchive(orgId, exec.runnerId, exec.id).catch(archiveFailed);
+            } else {
+                // Open the SSE stream even for pending/dispatched rows: the
+                // server emits the waiting-for-daemon/dispatched status frames
+                // so the banner can explain what we're waiting on.
+                streamManager.start(orgId, exec.runnerId, exec.id);
+            }
+        });
+        return () => streamManager.stop();
+    });
+
+    // The task's runs around this one (prev/next, "is this normal?"), from
+    // the load, and again once the run ends here so a streak counts it.
+    let neighbours = $derived(data.neighbours);
+    const endedHere = $derived(
+        !!run &&
+            !!data.detail &&
+            isTerminalExecStatus(run.status) &&
+            !isTerminalExecStatus(data.detail.run.status),
+    );
+    $effect(() => {
+        if (endedHere) untrack(() => void loadNeighbours());
+    });
+    async function loadNeighbours() {
+        const orgId = user?.activeOrgId;
+        const exec = run;
+        if (!orgId || !exec || !taskId) return;
+        const res = await loadRunNeighbours(orgId, taskId, exec).catch(() => null);
+        if (runId === exec.id) neighbours = res;
+    }
+
+    // Keep the row fresh while the run is active or its end is a guess (lost
+    // contact, unconfirmed stop): the stream misses steps and corrections.
+    const watching = $derived(
+        !!run &&
+            (!isTerminalExecStatus(run.status) ||
+                (run.status === "crashed" && run.endReason === "connection-lost") ||
+                (run.status === "stopped" && run.endReason === "abandoned")),
+    );
+    $effect(() => {
+        if (watching) return liveRefresh(refreshRun);
+    });
+    async function refreshRun() {
+        const before = run;
+        if (!before || !(await loadRun())) return;
+        const after = run as TaskRun | null;
+        if (!after || after.id !== before.id) return;
+        if (after.status === before.status && after.endReason === before.endReason) return;
+        void loadEvents();
+        // A guessed end the runner has since corrected: load the real log.
+        // (A resumed run, terminal -> running again, has no archive yet.)
+        const orgId = user?.activeOrgId;
+        if (
+            orgId &&
+            isTerminalExecStatus(before.status) &&
+            isTerminalExecStatus(after.status) &&
+            !runNeverStarted(after)
+        )
+            void loadArchive(orgId, after.runnerId, after.id).catch(archiveFailed);
+    }
+
+    // A service run: watch the service for its controls and current run.
+    let serviceStatus = $state<ServiceStatus | null>(null);
+    let refreshServiceStatus = $state<() => void>(() => {});
+    const isServiceTask = $derived(taskInfo?.kind === "service");
+    $effect(() => {
+        const orgId = user?.activeOrgId;
+        if (!isServiceTask || !orgId || !taskId) return;
+        const watch = watchServiceStatus(orgId, taskId, (status, available) => {
+            serviceStatus = available ? status : null;
+        });
+        refreshServiceStatus = watch.refresh;
+        return watch.stop;
+    });
+
+    async function handleServiceControl(action: ServiceControlAction): Promise<boolean> {
+        if (!user?.activeOrgId || !taskId) return false;
+        const delivered = await controlService(user.activeOrgId, taskId, action);
+        // The station stored the wish whether or not the runner took it.
+        if (taskInfo)
+            taskInfo = { ...taskInfo, desiredState: action === "stop" ? "stopped" : "running" };
+        return delivered;
+    }
+
+    const service = $derived(
+        isServiceTask && taskInfo && !taskInfo.trashed
+            ? {
+                  status: serviceStatus,
+                  desiredState: taskInfo.desiredState,
+                  enabled: taskInfo.enabled,
+                  onControl: handleServiceControl,
+                  allowed: allowedServiceActions(allowed),
+                  onRefresh: refreshServiceStatus,
+              }
+            : null,
+    );
+

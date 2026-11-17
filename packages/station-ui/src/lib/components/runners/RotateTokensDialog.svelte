@@ -20,6 +20,12 @@
     let rotated = $state<{ runnerId: string; token: string }[]>([]);
     let rotatedOpen = $state(false);
 
+    export function prompt(runnerIds: string[]) {
+        ids = runnerIds;
+        revokeOld = false;
+        confirmOpen = true;
+    }
+
     async function confirm() {
         confirmOpen = false;
         rotated = await onRotate(ids, revokeOld);
