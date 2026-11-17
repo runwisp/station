@@ -292,3 +292,110 @@
         }
     }
 
+    async function handleToggle(enabled: boolean) {
+        if (!user?.activeOrgId || !runnerId) return;
+        const orgId = user.activeOrgId;
+        const verb = enabled ? "enable" : "disable";
+        try {
+            unwrapVoid(
+                await apiClient.PATCH("/api/v1/orgs/{orgId}/runners/{runnerId}", {
+                    params: { path: { orgId, runnerId } },
+                    body: { enabled },
+                }),
+            );
+            toast.success(`Runner ${verb}d.`);
+        } catch (err) {
+            toastError(err, `Couldn't ${verb} the runner.`);
+            return;
+        }
+        await loadData();
+    }
+
+    async function handleDelete(id: string) {
+        if (!user?.activeOrgId) return;
+        const orgId = user.activeOrgId;
+        // Navigate only once the delete landed; a failure stays on this page.
+        try {
+            unwrapVoid(
+                await apiClient.DELETE("/api/v1/orgs/{orgId}/runners/{runnerId}", {
+                    params: { path: { orgId, runnerId: id } },
+                }),
+            );
+        } catch (err) {
+            toastError(err, `Couldn't delete runner ${id}.`);
+            return;
+        }
+        toast.success(`Runner ${id} deleted.`);
+        goto("/runners");
+    }
+
+    async function handleRunTask(task: RunnerTask) {
+        if (!user?.activeOrgId || !runnerId) return;
+        let runId: string;
+        try {
+            runId = await dispatchTask(user.activeOrgId, runnerId, task.id);
+        } catch (err) {
+            toastError(err, `Couldn't start ${task.displayName}.`);
+            return;
+        }
+        goto(`/tasks/${task.id}/runs/${runId}?from=runner`);
+    }
+
+    function handleOpenTask(task: RunnerTask) {
+        goto(`/tasks/${task.id}`);
+    }
+</script>
+
+{#if runner}
+    {@const expiryDays = tokenExpiryDays(runner.tokenExpiresAt, Date.now())}
+    {#if expiryDays !== null}
+        <Alert
+            variant="warning"
+            title="{tokenExpiryLabel(expiryDays)}: rotate it"
+            class="m-4 mb-0 md:m-6 md:mb-0"
+        >
+            Create a new token under Manage access tokens, put it in the daemon's config, then
+            revoke the old one. Once it expires, the daemon can no longer connect.
+        </Alert>
+    {/if}
+    <RunnerDetailPage
+        {runner}
+        stationUrl={user?.instance.publicUrl}
+        {activeConnections}
+        {liveConnections}
+        {activeTasks}
+        {taskPages}
+        {taskCounts}
+        {activeTokens}
+        systemStats={daemonStats[0] ?? null}
+        {daemonStats}
+        {runs}
+        {runPages}
+        {runsLoading}
+        runsInitialQuery={data.runsQuery}
+        onRunsQueryChange={handleRunsQueryChange}
+        onRunClick={handleRunClick}
+        onSave={canEdit ? handleSave : undefined}
+        onToggle={canEdit ? handleToggle : undefined}
+        initialTab={page.url.searchParams.get("tab") ?? undefined}
+        onTabChange={setTab}
+        onRestartAgent={canRestart ? handleRestartAgent : undefined}
+        onCreateToken={canManageTokens ? handleCreateToken : undefined}
+        onRevokeToken={canManageTokens ? handleRevokeToken : undefined}
+        onDelete={canDelete ? handleDelete : undefined}
+        onRunTask={canRun ? handleRunTask : undefined}
+        onOpenTask={handleOpenTask}
+    />
+{:else if loadError}
+    <div class="p-8">
+        <ErrorState
+            title="Couldn't open this runner"
+            message={loadError}
+            onRetry={() => loadData()}
+        >
+            {#snippet actions()}
+                <LinkButton variant="ghost" href="/runners">Back to runners</LinkButton>
+            {/snippet}
+        </ErrorState>
+    </div>
+{/if}

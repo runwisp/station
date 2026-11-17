@@ -211,3 +211,54 @@
                 This token will allow a daemon to connect as this runner. Treat it like a password.
             </p>
 
+            <div class="space-y-1.5">
+                <Select
+                    label="Expiration"
+                    bind:value={createExpiration}
+                    options={[
+                        { value: "30d", label: "30 days", icon: Calendar },
+                        { value: "90d", label: "90 days", icon: Calendar },
+                        { value: "1y", label: "1 year", icon: Calendar },
+                        { value: "2y", label: "2 years", icon: Calendar },
+                    ]}
+                />
+            </div>
+        </div>
+    {:else}
+        <div class="space-y-6">
+            <Alert variant="success" title="Token created" />
+
+            <div class="space-y-2">
+                <p class="text-on-surface text-sm font-medium">
+                    Copy your token now. You won't be able to see it again.
+                </p>
+                <TokenField token={createdToken} />
+            </div>
+        </div>
+    {/if}
+</Modal>
+
+<!-- Revoke Confirmation (stacks over the manage modal) -->
+<AlertDialog
+    open={!!revokeTarget}
+    title="Revoke token?"
+    confirmLabel="Revoke token"
+    confirmVariant="danger"
+    onConfirm={handleRevokeConfirm}
+    onCancel={() => (revokeTarget = null)}
+>
+    <div class="text-on-surface-muted space-y-3">
+        <p>
+            Are you sure you want to revoke the token
+            <span class="bg-surface-sunken text-on-surface rounded px-1 font-mono font-medium"
+                >{revokeTarget?.hint}</span
+            >?
+        </p>
+        <div
+            class="border-danger-soft-border bg-danger-soft text-danger-soft-text flex items-start gap-3 rounded-md border p-3 text-sm"
+        >
+            <AlertTriangle size={18} class="mt-0.5 shrink-0" />
+            <p>Any daemon currently using this token will be disconnected immediately.</p>
+        </div>
+    </div>
+</AlertDialog>
