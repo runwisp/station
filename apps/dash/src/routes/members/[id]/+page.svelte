@@ -62,6 +62,23 @@
         await loadData();
     }
 
+    // Re-inviting the same address is idempotent server-side: it keeps the
+    // saved roles + permissions and mails a fresh token.
+    async function handleResendInvite() {
+        if (!user?.activeOrgId || !member) return;
+        unwrap(
+            await apiClient.POST("/api/v1/orgs/{orgId}/members/invite", {
+                params: { path: { orgId: user.activeOrgId } },
+                body: {
+                    email: member.email,
+                    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                    roles: member.roles,
+                    permissions: member.customPermissions,
+                },
+            }),
+        );
+    }
+
     async function handleDelete(id: string) {
         if (!user?.activeOrgId) return;
         const orgId = user.activeOrgId;

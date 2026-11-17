@@ -105,3 +105,87 @@ type (
 	}
 )
 
+// probeRuns plans the reads of a probe: the rows qh's keys are in, words
+// first (they narrow most), then trigrams, then the words' trigrams, at most
+// maxProbeRows, adjacent rows read together.
+func probeRuns(qh queryHashes) []probeRun {
+	var out []probeRun
+	budget := maxProbeRows
+	for _, g := range []struct {
+		layer  int
+		coarse bool
+		hs     []uint64
+	}{{layerWord, false, qh.keys[layerWord]}, {layerTri, false, qh.keys[layerTri]}, {layerTri, true, qh.wordTris}} {
+		byRow := map[int][]uint64{}
+		var order []int
+		for _, h := range g.hs {
+			r := rowOf(h)
+			if _, ok := byRow[r]; !ok {
+				if budget == 0 {
+					continue
+				}
+				budget--
+				order = append(order, r)
+			}
+			byRow[r] = append(byRow[r], h)
+		}
+		slices.Sort(order)
+		for i, r := range order {
+			if i == 0 || r != order[i-1]+1 {
+				out = append(out, probeRun{layer: g.layer, coarse: g.coarse})
+			}
+			run := &out[len(out)-1]
+			run.rows = append(run.rows, probeRowKeys{row: r, hashes: byRow[r]})
+		}
+	}
+	return out
+}
+
+// readCandidates reads the records of the entries with a segment in pass,
+// those close together in one read, and returns those f admits, newest
+// first.
+func readCandidates(shard io.ReaderAt, d *directory, pass []bool, f logindex.Filter) ([]logindex.Candidate, error) {
+	var want []int // entries
+	for i, e := range d.entries {
+		if slices.Contains(pass[e.seg0:e.seg1], true) {
+			want = append(want, i)
+		}
+	}
+	var out []logindex.Candidate
+	for len(want) > 0 {
+		n := 1
+		for n < len(want) && d.entries[want[n]].recOff-(d.entries[want[n-1]].recOff+d.entries[want[n-1]].recLen) <= maxGap {
+			n++
+		}
+		first, last := d.entries[want[0]], d.entries[want[n-1]]
+		buf, err := readAt(shard, first.recOff, last.recOff+last.recLen-first.recOff)
+		if err != nil {
+			return nil, fmt.Errorf("bloomshard: read shard records: %w", err)
+		}
+		for _, i := range want[:n] {
+			de := d.entries[i]
+			e, err := parseRecord(buf[de.recOff-first.recOff:de.recOff-first.recOff+de.recLen], d.tasks[de.task])
+			if err != nil {
+				return nil, err
+			}
+			if !f.Admits(&e) {
+				continue
+			}
+			c := logindex.Candidate{Entry: e}
+			for s := de.seg0; s < de.seg1; s++ {
+				blk := d.segs[s].block
+				if pass[s] && blk < len(e.Blocks) && (len(c.Matched) == 0 || c.Matched[len(c.Matched)-1] != blk) {
+					c.Matched = append(c.Matched, blk)
+				}
+			}
+			if len(c.Matched) > 0 {
+				out = append(out, c)
+			}
+		}
+		want = want[n:]
+	}
+	slices.SortFunc(out, func(a, b logindex.Candidate) int {
+		return cmp.Or(cmp.Compare(b.Entry.Started, a.Entry.Started), strings.Compare(b.Entry.RunID, a.Entry.RunID))
+	})
+	return out, nil
+}
