@@ -189,3 +189,123 @@
         <span class="text-on-surface-muted">(+{invited} invited)</span>{/if}
 {/snippet}
 
+{#snippet roleRowAction(row: Role)}
+    <Dropdown
+        triggerLabel={`Actions for ${row.name}`}
+        items={[
+            {
+                label: "Edit role",
+                icon: SquarePen,
+                onClick: () => onEdit(row),
+                disabled: !canManage || userRoleIds.includes(row.id),
+                title: userRoleIds.includes(row.id)
+                    ? "You cannot edit your own role"
+                    : !canManage
+                      ? manageReason
+                      : undefined,
+            },
+            { divider: true },
+            {
+                label: "Remove",
+                icon: Trash,
+                danger: true,
+                disabled: !!removeBlockedReason(row),
+                title: removeBlockedReason(row),
+                onClick: () => listPromptDelete([row.id]),
+            },
+        ]}
+    />
+{/snippet}
+
+<PageContainer>
+    <PageHeader
+        class="mb-6"
+        title="Roles"
+        subtitle="A role is a named set of permissions you give to members."
+    >
+        {#snippet actions()}
+            <Button
+                variant="primary"
+                onclick={onCreate}
+                disabled={!canManage || !licensed}
+                title={!canManage ? manageReason : !licensed ? LICENSE_ROLES_REASON : undefined}
+            >
+                {#snippet icon()}<Plus size={16} />{/snippet}
+                Create role
+            </Button>
+        {/snippet}
+    </PageHeader>
+
+    <div class="flex flex-col space-y-4">
+        <CrudToolbar
+            selectedCount={selectedRows.length}
+            onClearSelection={() => (selectedRows = [])}
+        >
+            {#snippet filters()}
+                <FilterBar fields={filterFields} bind:values={filterValues} />
+            {/snippet}
+            {#snippet bulkActions(count)}
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={!canManage}
+                    title={!canManage ? manageReason : undefined}
+                    onclick={() => listPromptDelete(selectedRows.map((m) => m.id))}
+                >
+                    {#snippet icon()}<Trash size={14} />{/snippet} Remove {count}
+                </Button>
+            {/snippet}
+        </CrudToolbar>
+
+        <DataGrid
+            emptyMessage="No roles match your search."
+            columns={[
+                {
+                    key: "name",
+                    label: "Role",
+                    render: roleNameCell,
+                },
+                {
+                    key: "permissions",
+                    label: "Permissions",
+                    render: permissionsCell,
+                    width: "200px",
+                },
+                {
+                    key: "memberCount",
+                    label: "Members",
+                    render: membersCell,
+                    width: "160px",
+                },
+            ]}
+            data={roles}
+            selectable={canManage}
+            bind:selectedRows
+            stickyHeader
+            class="border-outline shadow-sm"
+            loading={isListLoading}
+        >
+            {#snippet rowAction(row)}
+                {@render roleRowAction(row)}
+            {/snippet}
+            {#snippet footer()}
+                <CursorPager {pages} count={roles.length} bind:pageSize={currentPageSize} />
+            {/snippet}
+        </DataGrid>
+    </div>
+
+    <AlertDialog
+        bind:open={listConfirmOpen}
+        title={listToDeleteIds.length === 1 ? "Delete role?" : "Delete roles?"}
+        confirmLabel="Delete role"
+        onConfirm={listConfirmDelete}
+    >
+        <div class="text-on-surface-muted">
+            Delete <strong
+                >{listToDeleteIds.length === 1
+                    ? (roles.find((r: Role) => r.id === listToDeleteIds[0])?.name ?? "this role")
+                    : `${listToDeleteIds.length} roles`}</strong
+            >? This can't be undone.
+        </div>
+    </AlertDialog>
+</PageContainer>

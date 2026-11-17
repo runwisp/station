@@ -34,6 +34,13 @@
                     </div>
                 </div>
 
+                <div class="bg-surface-sunken space-y-2 rounded-md p-4 text-sm">
+                    <p class="text-on-surface-muted">Find it with:</p>
+                    <code class="text-on-surface block font-mono text-xs"
+                        >docker compose logs station | grep setup=</code
+                    >
+                </div>
+
                 <p class="text-on-surface-muted text-center text-xs">
                     <a
                         class="text-primary hover:underline"

@@ -104,3 +104,65 @@
                 {/if}
             </div>
 
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {#each perms as perm (perm.id)}
+                    {@const explicit = selectedPermissions.includes(perm.id)}
+                    <!-- Granted by a wildcard ("tasks.*"): shown as checked, not toggleable. -->
+                    {@const implied = !explicit && can(selectedPermissions, perm.id)}
+                    {@const isSelected = explicit || implied}
+                    <button
+                        onclick={() => togglePermission(perm.id)}
+                        disabled={readOnly || implied}
+                        title={implied ? "Included by a wildcard permission" : undefined}
+                        class="group relative flex items-start gap-3 rounded-md border p-3 text-left transition-all duration-200
+                                    {isSelected
+                            ? 'border-primary bg-primary-soft shadow-sm'
+                            : 'border-outline bg-surface-raised hover:border-outline-hover hover:shadow-sm'}
+                                    {readOnly ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}"
+                    >
+                        <!-- Check Integration -->
+                        <div
+                            class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors
+                                        {isSelected
+                                ? 'border-primary bg-primary-soft'
+                                : 'border-outline-hover bg-surface group-hover:bg-surface-raised'}"
+                        >
+                            {#if isSelected}
+                                <Check size={10} class="text-primary" strokeWidth={3} />
+                            {/if}
+                        </div>
+
+                        <div class="flex-1">
+                            <p
+                                class="text-sm font-medium {isSelected
+                                    ? 'text-primary-soft-text'
+                                    : 'text-on-surface'}"
+                            >
+                                {perm.label}
+                                {#if implied}
+                                    <span class="text-on-surface-muted text-xs font-normal"
+                                        >(via wildcard)</span
+                                    >
+                                {/if}
+                            </p>
+                            <code
+                                class="mt-0.5 block text-[10px] {isSelected
+                                    ? 'text-primary'
+                                    : 'text-on-surface-faint'}">{perm.id}</code
+                            >
+                        </div>
+                    </button>
+                {/each}
+            </div>
+        </div>
+    {/each}
+
+    {#if Object.keys(filteredGroups).length === 0}
+        <div
+            class="text-on-surface-faint flex flex-col items-center justify-center py-12 text-center"
+        >
+            <Search size={32} class="mb-3 opacity-50" />
+            <p>No permissions match "{searchQuery}"</p>
+        </div>
+    {/if}
+</div>
