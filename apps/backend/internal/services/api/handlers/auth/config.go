@@ -26,6 +26,13 @@ type AuthConfigOutput struct {
 	}
 }
 
+// AuthConfigOIDC is the single sign-on part of AuthConfigOutput.
+type AuthConfigOIDC struct {
+	Enabled      bool   `json:"enabled" doc:"Single sign-on is configured (GET /api/v1/auth/oidc/start)"`
+	Name         string `json:"name"    doc:"Label for the sign-in button: Sign in with <name>"`
+	NeedsLicense bool   `json:"needsLicense" doc:"The provider is an enterprise identity provider and no license key is in force: sign-in through it is paused, and only the installation operator may sign in with a password"`
+}
+
 // RegisterConfig mounts GET /api/v1/auth/config.
 func RegisterConfig(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{

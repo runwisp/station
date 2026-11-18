@@ -128,3 +128,48 @@ func TestTaskLogSearch_BudgetCursor(t *testing.T) {
 		Exhausted: false,
 	}
 
+	c := h.authedClient(t, org, "logs.read")
+	var body struct {
+		Hits       []json.RawMessage `json:"hits"`
+		NextCursor string            `json:"nextCursor"`
+		Exhausted  bool              `json:"exhausted"`
+	}
+	url := h.srv.URL + "/api/v1/orgs/" + org + "/tasks/" + task + "/logs/search?q=hit&limit=1"
+	if code := getJSON(t, c, url, &body); code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if len(body.Hits) != 1 || body.Exhausted || body.NextCursor == "" {
+		t.Fatalf("hits=%d exhausted=%v cursor=%q", len(body.Hits), body.Exhausted, body.NextCursor)
+	}
+
+	// Resuming with the returned cursor must re-target the same execution at the
+	// daemon's nextLine.
+	h.search.inputs = nil
+	h.search.result = logsearch.Result{Hits: []msg.LogLine{}, Exhausted: true}
+	url2 := h.srv.URL + "/api/v1/orgs/" + org + "/tasks/" + task + "/logs/search?q=hit&limit=1&cursor=" + body.NextCursor
+	var body2 struct {
+		Exhausted bool `json:"exhausted"`
+	}
+	if code := getJSON(t, c, url2, &body2); code != http.StatusOK {
+		t.Fatalf("resume status = %d, want 200", code)
+	}
+	if !body2.Exhausted {
+		t.Fatalf("resume not exhausted")
+	}
+	if got := h.search.inputs[0]; got.ExecutionID != "exec-1" || got.FromLine != 5 {
+		t.Fatalf("resume input = %+v, want exec-1 fromLine=5", got)
+	}
+}
+
+func TestLogSearch_RequiresLogsReadPerm(t *testing.T) {
+	h := newHarness(t)
+	const org, runner, exec = "org-1", "runner-1", "exec-1"
+	h.seedRunner(org, runner)
+	h.seedExecution(org, domain.Execution{ID: exec, TaskID: "task-1", RunnerID: runner, Status: domain.ExecutionStatusOK})
+
+	c := h.authedClient(t, org, "tasks.read") // missing logs.read
+	url := h.srv.URL + "/api/v1/orgs/" + org + "/runners/" + runner + "/runs/" + exec + "/logs/search?q=x"
+	if code := getJSON(t, c, url, nil); code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", code)
+	}
+}
