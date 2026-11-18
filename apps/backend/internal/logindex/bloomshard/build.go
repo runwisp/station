@@ -164,3 +164,172 @@ func (b *builder) addLine(line string) {
 	b.word = w
 }
 
+func (b *builder) endWord(w []byte, runes int) {
+	if runes >= 3 {
+		b.words.add(hashBytes(w))
+	}
+}
+
+func (b *builder) addASCIITri(code uint32) {
+	if hexTri(code) {
+		return
+	}
+	if m := uint64(1) << (code & 63); b.seen[code>>6]&m == 0 {
+		b.seen[code>>6] |= m
+		b.ascii = append(b.ascii, code)
+	}
+}
+
+// flushSegment appends the segment's sets to the sketch and resets the
+// key sets. comp is roughly how many compressed bytes the segment took.
+func (b *builder) flushSegment(block int, comp int64) {
+	tri := b.hashes[:0]
+	for _, c := range b.ascii {
+		tri = append(tri, hashASCIITri(c))
+	}
+	tri = append(tri, b.other.keys...)
+	b.hashes = tri
+	keys := [2][]uint64{layerTri: tri, layerWord: b.words.keys}
+	bs := riceParams(len(tri), len(b.words.keys), comp)
+	b.out = binary.AppendUvarint(b.out, uint64(block))
+	var rowKeys [2]uint64
+	for l := range 2 {
+		rowKeys[l] = uint64((len(keys[l]) + rows - 1) / rows)
+		b.out = binary.AppendUvarint(append(b.out, bs[l]), rowKeys[l])
+	}
+	for l := range 2 {
+		b.out = b.appendLayer(b.out, keys[l], bs[l], rowKeys[l]<<bs[l])
+	}
+	b.reset()
+}
+
+// riceParams picks the trigram and word parameters of a segment of nt
+// trigrams and nw words that took comp compressed bytes. Over the cap words
+// keep at least 3/4 of it; a parameter never drops below 0.
+func riceParams(nt, nw int, comp int64) [2]byte {
+	cost := func(n int, b byte) int { return n * (int(b) + 2) }
+	limit := max(minCapBits, int(comp*8/10)) - 2*rows*chunkOverheadBits
+	triNeed, wordNeed := cost(nt, maxTriB), cost(nw, maxWordB)
+	if triNeed+wordNeed <= limit {
+		return [2]byte{maxTriB, maxWordB}
+	}
+	limit = max(limit, 0)
+	triBits := min(triNeed, max(limit/4, limit-wordNeed))
+	return [2]byte{riceParam(triBits, nt, maxTriB), riceParam(limit-triBits, nw, maxWordB)}
+}
+
+func riceParam(bits, keys int, maxB byte) byte {
+	if keys == 0 {
+		return 0
+	}
+	return byte(min(max(bits/keys-2, 0), int(maxB)))
+}
+
+// appendLayer appends one layer's 64 chunks: the keys' fingerprints in
+// universe u, by row.
+func (b *builder) appendLayer(out []byte, hs []uint64, rb byte, u uint64) []byte {
+	fps := b.fps[:0]
+	for _, h := range hs {
+		fps = append(fps, uint64(rowOf(h))<<rowShift|fingerprint(h, u))
+	}
+	slices.Sort(fps)
+	b.fps = fps
+	for r := range rows {
+		n := 0
+		for n < len(fps) && int(fps[n]>>rowShift) == r {
+			fps[n] &= 1<<rowShift - 1
+			n++
+		}
+		out = appendChunk(out, fps[:n], rb)
+		fps = fps[n:]
+	}
+	return out
+}
+
+// reset forgets the segment's keys.
+func (b *builder) reset() {
+	for _, c := range b.ascii {
+		b.seen[c>>6] = 0
+	}
+	b.ascii = b.ascii[:0]
+	b.other.reset()
+	b.words.reset()
+}
+
+// keySet is an open-addressing set of hashes. 0 stands for "empty", so a
+// zero hash is stored as 1; a filter can't tell them apart anyway.
+type keySet struct {
+	slots []uint64 // length a power of two, at most half full
+	keys  []uint64 // in insertion order
+}
+
+func (s *keySet) add(h uint64) {
+	if h == 0 {
+		h = 1
+	}
+	if 2*len(s.keys) >= len(s.slots) {
+		s.grow()
+	}
+	mask := uint64(len(s.slots) - 1)
+	for i := h & mask; ; i = (i + 1) & mask {
+		switch s.slots[i] {
+		case h:
+			return
+		case 0:
+			s.slots[i] = h
+			s.keys = append(s.keys, h)
+			return
+		}
+	}
+}
+
+func (s *keySet) grow() {
+	s.slots = make([]uint64, max(1024, 2*len(s.slots)))
+	mask := uint64(len(s.slots) - 1)
+	for _, h := range s.keys {
+		i := h & mask
+		for s.slots[i] != 0 {
+			i = (i + 1) & mask
+		}
+		s.slots[i] = h
+	}
+}
+
+// reset empties the set, dropping a table far larger than this use needed so
+// a big segment doesn't make every later reset slow.
+func (s *keySet) reset() {
+	if len(s.slots) > 16*max(len(s.keys), 1024) {
+		s.slots = nil
+	} else {
+		clear(s.slots)
+	}
+	s.keys = s.keys[:0]
+}
+
+// countingReader counts the compressed bytes read.
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+// tailReader counts a block's text and keeps its last byte.
+type tailReader struct {
+	r    io.Reader
+	n    int64
+	last byte
+}
+
+func (t *tailReader) Read(p []byte) (int, error) {
+	n, err := t.r.Read(p)
+	if n > 0 {
+		t.n += int64(n)
+		t.last = p[n-1]
+	}
+	return n, err
+}
