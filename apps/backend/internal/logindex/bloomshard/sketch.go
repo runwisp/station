@@ -300,3 +300,99 @@ func (r *bitReader) bits(n byte) (uint64, bool) {
 	return v, true
 }
 
+// reader decodes the sketch and shard formats; the first error sticks.
+type reader struct {
+	b   []byte
+	err error
+}
+
+func (r *reader) fail() {
+	r.err, r.b = errCorrupt, nil
+}
+
+func (r *reader) uvarint() uint64 {
+	v, n := binary.Uvarint(r.b)
+	if n <= 0 {
+		r.fail()
+		return 0
+	}
+	r.b = r.b[n:]
+	return v
+}
+
+func (r *reader) varint() int64 {
+	v, n := binary.Varint(r.b)
+	if n <= 0 {
+		r.fail()
+		return 0
+	}
+	r.b = r.b[n:]
+	return v
+}
+
+func (r *reader) bytes(n uint64) []byte {
+	if n > uint64(len(r.b)) {
+		r.fail()
+		return nil
+	}
+	b := r.b[:n:n]
+	r.b = r.b[n:]
+	return b
+}
+
+func (r *reader) byte() byte {
+	if b := r.bytes(1); b != nil {
+		return b[0]
+	}
+	return 0
+}
+
+func (r *reader) str() string { return string(r.bytes(r.uvarint())) }
+
+// sketchSegment is one segment of a sketch: its coding, and the 2*rows
+// chunks that follow, trigram rows first.
+type sketchSegment struct {
+	segMeta
+	chunks []byte
+}
+
+// parseSketch splits a sketch into its segments.
+func parseSketch(s logindex.Sketch) ([]sketchSegment, error) {
+	if len(s) == 0 || s[0] != sketchVersion {
+		return nil, errCorrupt
+	}
+	var out []sketchSegment
+	r := reader{b: s[1:]}
+	for len(r.b) > 0 && r.err == nil {
+		var seg sketchSegment
+		seg.block = int(r.uvarint())
+		for l := range 2 {
+			seg.b[l] = r.byte()
+			seg.rowKeys[l] = r.uvarint()
+		}
+		if r.err != nil {
+			break
+		}
+		start, rest := r.b, r.b
+		for l := range 2 {
+			n := len(rest)
+			for range rows {
+				var err error
+				if _, _, rest, err = nextChunk(rest); err != nil {
+					return nil, err
+				}
+			}
+			seg.bytes[l] = int64(n - len(rest))
+		}
+		seg.chunks = start[:len(start)-len(rest)]
+		r.b = rest
+		if len(out) > 0 && out[len(out)-1].block > seg.block || seg.b[0] > maxB || seg.b[1] > maxB {
+			return nil, errCorrupt
+		}
+		out = append(out, seg)
+	}
+	if r.err != nil {
+		return nil, errCorrupt
+	}
+	return out, nil
+}

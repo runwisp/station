@@ -190,3 +190,80 @@
     </Badge>
 {/snippet}
 
+{#snippet channelAction(n: NotifierDTO)}
+    <Dropdown
+        triggerLabel="Actions for {n.displayName}"
+        items={[
+            {
+                label: n.enabled ? "Disable" : "Enable",
+                icon: Power,
+                onClick: () => toggleNotifierEnabled(n),
+            },
+            { label: "Edit configuration", icon: Pencil, onClick: () => editNotifier(n) },
+            ...(n.type === "inapp"
+                ? []
+                : [{ label: "Send test", icon: Send, onClick: () => sendTest(n) }]),
+            { divider: true },
+            { label: "Delete", icon: Trash, danger: true, onClick: () => promptDelete(n) },
+        ]}
+    />
+{/snippet}
+
+{#snippet channelsEmpty()}
+    <EmptyState
+        icon={Radio}
+        title="No channels yet"
+        description="A channel is where notifications go: email, a webhook, Slack, Telegram and the like. Add one to start sending them."
+    />
+{/snippet}
+
+<div class="mb-4 flex items-center justify-between">
+    <span class="text-sm text-on-surface-muted">Where notifications are delivered.</span>
+    {#if canManage}
+        <Button variant="primary" size="sm" onclick={addNotifier}>
+            {#snippet icon()}<Plus size={16} />{/snippet}
+            Add channel
+        </Button>
+    {/if}
+</div>
+
+{#if loadError}
+    <ErrorState title="Couldn't load channels" message={loadError} onRetry={loadNotifiers} />
+{:else}
+    <DataGrid
+        {columns}
+        data={notifiers}
+        rowKey="id"
+        loading={channelsLoading}
+        emptyState={channelsEmpty}
+    >
+        {#snippet rowAction(n)}
+            {#if canManage}
+                {@render channelAction(n)}
+            {/if}
+        {/snippet}
+        {#snippet footer()}
+            <CursorPager {pages} count={notifiers.length} bind:pageSize />
+        {/snippet}
+    </DataGrid>
+{/if}
+
+<AlertDialog
+    bind:open={confirmOpen}
+    title="Delete channel?"
+    confirmLabel="Delete"
+    onConfirm={handleConfirmDelete}
+>
+    <div class="text-on-surface-muted">
+        Delete channel <strong>{toDelete?.displayName}</strong>? Rules that send to it will stop
+        using it.
+    </div>
+</AlertDialog>
+
+<NotifierForm
+    bind:open={notifierFormOpen}
+    {orgId}
+    notifier={editingNotifier}
+    {sendmailEnabled}
+    onSaved={loadNotifiers}
+/>

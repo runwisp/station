@@ -119,3 +119,125 @@
         return kinds.length === 0 || kinds.some((k) => !k.startsWith("runner."));
     }
 
+    // Another org or page size starts over from the first page.
+    $effect(() => {
+        void [orgId, pageSize];
+        untrack(() => pages.reset());
+    });
+    // The first time, take the page's load instead when it brought the lists.
+    let first = untrack(() => initial);
+    $effect(() => {
+        void [orgId, pages.after, pageSize];
+        untrack(() => {
+            if (!first) return void load();
+            routes = first.routes.routes ?? [];
+            pages.settle(first.routes, routes.length);
+            notifiers = first.notifiers.notifiers ?? [];
+            first = null;
+        });
+    });
+</script>
+
+<!-- One sentence per rule: "When a run fails or a run times out on all tasks → Inbox, Slack". -->
+{#snippet rule(r: RouteDTO)}
+    {@const kinds = r.kinds ?? []}
+    {#if !r.enabled}<Badge size="sm" class="mr-1">Disabled</Badge>{/if}
+    When
+    {#if kinds.length === 0}
+        <span class="font-medium text-on-surface">anything</span> happens
+    {:else}
+        {#each kinds as k, i (k)}{i === 0 ? "" : i === kinds.length - 1 ? " or " : ", "}<span
+                class="font-medium text-on-surface">{kindPhrase(k)}</span
+            >{/each}
+    {/if}
+    {#if r.minSeverity}
+        with severity
+        <span class="font-medium text-on-surface"
+            >{(
+                SEVERITIES.find((s) => s.value === r.minSeverity)?.label ?? r.minSeverity
+            ).toLowerCase()}</span
+        >
+    {/if}
+    {#if r.taskGlob && r.taskGlob !== "*"}
+        on tasks matching <code class="font-medium text-on-surface">{r.taskGlob}</code>
+    {:else if mentionsTasks(r)}
+        on <span class="font-medium text-on-surface">all tasks</span>
+    {/if}
+    →
+    <span class="font-medium text-on-surface"
+        >{(r.notifierIds ?? []).map(notifierName).join(", ") || "no channels"}</span
+    >
+{/snippet}
+
+<div class="mb-4 flex items-center justify-between">
+    <span class="text-sm text-on-surface-muted">Which events go to which channels.</span>
+    {#if canManage}
+        <Button variant="primary" size="sm" onclick={addRoute}>
+            {#snippet icon()}<Plus size={16} />{/snippet}
+            Add rule
+        </Button>
+    {/if}
+</div>
+
+{#if loadError}
+    <ErrorState title="Couldn't load routing rules" message={loadError} onRetry={load} />
+{:else if routesLoading && routes.length === 0}
+    <div class="flex justify-center py-12"><Spinner /></div>
+{:else if routes.length === 0}
+    <EmptyState
+        icon={MailCheck}
+        title="No routing rules"
+        description="Add a rule to match events by kind, severity, and task, then deliver them to channels."
+    />
+{:else}
+    <ul class="space-y-3">
+        {#each routes as r (r.id)}
+            <li class="rounded-md border border-outline bg-surface-raised px-4 py-3">
+                <div class="flex items-start gap-3">
+                    <p class="min-w-0 flex-1 text-sm text-on-surface-muted">
+                        {@render rule(r)}
+                    </p>
+                    {#if canManage}
+                        <div class="flex shrink-0 items-center gap-1">
+                            <button
+                                type="button"
+                                class="flex h-8 w-8 items-center justify-center rounded-md text-on-surface-faint hover:bg-surface-sunken hover:text-on-surface"
+                                aria-label="Edit rule"
+                                onclick={() => editRoute(r)}
+                            >
+                                <Pencil size={15} />
+                            </button>
+                            <button
+                                type="button"
+                                class="flex h-8 w-8 items-center justify-center rounded-md text-on-surface-faint hover:bg-danger-soft hover:text-danger-soft-text"
+                                aria-label="Delete rule"
+                                onclick={() => removeRoute(r)}
+                            >
+                                <Trash size={15} />
+                            </button>
+                        </div>
+                    {/if}
+                </div>
+            </li>
+        {/each}
+    </ul>
+    <div class="mt-4">
+        <CursorPager {pages} count={routes.length} bind:pageSize />
+    </div>
+{/if}
+
+<RouteForm
+    bind:open={routeFormOpen}
+    {orgId}
+    route={editingRoute}
+    {notifiers}
+    onSaved={loadRoutes}
+/>
+
+<AlertDialog
+    bind:open={deleteOpen}
+    title="Delete this rule?"
+    description="Events it matched stop being delivered to its channels."
+    confirmLabel="Delete"
+    onConfirm={confirmRemoveRoute}
+/>

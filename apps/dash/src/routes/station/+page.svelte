@@ -77,3 +77,92 @@
             : [],
     );
 
+    // The station pages these in one order each: orgs by name, users by
+    // sign-up time.
+    const orgColumns: Column<Org>[] = [
+        { key: "name", label: "Name" },
+        { key: "createdAt", label: "Created", render: orgCreatedCell },
+        { key: "members", label: "Members", align: "right" },
+        { key: "runners", label: "Runners", align: "right" },
+    ];
+    const userColumns: Column<User>[] = [
+        { key: "email", label: "Email" },
+        { key: "name", label: "Name" },
+        { key: "createdAt", label: "Created", render: userCreatedCell },
+        { key: "lastActiveAt", label: "Last active", render: lastActiveCell },
+        { key: "verified", label: "Verified", render: verifiedCell },
+    ];
+</script>
+
+{#snippet orgCreatedCell(o: Org)}
+    <span class="text-sm text-on-surface-muted">{date(o.createdAt)}</span>
+{/snippet}
+
+{#snippet userCreatedCell(u: User)}
+    <span class="text-sm text-on-surface-muted">{date(u.createdAt)}</span>
+{/snippet}
+
+{#snippet lastActiveCell(u: User)}
+    <span class="text-sm text-on-surface-muted">
+        {u.lastActiveAt ? formatDateTime(u.lastActiveAt) : "—"}
+    </span>
+{/snippet}
+
+{#snippet verifiedCell(u: User)}
+    <span class="text-sm text-on-surface-muted">{yesNo(u.verified)}</span>
+{/snippet}
+
+{#snippet facts(rows: string[][])}
+    <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
+        {#each rows as [label, value] (label)}
+            <dt class="text-on-surface-muted">{label}</dt>
+            <dd class="text-on-surface">{value}</dd>
+        {/each}
+    </dl>
+{/snippet}
+
+<PageContainer class="space-y-6">
+    <PageHeader
+        title="Station"
+        subtitle="This installation's settings, license and accounts. Settings change through environment variables."
+    />
+    {#if loadError}
+        <ErrorState title="Couldn't load the overview" message={loadError} onRetry={load} />
+    {:else if instance}
+        {#if instance.oidcNeedsLicense}
+            <Alert variant="warning" title="Single sign-on is paused">
+                This station signs in through an enterprise identity provider (Microsoft Entra ID,
+                ADFS, Okta, Ping and the like), which needs a license key. Until one is set, nobody
+                can sign in through it; people already signed in stay signed in, and you, as the
+                station's operator, can sign in with a password. Nothing is deleted. Set a key below
+                and single sign-on comes back.
+                <Link href="https://runwisp.com/licensing" external>About licensing</Link>
+            </Alert>
+        {/if}
+        <div class="grid gap-6 md:grid-cols-2">
+            <Card padding="lg">
+                <h2 class="mb-4 text-lg font-semibold text-on-surface">Settings</h2>
+                {@render facts(settings)}
+            </Card>
+            <LicenseCard
+                bind:license={instance.license}
+                email={data.user?.email ?? ""}
+                name={data.user?.name ?? ""}
+            />
+        </div>
+        <PagedList
+            title="Organizations"
+            columns={orgColumns}
+            placeholder="Search name or id"
+            initial={data.orgs}
+            load={loadInstanceOrgs}
+        />
+        <PagedList
+            title="Users"
+            columns={userColumns}
+            placeholder="Search email or name"
+            initial={data.users}
+            load={loadInstanceUsers}
+        />
+    {/if}
+</PageContainer>
