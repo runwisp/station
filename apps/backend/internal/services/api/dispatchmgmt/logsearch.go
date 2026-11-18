@@ -88,3 +88,139 @@ type StoredLogResult struct {
 	Exhausted bool
 }
 
+// SearchStoredLog greps the execution's stored log parts in order.
+// ErrLogNotAvailable when the station stores nothing for it (still running,
+// or the log stays on the runner); the caller then asks the daemon.
+func (s *Service) SearchStoredLog(ctx context.Context, in LogDownloadInput, q StoredLogSearch) (StoredLogResult, error) {
+	match, err := newLineMatcher(q.Query, q.Regex, q.CaseSensitive)
+	if err != nil {
+		return StoredLogResult{}, err
+	}
+	// terminalLogPath checks the run is the runner's before anything else, so
+	// the daemon fallback never runs for a run of another runner.
+	key, err := s.terminalLogPath(ctx, in)
+	if err != nil {
+		return StoredLogResult{}, err
+	}
+	if s.urlIssuer == nil {
+		return StoredLogResult{}, ErrLogNotAvailable
+	}
+	release, err := s.SearchSlot(ctx, in.OrgID)
+	if err != nil {
+		return StoredLogResult{}, err
+	}
+	defer release()
+	keys := []string{key}
+	if logobject.IsChunkPrefix(key) {
+		if keys, err = s.urlIssuer.ListKeys(ctx, key); err != nil {
+			return StoredLogResult{}, fmt.Errorf("dispatchmgmt: list chunks: %w", err)
+		}
+		if len(keys) == 0 {
+			return StoredLogResult{}, ErrLogNotAvailable
+		}
+	}
+
+	res := StoredLogResult{Hits: []StoredLogHit{}, Exhausted: true}
+	sc := scanState{budget: maxSearchScanBytes}
+	for _, k := range keys {
+		stop, err := s.scanStoredPart(ctx, k, &sc, q, match, &res)
+		if err != nil {
+			return StoredLogResult{}, err
+		}
+		if stop {
+			break
+		}
+	}
+	return res, nil
+}
+
+// scanState carries the line count and the remaining decompressed-byte budget
+// across a search's parts.
+type scanState struct {
+	n      int64
+	budget int64
+}
+
+// scanStoredPart scans one gzip part, continuing the scan state across parts.
+// It reports stop once the hit budget is spent with lines left, or once the
+// byte budget is spent.
+func (s *Service) scanStoredPart(ctx context.Context, key string, st *scanState, q StoredLogSearch, match func(string) bool, res *StoredLogResult) (bool, error) {
+	f, err := s.urlIssuer.OpenKey(ctx, key)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, ErrLogNotAvailable
+	}
+	if err != nil {
+		return false, fmt.Errorf("dispatchmgmt: open log %s: %w", key, err)
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return false, fmt.Errorf("dispatchmgmt: read log %s: %w", key, err)
+	}
+	defer zr.Close()
+
+	sc := bufio.NewScanner(zr)
+	sc.Buffer(make([]byte, 0, 64*1024), 4<<20)
+	for sc.Scan() {
+		line := st.n
+		st.n++
+		if st.budget -= int64(len(sc.Bytes())) + 1; st.budget < 0 {
+			return true, nil
+		}
+		if line%searchCtxEvery == 0 {
+			if err := ctx.Err(); err != nil {
+				return false, err
+			}
+		}
+		if line < q.FromLine || !match(sc.Text()) {
+			continue
+		}
+		if q.Limit > 0 && int64(len(res.Hits)) >= q.Limit {
+			res.NextLine = line
+			res.Exhausted = false
+			return true, nil
+		}
+		res.Hits = append(res.Hits, StoredLogHit{N: line, Text: truncateHit(sc.Text())})
+	}
+	if err := sc.Err(); err != nil {
+		return false, fmt.Errorf("dispatchmgmt: scan log %s: %w", key, err)
+	}
+	return false, nil
+}
+
+// truncateHit cuts a hit's text to maxSearchHitBytes without splitting a
+// UTF-8 sequence.
+func truncateHit(text string) string {
+	if len(text) <= maxSearchHitBytes {
+		return text
+	}
+	cut := maxSearchHitBytes
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut]
+}
+
+// newLineMatcher matches like the daemon's search: a substring, or an RE2
+// pattern when regex is set; case-insensitive unless caseSensitive.
+func newLineMatcher(q string, regex, caseSensitive bool) (func(string) bool, error) {
+	if q == "" {
+		return nil, fmt.Errorf("%w: empty query", ErrInvalidSearch)
+	}
+	if regex {
+		pat := q
+		if !caseSensitive {
+			pat = "(?i)" + pat
+		}
+		re, err := regexp.Compile(pat)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidSearch, err)
+		}
+		return re.MatchString, nil
+	}
+	if caseSensitive {
+		return func(s string) bool { return strings.Contains(s, q) }, nil
+	}
+	lq := strings.ToLower(q)
+	return func(s string) bool { return strings.Contains(strings.ToLower(s), lq) }, nil
+}

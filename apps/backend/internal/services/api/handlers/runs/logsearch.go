@@ -238,3 +238,103 @@ func searchStored(ctx context.Context, deps Deps, in logsearch.Input) (logsearch
 	return logsearch.Result{Hits: hits, NextLine: res.NextLine, Exhausted: res.Exhausted}, true, nil
 }
 
+// appendTaskHits maps a single execution's daemon hits onto the task-scoped DTO,
+// dropping any whose absolute line number duplicates one already collected for
+// that execution. The dedup guards the daemon's shared scan engine, whose cursor
+// cannot skip line 0, so a budget boundary at the first line can re-emit it.
+func appendTaskHits(out *TaskLogSearchOutput, e domain.Execution, hits []msg.LogLine) {
+	for _, ln := range hits {
+		dup := false
+		for _, h := range out.Body.Hits {
+			if h.ExecutionID == e.ID && h.N == ln.N {
+				dup = true
+				break
+			}
+		}
+		if dup {
+			continue
+		}
+		out.Body.Hits = append(out.Body.Hits, TaskLogSearchHitDTO{
+			ExecutionID: e.ID,
+			RunnerID:    e.RunnerID,
+			TaskCounter: e.TaskCounter,
+			N:           ln.N,
+			Ts:          ln.Ts,
+			Stream:      ln.Stream,
+			Text:        ln.Text,
+		})
+	}
+}
+
+// onlineRunnerCache resolves runner liveness once per runner per request. The
+// shared RunnerLivenessResolver only answers for pending rows (its banner use
+// case), so task search keeps its own simple cache.
+type onlineRunnerCache struct {
+	deps  Deps
+	orgID string
+	cache map[string]bool
+}
+
+func newOnlineRunnerCache(deps Deps, orgID string) *onlineRunnerCache {
+	return &onlineRunnerCache{deps: deps, orgID: orgID, cache: map[string]bool{}}
+}
+
+func (c *onlineRunnerCache) isOnline(ctx context.Context, runnerID string) (bool, error) {
+	if c.deps.Registry == nil {
+		return false, nil
+	}
+	if v, ok := c.cache[runnerID]; ok {
+		return v, nil
+	}
+	conns, err := c.deps.Registry.ListForOrg(ctx, c.orgID, runnerID)
+	if err != nil {
+		return false, err
+	}
+	online := len(conns) > 0
+	c.cache[runnerID] = online
+	return online, nil
+}
+
+// searchCursor is the opaque task-search continuation token: the execution to
+// resume at and the within-execution line cursor. An empty ExecID means "start
+// from the newest execution" (first page) or "exhausted" (in a response).
+type searchCursor struct {
+	ExecID   string `json:"e"`
+	FromLine int64  `json:"f"`
+}
+
+func encodeSearchCursor(c searchCursor) string {
+	if c.ExecID == "" {
+		return ""
+	}
+	b, err := json.Marshal(c)
+	if err != nil {
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func decodeSearchCursor(s string) (searchCursor, error) {
+	if s == "" {
+		return searchCursor{}, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return searchCursor{}, err
+	}
+	var c searchCursor
+	if err := json.Unmarshal(b, &c); err != nil {
+		return searchCursor{}, err
+	}
+	return c, nil
+}
+
+func clampSearchLimit(limit int64) int64 {
+	if limit <= 0 {
+		return defaultSearchLimit
+	}
+	if limit > maxSearchLimit {
+		return maxSearchLimit
+	}
+	return limit
+}
