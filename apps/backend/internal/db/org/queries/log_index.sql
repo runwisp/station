@@ -28,6 +28,13 @@ WHERE org_id = $1 AND execution_id = $2 AND shard_id IS NULL AND staged IS NULL;
 -- A run that won't be indexed (its org isn't, or its archive is unreadable).
 DELETE FROM log_index_entries WHERE org_id = $1 AND execution_id = $2;
 
+-- name: CountStagedLogIndexDays :many
+SELECT bucket_day::date AS bucket_day, count(*)::bigint AS staged
+FROM log_index_entries
+WHERE org_id = $1 AND shard_id IS NULL AND staged IS NOT NULL
+GROUP BY bucket_day
+ORDER BY bucket_day;
+
 -- name: ListStagedLogIndexEntries :many
 SELECT execution_id, staged FROM log_index_entries
 WHERE org_id = $1 AND bucket_day = $2 AND shard_id IS NULL AND staged IS NOT NULL
