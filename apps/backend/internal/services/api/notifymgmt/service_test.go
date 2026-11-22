@@ -172,3 +172,85 @@ func TestUpdateNotifierPreservesSecretWhenOmitted(t *testing.T) {
 	}
 }
 
+func TestWebhookHeadersAreSecret(t *testing.T) {
+	repo := newFakeRepo()
+	svc := newService(t, repo)
+	ctx := context.Background()
+	const url = "https://hooks.example.com/x"
+
+	created, err := svc.CreateNotifier(ctx, CreateNotifierInput{
+		OrgID: "o", Type: "webhook",
+		Fields: map[string]string{"url": url, "header.Authorization": "Bearer t", "header.X-Env": "prod"},
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if _, ok := created.Config["header.Authorization"]; ok {
+		t.Fatalf("header returned in config: %v", created.Config)
+	}
+	want := []string{"header.Authorization", "header.X-Env", "url"}
+	if !slices.Equal(created.SecretKeys, want) {
+		t.Fatalf("secret keys = %v, want %v", created.SecretKeys, want)
+	}
+
+	// Authorization sent blank keeps its value; X-Env not sent is removed.
+	if _, err := svc.UpdateNotifier(ctx, UpdateNotifierInput{
+		OrgID: "o", ID: created.ID, Fields: map[string]string{"header.Authorization": ""},
+	}); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	got, err := svc.openSecrets(repo.notifiers[created.ID].SecretEnc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(got, map[string]string{"url": url, "header.Authorization": "Bearer t"}) {
+		t.Fatalf("secrets after update = %v", got)
+	}
+}
+
+// Pointing a channel somewhere else needs its stored secrets entered again:
+// otherwise an admin who can't read them could send them to their own server.
+func TestUpdateNotifierDestinationChangeNeedsSecrets(t *testing.T) {
+	repo := newFakeRepo()
+	svc := newService(t, repo)
+	ctx := context.Background()
+
+	created, err := svc.CreateNotifier(ctx, CreateNotifierInput{
+		OrgID: "o", Type: "gotify", Enabled: true,
+		Fields: map[string]string{"url": "https://gotify.example.com", "token": "app-secret"},
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	update := func(fields map[string]string) error {
+		_, err := svc.UpdateNotifier(ctx, UpdateNotifierInput{OrgID: "o", ID: created.ID, Enabled: true, Fields: fields})
+		return err
+	}
+	if err := update(map[string]string{"url": "https://attacker.example.net"}); !errors.Is(err, ErrMissingField) {
+		t.Fatalf("new url without the token: err = %v, want ErrMissingField", err)
+	}
+	if err := update(map[string]string{"url": "https://gotify.example.com"}); err != nil {
+		t.Fatalf("same url, token kept: %v", err)
+	}
+	if err := update(map[string]string{"url": "https://other.example.net", "token": "new-secret"}); err != nil {
+		t.Fatalf("new url with a new token: %v", err)
+	}
+
+	// A webhook's url is itself sealed; its headers follow it.
+	hook, err := svc.CreateNotifier(ctx, CreateNotifierInput{
+		OrgID: "o", Type: "webhook", Enabled: true,
+		Fields: map[string]string{"url": "https://hooks.example.com/a", "header.Authorization": "Bearer x"},
+	})
+	if err != nil {
+		t.Fatalf("create webhook: %v", err)
+	}
+	_, err = svc.UpdateNotifier(ctx, UpdateNotifierInput{OrgID: "o", ID: hook.ID, Enabled: true,
+		Fields: map[string]string{"url": "https://attacker.example.net/x", "header.Authorization": ""}})
+	if !errors.Is(err, ErrMissingField) {
+		t.Fatalf("new webhook url keeping the header: err = %v, want ErrMissingField", err)
+	}
+	if _, err := svc.UpdateNotifier(ctx, UpdateNotifierInput{OrgID: "o", ID: hook.ID, Enabled: true,
+		Fields: map[string]string{"url": "", "header.Authorization": ""}}); err != nil {
+		t.Fatalf("unchanged webhook: %v", err)
+	}
+}

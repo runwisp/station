@@ -90,6 +90,15 @@
         return { token: tokenRes.token, expiresAt: tokenRes.expiresAt };
     }
 
+    // "Connect another" starts over: the next runner isn't connected yet.
+    function handleReset() {
+        createdRunnerId = "";
+        connected = false;
+        tokenIssued = false;
+        stationDispatch = null;
+        tomlTaskCount = 0;
+    }
+
     function handleFinish() {
         goto(`/runners/${createdRunnerId}`);
     }
