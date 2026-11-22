@@ -285,3 +285,116 @@ func TestNotifierSecretsAreWriteOnly(t *testing.T) {
 	h := newHarness(t, []byte(strings.Repeat("k", 32)))
 	c := h.authedClient(t, "org-1", "notifications.manage", "notifications.read")
 
+	var created struct {
+		Notifier struct {
+			ID         string
+			SecretKeys []string `json:"secretKeys"`
+		} `json:"notifier"`
+	}
+	body := map[string]any{"type": "slack", "enabled": true, "secrets": map[string]string{"webhook_url": "https://hooks.example/secret"}}
+	if got := do(t, c, "POST", h.srv.URL+"/api/v1/orgs/org-1/notifiers", body, &created); got != http.StatusCreated {
+		t.Fatalf("create status = %d", got)
+	}
+	if len(created.Notifier.SecretKeys) != 1 || created.Notifier.SecretKeys[0] != "webhook_url" {
+		t.Errorf("secretKeys = %v", created.Notifier.SecretKeys)
+	}
+
+	res, err := c.Get(h.srv.URL + "/api/v1/orgs/org-1/notifiers/" + created.Notifier.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	if strings.Contains(string(raw), "hooks.example") {
+		t.Errorf("secret leaked in GET response: %s", raw)
+	}
+}
+
+func TestNotificationValidation(t *testing.T) {
+	h := newHarness(t, nil)
+	c := h.authedClient(t, "org-1", "notifications.*")
+	base := h.srv.URL + "/api/v1/orgs/org-1"
+
+	cases := []struct {
+		name, path string
+		body       map[string]any
+		want       int
+	}{
+		{"unknown type", "/notifiers", map[string]any{"type": "pigeon", "enabled": true}, http.StatusUnprocessableEntity},
+		{"missing required config", "/notifiers", map[string]any{"type": "sendmail", "enabled": true}, http.StatusUnprocessableEntity},
+		{"secret without secret key", "/notifiers", map[string]any{"type": "slack", "enabled": true, "secrets": map[string]string{"webhook_url": "https://x"}}, http.StatusBadRequest},
+		{"route with unknown kind", "/notification-routes", map[string]any{"enabled": true, "kinds": []string{"bogus"}, "notifierIds": []string{}}, http.StatusUnprocessableEntity},
+		{"route with unknown notifier", "/notification-routes", map[string]any{"enabled": true, "notifierIds": []string{"nope"}}, http.StatusUnprocessableEntity},
+		{"route with bad severity", "/notification-routes", map[string]any{"enabled": true, "minSeverity": "fatal", "notifierIds": []string{}}, http.StatusUnprocessableEntity},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := do(t, c, "POST", base+tc.path, tc.body, nil); got != tc.want {
+				t.Errorf("status = %d, want %d", got, tc.want)
+			}
+		})
+	}
+
+	if got := do(t, c, "PATCH", base+"/notification-routes/missing", map[string]any{"enabled": true, "notifierIds": []string{}}, nil); got != http.StatusNotFound {
+		t.Errorf("update missing route status = %d, want 404", got)
+	}
+}
+
+func TestNotificationPermissions(t *testing.T) {
+	h := newHarness(t, nil)
+	reader := h.authedClient(t, "org-1", "notifications.read")
+	base := h.srv.URL + "/api/v1/orgs/org-1"
+	inapp := map[string]any{"type": "inapp", "enabled": true}
+
+	if got := do(t, reader, "GET", base+"/notifiers", nil, nil); got != http.StatusOK {
+		t.Errorf("reader list status = %d, want 200", got)
+	}
+	if got := do(t, reader, "POST", base+"/notifiers", inapp, nil); got != http.StatusForbidden {
+		t.Errorf("reader create notifier status = %d, want 403", got)
+	}
+	if got := do(t, reader, "POST", base+"/notification-routes", map[string]any{"enabled": true, "notifierIds": []string{}}, nil); got != http.StatusForbidden {
+		t.Errorf("reader create route status = %d, want 403", got)
+	}
+
+	none := h.authedClient(t, "org-1", "tasks.read")
+	if got := do(t, none, "GET", base+"/notifiers", nil, nil); got != http.StatusForbidden {
+		t.Errorf("no-permission list status = %d, want 403", got)
+	}
+
+	otherOrg := h.authedClient(t, "org-2", "*")
+	if got := do(t, otherOrg, "POST", base+"/notifiers", inapp, nil); got != http.StatusForbidden {
+		t.Errorf("other-org create status = %d, want 403", got)
+	}
+
+	if got := do(t, http.DefaultClient, "GET", base+"/notifiers", nil, nil); got != http.StatusUnauthorized {
+		t.Errorf("anonymous list status = %d, want 401", got)
+	}
+}
+
+// pageByID mirrors the id-order keyset pages of the real repo.
+func pageByID[T any](all []T, id func(T) string, after string, limit int) []T {
+	slices.SortFunc(all, func(a, b T) int { return strings.Compare(id(a), id(b)) })
+	var out []T
+	for _, v := range all {
+		if id(v) > after && len(out) < limit {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+func (f *fakeRepo) ListNotifierPage(ctx context.Context, after string, limit int) ([]domain.Notifier, error) {
+	all, _ := f.ListNotifiers(ctx)
+	return pageByID(all, func(n domain.Notifier) string { return n.ID }, after, limit), nil
+}
+func (f *fakeRepo) CountNotifiers(ctx context.Context, limit int) (int, error) {
+	rows, err := f.ListNotifierPage(ctx, "", limit)
+	return len(rows), err
+}
+func (f *fakeRepo) ListNotificationRoutePage(ctx context.Context, after string, limit int) ([]domain.NotificationRoute, error) {
+	all, _ := f.ListNotificationRoutes(ctx)
+	return pageByID(all, func(r domain.NotificationRoute) string { return r.ID }, after, limit), nil
+}
+func (f *fakeRepo) CountNotificationRoutes(ctx context.Context, limit int) (int, error) {
+	rows, err := f.ListNotificationRoutePage(ctx, "", limit)
+	return len(rows), err
+}
