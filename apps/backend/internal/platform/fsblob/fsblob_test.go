@@ -173,3 +173,152 @@ func TestRejectsExpired(t *testing.T) {
 	s.clock = func() time.Time { return base }
 	getURL, _ := s.PresignGetByKey(context.Background(), "org1/2026-06/exe.log.gz", time.Minute)
 
+	// Advance the clock past the URL's expiry; the handler's verify() now rejects.
+	s.clock = func() time.Time { return base.Add(2 * time.Minute) }
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, reqFromSignedURL(t, http.MethodGet, getURL, nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expired url status=%d want 403", rec.Code)
+	}
+}
+
+func TestRejectsTamperedSignatureAndMethod(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+
+	// A GET URL replayed as a PUT must fail (method is bound into the MAC).
+	getURL, _ := s.LogGetURL(ctx, "org1", "exe1", time.Hour)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, reqFromSignedURL(t, http.MethodPut, getURL, strings.NewReader("x")))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("GET-url-as-PUT status=%d want 403", rec.Code)
+	}
+
+	// Tampered signature.
+	bad := getURL + "0"
+	rec = httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, reqFromSignedURL(t, http.MethodGet, bad, nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("tampered sig status=%d want 403", rec.Code)
+	}
+}
+
+func TestDeleteBatch(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	putURL, _ := s.LogPutURL(ctx, "org1", "exe1", time.Hour)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, reqFromSignedURL(t, http.MethodPut, putURL, strings.NewReader("data")))
+
+	key := s.Key("org1", "exe1")
+	if err := s.DeleteBatch(ctx, []string{key}); err != nil {
+		t.Fatalf("DeleteBatch: %v", err)
+	}
+	// Deleting a missing key is a no-op (best-effort retention).
+	if err := s.DeleteBatch(ctx, []string{key}); err != nil {
+		t.Fatalf("DeleteBatch idempotent: %v", err)
+	}
+	getURL, _ := s.PresignGetByKey(ctx, key, time.Hour)
+	rec = httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, reqFromSignedURL(t, http.MethodGet, getURL, nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET after delete status=%d want 404", rec.Code)
+	}
+}
+
+func TestPathTraversalRejected(t *testing.T) {
+	s := newTestStore(t)
+	if _, err := s.pathFor("../../etc/passwd"); err == nil {
+		t.Fatal("traversal key accepted")
+	}
+	if _, err := s.pathFor("/abs/key"); err == nil {
+		t.Fatal("absolute key accepted")
+	}
+	if _, err := s.pathFor("org1/2026-06/exe.log.gz"); err != nil {
+		t.Fatalf("valid key rejected: %v", err)
+	}
+	// Stays under root once cleaned, but lands in another org's folder.
+	for _, key := range []string{"org1/chunks/../../org2/2026-06/", "org1/./x", "org1//x"} {
+		if _, err := s.pathFor(key); err == nil {
+			t.Errorf("non-canonical key %q accepted", key)
+		}
+		if _, err := s.PresignGetByKey(context.Background(), key, time.Minute); err == nil {
+			t.Errorf("GET signed for non-canonical key %q", key)
+		}
+		if _, err := s.PresignPutByKey(context.Background(), key, time.Minute); err == nil {
+			t.Errorf("PUT signed for non-canonical key %q", key)
+		}
+	}
+}
+
+// TestChunkPutAndList: chunks PUT by key land under their prefix and list back
+// in key order; a prefix nothing was uploaded to lists empty.
+func TestChunkPutAndList(t *testing.T) {
+	s := newTestStore(t)
+	h := s.Handler()
+	ctx := context.Background()
+	for _, seq := range []int{1, 0} {
+		putURL, err := s.PresignPutByKey(ctx, logobject.ChunkKey("org1", "exe1", seq), time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, reqFromSignedURL(t, http.MethodPut, putURL, strings.NewReader("x")))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("PUT chunk %d: %d", seq, rec.Code)
+		}
+	}
+	keys, err := s.ListKeys(ctx, logobject.ChunkPrefix("org1", "exe1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{logobject.ChunkKey("org1", "exe1", 0), logobject.ChunkKey("org1", "exe1", 1)}
+	if strings.Join(keys, ",") != strings.Join(want, ",") {
+		t.Errorf("ListKeys = %v, want %v", keys, want)
+	}
+	if keys, err := s.ListKeys(ctx, logobject.ChunkPrefix("org1", "nope")); err != nil || len(keys) != 0 {
+		t.Errorf("ListKeys(missing) = %v, %v", keys, err)
+	}
+	if err := s.DeleteBatch(ctx, want); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(s.root, "org1", "chunks", "exe1")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("chunk dir left behind after deleting its chunks: %v", err)
+	}
+}
+
+// TestNewRemovesStaleTemps: a temp file a crashed upload left behind is gone
+// once the store is opened; a fresh one (an upload that may still be running
+// in another process's lifetime) and real archives stay.
+func TestNewRemovesStaleTemps(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "org1", "2026-10")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stale := filepath.Join(dir, "exe1.log.gz.123.tmp")
+	fresh := filepath.Join(dir, "exe2.log.gz.456.tmp")
+	archive := filepath.Join(dir, "exe3.log.gz")
+	for _, p := range []string{stale, fresh, archive} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	for _, p := range []string{stale, archive} {
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	New(root, "http://test", []byte("test-key"))
+
+	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("stale temp still there (err %v)", err)
+	}
+	for _, p := range []string{fresh, archive} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("%s removed: %v", filepath.Base(p), err)
+		}
+	}
+}
