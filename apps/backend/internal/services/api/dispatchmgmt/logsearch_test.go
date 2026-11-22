@@ -96,3 +96,78 @@ func TestSearchStoredLog(t *testing.T) {
 		t.Fatalf("case-insensitive search = %+v", res)
 	}
 
+	res, err = svc.SearchStoredLog(ctx, in, StoredLogSearch{Query: "tick", Limit: 1, FromLine: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Exhausted || len(res.Hits) != 1 || res.Hits[0].N != 2 || res.NextLine != 4 {
+		t.Fatalf("paged search = %+v", res)
+	}
+
+	res, err = svc.SearchStoredLog(ctx, in, StoredLogSearch{Query: `^tick \d$`, Regex: true, CaseSensitive: true})
+	if err != nil || len(res.Hits) != 1 || res.Hits[0].N != 4 {
+		t.Fatalf("regex search = %+v, %v", res, err)
+	}
+
+	if _, err := svc.SearchStoredLog(ctx, in, StoredLogSearch{Query: "(", Regex: true}); !errors.Is(err, ErrInvalidSearch) {
+		t.Fatalf("bad regex err = %v, want ErrInvalidSearch", err)
+	}
+
+	running := exec
+	running.Status = domain.ExecutionStatusRunning
+	if _, err := storedLogService(running, store).SearchStoredLog(ctx, in, StoredLogSearch{Query: "tick"}); !errors.Is(err, ErrLogNotAvailable) {
+		t.Fatalf("running execution err = %v, want ErrLogNotAvailable", err)
+	}
+}
+
+// The scan stops at the decompressed-byte budget, honours cancellation, and
+// cuts long hits without splitting a rune.
+func TestSearchStoredLogBounds(t *testing.T) {
+	ctx := context.Background()
+	in := LogDownloadInput{OrgID: "o1", RunnerID: "r1", ExecutionID: "e1"}
+	key := logobject.LogObjectKey("o1", "e1", time.Now())
+	store := memStore{key: gz(t, "hit 1\nhit 2\nhit 3\n"+strings.Repeat("é", 10)+" hit\n")}
+	svc := storedLogService(domain.Execution{ID: "e1", RunnerID: "r1", Status: domain.ExecutionStatusOK, LogPath: &key}, store)
+
+	defer func(b int64, h int) { maxSearchScanBytes, maxSearchHitBytes = b, h }(maxSearchScanBytes, maxSearchHitBytes)
+	maxSearchScanBytes, maxSearchHitBytes = 12, 5 // two 6-byte lines
+
+	res, err := svc.SearchStoredLog(ctx, in, StoredLogSearch{Query: "hit"})
+	if err != nil || !res.Exhausted || len(res.Hits) != 2 {
+		t.Fatalf("capped search = %+v, %v; want the first two hits, exhausted", res, err)
+	}
+
+	maxSearchScanBytes = 1 << 20
+	res, err = svc.SearchStoredLog(ctx, in, StoredLogSearch{Query: "hit", FromLine: 3})
+	if err != nil || len(res.Hits) != 1 || res.Hits[0].Text != "éé" {
+		t.Fatalf("long hit = %+v, %v; want it cut to whole runes", res, err)
+	}
+
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := svc.SearchStoredLog(cancelled, in, StoredLogSearch{Query: "hit"}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled search err = %v, want context.Canceled", err)
+	}
+}
+
+// An org decompresses at most maxOrgSearches stored logs at once; the next
+// search waits for a slot, another org's doesn't.
+func TestSearchSlotsPerOrg(t *testing.T) {
+	s := &Service{}
+	ctx := context.Background()
+	for range maxOrgSearches {
+		if _, err := s.SearchSlot(ctx, "org-1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	if _, err := s.SearchSlot(short, "org-1"); err == nil {
+		t.Fatal("a search past the org's slots didn't wait")
+	}
+	release, err := s.SearchSlot(ctx, "org-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+}

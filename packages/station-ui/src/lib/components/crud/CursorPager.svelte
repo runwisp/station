@@ -19,6 +19,15 @@
         pageSizeOptions?: number[];
     } = $props();
 
+    const start = $derived(count === 0 ? 0 : pages.index * pageSize + 1);
+    const end = $derived(pages.index * pageSize + count);
+    const totalLabel = $derived(
+        pages.total === undefined
+            ? ""
+            : ` of ${pages.total.toLocaleString()}${pages.capped ? "+" : ""}`,
+    );
+</script>
+
 {#if pages.index > 0 || pages.next !== undefined || count > Math.min(...pageSizeOptions)}
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="text-on-surface-muted flex items-center gap-4 font-mono text-sm">
