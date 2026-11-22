@@ -28,6 +28,11 @@ export function lineBlocks(hits: LogSearchHit[]): BlockLine[][] {
     return blocks;
 }
 
+// A word char, as logquery has it: a Unicode letter or decimal digit.
+const WORD = /[\p{L}\p{Nd}]/u;
+const NOT_AFTER_WORD = "(?<![\\p{L}\\p{Nd}])";
+const NOT_BEFORE_WORD = "(?![\\p{L}\\p{Nd}])";
+
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 /**

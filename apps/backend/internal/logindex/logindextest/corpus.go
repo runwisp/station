@@ -80,3 +80,88 @@ func (g *LogGen) hex(n int) string {
 	return string(b)
 }
 
+// Fill replaces a template's {placeholders} with random values.
+func (g *LogGen) Fill(t string) string {
+	var b strings.Builder
+	for {
+		i := strings.IndexByte(t, '{')
+		if i < 0 {
+			b.WriteString(t)
+			return b.String()
+		}
+		j := strings.IndexByte(t, '}')
+		b.WriteString(t[:i])
+		switch t[i+1 : j] {
+		case "order":
+			b.WriteString(g.Order())
+		case "uuid":
+			b.WriteString(g.UUID())
+		case "hash":
+			b.WriteString(g.hex(40))
+		case "h16":
+			b.WriteString(g.hex(16))
+		case "d1":
+			b.WriteString(strconv.Itoa(1 + g.Rng.IntN(5)))
+		case "d4":
+			fmt.Fprintf(&b, "%04d", g.Rng.IntN(10000))
+		case "n":
+			b.WriteString(strconv.Itoa(g.Rng.IntN(100000)))
+		case "ip":
+			fmt.Fprintf(&b, "10.%d.%d.%d", g.Rng.IntN(256), g.Rng.IntN(256), g.Rng.IntN(256))
+		case "table":
+			b.WriteString(genTables[g.Rng.IntN(len(genTables))])
+		case "status":
+			b.WriteString([]string{"200", "202", "404", "500", "503"}[g.Rng.IntN(5)])
+		}
+		t = t[j+1:]
+	}
+}
+
+// Line writes one log line from one of templates; with trace an ERROR line
+// is followed by a Java or PHP stack trace.
+func (g *LogGen) Line(b *bytes.Buffer, ts time.Time, templates []string, trace bool) {
+	level := genLevels[g.Rng.IntN(len(genLevels))]
+	fmt.Fprintf(b, "%s %-5s %s\n", ts.Format("2006-01-02T15:04:05.000Z"), level, g.Fill(templates[g.Rng.IntN(len(templates))]))
+	if level != "ERROR" || !trace {
+		return
+	}
+	exc := genExceptions[g.Rng.IntN(len(genExceptions))]
+	comp := genComponents[g.Rng.IntN(len(genComponents))]
+	if g.Rng.IntN(2) == 0 {
+		fmt.Fprintf(b, "java.lang.%s: order %s failed\n", exc, g.Order())
+		for i := range 4 + g.Rng.IntN(10) {
+			fmt.Fprintf(b, "\tat com.acme.%s.Service%d.handle(Service%d.java:%d)\n", comp, i, i, 10+g.Rng.IntN(900))
+		}
+		fmt.Fprintf(b, "Caused by: java.sql.SQLTimeoutException: timeout after %dms\n", g.Rng.IntN(60000))
+		return
+	}
+	fmt.Fprintf(b, "PHP Fatal error:  Uncaught App\\Exceptions\\%s: request %s failed in /var/www/app/src/%s/Handler.php:%d\nStack trace:\n", exc, g.UUID(), comp, g.Rng.IntN(500))
+	for i := range 3 + g.Rng.IntN(8) {
+		fmt.Fprintf(b, "#%d /var/www/app/src/%s/Step%d.php(%d): App\\%s\\Step%d->run()\n", i, comp, i, g.Rng.IntN(300), comp, i)
+	}
+	b.WriteString("#9 {main}\n")
+}
+
+// TaskTemplates picks n tasks' messages, 8 templates each.
+func (g *LogGen) TaskTemplates(n int) [][]string {
+	tasks := make([][]string, n)
+	for i := range tasks {
+		for range 8 {
+			tasks[i] = append(tasks[i], g.Templates[g.Rng.IntN(len(g.Templates))])
+		}
+	}
+	return tasks
+}
+
+// SmallRun writes one short run of a task: 20 to 200 lines from ts on, with
+// stack traces when failing (a fifth of runs fail). It returns the log and
+// the time of its last line.
+func (g *LogGen) SmallRun(templates []string, ts time.Time) ([]byte, time.Time) {
+	failing := g.Rng.IntN(5) == 0
+	var buf bytes.Buffer
+	for range 20 + g.Rng.IntN(181) {
+		ts = ts.Add(time.Duration(g.Rng.IntN(2000)) * time.Millisecond)
+		g.Line(&buf, ts, templates, failing)
+	}
+	return buf.Bytes(), ts
+}

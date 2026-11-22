@@ -27,6 +27,16 @@ type sseLine struct {
 	Continued bool   `json:"continued,omitempty"`
 }
 
+// statusFrame is the JSON payload of a named `event: status` SSE frame. It
+// rides a separate event name so the dashboard's log-frame parser never
+// confuses it with a log `data:` frame.
+type statusFrame struct {
+	ExecutionID string `json:"runId"`
+	State       string `json:"state"`
+	Detail      string `json:"detail,omitempty"`
+	Ts          int64  `json:"ts"`
+}
+
 // writeStatus emits one `event: status` frame. Returns false if the write
 // fails (client gone) so callers can bail out like writeFrame.
 func writeStatus(w http.ResponseWriter, flusher http.Flusher, executionID, state, detail string) bool {
