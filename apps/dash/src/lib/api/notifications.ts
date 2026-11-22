@@ -1,0 +1,245 @@
+import { apiClient } from "#lib/api/client.js";
+import { unwrap, unwrapVoid } from "#lib/api/errors.js";
+import type { components } from "#lib/api/schema.js";
+
+export type NotifierDTO = components["schemas"]["NotifierDTO"];
+export type RouteDTO = components["schemas"]["RouteDTO"];
+export type NotificationDTO = components["schemas"]["NotificationDTO"];
+export type NotifierType = components["schemas"]["NotifierBody"]["type"];
+
+// --- channel field schema -------------------------------------------------
+// Single source of truth for the notifier editor. Mirrors the backend's
+// notifymgmt/validate.go typeSpecs: which fields a channel takes, which are
+// required, and which are secret (write-only, shown as "configured" on edit).
+
+export interface ChannelField {
+    key: string;
+    label: string;
+    help?: string;
+    required?: boolean;
+    secret?: boolean;
+    placeholder?: string;
+    // select options; when set the field renders as a dropdown.
+    options?: { value: string; label: string }[];
+}
+
+export interface ChannelSpec {
+    type: NotifierType;
+    label: string;
+    description: string;
+    fields: ChannelField[];
+}
+
+export const CHANNEL_SPECS: ChannelSpec[] = [
+    {
+        type: "inapp",
+        label: "In-app inbox",
+        description: "Show notifications in the dashboard bell + inbox.",
+        fields: [],
+    },
+    {
+        type: "webhook",
+        label: "Webhook",
+        description: "POST a JSON payload to an HTTP endpoint.",
+        fields: [
+            {
+                key: "url",
+                label: "Endpoint URL",
+                required: true,
+                secret: true,
+                placeholder: "https://example.com/hook",
+                help: "The full URL to POST to. Stored encrypted.",
+            },
+        ],
+    },
+    {
+        type: "slack",
+        label: "Slack",
+        description: "Post to a Slack incoming webhook.",
+        fields: [
+            {
+                key: "webhook_url",
+                label: "Incoming webhook URL",
+                required: true,
+                secret: true,
+                placeholder: "https://hooks.slack.com/services/…",
+            },
+            {
+                key: "channel",
+                label: "Channel override",
+                placeholder: "#alerts",
+                help: "Optional. Overrides the webhook's default channel.",
+            },
+        ],
+    },
+    {
+        type: "discord",
+        label: "Discord",
+        description: "Post to a Discord channel webhook.",
+        fields: [
+            {
+                key: "webhook_url",
+                label: "Webhook URL",
+                required: true,
+                secret: true,
+                placeholder: "https://discord.com/api/webhooks/…",
+            },
+        ],
+    },
+    {
+        type: "telegram",
+        label: "Telegram",
+        description: "Send a message via a Telegram bot.",
+        fields: [
+            {
+                key: "bot_token",
+                label: "Bot token",
+                required: true,
+                secret: true,
+                placeholder: "123456:ABC-DEF…",
+            },
+            {
+                key: "chat_id",
+                label: "Chat ID",
+                required: true,
+                placeholder: "-1001234567890",
+            },
+            {
+                key: "parse_mode",
+                label: "Parse mode",
+                options: [
+                    { value: "", label: "Plain text" },
+                    { value: "Markdown", label: "Markdown" },
+                    { value: "MarkdownV2", label: "MarkdownV2" },
+                    { value: "HTML", label: "HTML" },
+                ],
+            },
+        ],
+    },
+    {
+        type: "ntfy",
+        label: "ntfy",
+        description: "Publish to an ntfy topic (ntfy.sh or self-hosted).",
+        fields: [
+            {
+                key: "topic",
+                label: "Topic",
+                required: true,
+                placeholder: "runwisp-alerts",
+                help: "Letters, digits, - and _. On ntfy.sh anyone who knows the topic can read it.",
+            },
+            {
+                key: "url",
+                label: "Server URL",
+                placeholder: "https://ntfy.sh",
+                help: "Optional. Defaults to https://ntfy.sh.",
+            },
+            {
+                key: "token",
+                label: "Access token",
+                secret: true,
+                placeholder: "tk_…",
+                help: "Optional. For servers that require auth.",
+            },
+        ],
+    },
+    {
+        type: "gotify",
+        label: "Gotify",
+        description: "Push to a Gotify server.",
+        fields: [
+            {
+                key: "url",
+                label: "Server URL",
+                required: true,
+                placeholder: "https://gotify.example.com",
+            },
+            {
+                key: "token",
+                label: "Application token",
+                required: true,
+                secret: true,
+                placeholder: "A1b2C3…",
+            },
+        ],
+    },
+    {
+        type: "pushover",
+        label: "Pushover",
+        description: "Push to the Pushover apps.",
+        fields: [
+            {
+                key: "token",
+                label: "Application token",
+                required: true,
+                secret: true,
+                placeholder: "azGDORePK8gMaC0QOYAMyEEuzJnyUi",
+            },
+            {
+                key: "user",
+                label: "User or group key",
+                required: true,
+                placeholder: "uQiRzpo4DXghDmr9QzzfQu27cmVRsG",
+            },
+        ],
+    },
+    {
+        type: "smtp",
+        label: "Email (SMTP)",
+        description: "Send email through an SMTP relay.",
+        fields: [
+            {
+                key: "host",
+                label: "SMTP host",
+                placeholder: "smtp.example.com",
+                help: "Leave empty to send through the station's own SMTP server.",
+            },
+            { key: "port", label: "Port", placeholder: "587" },
+            {
+                key: "from",
+                label: "From address",
+                placeholder: "alerts@example.com",
+                help: "Required with a host. Without one, email goes out from the station's own sender.",
+            },
+            {
+                key: "recipients",
+                label: "Recipients",
+                required: true,
+                placeholder: "ops@example.com, oncall@example.com",
+                help: "Comma- or space-separated list. Through the station's own server, only members' verified addresses (and domains the operator allows) are reached.",
+            },
+            { key: "username", label: "Username", placeholder: "Optional SMTP auth user" },
+            {
+                key: "password",
+                label: "Password",
+                secret: true,
+                placeholder: "Optional SMTP auth password",
+            },
+            {
+                key: "tls",
+                label: "TLS mode",
+                options: [
+                    { value: "", label: "Auto (STARTTLS, or implicit on :465)" },
+                    { value: "starttls", label: "STARTTLS" },
+                    { value: "implicit", label: "Implicit TLS" },
+                    { value: "none", label: "None (insecure)" },
+                ],
+            },
+        ],
+    },
+    {
+        type: "sendmail",
+        label: "Email (sendmail)",
+        description: "Send email through the Station host's MTA, like cron's MAILTO.",
+        fields: [
+            {
+                key: "recipients",
+                label: "Recipients",
+                required: true,
+                placeholder: "ops@example.com, oncall@example.com",
+                help: "Comma- or space-separated list. Only members' verified addresses (and domains the operator allows) are reached.",
+            },
+        ],
+    },
+];
+

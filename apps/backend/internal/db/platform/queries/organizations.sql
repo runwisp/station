@@ -49,6 +49,20 @@ RETURNING *;
 -- name: SetOrganizationStatus :exec
 UPDATE organizations SET status = $1, updated_at = $2 WHERE id = $3;
 
+-- name: ListUserOrgPage :many
+-- One page of the orgs user_id is an active member of, by name then id,
+-- after (after_name, after_id) ('' and '' on the first page); q is a
+-- lower-case substring of the name ('' for any). Deleted orgs are left out.
+-- A bounded scan of the user's memberships on members_user_id_idx.
+SELECT o.* FROM members m
+JOIN organizations o ON o.id = m.org_id
+WHERE m.user_id = sqlc.arg(user_id)::text AND m.status = 'active'
+  AND o.status NOT IN ('deleting', 'deleted')
+  AND (sqlc.arg(q)::text = '' OR strpos(lower(o.name), sqlc.arg(q)::text) > 0)
+  AND (o.name, o.id) > (sqlc.arg(after_name)::text, sqlc.arg(after_id)::text)
+ORDER BY o.name, o.id
+LIMIT sqlc.arg('limit')::bigint;
+
 -- name: CountUserOrgs :one
 -- Orgs as in ListUserOrgPage, counted up to limit.
 SELECT count(*)::bigint FROM (
