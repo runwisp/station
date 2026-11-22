@@ -102,3 +102,91 @@ type ListNotifiersOutput struct {
 	}
 }
 
+type notifierBody struct {
+	Type        string            `json:"type" enum:"inapp,webhook,slack,telegram,discord,ntfy,gotify,pushover,smtp,sendmail" doc:"Channel type"`
+	Enabled     bool              `json:"enabled" doc:"Whether the channel is active"`
+	DisplayName string            `json:"displayName,omitempty" doc:"Operator-facing label"`
+	Config      map[string]string `json:"config,omitempty" doc:"Non-secret fields (channel, host, chat_id, ...)"`
+	Secrets     map[string]string `json:"secrets,omitempty" doc:"Secret fields (webhook url, bot_token, password). Write-only; never returned. Omitted/empty on update preserves the stored value."`
+}
+
+type CreateNotifierInput struct {
+	OrgID string `path:"orgId"`
+	Body  notifierBody
+}
+
+type NotifierOutput struct {
+	Body struct {
+		Notifier NotifierDTO `json:"notifier"`
+	}
+}
+
+type NotifierPathInput struct {
+	OrgID      string `path:"orgId"`
+	NotifierID string `path:"notifierId"`
+}
+
+type UpdateNotifierInput struct {
+	OrgID      string `path:"orgId"`
+	NotifierID string `path:"notifierId"`
+	Body       notifierBody
+}
+
+type DeleteOutput struct{}
+
+// ---------- route inputs / outputs ----------
+
+type ListRoutesInput struct {
+	OrgID string `path:"orgId"`
+	pagecursor.Params
+}
+
+type ListRoutesOutput struct {
+	Body struct {
+		Routes []RouteDTO `json:"routes"`
+		pagecursor.Page
+	}
+}
+
+type routeBody struct {
+	Enabled     bool     `json:"enabled" doc:"Whether the rule is active"`
+	Kinds       []string `json:"kinds,omitempty" doc:"Event kinds to match; empty = all"`
+	MinSeverity string   `json:"minSeverity,omitempty" enum:",info,warn,error" doc:"Minimum severity; empty = all"`
+	TaskGlob    string   `json:"taskGlob,omitempty" doc:"Task-name glob to match; empty = all"`
+	NotifierIDs []string `json:"notifierIds" doc:"Notifier ids to fire when the predicate matches"`
+}
+
+type CreateRouteInput struct {
+	OrgID string `path:"orgId"`
+	Body  routeBody
+}
+
+type RouteOutput struct {
+	Body struct {
+		Route RouteDTO `json:"route"`
+	}
+}
+
+type RoutePathInput struct {
+	OrgID   string `path:"orgId"`
+	RouteID string `path:"routeId"`
+}
+
+type UpdateRouteInput struct {
+	OrgID   string `path:"orgId"`
+	RouteID string `path:"routeId"`
+	Body    routeBody
+}
+
+// mergeFields combines the separate config + secrets maps the API accepts into
+// the single field map the service partitions. Secrets win on key collision.
+func mergeFields(config, secrets map[string]string) map[string]string {
+	out := make(map[string]string, len(config)+len(secrets))
+	for k, v := range config {
+		out[k] = v
+	}
+	for k, v := range secrets {
+		out[k] = v
+	}
+	return out
+}

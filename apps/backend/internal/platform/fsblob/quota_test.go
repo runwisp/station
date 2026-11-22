@@ -184,3 +184,41 @@ func TestTricklingUploadIsCutOff(t *testing.T) {
 	}
 }
 
+// One org's uploads in flight stop at maxOrgPuts; other orgs still upload.
+func TestUploadsInFlightCappedPerOrg(t *testing.T) {
+	s := newTestStore(t)
+	h := s.Handler()
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	writers := make([]*io.PipeWriter, 0, maxOrgPuts)
+	for i := range maxOrgPuts {
+		u, err := s.LogPutURL(ctx, "org1", fmt.Sprintf("e%d", i), time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pr, pw := io.Pipe()
+		writers = append(writers, pw)
+		req := reqFromSignedURL(t, http.MethodPut, u, pr)
+		wg.Go(func() { h.ServeHTTP(httptest.NewRecorder(), req) })
+		_, _ = pw.Write([]byte("x")) // returns once the upload is reading
+	}
+	put := func(org string) int {
+		u, _ := s.LogPutURL(ctx, org, "late", time.Hour)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, reqFromSignedURL(t, http.MethodPut, u, strings.NewReader("x")))
+		return rec.Code
+	}
+	if code := put("org1"); code != http.StatusTooManyRequests {
+		t.Errorf("upload past the cap = %d, want 429", code)
+	}
+	if code := put("org2"); code != http.StatusOK {
+		t.Errorf("another org's upload = %d, want 200", code)
+	}
+	for _, pw := range writers {
+		_ = pw.Close()
+	}
+	wg.Wait()
+	if code := put("org1"); code != http.StatusOK {
+		t.Errorf("upload after the others finished = %d, want 200", code)
+	}
+}
