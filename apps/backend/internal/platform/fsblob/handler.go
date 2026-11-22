@@ -294,3 +294,141 @@ func (s *Store) OpenKey(_ context.Context, key string) (io.ReadCloser, error) {
 	return os.Open(path)
 }
 
+// OpenRange opens n bytes of a stored object from offset off.
+func (s *Store) OpenRange(_ context.Context, key string, off, n int64) (io.ReadCloser, error) {
+	path, err := s.pathFor(key)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	return struct {
+		io.Reader
+		io.Closer
+	}{io.NewSectionReader(f, off, n), f}, nil
+}
+
+// Put stores an object the station writes itself (log index shards) at key,
+// size bytes read from r. Like an upload it lands whole through a temp file
+// and a rename, replacing what was there, and counts against the org's quota.
+func (s *Store) Put(_ context.Context, key string, r io.Reader, size int64) error {
+	path, err := s.pathFor(key)
+	if err != nil {
+		return err
+	}
+	org := orgOf(key)
+	if _, gone := s.purged.Load(org); gone {
+		return errors.New("fsblob: organization deleted")
+	}
+	if s.overQuota(org) {
+		return errOverQuota
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	body := &quotaReader{r: r, s: s, org: org}
+	n, err := io.Copy(f, body)
+	if err == nil && n != size {
+		err = fmt.Errorf("read %d bytes, want %d", n, size)
+	}
+	if err = errors.Join(err, f.Close()); err == nil {
+		err = s.replace(org, tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		s.addUsage(org, -body.charged)
+		return fmt.Errorf("fsblob: put %s: %w", key, err)
+	}
+	return nil
+}
+
+// replace renames tmp over path and refunds the bytes of the file it
+// replaced.
+func (s *Store) replace(org, tmp, path string) error {
+	s.quota.replace.Lock()
+	defer s.quota.replace.Unlock()
+	var old int64
+	if st, err := os.Stat(path); err == nil {
+		old = st.Size()
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	s.addUsage(org, -old)
+	return nil
+}
+
+// canonicalKey reports whether key names its path as written: relative, with
+// no empty, "." or ".." segment (a trailing slash is allowed, for a ListKeys
+// prefix). Such keys are refused rather than cleaned: cleaning resolves
+// "acme/chunks/../../other/2026-05/" into another org's folder while the key
+// still starts with "acme/" for whoever checked it.
+func canonicalKey(key string) bool {
+	trimmed := strings.TrimSuffix(key, "/")
+	if trimmed == "" {
+		return false
+	}
+	for _, seg := range strings.Split(trimmed, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+// pathFor maps an object key to a filesystem path under root, rejecting any
+// non-canonical key (path traversal).
+func (s *Store) pathFor(key string) (string, error) {
+	if !canonicalKey(key) {
+		return "", errors.New("invalid key")
+	}
+	path := filepath.Join(s.root, filepath.FromSlash(key))
+	// Defense in depth: ensure the joined path is still under root.
+	rootAbs, err := filepath.Abs(s.root)
+	if err != nil {
+		return "", err
+	}
+	pathAbs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	if pathAbs != rootAbs && !strings.HasPrefix(pathAbs, rootAbs+string(filepath.Separator)) {
+		return "", errors.New("key escapes root")
+	}
+	return path, nil
+}
+
+// maxOrgPuts bounds one org's uploads in flight, each holding a connection
+// and a file for up to maxTransfer: an org's signed URLs can't take every
+// connection the server has. Runners upload a run's log once, and stream
+// one chunk at a time, so only a flood waits.
+const maxOrgPuts = 64
+
+// startPut counts an upload of org's in, or reports false at maxOrgPuts.
+func (s *Store) startPut(org string) bool {
+	s.putsMu.Lock()
+	defer s.putsMu.Unlock()
+	if s.puts[org] >= maxOrgPuts {
+		return false
+	}
+	if s.puts == nil {
+		s.puts = map[string]int{}
+	}
+	s.puts[org]++
+	return true
+}
+
+func (s *Store) endPut(org string) {
+	s.putsMu.Lock()
+	defer s.putsMu.Unlock()
+	if s.puts[org]--; s.puts[org] <= 0 {
+		delete(s.puts, org)
+	}
+}
