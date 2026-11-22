@@ -1,0 +1,42 @@
+package taskmgmt
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+
+	"github.com/runwisp/station-backend/internal/domain"
+)
+
+// ErrInvalidLogStorage rejects an unknown log storage mode.
+var ErrInvalidLogStorage = fmt.Errorf("%w log storage mode", ErrInvalid)
+
+// OrgLogStorage returns the org's log storage mode; "" means the deployment
+// default applies. Tasks that don't pick a mode inherit it.
+func (s *Service) OrgLogStorage(ctx context.Context, orgID string) (domain.LogStorage, error) {
+	var mode domain.LogStorage
+	err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		var err error
+		mode, err = repo.GetOrgLogStorage(ctx)
+		return err
+	})
+	return mode, err
+}
+
+// SetOrgLogStorage stores the org's log storage mode; "" resets it to the
+// deployment default. It applies from the next dispatch on.
+func (s *Service) SetOrgLogStorage(ctx context.Context, orgID string, mode domain.LogStorage) error {
+	if mode != "" && !mode.Valid() {
+		return ErrInvalidLogStorage
+	}
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		return repo.SetOrgLogStorage(ctx, mode)
+	}); err != nil {
+		return err
+	}
+	s.record(ctx, orgID, domain.AuditEntry{
+		Action: "settings.update", TargetKind: "org", TargetID: orgID,
+		Details: map[string]any{"logStorage": cmp.Or(string(mode), "default")},
+	})
+	return nil
+}

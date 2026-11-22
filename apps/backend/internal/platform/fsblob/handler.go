@@ -187,3 +187,110 @@ func (s *Store) put(w http.ResponseWriter, r *http.Request, key, path string) {
 	}
 }
 
+// isChunkKey reports whether key is a streamed-log chunk (logobject.ChunkKey)
+// rather than a terminal archive.
+func isChunkKey(key string) bool {
+	return strings.Contains(key, "/chunks/")
+}
+
+func (s *Store) get(w http.ResponseWriter, r *http.Request, path string) {
+	f, err := os.Open(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		http.Error(w, "open", http.StatusInternalServerError)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		http.Error(w, "stat", http.StatusInternalServerError)
+		return
+	}
+	// Archives are gzip.
+	w.Header().Set("Content-Type", "application/gzip")
+	http.ServeContent(w, r, filepath.Base(path), st.ModTime(), f)
+}
+
+// DeleteBatch removes the given keys' files. Missing files are ignored (the
+// retention path is best-effort).
+func (s *Store) DeleteBatch(_ context.Context, keys []string) error {
+	for _, key := range keys {
+		path, err := s.pathFor(key)
+		if err != nil {
+			continue
+		}
+		s.quota.replace.Lock()
+		st, statErr := os.Stat(path)
+		err = os.Remove(path)
+		if err == nil && statErr == nil {
+			s.addUsage(orgOf(key), -st.Size())
+		}
+		s.quota.replace.Unlock()
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		// Drop the parent once empty, so a streamed run's chunk dir goes with
+		// its last chunk; a non-empty dir just fails. Writes recreate dirs.
+		_ = os.Remove(filepath.Dir(path))
+	}
+	return nil
+}
+
+// DeleteOrg removes every object stored for orgID: the whole "{orgID}/"
+// folder, so an object no row points to (a chunk of a run the station never
+// recorded, an upload it never heard back about) goes too.
+func (s *Store) DeleteOrg(_ context.Context, orgID string) error {
+	if strings.Contains(orgID, "/") {
+		return errors.New("invalid org id")
+	}
+	dir, err := s.pathFor(orgID + "/")
+	if err != nil {
+		return err
+	}
+	s.purged.Store(orgID, struct{}{})
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	s.quota.mu.Lock()
+	delete(s.quota.usage, orgID)
+	s.quota.mu.Unlock()
+	return nil
+}
+
+// ListKeys returns the keys of the files directly under prefix (a directory
+// in the blob tree), sorted. In-flight upload temp files are skipped. A missing
+// directory is an empty list.
+func (s *Store) ListKeys(_ context.Context, prefix string) ([]string, error) {
+	dir, err := s.pathFor(prefix)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	keys := []string{}
+	for _, e := range entries {
+		if e.IsDir() || strings.HasSuffix(e.Name(), ".tmp") {
+			continue
+		}
+		keys = append(keys, prefix+e.Name())
+	}
+	return keys, nil // os.ReadDir sorts by name
+}
+
+// OpenKey opens a stored object for reading, for server-side log search.
+func (s *Store) OpenKey(_ context.Context, key string) (io.ReadCloser, error) {
+	path, err := s.pathFor(key)
+	if err != nil {
+		return nil, err
+	}
+	return os.Open(path)
+}
+
