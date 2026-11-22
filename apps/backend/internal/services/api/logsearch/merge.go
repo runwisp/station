@@ -34,6 +34,17 @@ const ReasonOffline = "offline"
 // DefaultMaxHits is how many hits one search returns at most.
 const DefaultMaxHits = 500
 
+// Hit is one matching line of a run the caller may read, with its context.
+type Hit struct {
+	RunID    string        `json:"runId"`
+	TaskID   string        `json:"taskId"`
+	TaskName string        `json:"taskName"`
+	RunnerID string        `json:"runnerId"`
+	Line     msg.LogLine   `json:"line"`
+	Before   []msg.LogLine `json:"before"`
+	After    []msg.LogLine `json:"after"`
+}
+
 // SourceEvent is where one source stands. RunnerID and Name are set for a
 // runner (whose name is its ID), Reason for one not searched or failed, and
 // Days for the stored logs, which are searched a day at a time and can't

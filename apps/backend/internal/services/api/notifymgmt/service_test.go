@@ -1,0 +1,174 @@
+package notifymgmt
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"testing"
+
+	"github.com/runwisp/station-backend/internal/platform/secretbox"
+)
+
+func newService(t *testing.T, repo Repo) *Service {
+	t.Helper()
+	key := make([]byte, 32)
+	box, err := secretbox.New(key)
+	if err != nil {
+		t.Fatalf("secretbox: %v", err)
+	}
+	return New(repoFor{repo: repo}, box, nil, nil)
+}
+
+func TestCreateNotifierSealsSecretsAndHidesValues(t *testing.T) {
+	repo := newFakeRepo()
+	svc := newService(t, repo)
+	ctx := context.Background()
+
+	n, err := svc.CreateNotifier(ctx, CreateNotifierInput{
+		OrgID:   "org1",
+		Type:    "slack",
+		Enabled: true,
+		Fields:  map[string]string{"webhook_url": "https://hooks.slack.com/secret", "channel": "#ops"},
+	})
+	if err != nil {
+		t.Fatalf("CreateNotifier: %v", err)
+	}
+	// The returned object must not leak the secret.
+	if n.Secrets != nil || n.SecretEnc != "" {
+		t.Fatal("CreateNotifier returned secret material")
+	}
+	if len(n.SecretKeys) != 1 || n.SecretKeys[0] != "webhook_url" {
+		t.Fatalf("SecretKeys = %v, want [webhook_url]", n.SecretKeys)
+	}
+	if n.Config["channel"] != "#ops" {
+		t.Fatalf("config channel = %q", n.Config["channel"])
+	}
+	// Stored row must have a sealed (non-plaintext) blob.
+	stored := repo.notifiers[n.ID]
+	if stored.SecretEnc == "" || stored.SecretEnc == "https://hooks.slack.com/secret" {
+		t.Fatalf("stored SecretEnc not sealed: %q", stored.SecretEnc)
+	}
+}
+
+func TestCreateNotifierMissingRequiredField(t *testing.T) {
+	svc := newService(t, newFakeRepo())
+	_, err := svc.CreateNotifier(context.Background(), CreateNotifierInput{
+		OrgID:  "org1",
+		Type:   "slack",
+		Fields: map[string]string{"channel": "#ops"}, // missing webhook_url
+	})
+	if !errors.Is(err, ErrMissingField) {
+		t.Fatalf("err = %v, want ErrMissingField", err)
+	}
+}
+
+func TestCreateNotifierNtfyTopic(t *testing.T) {
+	svc := newService(t, newFakeRepo())
+	create := func(topic string) error {
+		_, err := svc.CreateNotifier(context.Background(), CreateNotifierInput{
+			OrgID: "org1", Type: "ntfy", Fields: map[string]string{"topic": topic},
+		})
+		return err
+	}
+	if err := create("ops/../x"); !errors.Is(err, ErrInvalidField) {
+		t.Fatalf("bad topic: err = %v, want ErrInvalidField", err)
+	}
+	if err := create("ops-alerts_1"); err != nil {
+		t.Fatalf("good topic: %v", err)
+	}
+}
+
+func TestCreateNotifierRejectsNonHTTPURL(t *testing.T) {
+	svc := newService(t, newFakeRepo())
+	create := func(u string) error {
+		_, err := svc.CreateNotifier(context.Background(), CreateNotifierInput{
+			OrgID: "org1", Type: "webhook", Fields: map[string]string{"url": u},
+		})
+		return err
+	}
+	for _, u := range []string{"file:///etc/passwd", "gopher://x", "not a url"} {
+		if err := create(u); !errors.Is(err, ErrInvalidField) {
+			t.Errorf("%q: err = %v, want ErrInvalidField", u, err)
+		}
+	}
+	if err := create("https://hooks.example.com/x"); err != nil {
+		t.Fatalf("good url: %v", err)
+	}
+}
+
+func TestCreateNotifierRejectsPrivateAddress(t *testing.T) {
+	svc := newService(t, newFakeRepo())
+	create := func(typ, field, u string) error {
+		fields := map[string]string{field: u}
+		if typ == "gotify" {
+			fields["token"] = "t"
+		}
+		_, err := svc.CreateNotifier(context.Background(), CreateNotifierInput{OrgID: "org1", Type: typ, Fields: fields})
+		return err
+	}
+	for _, c := range [][3]string{
+		{"webhook", "url", "http://127.0.0.1:9000/hook"},
+		{"slack", "webhook_url", "http://localhost/x"},
+		{"gotify", "url", "http://192.168.1.10"},
+	} {
+		if err := create(c[0], c[1], c[2]); !errors.Is(err, ErrInvalidField) {
+			t.Errorf("%v: err = %v, want ErrInvalidField", c, err)
+		}
+	}
+	svc.SetAllowPrivate(true)
+	if err := create("webhook", "url", "http://127.0.0.1:9000/hook"); err != nil {
+		t.Fatalf("allowed private: %v", err)
+	}
+}
+
+func TestCreateNotifierUnknownType(t *testing.T) {
+	svc := newService(t, newFakeRepo())
+	_, err := svc.CreateNotifier(context.Background(), CreateNotifierInput{OrgID: "o", Type: "pager"})
+	if !errors.Is(err, ErrInvalidType) {
+		t.Fatalf("err = %v, want ErrInvalidType", err)
+	}
+}
+
+func TestUpdateNotifierPreservesSecretWhenOmitted(t *testing.T) {
+	repo := newFakeRepo()
+	svc := newService(t, repo)
+	ctx := context.Background()
+
+	created, err := svc.CreateNotifier(ctx, CreateNotifierInput{
+		OrgID: "o", Type: "telegram", Enabled: true,
+		Fields: map[string]string{"bot_token": "12345:secret", "chat_id": "42"},
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	sealedBefore := repo.notifiers[created.ID].SecretEnc
+
+	// Update without supplying bot_token: it must be preserved.
+	updated, err := svc.UpdateNotifier(ctx, UpdateNotifierInput{
+		OrgID: "o", ID: created.ID, Enabled: false,
+		Fields: map[string]string{"chat_id": "99"},
+	})
+	if err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if updated.Enabled {
+		t.Fatal("enabled not updated")
+	}
+	if updated.Config["chat_id"] != "99" {
+		t.Fatalf("chat_id = %q", updated.Config["chat_id"])
+	}
+	if len(updated.SecretKeys) != 1 || updated.SecretKeys[0] != "bot_token" {
+		t.Fatalf("SecretKeys = %v, want [bot_token]", updated.SecretKeys)
+	}
+	// The sealed blob changes (re-encrypted) but must still decrypt to the token.
+	box := svc.box
+	pt, err := box.Open(repo.notifiers[created.ID].SecretEnc)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if pt == "" || pt == sealedBefore {
+		t.Fatalf("preserved secret blob looks wrong: %q", pt)
+	}
+}
+
