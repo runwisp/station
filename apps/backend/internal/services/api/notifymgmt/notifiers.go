@@ -115,3 +115,80 @@ func (s *Service) UpdateNotifier(ctx context.Context, in UpdateNotifierInput) (d
 	existing.SecretEnc = enc
 	existing.UpdatedAt = s.now()
 
+	saved, err := repo.UpdateNotifier(ctx, existing)
+	if err != nil {
+		return domain.Notifier{}, mapNotifierNotFound(err)
+	}
+	s.record(ctx, in.OrgID, "notifier.update", "notifier", saved.ID, saved.DisplayName)
+	return s.decorate(saved), nil
+}
+
+// GetNotifier returns one notifier with SecretKeys populated (no values).
+func (s *Service) GetNotifier(ctx context.Context, orgID, id string) (domain.Notifier, error) {
+	repo, closeFn, err := s.open(ctx, orgID)
+	if err != nil {
+		return domain.Notifier{}, err
+	}
+	defer closeFn()
+	n, err := repo.GetNotifierByID(ctx, id)
+	if err != nil {
+		return domain.Notifier{}, mapNotifierNotFound(err)
+	}
+	return s.decorate(n), nil
+}
+
+// ListNotifiers reads one page of the org's notifiers in id order
+// (SecretKeys populated, values stripped): after is the last id of the
+// previous page ("" for the first). total is set on the first page only.
+func (s *Service) ListNotifiers(ctx context.Context, orgID, after string, limit int) (list []domain.Notifier, more bool, total *int, err error) {
+	repo, closeFn, err := s.open(ctx, orgID)
+	if err != nil {
+		return nil, false, nil, err
+	}
+	defer closeFn()
+	list, more, total, err = pagecursor.Read(limit, after == "",
+		func(limit int) ([]domain.Notifier, error) { return repo.ListNotifierPage(ctx, after, limit) },
+		func(limit int) (int, error) { return repo.CountNotifiers(ctx, limit) })
+	if err != nil {
+		return nil, false, nil, err
+	}
+	for i := range list {
+		list[i] = s.decorate(list[i])
+	}
+	return list, more, total, nil
+}
+
+// DeleteNotifier removes a notifier. ErrNotifierNotFound when absent.
+func (s *Service) DeleteNotifier(ctx context.Context, orgID, id string) error {
+	repo, closeFn, err := s.open(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	defer closeFn()
+	if err := repo.DeleteNotifier(ctx, id); err != nil {
+		return mapNotifierNotFound(err)
+	}
+	s.record(ctx, orgID, "notifier.delete", "notifier", id, "")
+	return nil
+}
+
+// mergeHeaders applies an update's header list to the stored secrets: the
+// headers named in fields are the channel's headers now (one sent blank keeps
+// its stored value), so a stored header that wasn't sent is dropped.
+func mergeHeaders(stored, fields map[string]string) {
+	for k := range stored {
+		if _, sent := fields[k]; isHeaderKey(k) && !sent {
+			delete(stored, k)
+		}
+	}
+}
+
+// decorate strips the sealed blob from the returned value and replaces it with
+// the set of configured secret-field names (headers included), so it is safe
+// to hand to a DTO.
+func (s *Service) decorate(n domain.Notifier) domain.Notifier {
+	n.SecretKeys = s.secretKeys(n.SecretEnc)
+	n.Secrets = nil
+	n.SecretEnc = ""
+	return n
+}

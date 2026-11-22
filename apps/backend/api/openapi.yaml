@@ -6186,3 +6186,700 @@ paths:
         - roles
     post:
       operationId: roles-create
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoleInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateRoleOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Create role
+      tags:
+        - roles
+  /api/v1/orgs/{orgId}/roles/{roleId}:
+    delete:
+      operationId: roles-delete
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: roleId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Delete role
+      tags:
+        - roles
+    get:
+      operationId: roles-get
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: roleId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetRoleOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get role
+      tags:
+        - roles
+    patch:
+      operationId: roles-update
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: roleId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRoleInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateRoleOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Update role
+      tags:
+        - roles
+  /api/v1/orgs/{orgId}/runners:
+    get:
+      operationId: runners-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+        - description: substring of the runner id, any case
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: substring of the runner id, any case
+            maxLength: 200
+            type: string
+        - description: "online: enabled with a daemon connected; offline: enabled without one"
+          explode: false
+          in: query
+          name: status
+          schema:
+            description: "online: enabled with a daemon connected; offline: enabled without one"
+            enum:
+              - online
+              - offline
+              - disabled
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListRunnersOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List runners
+      tags:
+        - runners
+    post:
+      operationId: runners-create
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRunnerInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateRunnerOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Create runner
+      tags:
+        - runners
+  /api/v1/orgs/{orgId}/runners/{runnerId}:
+    delete:
+      operationId: runners-delete
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Delete runner
+      tags:
+        - runners
+    get:
+      operationId: runners-get
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetRunnerOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get runner
+      tags:
+        - runners
+    patch:
+      operationId: runners-update
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRunnerInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateRunnerOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Update runner
+      tags:
+        - runners
+  /api/v1/orgs/{orgId}/runners/{runnerId}/connections:
+    get:
+      operationId: runners-list-connections
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+        - description: only the connections still open
+          explode: false
+          in: query
+          name: open
+          schema:
+            description: only the connections still open
+            type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListConnectionsOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List runner connection audit rows
+      tags:
+        - runners
+  /api/v1/orgs/{orgId}/runners/{runnerId}/connections/live:
+    get:
+      description: Live connection state straight from the in-memory live registry, never the durable audit. Empty when the runner has no open sockets. lastHeartbeat is the freshness anchor for 'Connected' / 'last seen Xs ago'.
+      operationId: runners-list-live-connections
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListLiveConnectionsOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List a runner's currently-open WS connections
+      tags:
+        - runners
+  /api/v1/orgs/{orgId}/runners/{runnerId}/restart:
+    post:
+      description: Sends agent:restart to every connected daemon of the runner and returns each one's answer. delivered=false with no results means the runner was offline.
+      operationId: runners-restart
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DaemonResults"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Restart a runner's daemons
+      tags:
+        - runners
+  /api/v1/orgs/{orgId}/runners/{runnerId}/runs:
+    get:
+      operationId: runners-list-runs
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+        - description: filter on run status (exact match)
+          explode: false
+          in: query
+          name: status
+          schema:
+            description: filter on run status (exact match)
+            type: string
+        - description: filter on trigger type (manual/schedule/success/failure/service)
+          explode: false
+          in: query
+          name: trigger
+          schema:
+            description: filter on trigger type (manual/schedule/success/failure/service)
+            type: string
+        - description: filter on exit code (exact match)
+          explode: false
+          in: query
+          name: exitCode
+          schema:
+            description: filter on exit code (exact match)
+            type: string
+        - description: filter startedAt >= this yyyy-mm-dd (UTC)
+          explode: false
+          in: query
+          name: dateFrom
+          schema:
+            description: filter startedAt >= this yyyy-mm-dd (UTC)
+            type: string
+        - description: filter startedAt <= this yyyy-mm-dd (UTC, inclusive)
+          explode: false
+          in: query
+          name: dateTo
+          schema:
+            description: filter startedAt <= this yyyy-mm-dd (UTC, inclusive)
+            type: string
+        - description: "created: by when the run was queued; duration: by how long it ran, unfinished runs as the shortest"
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: created
+            description: "created: by when the run was queued; duration: by how long it ran, unfinished runs as the shortest"
+            enum:
+              - created
+              - duration
+            type: string
+        - explode: false
+          in: query
+          name: dir
+          schema:
+            default: desc
+            enum:
+              - asc
+              - desc
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunListPage"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List a runner's runs
+      tags:
+        - runners
+  /api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/events:
+    get:
+      description: "Returns the per-run event timeline (oldest-first): enqueued, dispatched, daemon-acked, running, redispatched, protocol-error, terminal, etc. Powers the dashboard's 'what is this run waiting for and why' view."
+      operationId: runs-events
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunEventsOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get a run's lifecycle timeline
+      tags:
+        - runs
+  /api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/logs:
+    get:
+      description: Fetches a bounded window of absolutely-numbered log lines live from the runner. Negative fromLine means tail (e.g. -1000 = last 1000 lines). final is true only once the page reaches the end of a terminal run. 504 when the runner does not reply.
+      operationId: runs-logs-range
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+        - description: Absolute starting line; negative = tail (e.g. -1000 = last 1000 lines)
+          explode: false
+          in: query
+          name: fromLine
+          schema:
+            description: Absolute starting line; negative = tail (e.g. -1000 = last 1000 lines)
+            format: int64
+            type: integer
+        - description: Max lines to return (default 5000)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Max lines to return (default 5000)
+            format: int64
+            maximum: 5000
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogRangeOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Fetch a page of run log lines
+      tags:
+        - runs
+  /api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/logs/download:
+    get:
+      description: "Returns 302 with the Location header pointing at a short-lived signed storage GET URL. 404 when the run is not yet terminal or has no single archive: a run whose runner died mid-stream keeps only its chunks, which logs/parts lists."
+      operationId: runs-logs-download
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Found
+          headers:
+            Location:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get a signed download URL for a run's archived log
+      tags:
+        - runs
+  /api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/logs/parts:
+    get:
+      description: Returns the archived log as one part, or, for a streamed run whose runner went away before uploading its archive, the chunks it uploaded while running. 404 when the run is not yet terminal or nothing was stored (for example, its log stays on the runner).
+      operationId: runs-logs-parts
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogPartsOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List signed download URLs for the stored parts of a run's log
+      tags:
+        - runs
+  /api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/logs/search:
+    get:
+      description: "Greps a single run's log for matching lines: the copy stored on the station once the run ended, otherwise the runner's on-disk log. Pass regex=true to treat q as an RE2 pattern. When the page does not reach the end, nextLine is the resume cursor (pass back as fromLine); exhausted is true once the whole log was scanned; a stored log is searched up to its first 512 MiB. 504 when the runner has to answer and does not reply (offline or too old)."
+      operationId: runs-logs-search
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
