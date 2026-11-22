@@ -1,0 +1,189 @@
+package fsblob
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// Handler serves signed PUT (upload) and GET (download) requests against the
+// local blob tree. Mount it at URLPathPrefix on the binary's HTTP server. It is
+// the only network surface fsblob exposes; deletes happen in-process via
+// DeleteBatch (logobject.DeleteArchives), never over HTTP.
+func (s *Store) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc(URLPathPrefix, s.serve)
+	return mux
+}
+
+func (s *Store) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPut {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	key := strings.TrimPrefix(r.URL.Path, URLPathPrefix)
+	q := r.URL.Query()
+	if err := s.verify(r.Method, key, q.Get("exp"), q.Get("sig"), s.clock()); err != nil {
+		http.Error(w, err.Error(), http.StatusForbidden)
+		return
+	}
+	path, err := s.pathFor(key)
+	if err != nil {
+		http.Error(w, "bad key", http.StatusBadRequest)
+		return
+	}
+	// Archives can be large and the link slow: the API server's 30s
+	// read/write timeouts would cut the transfer off. Past the signature
+	// check the deadline is an idle one instead, pushed out while bytes move,
+	// so a slow link finishes but a trickle of a byte a minute (thousands of
+	// signed URLs held open at once) doesn't, and none outlives maxTransfer
+	// however it trickles. A writer without deadline support (tests) just
+	// keeps none.
+	rc := http.NewResponseController(w)
+	end := time.Now().Add(maxTransfer)
+	if r.Method == http.MethodPut {
+		r.Body = idleReader{ReadCloser: r.Body, rc: rc, end: end}
+		_ = rc.SetReadDeadline(idleDeadline(end))
+		_ = rc.SetWriteDeadline(time.Time{})
+		s.put(w, r, key, path)
+		return
+	}
+	_ = rc.SetWriteDeadline(idleDeadline(end))
+	s.get(idleWriter{ResponseWriter: w, rc: rc, end: end}, r, path)
+}
+
+// transferIdle is how long an upload or download may go without moving a
+// byte before its connection is cut, and maxTransfer how long one may take
+// at all: a gigabyte at well under 1 MB/s. Vars so tests can shorten them.
+var (
+	transferIdle = time.Minute
+	maxTransfer  = 30 * time.Minute
+)
+
+// idleDeadline is the next deadline of a transfer that must end by end.
+func idleDeadline(end time.Time) time.Time {
+	if idle := time.Now().Add(transferIdle); idle.Before(end) {
+		return idle
+	}
+	return end
+}
+
+// idleReader pushes the read deadline out on every read that got bytes.
+type idleReader struct {
+	io.ReadCloser
+	rc  *http.ResponseController
+	end time.Time
+}
+
+func (r idleReader) Read(p []byte) (int, error) {
+	n, err := r.ReadCloser.Read(p)
+	if n > 0 {
+		_ = r.rc.SetReadDeadline(idleDeadline(r.end))
+	}
+	return n, err
+}
+
+// idleWriter pushes the write deadline out before every write.
+type idleWriter struct {
+	http.ResponseWriter
+	rc  *http.ResponseController
+	end time.Time
+}
+
+func (w idleWriter) Write(p []byte) (int, error) {
+	_ = w.rc.SetWriteDeadline(idleDeadline(w.end))
+	return w.ResponseWriter.Write(p)
+}
+
+func (w idleWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// maxUploadBytes caps one archive upload. Real log archives are far smaller;
+// the cap only keeps a signed-URL holder from filling the disk. A var so tests
+// can lower it.
+var maxUploadBytes int64 = 1 << 30 // 1 GiB
+
+func (s *Store) put(w http.ResponseWriter, r *http.Request, key, path string) {
+	org := orgOf(key)
+	if _, gone := s.purged.Load(org); gone {
+		http.Error(w, "organization deleted", http.StatusGone)
+		return
+	}
+	if s.overQuota(org) {
+		http.Error(w, "storage quota exceeded", http.StatusInsufficientStorage)
+		return
+	}
+	if !s.startPut(org) {
+		http.Error(w, "too many uploads in flight", http.StatusTooManyRequests)
+		return
+	}
+	defer s.endPut(org)
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		http.Error(w, "mkdir", http.StatusInternalServerError)
+		return
+	}
+	// Write to a uniquely named temp sibling then rename, so a half-uploaded
+	// archive is never visible to a concurrent download and two uploads of the
+	// same key (a daemon retry racing its first attempt) never share a file.
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
+		http.Error(w, "create", http.StatusInternalServerError)
+		return
+	}
+	tmp := f.Name()
+	body := &quotaReader{r: http.MaxBytesReader(w, r.Body, maxUploadBytes), s: s, org: org}
+	// fail drops the temp file and refunds what the upload was charged.
+	fail := func(msg string, code int) {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		s.addUsage(org, -body.charged)
+		http.Error(w, msg, code)
+	}
+	if _, err := io.Copy(f, body); err != nil {
+		var tooBig *http.MaxBytesError
+		switch {
+		case errors.As(err, &tooBig):
+			fail("archive too large", http.StatusRequestEntityTooLarge)
+		case errors.Is(err, errOverQuota):
+			fail("storage quota exceeded", http.StatusInsufficientStorage)
+		default:
+			fail("write", http.StatusInternalServerError)
+		}
+		return
+	}
+	if err := f.Close(); err != nil {
+		fail("close", http.StatusInternalServerError)
+		return
+	}
+	if isChunkKey(key) {
+		// A chunk is overwritten: a retried chunk is longer than the first
+		// attempt, and the daemon advances by the length it last sent.
+		if err := s.replace(org, tmp, path); err != nil {
+			fail("rename", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	// An archive is final: the first complete upload wins, so the holder of
+	// a long-lived PUT URL can't rewrite a finished run's log. A repeat (the
+	// daemon retrying an upload that landed) still succeeds.
+	err = os.Link(tmp, path)
+	_ = os.Remove(tmp)
+	switch {
+	case errors.Is(err, os.ErrExist):
+		s.addUsage(org, -body.charged)
+		w.WriteHeader(http.StatusNoContent)
+	case err != nil:
+		s.addUsage(org, -body.charged)
+		http.Error(w, "link", http.StatusInternalServerError)
+	default:
+		w.WriteHeader(http.StatusOK)
+	}
+}
+

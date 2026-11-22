@@ -121,3 +121,72 @@ func TestLogRangeHappyPath_ReturnsLines(t *testing.T) {
 	}
 }
 
+func TestLogRangeNegativeFromLineTail(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "logs.read")
+	h.seedLogRun()
+	res := do(t, c, http.MethodGet,
+		h.srv.URL+"/api/v1/orgs/org-1/runners/r/runs/exe-1/logs?fromLine=-1000", "", nil)
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", res.StatusCode)
+	}
+	if len(h.replay.inputs) != 1 {
+		t.Fatalf("replays=%d, want 1", len(h.replay.inputs))
+	}
+	if h.replay.inputs[0].FromLine != -1000 {
+		t.Errorf("fromLine=%d, want -1000", h.replay.inputs[0].FromLine)
+	}
+	// Absent limit defaults to the cap.
+	if h.replay.inputs[0].Limit != 5000 {
+		t.Errorf("limit=%d, want 5000", h.replay.inputs[0].Limit)
+	}
+}
+
+func TestLogRangeEmptyPage_LinesIsArray(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "logs.read")
+	h.seedLogRun()
+	res := do(t, c, http.MethodGet,
+		h.srv.URL+"/api/v1/orgs/org-1/runners/r/runs/exe-1/logs", "", nil)
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", res.StatusCode)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.NewDecoder(res.Body).Decode(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if string(raw["lines"]) != "[]" {
+		t.Errorf("lines = %s, want []", raw["lines"])
+	}
+}
+
+func TestLogRangeNoReplyReturns504(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "logs.read")
+	h.seedLogRun()
+	h.replay.err = logreplay.ErrNoReply
+	res := do(t, c, http.MethodGet,
+		h.srv.URL+"/api/v1/orgs/org-1/runners/r/runs/exe-1/logs", "", nil)
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusGatewayTimeout {
+		t.Fatalf("status = %d, want 504", res.StatusCode)
+	}
+}
+
+func TestLogRangeOversizedLimitClamped(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "logs.read")
+	h.seedLogRun()
+	res := do(t, c, http.MethodGet,
+		h.srv.URL+"/api/v1/orgs/org-1/runners/r/runs/exe-1/logs?limit=999999", "", nil)
+	defer res.Body.Close()
+	// huma rejects limit > maximum via schema validation.
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422", res.StatusCode)
+	}
+	if len(h.replay.inputs) != 0 {
+		t.Errorf("expected no replay on validation error, got %d", len(h.replay.inputs))
+	}
+}
