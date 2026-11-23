@@ -1,0 +1,145 @@
+package notifyx
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net"
+	"net/mail"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/config"
+)
+
+// A relay that accepts the connection but never greets must fail the send,
+// not hang it: SendMail backs request handlers (org invites) with no deadline.
+func TestSendMailTimesOutOnSilentRelay(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			t.Cleanup(func() { _ = c.Close() })
+		}
+	}()
+
+	old := smtpDialTimeout
+	smtpDialTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { smtpDialTimeout = old })
+
+	port := ln.Addr().(*net.TCPAddr).Port
+	done := make(chan error, 1)
+	go func() {
+		done <- SendMail("127.0.0.1", port, "none", "", "", "a@example.com", []string{"b@example.com"}, "s", "b", "")
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("SendMail to a silent relay succeeded, want a timeout error")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("SendMail hung on a silent relay")
+	}
+}
+
+func TestBuildEmailHTMLIsMultipartAlternative(t *testing.T) {
+	raw := buildEmail("a@example.com", []string{"b@example.com"}, "s", "plain body", "<p>rich body</p>")
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mediaType, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil || mediaType != "multipart/alternative" {
+		t.Fatalf("Content-Type = %q, err %v", msg.Header.Get("Content-Type"), err)
+	}
+	mr := multipart.NewReader(msg.Body, params["boundary"])
+	var got []string
+	for {
+		p, err := mr.NextPart() // decodes quoted-printable
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(p)
+		got = append(got, p.Header.Get("Content-Type")+"|"+string(b))
+	}
+	want := []string{"text/plain; charset=UTF-8|plain body", "text/html; charset=UTF-8|<p>rich body</p>"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("parts = %q, want %q", got, want)
+	}
+}
+
+// fakeSMTPNoStartTLS accepts a connection, greets, answers EHLO without
+// advertising STARTTLS, and lets the client fail at its own check. It never
+// receives a message because the send is rejected first.
+func fakeSMTPNoStartTLS(t *testing.T) (addr string, port int) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		_, _ = c.Write([]byte("220 test ESMTP\r\n"))
+		buf := make([]byte, 1024)
+		for {
+			n, err := c.Read(buf)
+			if err != nil {
+				return
+			}
+			line := strings.ToUpper(string(buf[:n]))
+			switch {
+			case strings.HasPrefix(line, "EHLO"):
+				_, _ = c.Write([]byte("250-test\r\n250 HELP\r\n"))
+			case strings.HasPrefix(line, "QUIT"):
+				_, _ = c.Write([]byte("221 bye\r\n"))
+				return
+			default:
+				_, _ = c.Write([]byte("500 unexpected\r\n"))
+			}
+		}
+	}()
+	port = ln.Addr().(*net.TCPAddr).Port
+	return ln.Addr().String(), port
+}
+
+func TestSendMailRequiresStartTLS(t *testing.T) {
+	addr, _ := fakeSMTPNoStartTLS(t)
+	err := sendMail(&net.Dialer{Timeout: time.Second}, addr, "smtp.example.com", "starttls", nil, "a@example.com", []string{"b@example.com"}, []byte("Subject: s\r\n\r\nb"))
+	if err == nil || !strings.Contains(err.Error(), "STARTTLS") {
+		t.Fatalf("err = %v, want a STARTTLS refusal", err)
+	}
+}
+
+func TestLoopbackRelay(t *testing.T) {
+	for _, host := range []string{"localhost", "127.0.0.1", "::1", "LOCALHOST"} {
+		if !loopbackRelay(host) {
+			t.Errorf("%q should be loopback", host)
+		}
+	}
+	for _, host := range []string{"mail.example.com", "10.0.0.1", "192.0.2.1"} {
+		if loopbackRelay(host) {
+			t.Errorf("%q should not be loopback", host)
+		}
+	}
+}
+

@@ -106,6 +106,46 @@
     </a>
 {/snippet}
 
+<!-- A streak of successes of one task, as one row that opens in place. -->
+{#snippet foldRow(head: RunRow, rest: RunRow[])}
+    {@const t = trigger(head)}
+    {@const expanded = open.has(head.id)}
+    <button
+        type="button"
+        onclick={() => toggle(head.id)}
+        aria-expanded={expanded}
+        class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-sunken/60"
+    >
+        <StatusDot size="md" tone="success" />
+        <div class="min-w-0 flex-1">
+            <p class="flex min-w-0 items-center gap-1.5 text-sm font-medium text-on-surface">
+                <TaskRef runnerId={head.runnerId} name={head.name} />
+                <span class="shrink-0 font-normal text-on-surface-faint tabular-nums"
+                    >{head.number}</span
+                >
+                <ChevronRight
+                    size={14}
+                    class="shrink-0 text-on-surface-faint transition-transform {expanded
+                        ? 'rotate-90'
+                        : ''}"
+                />
+            </p>
+            <p class="flex min-w-0 items-center gap-1.5 text-xs text-on-surface-muted">
+                {#if t}<t.icon size={12} class="shrink-0" />{/if}
+                <span class="truncate">{t?.label ?? head.trigger}</span>
+                <span class="text-on-surface-faint" aria-hidden="true">·</span>
+                <span class="truncate">all succeeded</span>
+            </p>
+        </div>
+        <div class="shrink-0 text-right tabular-nums">
+            <p class="font-mono text-sm text-on-surface">×{rest.length + 1}</p>
+            <p class="text-xs text-on-surface-faint" title={head.startedAt.toLocaleString()}>
+                {relShort(head.startedAt)}
+            </p>
+        </div>
+    </button>
+{/snippet}
+
 <section
     class={[
         "flex flex-col overflow-hidden rounded-md border border-outline bg-surface-raised",

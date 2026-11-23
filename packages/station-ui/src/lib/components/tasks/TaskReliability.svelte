@@ -29,6 +29,15 @@
         kind?: TaskKind;
     } = $props();
 
+    // Task-only: a task run is retried as a new run, never "restarted"
+    // (services restart, see the Restart Backoff section). Both retrying
+    // policies stop after maxRetries, so the cap is part of the copy.
+    const retryCap = $derived(
+        maxRetries && maxRetries > 0
+            ? `up to ${maxRetries} ${maxRetries === 1 ? "retry" : "retries"}`
+            : "once max retries is set",
+    );
+
     const restartPolicies = $derived([
         {
             value: "never",
