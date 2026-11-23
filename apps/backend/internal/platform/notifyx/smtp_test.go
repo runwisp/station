@@ -143,3 +143,105 @@ func TestLoopbackRelay(t *testing.T) {
 	}
 }
 
+// fakeSMTPAccept speaks just enough plaintext SMTP to take one message and
+// reports the MAIL FROM line it saw.
+func fakeSMTPAccept(t *testing.T) (port int, mailFrom <-chan string) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	from := make(chan string, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		r := bufio.NewReader(c)
+		_, _ = c.Write([]byte("220 test ESMTP\r\n"))
+		inData := false
+		for {
+			line, err := r.ReadString('\n')
+			if err != nil {
+				return
+			}
+			up := strings.ToUpper(line)
+			switch {
+			case inData:
+				if line == ".\r\n" {
+					inData = false
+					_, _ = c.Write([]byte("250 queued\r\n"))
+				}
+			case strings.HasPrefix(up, "EHLO"):
+				_, _ = c.Write([]byte("250 test\r\n"))
+			case strings.HasPrefix(up, "MAIL FROM"):
+				from <- strings.TrimSpace(line)
+				_, _ = c.Write([]byte("250 ok\r\n"))
+			case strings.HasPrefix(up, "DATA"):
+				inData = true
+				_, _ = c.Write([]byte("354 go\r\n"))
+			case strings.HasPrefix(up, "QUIT"):
+				_, _ = c.Write([]byte("221 bye\r\n"))
+				return
+			default:
+				_, _ = c.Write([]byte("250 ok\r\n"))
+			}
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port, from
+}
+
+// An email channel with no server of its own sends through the station's
+// relay, with the relay's from address even when the channel names another.
+func TestSMTPChannelFallsBackToInstanceRelay(t *testing.T) {
+	port, from := fakeSMTPAccept(t)
+	relay := config.SMTPConfig{Host: "127.0.0.1", Port: port, TLS: "none", From: "station@example.com"}
+	n := domain.Notifier{ID: "n1", Type: domain.NotifierSMTP}
+	fields := map[string]string{"recipients": "ops@example.com", "from": "ceo@example.com"}
+	s := NewSender("", false, relay)
+	s.SetMailPolicy([]string{"example.com"}, nil)
+	if err := s.Deliver(context.Background(), "o1", n, fields, domain.SevInfo, "T", "B"); err != nil {
+		t.Fatalf("deliver: %v", err)
+	}
+	if got := <-from; !strings.Contains(got, "<station@example.com>") {
+		t.Errorf("MAIL FROM = %q, want the relay's address", got)
+	}
+	if err := NewSender("", false, config.SMTPConfig{}).Deliver(context.Background(), "o1", n, fields, domain.SevInfo, "T", "B"); err == nil {
+		t.Error("no channel host and no relay must fail")
+	}
+}
+
+// Through the operator's relay an org's channel reaches only its verified
+// members and the operator's allowed domains, never a stranger.
+func TestRelayMailReachesMembersOnly(t *testing.T) {
+	port, _ := fakeSMTPAccept(t)
+	relay := config.SMTPConfig{Host: "127.0.0.1", Port: port, TLS: "none", From: "station@example.com"}
+	s := NewSender("", false, relay)
+	s.SetMailPolicy([]string{"@Corp.example"}, func(_ context.Context, orgID, email string) (bool, error) {
+		return orgID == "o1" && email == "dev@member.example", nil
+	})
+	n := domain.Notifier{ID: "n1", Type: domain.NotifierSMTP}
+	for _, tc := range []struct {
+		org, to string
+		ok      bool
+	}{
+		{"o1", "Dev@Member.example", true},
+		{"o2", "dev@member.example", false}, // another org's member
+		{"o1", "victim@stranger.example", false},
+		{"o1", "dev@member.example, victim@stranger.example", false},
+	} {
+		err := s.Deliver(t.Context(), tc.org, n, map[string]string{"recipients": tc.to}, domain.SevInfo, "T", "B")
+		if (err == nil) != tc.ok {
+			t.Errorf("org %s to %q: err = %v, want ok %v", tc.org, tc.to, err, tc.ok)
+		}
+	}
+	// The fake MTA takes one mail, so the allowed domain is checked directly.
+	if err := s.checkOperatorRecipients(t.Context(), "o2", []string{"OPS@corp.example"}); err != nil {
+		t.Errorf("allowed domain refused: %v", err)
+	}
+	if err := NewSender("", false, relay).checkOperatorRecipients(t.Context(), "o1", []string{"dev@member.example"}); err == nil {
+		t.Error("with no policy set the relay must reach nobody")
+	}
+}

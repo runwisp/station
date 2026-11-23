@@ -243,3 +243,132 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
     },
 ];
 
+export function channelSpec(type: string): ChannelSpec | undefined {
+    return CHANNEL_SPECS.find((s) => s.type === type);
+}
+
+export function channelLabel(type: string): string {
+    return channelSpec(type)?.label ?? type;
+}
+
+// --- event kinds + severities (route predicates) --------------------------
+
+// phrase completes "When …" in a routing rule's summary.
+export const NOTIFICATION_KINDS: { value: string; label: string; phrase: string }[] = [
+    { value: "run.succeeded", label: "Run succeeded", phrase: "a run succeeds" },
+    { value: "run.failed", label: "Run failed", phrase: "a run fails" },
+    { value: "run.timeout", label: "Run timed out", phrase: "a run times out" },
+    { value: "run.crashed", label: "Run crashed", phrase: "a run crashes" },
+    { value: "run.stopped", label: "Run stopped", phrase: "a run is stopped" },
+    { value: "run.started", label: "Run started", phrase: "a run starts" },
+    {
+        value: "run.missed",
+        label: "Run missed (runner never came online)",
+        phrase: "a run is missed",
+    },
+    {
+        value: "run.queue_full",
+        label: "Run skipped (queue full)",
+        phrase: "a run is skipped (queue full)",
+    },
+    { value: "service.fatal", label: "Service failed (fatal)", phrase: "a service fails" },
+    { value: "service.degraded", label: "Service degraded", phrase: "a service degrades" },
+    { value: "runner.offline", label: "Runner offline", phrase: "a runner goes offline" },
+    { value: "runner.online", label: "Runner back online", phrase: "a runner comes back online" },
+    {
+        value: "runner.token_expiring",
+        label: "Runner token expiring",
+        phrase: "a runner's token is about to expire",
+    },
+];
+
+// System kinds are raised by the backend (never user-routable, so kept out of
+// NOTIFICATION_KINDS) but still surface in the inbox and want a friendly label.
+const SYSTEM_KIND_LABELS: Record<string, string> = {
+    "notification.delivery_failed": "Delivery failed",
+};
+
+export function kindLabel(kind: string): string {
+    return (
+        NOTIFICATION_KINDS.find((k) => k.value === kind)?.label ?? SYSTEM_KIND_LABELS[kind] ?? kind
+    );
+}
+
+export function kindPhrase(kind: string): string {
+    return (
+        NOTIFICATION_KINDS.find((k) => k.value === kind)?.phrase ?? kindLabel(kind).toLowerCase()
+    );
+}
+
+export const SEVERITIES: { value: "" | "info" | "warn" | "error"; label: string }[] = [
+    { value: "", label: "Any severity" },
+    { value: "info", label: "Info and above" },
+    { value: "warn", label: "Warning and above" },
+    { value: "error", label: "Error only" },
+];
+
+// --- API wrappers ----------------------------------------------------------
+
+export interface NotifierInput {
+    type: NotifierType;
+    displayName: string;
+    enabled: boolean;
+    config: Record<string, string>;
+    secrets: Record<string, string>;
+}
+
+/** Which page of a cursor-paged list to read. */
+export interface PageQuery {
+    limit?: number;
+    after?: string;
+}
+
+/** One page of the org's channels, in id order. */
+export async function listNotifiers(orgId: string, query: PageQuery = {}) {
+    return unwrap(
+        await apiClient.GET("/api/v1/orgs/{orgId}/notifiers", {
+            params: { path: { orgId }, query },
+        }),
+    );
+}
+
+export async function createNotifier(orgId: string, input: NotifierInput): Promise<NotifierDTO> {
+    return unwrap(
+        await apiClient.POST("/api/v1/orgs/{orgId}/notifiers", {
+            params: { path: { orgId } },
+            body: input,
+        }),
+    ).notifier;
+}
+
+export async function updateNotifier(
+    orgId: string,
+    notifierId: string,
+    input: NotifierInput,
+): Promise<void> {
+    unwrap(
+        await apiClient.PATCH("/api/v1/orgs/{orgId}/notifiers/{notifierId}", {
+            params: { path: { orgId, notifierId } },
+            body: input,
+        }),
+    );
+}
+
+export async function deleteNotifier(orgId: string, notifierId: string): Promise<void> {
+    unwrapVoid(
+        await apiClient.DELETE("/api/v1/orgs/{orgId}/notifiers/{notifierId}", {
+            params: { path: { orgId, notifierId } },
+        }),
+    );
+}
+
+// testNotifier sends a test message through a channel now; throws with the
+// channel's own error when delivery fails.
+export async function testNotifier(orgId: string, notifierId: string): Promise<void> {
+    unwrapVoid(
+        await apiClient.POST("/api/v1/orgs/{orgId}/notifiers/{notifierId}/test", {
+            params: { path: { orgId, notifierId } },
+        }),
+    );
+}
+

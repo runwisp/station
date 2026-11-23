@@ -250,3 +250,75 @@
             {/each}
         {/if}
 
+        {#if type === "webhook"}
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-medium text-on-surface">Custom headers</span>
+                    <button
+                        type="button"
+                        class="flex items-center gap-1 text-xs text-on-surface-muted hover:text-on-surface"
+                        onclick={addHeader}
+                    >
+                        <Plus size={13} /> Add header
+                    </button>
+                </div>
+                <p class="text-xs text-on-surface-muted">
+                    Sent with every request. Values are stored encrypted and never shown again.
+                </p>
+                {#each headers as header, i (i)}
+                    <div class="flex items-center gap-2">
+                        <label for="header-name-{i}" class="sr-only">Header {i + 1} name</label>
+                        <Input
+                            id="header-name-{i}"
+                            bind:value={header.name}
+                            placeholder="Header-Name"
+                            disabled={header.stored}
+                            class="flex-1"
+                        />
+                        <label for="header-value-{i}" class="sr-only">Header {i + 1} value</label>
+                        <Input
+                            id="header-value-{i}"
+                            bind:value={header.value}
+                            placeholder={header.stored ? "unchanged" : "value"}
+                            class="flex-1"
+                        />
+                        <button
+                            type="button"
+                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-on-surface-faint hover:bg-danger-soft hover:text-danger-soft-text"
+                            onclick={() => removeHeader(i)}
+                            aria-label="Remove header"
+                        >
+                            <Trash size={15} />
+                        </button>
+                    </div>
+                {/each}
+            </div>
+        {/if}
+
+        <Checkbox bind:checked={enabled} label="Enabled" />
+    </form>
+
+    {#snippet footer()}
+        <div class="flex justify-end gap-2">
+            {#if notifier && notifier.type !== "inapp"}
+                <Button
+                    type="button"
+                    variant="ghost"
+                    class="mr-auto"
+                    title="Sends with the saved settings"
+                    onclick={() => notifier && sendTest(notifier)}
+                    disabled={testing || saving}>{testing ? "Sending…" : "Send test"}</Button
+                >
+            {/if}
+            <Button
+                type="button"
+                variant="secondary"
+                onclick={() => (open = false)}
+                disabled={saving}>Cancel</Button
+            >
+            <Button type="submit" form="notifier-form" variant="primary" disabled={saving}>
+                {saving ? "Saving…" : isEdit ? "Save changes" : "Create channel"}
+            </Button>
+        </div>
+    {/snippet}
+</Modal>

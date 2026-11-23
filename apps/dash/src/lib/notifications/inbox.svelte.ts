@@ -123,3 +123,79 @@ class InboxStore {
         }
     }
 
+    async markRead(id: string) {
+        const orgId = this.#orgId;
+        if (!orgId) return;
+        // Optimistic: flip locally, then reconcile the count from the server.
+        const item = this.recent.find((n) => n.id === id);
+        if (item && !item.readAt) {
+            item.readAt = new Date().toISOString();
+            this.recent = [...this.recent];
+            this.unreadCount = Math.max(0, this.unreadCount - 1);
+        }
+        try {
+            await markNotificationRead(orgId, id);
+            this.unreadCount = await fetchUnreadCount(orgId);
+        } catch (err) {
+            console.error("inbox: mark read failed", err);
+        }
+    }
+
+    async markAllRead() {
+        const orgId = this.#orgId;
+        if (!orgId) return;
+        const now = new Date().toISOString();
+        this.recent = this.recent.map((n) => (n.readAt ? n : { ...n, readAt: now }));
+        this.unreadCount = 0;
+        try {
+            await markAllNotificationsRead(orgId);
+        } catch (err) {
+            console.error("inbox: mark all read failed", err);
+            void this.refresh();
+        }
+    }
+
+    #connect() {
+        const orgId = this.#orgId;
+        if (!orgId) return;
+        const url = `/api/v1/orgs/${encodeURIComponent(orgId)}/notifications/stream`;
+        const es = new EventSource(url, { withCredentials: true });
+        this.#es = es;
+
+        es.onopen = () => {
+            this.#retry = 0;
+            this.connected = true;
+        };
+
+        es.onmessage = (ev) => {
+            let frame: InboxFrame;
+            try {
+                frame = JSON.parse(ev.data) as InboxFrame;
+            } catch (err) {
+                console.error("inbox: invalid frame", err);
+                return;
+            }
+            this.unreadCount = frame.unreadCount;
+            const incoming = frameToNotification(frame);
+            // Coalesced repeats reuse the same id: replace in place and float
+            // to the top; otherwise prepend.
+            const rest = this.recent.filter((n) => n.id !== incoming.id);
+            this.recent = [incoming, ...rest].slice(0, RECENT_LIMIT);
+        };
+
+        es.onerror = () => {
+            es.close();
+            this.#es = null;
+            this.connected = false;
+            if (!this.#orgId) return;
+            const delay = Math.min(SSE_RETRY_BASE_MS * 2 ** this.#retry, SSE_RETRY_MAX_MS);
+            this.#retry++;
+            this.#retryTimer = setTimeout(() => {
+                this.#retryTimer = null;
+                if (this.#orgId) this.#connect();
+            }, delay);
+        };
+    }
+}
+
+export const inbox = new InboxStore();
