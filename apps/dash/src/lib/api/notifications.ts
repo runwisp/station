@@ -372,3 +372,101 @@ export async function testNotifier(orgId: string, notifierId: string): Promise<v
     );
 }
 
+export interface RouteInput {
+    enabled: boolean;
+    kinds: string[];
+    minSeverity: "" | "info" | "warn" | "error";
+    taskGlob: string;
+    notifierIds: string[];
+}
+
+/** One page of the org's routing rules, in id (creation) order. */
+export async function listRoutes(orgId: string, query: PageQuery = {}) {
+    return unwrap(
+        await apiClient.GET("/api/v1/orgs/{orgId}/notification-routes", {
+            params: { path: { orgId }, query },
+        }),
+    );
+}
+
+export async function createRoute(orgId: string, input: RouteInput): Promise<void> {
+    unwrap(
+        await apiClient.POST("/api/v1/orgs/{orgId}/notification-routes", {
+            params: { path: { orgId } },
+            body: input,
+        }),
+    );
+}
+
+export async function updateRoute(
+    orgId: string,
+    routeId: string,
+    input: RouteInput,
+): Promise<void> {
+    unwrap(
+        await apiClient.PATCH("/api/v1/orgs/{orgId}/notification-routes/{routeId}", {
+            params: { path: { orgId, routeId } },
+            body: input,
+        }),
+    );
+}
+
+export async function deleteRoute(orgId: string, routeId: string): Promise<void> {
+    unwrapVoid(
+        await apiClient.DELETE("/api/v1/orgs/{orgId}/notification-routes/{routeId}", {
+            params: { path: { orgId, routeId } },
+        }),
+    );
+}
+
+export interface InboxPage {
+    notifications: NotificationDTO[];
+    unreadCount: number;
+    nextCursor: string;
+}
+
+export async function listInbox(orgId: string, after?: string): Promise<InboxPage> {
+    const res = unwrap(
+        await apiClient.GET("/api/v1/orgs/{orgId}/notifications", {
+            params: { path: { orgId }, query: after ? { after } : {} },
+        }),
+    );
+    return {
+        notifications: res.notifications ?? [],
+        unreadCount: res.unreadCount,
+        nextCursor: res.nextCursor,
+    };
+}
+
+export async function fetchUnreadCount(orgId: string): Promise<number> {
+    const res = unwrap(
+        await apiClient.GET("/api/v1/orgs/{orgId}/notifications/unread-count", {
+            params: { path: { orgId } },
+        }),
+    );
+    return res.unreadCount;
+}
+
+export async function markNotificationRead(orgId: string, notificationId: string): Promise<void> {
+    unwrapVoid(
+        await apiClient.POST("/api/v1/orgs/{orgId}/notifications/{notificationId}/read", {
+            params: { path: { orgId, notificationId } },
+        }),
+    );
+}
+
+export async function markNotificationUnread(orgId: string, notificationId: string): Promise<void> {
+    unwrapVoid(
+        await apiClient.POST("/api/v1/orgs/{orgId}/notifications/{notificationId}/unread", {
+            params: { path: { orgId, notificationId } },
+        }),
+    );
+}
+
+export async function markAllNotificationsRead(orgId: string): Promise<void> {
+    unwrapVoid(
+        await apiClient.POST("/api/v1/orgs/{orgId}/notifications/read-all", {
+            params: { path: { orgId } },
+        }),
+    );
+}

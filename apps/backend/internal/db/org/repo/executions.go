@@ -30,6 +30,27 @@ func (r *Repo) CountActiveByConnection(ctx context.Context, runnerID string) (ma
 	return out, nil
 }
 
+// RunTasks returns the task and runner of each of runIDs that exists and is
+// not soft-deleted, keyed by run id.
+func (r *Repo) RunTasks(ctx context.Context, runIDs []string) (map[string]domain.RunTask, error) {
+	out := make(map[string]domain.RunTask, len(runIDs))
+	if len(runIDs) == 0 {
+		return out, nil
+	}
+	idsJSON, err := json.Marshal(runIDs)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.q.ListRunTasksByIDs(ctx, orgsqlc.ListRunTasksByIDsParams{OrgID: r.orgID, IdsJson: string(idsJSON)})
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID] = domain.RunTask{TaskID: row.TaskID, TaskName: row.TaskName, RunnerID: row.RunnerID}
+	}
+	return out, nil
+}
+
 // LatestExecByTask returns the newest execution of each of taskIDs, keyed by
 // task id.
 // Tasks with no non-deleted execution are absent from the map. Feeds the
