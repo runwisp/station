@@ -100,3 +100,76 @@ func TestInboxMarkReadUnreadAndAll(t *testing.T) {
 		repo.notifications[id] = domain.Notification{ID: id}
 	}
 
+	if err := svc.MarkRead(ctx, "o", "u", nil, "a"); err != nil {
+		t.Fatalf("MarkRead: %v", err)
+	}
+	if n, _ := svc.UnreadCount(ctx, "o", "u", nil); n != 1 {
+		t.Fatalf("unread after read = %d, want 1", n)
+	}
+	// Marking an already-read row read again just refreshes it.
+	if err := svc.MarkRead(ctx, "o", "u", nil, "a"); err != nil {
+		t.Fatalf("re-read: %v", err)
+	}
+	if err := svc.MarkUnread(ctx, "o", "u", nil, "a"); err != nil {
+		t.Fatalf("MarkUnread: %v", err)
+	}
+	if n, _ := svc.UnreadCount(ctx, "o", "u", nil); n != 2 {
+		t.Fatalf("unread after unread = %d, want 2", n)
+	}
+	if err := svc.MarkAllRead(ctx, "o", "u", nil); err != nil {
+		t.Fatalf("MarkAllRead: %v", err)
+	}
+	if n, _ := svc.UnreadCount(ctx, "o", "u", nil); n != 0 {
+		t.Fatalf("unread after mark-all = %d, want 0", n)
+	}
+	if err := svc.MarkRead(ctx, "o", "u", nil, "missing"); !errors.Is(err, ErrNotificationNotFound) {
+		t.Fatalf("missing read err = %v, want ErrNotificationNotFound", err)
+	}
+}
+
+func TestTestNotifierUnsealsAndReportsFailure(t *testing.T) {
+	ctx := context.Background()
+	base := newService(t, newFakeRepo())
+	d := &recordingDeliverer{}
+	svc := New(base.repos, base.box, d, nil)
+	n, err := svc.CreateNotifier(ctx, CreateNotifierInput{
+		OrgID: "org1", Type: "slack", Enabled: true,
+		Fields: map[string]string{"webhook_url": "https://hooks.slack.com/services/x"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.TestNotifier(ctx, "org1", n.ID); err != nil {
+		t.Fatalf("TestNotifier: %v", err)
+	}
+	if d.got["webhook_url"] != "https://hooks.slack.com/services/x" {
+		t.Fatalf("deliverer got fields %v, want the unsealed webhook_url", d.got)
+	}
+	d.err = errors.New("status 404")
+	if err := svc.TestNotifier(ctx, "org1", n.ID); !errors.Is(err, ErrTestFailed) {
+		t.Fatalf("failed send: err = %v, want ErrTestFailed", err)
+	}
+}
+
+// Test sends are capped per org.
+func TestTestNotifierLimitedPerOrg(t *testing.T) {
+	ctx := context.Background()
+	base := newService(t, newFakeRepo())
+	svc := New(base.repos, base.box, &recordingDeliverer{}, nil)
+	svc.SetTestLimiter(memstate.NewRateLimiter(nil))
+	n, err := svc.CreateNotifier(ctx, CreateNotifierInput{
+		OrgID: "org1", Type: "slack", Enabled: true,
+		Fields: map[string]string{"webhook_url": "https://hooks.slack.com/services/x"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range maxTests {
+		if err := svc.TestNotifier(ctx, "org1", n.ID); err != nil {
+			t.Fatalf("test %d: %v", i+1, err)
+		}
+	}
+	if err := svc.TestNotifier(ctx, "org1", n.ID); !errors.Is(err, ErrTestLimited) {
+		t.Fatalf("past the cap: err = %v, want ErrTestLimited", err)
+	}
+}

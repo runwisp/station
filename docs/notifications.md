@@ -1,0 +1,101 @@
+# Notifications
+
+Station tells you when something needs attention: a run failed, a runner
+went offline, a service gave up. Each organization decides where those go
+under **Settings → Notification delivery**, in two parts:
+
+1. Channels are destinations: the in-app inbox, Slack, an email list.
+2. Routing rules decide which notifications reach which channels.
+
+A new organization starts with the in-app inbox and one rule that sends it
+failed, timed-out and crashed runs, offline runners, expiring runner tokens
+and service problems. Successful runs are left out on purpose.
+
+## What you can be notified about
+
+| Kind | Severity | When |
+| --- | --- | --- |
+| `run.failed` | error | A run exited with an error. |
+| `run.timeout` | warn | A run hit its timeout and was stopped. |
+| `run.crashed` | error | A run was lost: its daemon died or disconnected mid-run. |
+| `run.missed` | warn | A run never started: its runner stayed offline for about 25 days of retries. |
+| `run.queue_full` | warn | A run was skipped because the task's concurrency limit or queue was full. Once per episode, not once per skipped run. |
+| `run.stopped` | info | Someone stopped a run. |
+| `run.succeeded` | info | A run finished fine. |
+| `run.started` | info | A run started. Only sent to rules that pick it explicitly. |
+| `service.degraded` | warn | Some instances of a service are down. |
+| `service.fatal` | error | The daemon gave up restarting a service. |
+| `runner.offline` | error | A runner's last daemon disconnected and didn't come back within 30 seconds. Once per outage. |
+| `runner.online` | info | An offline runner is back. |
+| `runner.token_expiring` | warn | A runner token that daemons still use expires within 14 days. |
+
+When a channel keeps failing, Station also puts a "Notification delivery
+failed" entry in the inbox, so a broken Slack webhook doesn't fail silently.
+
+## Channels
+
+Channels are the in-app inbox (every organization has one), Slack, Discord,
+Telegram, ntfy (`https://ntfy.sh` unless you set your own server), Gotify,
+Pushover, webhooks and email. Email goes through SMTP, or through sendmail
+when the station sets `RUNWISP_NOTIFY_SENDMAIL_PATH`.
+
+**Send test** sends a test message right away, past every routing rule.
+
+Secrets (tokens, webhook URLs, passwords) are stored encrypted and never
+shown again. Changing a channel's destination asks for its secrets again, so
+nobody can point an existing token at their own server.
+
+### Webhook payload
+
+```http
+POST /your/endpoint
+Content-Type: application/json
+
+{"title": "web-01/backup failed", "body": "Exit code 1 ...\n\nView run: https://station.example.com/..."}
+```
+
+Any `2xx` is success. Requests aren't signed; put a shared secret in a custom
+header if the receiver needs to check the sender.
+
+ntfy and Gotify messages get a priority from the severity (errors high,
+warnings normal, the rest low).
+
+### Private addresses
+
+Channels can't reach `localhost`, private or link-local addresses by default,
+because any organization admin can type in a URL and the station would call
+it from inside your network. That covers webhooks, Slack, Discord, ntfy and
+Gotify. To use a LAN ntfy or Gotify, the station operator sets
+`RUNWISP_NOTIFY_ALLOW_PRIVATE=true`.
+
+### Email through the station
+
+An email channel without its own SMTP host sends through the station's mail
+settings ([Email](sign-in.md#email)), always from `RUNWISP_SMTP_FROM`. It only
+mails the verified addresses of the organization's members, plus domains the
+operator allows in `RUNWISP_NOTIFY_MAIL_DOMAINS`. A channel with its own SMTP
+server can mail anyone.
+
+## Routing rules
+
+A rule sends matching notifications to one or more channels. It matches on
+kind, minimum severity and a glob on the task name (`backup-*`, `*-nightly`,
+`db-?`). A rule with no kinds picked matches every kind except `run.started`.
+
+A notification that matches several rules reaches each channel once.
+Disabled rules and channels are skipped.
+
+## Repeats
+
+A task that fails every minute doesn't send 60 messages an hour. Within 5
+minutes, the first occurrence of a notification is delivered and then every
+10th repeat, and each message says how many times it happened. The inbox
+folds repeats into one entry with a counter.
+
+Delivery to a channel that's down is retried up to 5 times.
+
+## The inbox
+
+The bell in the top bar and the **Notifications** page show the
+organization's inbox. Read and unread is per person. Entries expire 90 days
+after they last happened.

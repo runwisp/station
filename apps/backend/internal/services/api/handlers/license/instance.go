@@ -187,3 +187,58 @@ func registerInstance(api huma.API, deps Deps) {
 		return out, nil
 	})
 
+	huma.Register(api, huma.Operation{
+		OperationID: "instance-users-list",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/instance/users",
+		Summary:     "List the installation's users",
+		Description: "One page of the users, by sign-up time. Only for the installation operator.",
+		Tags:        []string{"license"},
+	}, func(ctx context.Context, in *InstanceListInput) (*InstanceUsersOutput, error) {
+		if err := instanceGate(ctx, deps); err != nil {
+			return nil, err
+		}
+		var (
+			afterAt time.Time
+			afterID string
+		)
+		if in.After != "" {
+			var err error
+			if afterAt, afterID, err = pagecursor.DecodeAt(in.After, instanceUserSort); err != nil {
+				return nil, huma.Error400BadRequest("invalid cursor")
+			}
+		}
+		users, more, total, err := deps.Instance.Users(ctx, in.Q, afterAt, afterID, in.Limit)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("Couldn't list the users.", err)
+		}
+		out := &InstanceUsersOutput{}
+		out.Body.Users = make([]InstanceUserDTO, len(users))
+		for i, u := range users {
+			out.Body.Users[i] = InstanceUserDTO{
+				ID: u.ID, Email: u.Email, Name: u.Name, CreatedAt: u.CreatedAt,
+				LastActiveAt: u.LastActiveAt, Verified: u.EmailVerifiedAt != nil,
+			}
+		}
+		if more {
+			last := users[len(users)-1]
+			out.Body.NextCursor = pagecursor.EncodeAt(instanceUserSort, last.CreatedAt, last.ID)
+		}
+		if total != nil {
+			out.Body.SetTotal(*total)
+		}
+		return out, nil
+	})
+}
+
+// instanceGate admits only the installation operator, and answers 503 while
+// the overview isn't wired.
+func instanceGate(ctx context.Context, deps Deps) error {
+	if !isOperator(ctx, deps.Operator) {
+		return huma.Error403Forbidden("Only the installation operator can see this.")
+	}
+	if deps.Instance == nil {
+		return huma.Error503ServiceUnavailable("The instance overview isn't available.")
+	}
+	return nil
+}

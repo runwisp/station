@@ -58,6 +58,10 @@ func Validate(expr string) error {
 	return nil
 }
 
+// Evaluator computes fire times. It holds no state; one may be shared across
+// goroutines.
+type Evaluator struct{}
+
 // NewEvaluator returns an Evaluator.
 func NewEvaluator() *Evaluator { return &Evaluator{} }
 
