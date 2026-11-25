@@ -245,3 +245,159 @@ func (c *Consumer) handle(ctx context.Context, ev msg.NotificationRaisedEvent, r
 		OccurredAt:  msToTime(ev.OccurredAt),
 	}
 
+	var firstErr error
+	keep := func(err error) {
+		if err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	inappDone := false
+	var inappErr error
+	for _, id := range ids {
+		n, found := byID[id]
+		if !found || !n.Enabled {
+			continue
+		}
+		if n.Type == domain.NotifierInApp {
+			// Collapse multiple matched in-app notifiers: the inbox row is keyed
+			// by fingerprint, not notifier, so one write covers them all.
+			if !inappDone {
+				inappDone = true
+				inappErr = c.deliverInAppGuarded(ctx, repo, de)
+				keep(inappErr)
+			}
+			// A failed write is retried by redelivery, so only success is
+			// recorded.
+			if inappErr == nil {
+				c.recordDelivery(ctx, repo, n, nil)
+			}
+			continue
+		}
+		keep(c.deliverOutboundCoalesced(ctx, repo, n, de, redelivery, finalAttempt))
+	}
+	return firstErr
+}
+
+// deliverInAppGuarded writes the in-app inbox row unless this (execution, inapp)
+// sink was already served on a prior delivery: making a redelivery idempotent
+// (no double-counted occurrence). The marker is set only after a successful
+// write, so a failed write is retried on the next delivery.
+func (c *Consumer) deliverInAppGuarded(ctx context.Context, repo Repo, de deliveryEvent) error {
+	key := notifySentKey(de.OrgID, de.EventID, inAppSink)
+	served, err := c.wasSent(ctx, key)
+	if err != nil {
+		return err // transient store error: Nak and retry
+	}
+	if served {
+		return nil
+	}
+	if err := c.deliverInApp(ctx, repo, de); err != nil {
+		c.logger.Error("notifydelivery: in-app", "orgId", de.OrgID, "err", err)
+		return err
+	}
+	c.markSent(ctx, key)
+	return nil
+}
+
+// deliverOutboundCoalesced delivers one outbound notifier, guarded against
+// redelivery so a queued retry re-sends only the sinks that failed last
+// time, without re-advancing the coalescing counter.
+//
+//   - already-served (sent OR coalesce-suppressed on a prior delivery): skip.
+//   - first delivery: run the coalescing gate (count +1); deliver, or mark-served
+//     and stop when the gate suppresses this repeat.
+//   - redelivery of an unserved sink: force the send (the event was already
+//     counted on its first delivery: counting it again would spuriously advance the
+//     every-N gate and could wrongly suppress the retry).
+//
+// A transient channel-send error is returned so the caller Naks → redeliver; a
+// permanent config/secret error is logged and the sink marked served, so it
+// does not poison-loop the whole event through the queue. A permanent failure
+// (bad config, or a send that still fails on the final delivery attempt) also
+// raises a delivery-failed in-app row so the operator is not left in the dark.
+func (c *Consumer) deliverOutboundCoalesced(ctx context.Context, repo Repo, n domain.Notifier, de deliveryEvent, redelivery, finalAttempt bool) error {
+	if c.coalescer == nil || c.deliverer == nil {
+		return nil // outbound disabled (no coalescing store / sender wired)
+	}
+	sentKey := notifySentKey(de.OrgID, de.EventID, n.ID)
+	served, err := c.wasSent(ctx, sentKey)
+	if err != nil {
+		return err // transient store error: Nak and retry
+	}
+	if served {
+		return nil
+	}
+
+	count := 1 // rendered "repeated N times"; redelivery loses the exact count
+	if !redelivery {
+		decision, err := c.decideOutbound(ctx, de.OrgID, n.ID, de.fingerprint())
+		if err != nil {
+			return err
+		}
+		if !decision.deliver {
+			// Suppressed by coalescing: mark served so a later redelivery does
+			// not mistake a deliberately-dropped repeat for a failed send.
+			c.markSent(ctx, sentKey)
+			return nil
+		}
+		count = decision.count
+	}
+
+	fields, err := notifyx.Fields(n, c.box)
+	if err != nil {
+		// Permanent (bad config / sealed secret with no key): log, surface, and
+		// mark served: redelivery can never succeed, so do not Nak-loop it.
+		c.logger.Warn("notifydelivery: notifier config", "orgId", de.OrgID, "notifier", n.ID, "type", n.Type, "err", err)
+		c.surfaceDeliveryFailure(ctx, repo, n, de, err)
+		c.recordDelivery(ctx, repo, n, err)
+		c.markSent(ctx, sentKey)
+		return nil
+	}
+	m := de.render(count, c.dash.Get())
+	if err := c.deliverer.Deliver(ctx, de.OrgID, n, fields, de.Severity, m.Title, m.Body); err != nil {
+		c.logger.Warn("notifydelivery: outbound", "orgId", de.OrgID, "notifier", n.ID, "type", n.Type, "err", err)
+		if finalAttempt {
+			// Retries exhausted: this sink permanently failed. Surface it to the
+			// in-app inbox and mark served + Ack so the queue stops looping.
+			c.surfaceDeliveryFailure(ctx, repo, n, de, err)
+			c.recordDelivery(ctx, repo, n, err)
+			c.markSent(ctx, sentKey)
+			return nil
+		}
+		return err // transient: Nak and retry only this unserved sink
+	}
+	c.recordDelivery(ctx, repo, n, nil)
+	c.markSent(ctx, sentKey)
+	return nil
+}
+
+// recordDelivery stores a delivery's outcome on the notifier for the
+// dashboard. Best effort: a failure here must not resend the message.
+func (c *Consumer) recordDelivery(ctx context.Context, repo Repo, n domain.Notifier, deliveryErr error) {
+	if err := repo.RecordNotifierDelivery(ctx, n.ID, c.clock.Now(), deliveryErr); err != nil {
+		c.logger.Warn("notifydelivery: record delivery status", "notifier", n.ID, "err", err)
+	}
+}
+
+// wasSent reports whether a sink was already served for this event.
+func (c *Consumer) wasSent(ctx context.Context, key string) (bool, error) {
+	return c.sent.WasSent(ctx, key)
+}
+
+// markSent records a served sink, best-effort: a marker write failure only
+// risks a future duplicate (or a re-suppressed repeat), never a lost delivery,
+// so it must not Nak the message.
+func (c *Consumer) markSent(ctx context.Context, key string) {
+	if err := c.sent.MarkSent(ctx, key, c.sentTTL); err != nil {
+		c.logger.Warn("notifydelivery: mark sent", "key", key, "err", err)
+	}
+}
+
+// msToTime converts unix milliseconds to a UTC time; zero or negative is the
+// zero time.
+func msToTime(ms int64) time.Time {
+	if ms <= 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(ms).UTC()
+}

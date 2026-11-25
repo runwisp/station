@@ -131,3 +131,136 @@ func (s *Service) inForce() Key {
 	return community
 }
 
+// logExpired logs, once, that the lease in force has run out; reports
+// whether it has.
+func (s *Service) logExpired(now time.Time) bool {
+	k := s.inForce()
+	if !k.Expired(now) {
+		return false
+	}
+	if !s.expiredLogged {
+		s.expiredLogged = true
+		end := k.Expires
+		if k.LeaseUntil.Before(end) {
+			end = k.LeaseUntil
+		}
+		s.logger.Error("the license has run out, running as Community",
+			"licensee", k.Licensee, "expired", end.Format(time.DateOnly))
+	}
+	return true
+}
+
+// effective is the lease in force at now: Community once it ran out. Callers
+// hold mu.
+func (s *Service) effective(now time.Time) Key {
+	k := s.inForce()
+	if k.Expired(now) {
+		return community
+	}
+	return k
+}
+
+// Load restores the stored key and its lease, and the meter from the Store.
+// Call it once at boot.
+func (s *Service) Load(ctx context.Context) error {
+	s.mu.Lock()
+	err := s.loadLease(ctx)
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return s.evaluate(ctx)
+}
+
+// Run samples bootSample after boot, then at the top of every hour, until ctx
+// ends. Sampling on the clock hour rather than an hour after boot means a
+// station restarted more often than hourly still records its fleet.
+// The key's lease is renewed at boot and then checked on the same hourly
+// tick.
+func (s *Service) Run(ctx context.Context) error {
+	s.renewIfDue(ctx)
+	wait := bootSample
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-s.clock.After(wait):
+		}
+		if err := s.Sample(ctx); err != nil {
+			s.logger.Warn("licensing: sample", "err", err)
+		}
+		s.renewIfDue(ctx)
+		wait = untilNextHour(s.clock.Now())
+	}
+}
+
+func untilNextHour(now time.Time) time.Duration {
+	return now.Truncate(time.Hour).Add(time.Hour).Sub(now)
+}
+
+// Sample records the live machine count for the current hour and
+// re-evaluates the meter.
+func (s *Service) Sample(ctx context.Context) error {
+	now := s.clock.Now().UTC()
+	if err := s.store.RecordLicenseSample(ctx, now.Truncate(time.Hour), len(s.live.LiveMachines()), now.Add(-Window)); err != nil {
+		return err
+	}
+	return s.evaluate(ctx)
+}
+
+// evaluate recomputes the meter.
+func (s *Service) evaluate(ctx context.Context) error {
+	now := s.clock.Now().UTC()
+	samples, err := s.store.LicenseSamplesSince(ctx, now.Add(-Window))
+	if err != nil {
+		return err
+	}
+	users, err := s.store.CountUsers(ctx)
+	if err != nil {
+		return err
+	}
+	machines := percentile95(samples)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.logExpired(now)
+	s.machines, s.users = machines, int(users)
+	return nil
+}
+
+// percentile95 is the nearest-rank 95th percentile of the hourly samples over
+// Window. Hours without a sample count as zero, so missing samples only lower
+// it, and the 36 busiest hours of the month never count.
+func percentile95(samples []int) int {
+	n := max(windowHours, len(samples))
+	sorted := slices.Sorted(slices.Values(samples))
+	rank := (95*n + 99) / 100 // ceil(0.95n), 1-based
+	idx := rank - 1 - (n - len(sorted))
+	if idx < 0 {
+		return 0
+	}
+	return sorted[idx]
+}
+
+// Status reports the license and the meter as of the last evaluation.
+func (s *Service) Status() core.LicenseStatus {
+	now := s.clock.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := s.effective(now)
+	st := core.LicenseStatus{
+		Kind: key.Kind, Licensee: key.Licensee, Limit: key.Machines, Machines: s.machines,
+		Users:     s.users,
+		KeySource: s.source, Online: s.key != "", RenewedAt: s.renewedAt, RenewError: s.renewErr, InUseElsewhere: s.inUse,
+		Server: s.server,
+	}
+	if key.Kind != KindCommunity {
+		exp := key.Expires
+		st.ExpiresAt = &exp
+		st.EarlyAccessEndsAt = key.EarlyAccessUntil
+	}
+	if s.lease != nil {
+		until := s.lease.LeaseUntil
+		st.LeaseUntil = &until
+	}
+	return st
+}
