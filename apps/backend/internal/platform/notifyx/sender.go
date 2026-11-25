@@ -155,3 +155,145 @@ func (s *Sender) deliverWebhook(ctx context.Context, n domain.Notifier, fields m
 	return s.postJSON(ctx, target, map[string]any{"title": title, "body": body}, headers)
 }
 
+func (s *Sender) deliverTelegram(ctx context.Context, n domain.Notifier, fields map[string]string, title, body string) error {
+	token := fields["bot_token"]
+	chatID := fields["chat_id"]
+	if token == "" || chatID == "" {
+		return fmt.Errorf("telegram %s: missing bot_token or chat_id", n.ID)
+	}
+	form := url.Values{}
+	form.Set("chat_id", chatID)
+	pm := fields["parse_mode"]
+	form.Set("text", telegramText(pm, joinTitleBody(title, body)))
+	if pm != "" {
+		form.Set("parse_mode", pm)
+	}
+	endpoint := fmt.Sprintf("https://api.telegram.org/bot%s/sendMessage", token)
+	return s.postForm(ctx, endpoint, form)
+}
+
+// ntfyDefaultURL is the public ntfy server, used when the notifier sets no url.
+const ntfyDefaultURL = "https://ntfy.sh"
+
+// pushoverEndpoint is the Pushover messages API (a var so tests can point it
+// at a local sink).
+var pushoverEndpoint = "https://api.pushover.net/1/messages.json"
+
+// The push channels map severity onto their own priority scales, matching the
+// daemon's default templates: ntfy 4/3/2 (high/default/low), Gotify 8/5/2, and
+// Pushover 0/0/-1 (1 would bypass quiet hours; 2 needs retry/expire).
+var (
+	ntfyPriority     = map[domain.Severity]int{domain.SevError: 4, domain.SevWarn: 3}
+	gotifyPriority   = map[domain.Severity]int{domain.SevError: 8, domain.SevWarn: 5}
+	pushoverPriority = map[domain.Severity]int{domain.SevError: 0, domain.SevWarn: 0}
+)
+
+// priority looks sev up in scale, falling back to def for info/unknown.
+func priority(scale map[domain.Severity]int, sev domain.Severity, def int) int {
+	if p, ok := scale[sev]; ok {
+		return p
+	}
+	return def
+}
+
+func (s *Sender) deliverNtfy(ctx context.Context, n domain.Notifier, fields map[string]string, sev domain.Severity, title, body string) error {
+	topic := fields["topic"]
+	if topic == "" {
+		return fmt.Errorf("ntfy %s: missing topic", n.ID)
+	}
+	// JSON publishes go to the server root; the topic rides in the body.
+	base := strings.TrimRight(cmp.Or(fields["url"], ntfyDefaultURL), "/")
+	var headers http.Header
+	if tok := fields["token"]; tok != "" {
+		headers = http.Header{"Authorization": {"Bearer " + tok}}
+	}
+	return s.postJSON(ctx, base, map[string]any{
+		"topic": topic, "title": title, "message": body, "priority": priority(ntfyPriority, sev, 2),
+	}, headers)
+}
+
+func (s *Sender) deliverGotify(ctx context.Context, n domain.Notifier, fields map[string]string, sev domain.Severity, title, body string) error {
+	base, token := fields["url"], fields["token"]
+	if base == "" || token == "" {
+		return fmt.Errorf("gotify %s: missing url or token", n.ID)
+	}
+	return s.postJSON(ctx, strings.TrimRight(base, "/")+"/message", map[string]any{
+		"title": title, "message": body, "priority": priority(gotifyPriority, sev, 2),
+	}, http.Header{"X-Gotify-Key": {token}})
+}
+
+func (s *Sender) deliverPushover(ctx context.Context, n domain.Notifier, fields map[string]string, sev domain.Severity, title, body string) error {
+	token, user := fields["token"], fields["user"]
+	if token == "" || user == "" {
+		return fmt.Errorf("pushover %s: missing token or user", n.ID)
+	}
+	// Pushover rejects an empty message, which a bodyless event would send.
+	return s.postJSON(ctx, pushoverEndpoint, map[string]any{
+		"token": token, "user": user, "title": title, "message": cmp.Or(body, title),
+		"priority": priority(pushoverPriority, sev, -1),
+	}, nil)
+}
+
+// joinTitleBody renders the channel-agnostic message as a single text blob.
+func joinTitleBody(title, body string) string {
+	if body == "" {
+		return title
+	}
+	return title + "\n" + body
+}
+
+// postJSON POSTs a JSON body and treats any 2xx as success.
+func (s *Sender) postJSON(ctx context.Context, target string, payload any, headers http.Header) error {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(raw))
+	if err != nil {
+		return errBadURL
+	}
+	req.Header.Set("Content-Type", "application/json")
+	for k, vs := range headers {
+		for _, v := range vs {
+			req.Header.Set(k, v)
+		}
+	}
+	return s.do(req)
+}
+
+// postForm POSTs an application/x-www-form-urlencoded body.
+func (s *Sender) postForm(ctx context.Context, target string, form url.Values) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(form.Encode()))
+	if err != nil {
+		return errBadURL
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return s.do(req)
+}
+
+// errBadURL replaces the parse error for a channel URL: url.Parse quotes the
+// whole URL, and for Slack/Discord/webhook channels the URL is the secret.
+var errBadURL = errors.New("notifyx: the channel URL is not valid")
+
+// do sends req. Errors name only the scheme and host: the client's *url.Error
+// quotes the full URL, and the path or query carries the credential (the
+// Telegram bot token, the Slack/Discord webhook secret). These errors end up
+// in last_error, the inbox and the logs, so they must never hold it.
+func (s *Sender) do(req *http.Request) error {
+	resp, err := s.http.Do(req)
+	if err != nil {
+		var uerr *url.Error
+		if errors.As(err, &uerr) {
+			err = uerr.Err
+		}
+		return fmt.Errorf("POST to %s://%s failed: %w", req.URL.Scheme, req.URL.Host, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	// Drain so the connection can be reused. The body is never echoed into
+	// the error: a misbehaving endpoint could reflect the request back.
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("POST to %s://%s returned HTTP %d", req.URL.Scheme, req.URL.Host, resp.StatusCode)
+	}
+	return nil
+}

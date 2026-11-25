@@ -117,3 +117,135 @@ func sendMail(dialer *net.Dialer, addr, serverName, tlsMode string, auth smtp.Au
 	}
 	_ = conn.SetDeadline(time.Now().Add(smtpDialTimeout))
 
+	client, err := smtp.NewClient(conn, serverName)
+	if err != nil {
+		_ = conn.Close()
+		return fmt.Errorf("smtp client: %w", err)
+	}
+	defer func() { _ = client.Close() }()
+
+	if tlsMode == "starttls" {
+		if ok, _ := client.Extension("STARTTLS"); !ok {
+			// Do not silently downgrade: a relay that stops offering STARTTLS
+			// (a misconfiguration or an active attacker) must fail the send,
+			// not hand the message and any reset link over in plaintext. A
+			// loopback relay is exempt because there is no network to tap;
+			// anything else opts in with tls=none.
+			if !loopbackRelay(serverName) {
+				return errors.New("smtp starttls: relay does not offer STARTTLS")
+			}
+		} else if err := client.StartTLS(&tls.Config{ServerName: serverName, MinVersion: tls.VersionTLS12}); err != nil {
+			return fmt.Errorf("smtp starttls: %w", err)
+		}
+	}
+	if auth != nil {
+		if err := client.Auth(auth); err != nil {
+			return fmt.Errorf("smtp auth: %w", err)
+		}
+	}
+	if err := client.Mail(from); err != nil {
+		return fmt.Errorf("smtp mail: %w", err)
+	}
+	for _, rcpt := range to {
+		if err := client.Rcpt(rcpt); err != nil {
+			return fmt.Errorf("smtp rcpt %q: %w", rcpt, err)
+		}
+	}
+	w, err := client.Data()
+	if err != nil {
+		return fmt.Errorf("smtp data: %w", err)
+	}
+	if _, err := w.Write(msg); err != nil {
+		return fmt.Errorf("smtp write: %w", err)
+	}
+	if err := w.Close(); err != nil {
+		return fmt.Errorf("smtp close: %w", err)
+	}
+	return client.Quit()
+}
+
+// loopbackRelay reports a relay reached over the loopback interface, where
+// opportunistic plaintext cannot be observed by a network attacker. Everything
+// else must offer STARTTLS or be configured with tls=none.
+func loopbackRelay(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// rejectHeaderCRLF guards the header-bound values: any CR/LF could inject
+// headers (or, for sendmail -t, recipients).
+func rejectHeaderCRLF(subject, from string, to []string) error {
+	for _, v := range append([]string{subject, from}, to...) {
+		if strings.ContainsAny(v, "\r\n") {
+			return fmt.Errorf("header value contains CR/LF")
+		}
+	}
+	return nil
+}
+
+// buildEmail assembles a minimal RFC 5322 message: plain text, or
+// multipart/alternative when html is set. The subject is RFC 2047-encoded: a
+// no-op for ASCII, and readable rather than mojibake for a task name that isn't.
+func buildEmail(from string, to []string, subject, body, html string) []byte {
+	var b bytes.Buffer
+	if from != "" { // sendmail fills in its own sender
+		fmt.Fprintf(&b, "From: %s\r\n", from)
+	}
+	fmt.Fprintf(&b, "To: %s\r\n", strings.Join(to, ", "))
+	fmt.Fprintf(&b, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", subject))
+	b.WriteString("MIME-Version: 1.0\r\n")
+	b.WriteString("Auto-Submitted: auto-generated\r\n")
+	if html == "" {
+		b.WriteString("Content-Type: text/plain; charset=UTF-8\r\n\r\n")
+		b.WriteString(strings.ReplaceAll(body, "\n", "\r\n"))
+		return b.Bytes()
+	}
+	mw := multipart.NewWriter(&b)
+	fmt.Fprintf(&b, "Content-Type: multipart/alternative; boundary=%s\r\n\r\n", mw.Boundary())
+	// Text first: clients render the last alternative they understand.
+	for _, p := range []struct{ ctype, content string }{{"text/plain", body}, {"text/html", html}} {
+		w, _ := mw.CreatePart(textproto.MIMEHeader{
+			"Content-Type":              {p.ctype + "; charset=UTF-8"},
+			"Content-Transfer-Encoding": {"quoted-printable"},
+		})
+		qp := quotedprintable.NewWriter(w)
+		_, _ = qp.Write([]byte(p.content)) // text mode: LF becomes CRLF
+		_ = qp.Close()
+	}
+	_ = mw.Close()
+	return b.Bytes()
+}
+
+// normalizeTLSMode resolves the tls knob, port-deriving the default: 465 →
+// implicit, everything else → starttls.
+func normalizeTLSMode(mode string, port int) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "implicit":
+		return "implicit"
+	case "none":
+		return "none"
+	case "starttls":
+		return "starttls"
+	}
+	if port == 465 {
+		return "implicit"
+	}
+	return "starttls"
+}
+
+// splitAddrList splits a comma/whitespace-separated recipient list.
+func splitAddrList(s string) []string {
+	fields := strings.FieldsFunc(s, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == ';'
+	})
+	out := make([]string, 0, len(fields))
+	for _, f := range fields {
+		if f = strings.TrimSpace(f); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}

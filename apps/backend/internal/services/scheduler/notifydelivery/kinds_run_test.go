@@ -118,3 +118,46 @@ func TestHandleQueueFull_CoalescesPerTask(t *testing.T) {
 	}
 }
 
+// Task names are unique per runner only: the same-named task failing on two
+// runners is two problems and must not fold into one inbox row.
+func TestHandleRunFailed_SameNameOnTwoRunnersDoesNotCoalesce(t *testing.T) {
+	repo := &fakeRepo{
+		routes:    []domain.NotificationRoute{{Enabled: true, NotifierIDs: []string{"inapp1"}}},
+		notifiers: []domain.Notifier{{ID: "inapp1", Type: domain.NotifierInApp, Enabled: true}},
+	}
+	c, _, _ := newTestConsumer(t, repo)
+	for i, runner := range []string{"r1", "r2"} {
+		ev := msg.NotificationRaisedEvent{
+			OrgID: "org1", TaskID: "task-" + runner, TaskName: "backup", RunnerID: runner,
+			ExecutionID: "x" + runner, EventID: "x" + runner, Status: "err",
+		}
+		if err := c.handle(context.Background(), ev, false, false); err != nil {
+			t.Fatalf("handle %d: %v", i, err)
+		}
+	}
+	if len(repo.inbox) != 2 {
+		t.Fatalf("same name on two runners folded into %d row(s), want 2", len(repo.inbox))
+	}
+}
+
+// run.started and run.succeeded of the SAME execution are separate events: the
+// per-(event, sink) delivery marker must not let the first swallow the second.
+func TestHandleStartedThenSucceeded_BothDelivered(t *testing.T) {
+	repo := &fakeRepo{
+		routes:    []domain.NotificationRoute{{Enabled: true, Kinds: []string{"run.started", "run.succeeded"}, NotifierIDs: []string{"inapp1"}}},
+		notifiers: []domain.Notifier{{ID: "inapp1", Type: domain.NotifierInApp, Enabled: true}},
+	}
+	c, _, _ := newTestConsumer(t, repo)
+	ctx := context.Background()
+
+	started := msg.NotificationRaisedEvent{OrgID: "org1", TaskID: "task1", TaskName: "web", ExecutionID: "exec1", EventID: "ev-started", Kind: string(domain.KindRunStarted)}
+	if err := c.handle(ctx, started, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.handle(ctx, raised("ok"), false, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.inbox) != 2 {
+		t.Fatalf("inbox rows = %d, want started + succeeded", len(repo.inbox))
+	}
+}

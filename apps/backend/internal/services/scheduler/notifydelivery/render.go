@@ -1,0 +1,147 @@
+package notifydelivery
+
+import (
+	"cmp"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/runwisp/station-backend/internal/domain"
+)
+
+// deliveryEvent is the consumer's internal, fully-derived view of one raised
+// notification: the wire event plus the computed kind + severity.
+type deliveryEvent struct {
+	OrgID       string
+	Kind        domain.NotificationKind
+	Severity    domain.Severity
+	TaskID      string
+	TaskName    string
+	ExecutionID string
+	EventID     string // see msg.NotificationRaisedEvent.EventID
+	RunnerID    string
+	Detail      string // free-text body for explicit-Kind events
+	Status      string
+	EndReason   string
+	ExitCode    *int
+	OccurredAt  time.Time
+}
+
+// message is the rendered, channel-agnostic content. Channels adapt it to
+// their wire format (Slack text, Discord content, webhook JSON, SMTP body).
+type message struct {
+	Title string
+	Body  string
+}
+
+// fingerprint is the coalescing key fragment: two events sharing it fold
+// together. Mirrors the daemon's kind|task|reason shape, keyed on the task
+// id: names are unique per runner only, so two runners' same-named tasks
+// must not fold. TaskName covers an event without an id, and a runner event
+// (no task) is keyed by its runner so distinct runners never fold.
+func (e deliveryEvent) fingerprint() string {
+	return string(e.Kind) + "|" + cmp.Or(e.TaskID, e.TaskName, e.RunnerID) + "|" + e.EndReason
+}
+
+// title renders the one-line headline for the event's kind. A task is named
+// runner/task, as everywhere users see it: task names repeat across runners,
+// and "sitemap-gen failed" doesn't say which machine to look at.
+func (e deliveryEvent) title() string {
+	name, on := e.TaskName, ""
+	switch {
+	case name != "" && e.RunnerID != "":
+		name = e.RunnerID + "/" + name
+	case name == "":
+		name = "Task"
+		if e.RunnerID != "" {
+			on = " on " + e.RunnerID
+		}
+	}
+	switch e.Kind {
+	case domain.KindRunnerOffline:
+		return "Runner " + e.RunnerID + " is offline"
+	case domain.KindRunnerOnline:
+		return "Runner " + e.RunnerID + " is back online"
+	case domain.KindRunnerTokenExpiring:
+		return "Runner " + e.RunnerID + " token expires soon"
+	case domain.KindRunMissed:
+		return name + " missed a run" + on
+	case domain.KindRunQueueFull:
+		return name + " skipped a run" + on + ": queue full"
+	case domain.KindRunStarted:
+		return name + " started" + on
+	case domain.KindServiceFatal:
+		return name + " service failed" + on + " (fatal)"
+	case domain.KindServiceDegraded:
+		return name + " service degraded" + on
+	case domain.KindRunSucceeded:
+		return name + " succeeded" + on
+	case domain.KindRunFailed:
+		return name + " failed" + on
+	case domain.KindRunTimeout:
+		return name + " timed out" + on
+	case domain.KindRunStopped:
+		return name + " stopped" + on
+	case domain.KindRunCrashed:
+		return name + " crashed" + on
+	default:
+		return name + ": " + string(e.Kind) + on
+	}
+}
+
+// summary is what happened beyond the title: the detail and an
+// "Exit code 1 · timeout" line. The status itself is left out: the title
+// already says it. The inbox stores only this, since its row shows the time,
+// the repeat count and the link itself.
+func (e deliveryEvent) summary() []string {
+	var lines []string
+	if e.Detail != "" {
+		lines = append(lines, e.Detail)
+	}
+	var outcome []string
+	// Exit code 0 says nothing the title doesn't.
+	if e.ExitCode != nil && *e.ExitCode != 0 {
+		outcome = append(outcome, fmt.Sprintf("Exit code %d", *e.ExitCode))
+	}
+	if e.EndReason != "" {
+		outcome = append(outcome, strings.NewReplacer("-", " ", "_", " ").Replace(e.EndReason))
+	}
+	if len(outcome) > 0 {
+		lines = append(lines, strings.Join(outcome, " · "))
+	}
+	return lines
+}
+
+// render builds an outbound message body: the summary, when it happened, a
+// repeat count, and the link last. count is the number of occurrences folded
+// into this delivery (1 = first/only); dashURL is the dashboard base for the
+// execution link (empty disables it).
+func (e deliveryEvent) render(count int, dashURL string) message {
+	lines := e.summary()
+	if !e.OccurredAt.IsZero() {
+		lines = append(lines, e.OccurredAt.UTC().Format("Mon 2 Jan 2006, 15:04:05 MST"))
+	}
+	if count > 1 {
+		lines = append(lines, fmt.Sprintf("Happened %d times recently; repeats are grouped into one alert.", count))
+	}
+	if link := e.executionLink(dashURL); link != "" {
+		lines = append(lines, "View run: "+link)
+	}
+	return message{Title: e.title(), Body: strings.Join(lines, "\n")}
+}
+
+// executionLink builds the dashboard deep link to the execution detail page,
+// matching the dash route /tasks/{taskId}/runs/{runId}. The dashboard shows
+// the user's active org, so ?org= names the run's org and the dashboard
+// switches to it first. Returns "" when the base URL or required ids are absent.
+func (e deliveryEvent) executionLink(dashURL string) string {
+	if dashURL == "" || e.TaskID == "" || e.ExecutionID == "" {
+		return ""
+	}
+	link := strings.TrimRight(dashURL, "/") + "/tasks/" + url.PathEscape(e.TaskID) + "/runs/" + url.PathEscape(e.ExecutionID)
+	if e.OrgID != "" {
+		link += "?org=" + url.QueryEscape(e.OrgID)
+	}
+	return link
+}
