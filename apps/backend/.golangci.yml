@@ -65,3 +65,80 @@ linters:
             - pkg: github.com/runwisp/station-backend/internal/services/hub
               desc: "Cross-module imports forbidden; contracts live in internal/msg"
 
+        scheduler-no-cross-module:
+          list-mode: lax
+          files:
+            - "**/internal/services/scheduler/**"
+          deny:
+            - pkg: github.com/runwisp/station-backend/internal/services/api
+              desc: "Cross-module imports forbidden; contracts live in internal/msg"
+            - pkg: github.com/runwisp/station-backend/internal/services/hub
+              desc: "Cross-module imports forbidden; contracts live in internal/msg"
+
+        hub-no-cross-module:
+          list-mode: lax
+          files:
+            - "**/internal/services/hub/**"
+          deny:
+            - pkg: github.com/runwisp/station-backend/internal/services/api
+              desc: "Cross-module imports forbidden; contracts live in internal/msg"
+            - pkg: github.com/runwisp/station-backend/internal/services/scheduler
+              desc: "Cross-module imports forbidden; contracts live in internal/msg"
+
+        # Rule 4: Raw SQL only inside internal/db (incl. the goose migration
+        # runner), the Postgres adapters, the core OrgDB port (which has to
+        # mention database/sql types by name), and the per-org taskmgmt adapter
+        # (owns the *sql.Tx for the task+schedules+triggers replace-all flow).
+        # Everyone else goes via repos.
+        db-only-database-sql:
+          list-mode: lax
+          files:
+            - "**"
+            - "!**/internal/db/**"
+            - "!**/internal/platform/pgdb/**"
+            # Provider assembly opens and returns the *sql.DB.
+            - "!**/internal/platform/providers/**"
+            # Module assembly: holds the platform *sql.DB to wire repos and
+            # the /readyz ping.
+            - "!**/internal/app/**"
+            - "!**/internal/core/orgdb.go"
+            - "!**/internal/services/api/taskmgmt/adapter.go"
+          deny:
+            - pkg: database/sql
+              desc: "Raw SQL only in internal/db; use repository wrappers"
+
+        # Rule 5: Daemon WS message types only flow through Hub. The protocol
+        # package itself (and its tests) is allowed to reference itself.
+        daemon-protocol-fence:
+          list-mode: lax
+          files:
+            - "**"
+            - "!**/internal/services/hub/**"
+            - "!**/internal/protocol/daemon/**"
+          deny:
+            - pkg: github.com/runwisp/station-backend/internal/protocol/daemon
+              desc: "Daemon WS types must not leak outside Hub"
+
+        # WebSocket transport library is Hub's responsibility. Other modules
+        # talk to daemons via Hub and the event bus, never WS directly.
+        coder-websocket-only-in-hub:
+          list-mode: lax
+          files:
+            - "**"
+            - "!**/internal/services/hub/**"
+          deny:
+            - pkg: github.com/coder/websocket
+              desc: "Only Hub speaks WebSocket; other modules use the event bus"
+
+  # v1's default exclusions, kept so the v2 upgrade does not resurface them.
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
