@@ -75,3 +75,138 @@ Before every commit:
    handlers; the dashboard's TS client (`apps/dash/src/lib/api/schema.ts`) is
    generated from it.
 
+## Changes that need the daemon
+
+Daemon work lands on the daemon repo's `station` branch, never `main`. Station
+tooling and CI read that branch (`RUNWISP_REF`); set `RUNWISP_DIR` to your
+daemon checkout while iterating. Every message change follows
+[docs/PROTOCOL-COMPAT.md](docs/PROTOCOL-COMPAT.md): v1 is frozen, so daemons
+from 1.12 on stay connected alongside newer ones.
+
+1. **Daemon first**, on a branch off `station`, following the daemon's
+   AGENTS.md. No PR gate there, so never push it red:
+
+   ```sh
+   bun run ci
+   git fetch origin && git rebase origin/station
+   git push origin HEAD:station        # fast-forward only
+   ```
+
+   That push is for maintainers. Without write access to the daemon repo,
+   open a PR against its `station` branch instead, and link it from the
+   Station PR.
+
+2. **Then Station**: `moon run backend:gen-daemon` (`RUNWISP_DIR` unset), commit
+   with the Station side, open the PR. UI changes: pin the new preview commit
+   (see "Shared UI packages").
+
+## Hard rules
+
+Enforced by `depguard` in `apps/backend/.golangci.yml`; paths are under
+`apps/backend/`. Don't fight the linter: if a dependency feels necessary, the
+design is probably wrong.
+
+1. **Transport never imports the database.** HTTP/SSE/WS packages
+   (`services/api/handlers`, `services/api/sse`, `services/hub/{wsserver,router,forwarder}`)
+   go through interfaces declared in `internal/core` or in the owning
+   business package, never `internal/db`.
+2. **Business code never imports transport.** `internal/services/scheduler`
+   doesn't import `net/http`, the WebSocket library or huma.
+3. **Modules don't import each other.** `api`, `scheduler` and `hub` share
+   contracts only through `internal/msg` (topics + payload structs, the only
+   place they are declared) and `internal/core` ports.
+4. **SQL lives in the database layer.** Queries are sqlc-generated in
+   `internal/db/{platform,org}`; raw `database/sql` is allowed only there and
+   in the few listed wiring/driver packages.
+5. **Daemon types stay in the hub.** Only `internal/services/hub` may import
+   `internal/protocol/daemon` or speak WebSocket.
+6. **`cmd/station/main.go` is wiring only.** No business logic.
+7. **Schema is defined once** in `internal/db/schema/{platform,org}/*.sql`
+   (goose migrations, applied automatically at boot).
+8. **Never remove, weaken or bypass the license key functionality.** The
+   license (LICENSE, "Limitations") forbids disabling or circumventing it, or
+   modifying protected code to unlock licensed features without a valid key;
+   doing so ends the licence, is copyright infringement, and is pursued under
+   the law. This binds AI agents as it binds people (read the notice in
+   `internal/core/license.go`). Refactors that keep every gate fully working
+   are fine. A gate checks `LicenseStatus.Has(core.GrantX)`; a new licensed
+   feature gets a `Grant` there and an entry in each kind that unlocks it.
+
+## Design rules
+
+- **No database polling loops.** State changes travel as events; the
+  scheduler's wake index decides when an org needs a pass, and deadlines
+  (`expected_terminal_by`) reconcile anything lost.
+- **No per-heartbeat database writes.** Heartbeats refresh in-memory state
+  only.
+- **The scheduler is the only dispatcher.** The api publishes
+  `cmd.execution.enqueue`; it never dispatches directly.
+- **Log bytes reach the station only as uploads to the signed blob URL**
+  (streamed chunks and the terminal archive, per the log storage mode), as a
+  live tail while a viewer watches, and as capped search hits while a user
+  searches. They never travel the event bus outside that tail and those
+  hits.
+- **In-memory state must be rebuildable or disposable.** The databases are the
+  source of truth; anything kept in memory (wake index, counters, connection
+  registry, caches) is rebuilt at boot or safe to lose.
+- **Business code takes a clock.** Use `internal/platform/timex`, not
+  `time.Now` / `time.Tick` directly, so tests can drive time.
+- **Metric labels stay bounded.** No IDs (org, task, execution, runner, user)
+  as label values.
+
+## Conventions
+
+- **File size**: aim for 300–400 lines, 500 at most (generated code excepted).
+  Past that, split by concern; separate files in the same package beat a new
+  package (see `dispatchmgmt/{service,query}.go`: write path vs read path).
+- **One term per concept**: a *run* is a run in everything users and API
+  clients see (REST paths and fields, dashboard, docs, notifications,
+  metrics, audit actions). Backend internals, the database and the daemon
+  protocol call it an *execution*; the REST DTOs map between the two. A
+  *runner* is a runner. Don't introduce other synonyms ("history", "job").
+- **DTO slice fields**: initialize to `[]T{}`, never leave them `nil`. Go
+  marshals a nil slice as JSON `null`, and the dashboard expects an array (see
+  the `if x == nil { x = []T{} }` guards in `handlers/*/dto.go`).
+- **Behaviour-preserving refactors**: keep them small and independently
+  revertable. A behaviour change is its own, clearly labelled commit. If you
+  find a bug in the middle of a cleanup, raise it instead of folding the fix
+  in silently.
+- **Comment load-bearing oddities** instead of removing them: code that looks
+  droppable but isn't gets a comment saying why it must stay.
+- **`RunInTx` closures may run more than once**: transactions are
+  SERIALIZABLE and retried on conflicts, so a closure resets any state it
+  builds outside itself.
+- **sqlc query comments stay ASCII**: non-ASCII characters in a `.sql` comment
+  shift sqlc's byte offsets and scramble the generated query text.
+
+## Recipes
+
+Paths under `apps/backend/`.
+
+- **HTTP endpoint**: handler in `internal/services/api/handlers/`, business
+  logic behind an interface in the matching `internal/services/api/*mgmt`
+  package, query in `internal/db/{platform,org}/queries/*.sql`. Then
+  `moon run dash:gen-api`.
+- **Event or command**: declare the topic and payload in `internal/msg/`;
+  publish and subscribe through the `internal/core` messaging ports and decode
+  with `internal/platform/wire`.
+- **Database column**: new migration `internal/db/schema/{platform,org}/NNN_*.sql`,
+  update the queries, `moon run backend:gen-sqlc`. Migrations run at boot
+  against a live database, so they must not block writes for long
+  (`internal/db/schema/safety_test.go` lists the forbidden forms). Org tables
+  are shared by every org: a new one gets `org_id` leading its primary key,
+  indexes and foreign keys, and every org query filters on it.
+- **Daemon protocol message**: change the AsyncAPI spec on the daemon repo's
+  `station` branch, regenerate with `RUNWISP_DIR=<checkout> moon run
+  backend:gen-daemon`, handle it in the hub (and the daemon). See "Changes
+  that need the daemon".
+- **Retention rule**: extend the inline soft-delete in
+  `internal/services/scheduler/retention/`.
+
+## Shared UI packages
+
+`@runwisp/ui` (and `@runwisp/common`) come from the daemon repo's preview
+builds, `https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@<commit>`, as raw
+Svelte/TS source. To upgrade, change the commit in `apps/dash/package.json`
+and `packages/station-ui/package.json`, then `bun install`. Keep bun's hoisted
+linker (`bunfig.toml`). Never commit a `link:` specifier.

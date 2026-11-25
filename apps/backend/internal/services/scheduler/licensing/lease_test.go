@@ -177,3 +177,52 @@ func TestRefusedKeyLeavesTheCurrentOneInForce(t *testing.T) {
 	}
 }
 
+func TestEnvKeyCantBeChangedFromTheDashboard(t *testing.T) {
+	r, _ := newLeaseRig(t, fleet(1))
+	r.boot("rwlic_env")
+	r.svc.renewIfDue(context.Background())
+	if st := r.svc.Status(); st.Kind != KindEarlyAccess || st.KeySource != "env" {
+		t.Fatalf("env key: %+v", st)
+	}
+	if err := r.svc.SetKey(context.Background(), ""); err != ErrKeySetByEnv {
+		t.Fatal(err)
+	}
+}
+
+func TestLeaseForAnotherInstallationIsRejected(t *testing.T) {
+	r, f := newLeaseRig(t, fleet(1))
+	f.reply = func(licenseserver.Request) (int, any) {
+		until := r.clock.Now().Add(time.Hour)
+		return 200, f.lease(Key{Licensee: "Acme", Kind: KindEarlyAccess, Expires: until, Installation: "other", LeaseUntil: until})
+	}
+	if err := r.svc.SetKey(context.Background(), "rwlic_abc"); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+// TestLeaseFromTheLicenseServer verifies a lease the license server signed with
+// a throwaway key, so the two sides agree on the encoding.
+func TestLeaseFromTheLicenseServer(t *testing.T) {
+	const (
+		pub   = "d+LtndGJ2GrNUwJ7snuurMzFZMuypFamMVV2br1atB4="
+		lease = "eyJsaWNlbnNlZSI6IkFjbWUiLCJtYWNoaW5lcyI6NTAsInVzZXJzIjowLCJleHBpcmVzIjoiMjAyNy0xMS0xNlQwMDowMDowMC4wMDBaIiwia2luZCI6ImVhcmx5X2FjY2VzcyIsImluc3RhbGxhdGlvbiI6Imluc3QtYSIsImxlYXNlVW50aWwiOiIyMDI2LTExLTIzVDEyOjAwOjAwLjAwMFoiLCJlYXJseUFjY2Vzc1VudGlsIjoiMjAyNy0wMi0wNFQxMjowMDowMC4wMDBaIn0.L9vwDjkzDm8d6zLKrScV0XN6_MJei8U2zzp-xGbperG6Vn8W1Co7AmHjiHOE-urAisGBYiL3ZYqu8Dqt05IFDg"
+	)
+	old := leaseKey
+	leaseKey = mustPublicKey(pub)
+	t.Cleanup(func() { leaseKey = old })
+
+	k, err := ParseLease(lease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlyAccessUntil := time.Date(2027, 2, 4, 12, 0, 0, 0, time.UTC)
+	want := Key{
+		Licensee: "Acme", Machines: 50, Kind: KindEarlyAccess, Installation: "inst-a",
+		Expires:          time.Date(2027, 11, 16, 0, 0, 0, 0, time.UTC),
+		LeaseUntil:       time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC),
+		EarlyAccessUntil: &earlyAccessUntil,
+	}
+	if fmt.Sprint(k) != fmt.Sprint(want) || !k.EarlyAccessUntil.Equal(earlyAccessUntil) {
+		t.Fatalf("got %+v\nwant %+v", k, want)
+	}
+}

@@ -97,6 +97,16 @@ func (s *Service) MarkUnread(ctx context.Context, orgID, userID string, scope *d
 	return nil
 }
 
+// MarkAllRead marks every row in scope read for userID.
+func (s *Service) MarkAllRead(ctx context.Context, orgID, userID string, scope *domain.NotificationScope) error {
+	repo, closeFn, err := s.open(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	defer closeFn()
+	return repo.MarkAllNotificationsRead(ctx, userID, scope, s.now())
+}
+
 func mapNotificationNotFound(err error) error {
 	if errors.Is(err, core.ErrNotFound) {
 		return ErrNotificationNotFound

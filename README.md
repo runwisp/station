@@ -16,3 +16,149 @@ RunWisp Station is a self-hosted job scheduler and cron dashboard for many serve
 
 </div>
 
+---
+
+Every server runs the [RunWisp daemon](https://github.com/runwisp/runwisp), a single-binary replacement for `crond` and `supervisord`. The daemon dials out to Station over a WebSocket, so it works behind NAT and firewalls, and Station decides what runs where. A server that's offline gets its runs when it reconnects.
+
+<div align="center">
+<img alt="RunWisp Station cron job dashboard with four online servers, a chart of runs over the last 24 hours, recent job runs and upcoming scheduled tasks" src="docs/assets/station-overview.webp" width="780">
+<p><em>The overview: fleet health, what ran in the last 24 hours, and what runs next.</em></p>
+</div>
+
+## Quick Start
+
+With Docker or Podman:
+
+```sh
+git clone https://github.com/runwisp/station.git && cd station
+echo "RUNWISP_AUTH_SECRET_KEY=$(openssl rand -hex 32)" > .env
+echo "RUNWISP_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+docker compose up -d        # or: podman-compose up -d
+```
+
+The station logs a one-time setup link at boot (`docker compose logs station`). Open it to create the owner account; on a remote server, swap `localhost` in the link for the server's address. Then **Runners → Connect runner** gives you the command to run on each server.
+
+Already have Postgres? Run the image alone: [Postgres requirements](docs/backups.md#postgres-requirements). The [docs](docs/README.md) cover [TLS](docs/reverse-proxy.md), [backups and upgrades](docs/backups.md) and [every setting](docs/configuration.md), and are built into the dashboard at `/docs`.
+
+## Features
+
+### Scheduling across servers
+
+- Cron schedules with time zones, seconds, `@every 1h30m`, `L`, `W` and `FRI#3`; a time skipped or repeated by a DST change runs exactly once
+- Shell scripts, Docker containers, Docker Compose stacks and HTTP requests
+- Always-on services next to cron jobs, restarted when they exit, with status combined across servers
+- Manual runs with inputs, retries, timeouts, trigger chains and per-task concurrency limits
+- Run a task on one server of a group (load-balanced) or on all of them (fan-out)
+- Jobs for an offline server wait for it instead of getting lost
+- Tasks from each server's `runwisp.toml` sync up on connect; tasks created in the dashboard or REST API run on the servers you allow
+
+### Logs
+
+- Live tail of a run in the browser
+- Search the logs of every run on every server at once
+- Exit code, duration and the full log of past runs, trimmed by count or age
+
+### Teams and access
+
+- Organizations, invites, roles with fine-grained permissions and API tokens
+- Single sign-on with any OpenID Connect provider: Google, Keycloak, Authentik, Zitadel, Auth0 and the like for free; Microsoft Entra ID, Okta and other enterprise providers with a license key
+- Audit log of who changed and who ran what (with a license key)
+
+### Alerts
+
+- Slack, Discord, Telegram, ntfy, Gotify, Pushover, webhooks, email and an in-app inbox
+- Routing rules by event, severity and task name: `backup-*` failures to one channel, the rest to another
+
+### Operations
+
+- One Go binary serves the dashboard, REST API, live logs and the daemon WebSocket on one port
+- Postgres, migrated at boot; `compose.yml` runs one alongside
+- Signed multi-arch container image (amd64, arm64) with SBOM and provenance
+- `/healthz`, `/readyz` and Prometheus `/metrics` on a separate port
+- REST API reference served at `/api-docs/`
+
+## Alternatives
+
+| Coming from                | What Station does differently                                                                                                                                                                         |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| crontab on each server     | One dashboard for the jobs on every server, with exit codes, full logs and alerts. [Move a crontab](https://docs.runwisp.com/coming-from/cron/) into `runwisp.toml`.                                  |
+| Rundeck                    | Servers connect out to Station, so there are no SSH keys to hand out and no inbound ports to open. The same daemon keeps long-running services up, not only jobs. One Go binary and Postgres, no JVM. |
+| Cronicle                   | Always-on services next to cron jobs, Docker and Compose tasks, and single sign-on with any OIDC provider.                                                                                            |
+| Jenkins as a cron server   | Made for scheduled jobs: time zones, DST, retries, timeouts, concurrency limits, runs queued for offline servers. No pipelines or plugins to keep alive.                                              |
+| Healthchecks.io, Cronitor  | Those tell you a job didn't check in. Station runs the job, so it also tells you why: exit code and the whole log.                                                                                    |
+| supervisord on each server | Services and cron jobs side by side, restarted by the daemon, watched from one place.                                                                                                                 |
+
+## Station or just the daemon?
+
+|                  | RunWisp daemon                | RunWisp daemon + Station                          |
+| ---------------- | ----------------------------- | ------------------------------------------------- |
+| Hosts            | One                           | All of them in one dashboard                      |
+| Task definitions | `runwisp.toml` on the host    | `runwisp.toml`, or the dashboard and REST API     |
+| Who schedules    | The daemon                    | Station; daemons run what it dispatches           |
+| Sign-in          | One password (plus read-only) | Accounts, organizations, roles, invites, OIDC SSO |
+| Audit log        | No                            | With a license key                                |
+| Storage          | Local SQLite                  | Postgres                                          |
+
+One server? The daemon alone is enough, and it has its own web UI and terminal UI.
+
+## FAQ
+
+### What is RunWisp Station?
+
+A self-hosted web dashboard and scheduler for cron jobs, scripts and long-running services across many servers. It is the multi-server companion to the RunWisp daemon.
+
+### How do I manage cron jobs on multiple servers?
+
+Install the RunWisp daemon on each server and connect it to Station; the dashboard's **Connect runner** wizard gives you the command. Each server's existing jobs can stay in its `runwisp.toml` and show up in Station, or you create them in the dashboard and pick which servers run them.
+
+### Do my servers need open ports or SSH access?
+
+No. Each daemon opens one outbound WebSocket to Station and authenticates with a runner token. Station never logs in to your servers.
+
+### What happens when a server goes offline?
+
+Its scheduled runs wait and start when it reconnects, one per task by default so an every-minute job doesn't pile up overnight. Station sends a `runner.offline` alert.
+
+### Do I need Station to use RunWisp?
+
+No. The daemon works on its own. Station is for managing many daemons, and teams.
+
+### Is it free? Is it open source?
+
+Free with any number of machines and users; a few team features need a license key, which is free during Early Access. The source is public under a Fair Source license that turns into AGPL-3.0 two years after each release; see [License](#license).
+
+### What does pre-1.0 mean for me?
+
+REST API endpoints and fields can still change between 0.x releases. What upgrades promise until 1.0 is in [Before 1.0](docs/backups.md#before-10).
+
+### Does it need a database?
+
+It needs Postgres. `compose.yml` runs one next to the station, so `docker compose up -d` is all it takes. To use your own server instead, point `RUNWISP_DATABASE_URL` at it ([Postgres requirements](docs/backups.md#postgres-requirements)).
+
+## Documentation
+
+- [`docs/`](docs/README.md): using and running Station: runners, tasks,
+  schedules, services, runs and logs, notifications, access control, the REST
+  API, reverse proxy, backups, monitoring and every setting.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how it works inside.
+- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md): hacking on Station.
+- [`docs/PROTOCOL-COMPAT.md`](docs/PROTOCOL-COMPAT.md): evolving the daemon
+  protocol without breaking older daemons.
+- [`CHANGELOG.md`](CHANGELOG.md): what changed in each release.
+- [`SECURITY.md`](SECURITY.md): reporting a vulnerability.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): building, testing and the terms for contributions.
+- [`AGENTS.md`](AGENTS.md): contributor guide (humans and coding agents).
+
+## License
+
+[Fair Source](https://fair.io), under the [Fair Core License 1.0](LICENSE), with AGPL-3.0 as its future license. Free with any number of machines and users. The audit log, custom roles, permissions given to a single member and sign-in through enterprise identity providers (Microsoft Entra ID, ADFS, Okta, Ping and the like) need a license key, set on the Station page or in `RUNWISP_LICENSE_KEY`, see <https://runwisp.com/licensing>. During Early Access, keys are free. You may fork and modify it for your own use, but not sell it as a competing product or service, or bypass the license key. Each release becomes AGPL-3.0-or-later two years after it ships. The daemon protocol types in `apps/backend/internal/protocol/daemon` are Apache-2.0.
+
+Release builds check for a newer Station release every few hours, sending an anonymous ping with installation counts; `RUNWISP_CHECK_UPDATES=false` turns it off. Details in [`docs/monitoring.md`](docs/monitoring.md#update-check).
+
+---
+
+<div align="center">
+
+[runwisp.com](https://runwisp.com) · [RunWisp daemon](https://github.com/runwisp/runwisp) · [Releases](https://github.com/runwisp/station/releases) · [Report a bug](https://github.com/runwisp/station/issues)
+
+</div>
