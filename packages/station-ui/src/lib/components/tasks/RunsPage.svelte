@@ -11,6 +11,20 @@
     import type { RunBulkOp, RunQuery, TaskRun } from "./types.js";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
 
+    interface Props {
+        runs: TaskRun[];
+        pages: CursorPages;
+        loading?: boolean;
+        /** Searches behind the task and runner filter pickers. */
+        searchTasks: (query: string) => Promise<SelectOption[]>;
+        searchRunners: (query: string) => Promise<SelectOption[]>;
+        initialQuery?: RunQuery;
+        onQueryChange?: (query: RunQuery) => void;
+        onRowClick?: (run: TaskRun) => void;
+        onBulk?: (op: RunBulkOp, ids: string[]) => Promise<void>;
+        bulkOps?: RunBulkOp[];
+    }
+
     let {
         runs,
         pages,
