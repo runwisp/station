@@ -209,3 +209,176 @@ const ZOO = [
   ["ok", null, { deleted: true }],
 ];
 
+async function ensureTasks(orgId) {
+  log("ensuring sample tasks");
+  const { tasks = [] } = await apiGet(`/api/v1/orgs/${orgId}/tasks`);
+  const byName = new Map(tasks.map((t) => [t.name, t.id]));
+  const specs = [];
+  for (const t of TASKS) {
+    const scriptDef = { type: "shell", script: t.script };
+    let id = byName.get(t.name);
+    if (id) {
+      ok(`task ${t.name} exists (${id})`);
+    } else {
+      const body = {
+        runnerId: t.runner,
+        name: t.name,
+        kind: "task",
+        script: scriptDef,
+        enabled: true,
+      };
+      if (t.cron) body.schedules = [{ cron: t.cron, timezone: "UTC" }];
+      const resp = await apiPost(`/api/v1/orgs/${orgId}/tasks`, body);
+      id = resp.task?.task?.id;
+      if (!id) fail(`empty taskId creating ${t.name}`);
+      ok(`created task ${t.name} (${id})`);
+    }
+    specs.push({
+      zoo: !!t.zoo,
+      taskId: id,
+      runner: t.runner,
+      trigger: t.trigger,
+      scriptJson: JSON.stringify(scriptDef),
+    });
+  }
+  return specs;
+}
+
+// --- fabricated execution history (direct SQL into the org tables) ----------
+async function seedHistory(orgId, specs) {
+  log(`seeding fabricated execution history (org ${orgId})`);
+  const rng = mulberry32(1337);
+  const randInt = (min, max) => min + Math.floor(rng() * (max - min + 1));
+
+  // Weighted terminal outcomes -> [status, end_reason].
+  const OUTCOMES = [
+    ...Array(7).fill(["ok", null]),
+    ["err", null],
+    ["timeout", "timeout"],
+    ["crashed", "crashed"],
+  ];
+
+  const now = Date.now();
+  const rows = [];
+  for (const s of specs) {
+    if (s.zoo) {
+      rows.push(...zooRows(orgId, s, now));
+      continue;
+    }
+    const count = randInt(6, 10);
+    const runs = [];
+    for (let i = 0; i < count; i++) {
+      const [status, endReason] = OUTCOMES[Math.floor(rng() * OUTCOMES.length)];
+      // Spread starts across the last ~6 days; runs last 1s..3m.
+      const started =
+        now - randInt(0, 6 * 24 * 3600) * 1000 - randInt(0, 86_400_000);
+      const finished = started + randInt(1000, 180_000);
+      const exitCode = status === "ok" ? 0 : [1, 2, 137][randInt(0, 2)];
+      runs.push({
+        org_id: orgId,
+        id: ulid(started),
+        task_id: s.taskId,
+        runner_id: s.runner,
+        status,
+        started_at: started,
+        finished_at: finished,
+        exit_code: exitCode,
+        end_reason: endReason,
+        script: s.scriptJson,
+        triggered_by: s.trigger,
+        updated_at: finished,
+      });
+    }
+    runs.forEach((r) => Object.assign(r, withDefaults(r)));
+    // task_counter numbers a task's runs in start order, as the station would.
+    runs.sort((a, b) => a.started_at - b.started_at);
+    runs.forEach((r, i) => rows.push({ ...r, task_counter: i + 1 }));
+  }
+
+  const sql = openStationDb(DATABASE_URL);
+  try {
+    await replaceExecutions(sql, orgId, rows);
+  } catch (e) {
+    fail(`seeding org ${orgId}: ${e.message}`);
+  } finally {
+    await sql.close();
+  }
+  console.log(
+    `inserted ${rows.length} executions across ${specs.length} tasks`,
+  );
+  ok("execution history seeded");
+}
+
+// Every row carries the same columns (one multi-row INSERT); the ones the
+// plain history leaves out get their table defaults, and created_at (the
+// queue time) the start.
+function withDefaults(r) {
+  return {
+    created_at: r.started_at,
+    deleted_at: null,
+    is_failure: null,
+    ack_attempts: 0,
+    dispatch_attempts: 0,
+    retry_attempt: 0,
+    retry_of_execution_id: null,
+    ...r,
+  };
+}
+
+function zooRows(orgId, s, now) {
+  const rows = [];
+  ZOO.forEach(([status, endReason, extra], i) => {
+    // Oldest first, ten minutes apart, ending about now.
+    const created = now - (ZOO.length - i) * 600_000;
+    const started =
+      extra.started === false ? null : created + (extra.queued ?? 400);
+    const finished = (started ?? created) + (started ? 5_000 + i * 3_000 : 50);
+    const failing = ["err", "timeout", "crashed"].includes(status);
+    rows.push(
+      withDefaults({
+        org_id: orgId,
+        id: ulid(created),
+        task_id: s.taskId,
+        runner_id: s.runner,
+        status,
+        created_at: created,
+        started_at: started,
+        finished_at: finished,
+        exit_code: extra.exit_code ?? (status === "ok" ? 0 : null),
+        end_reason: endReason,
+        script: s.scriptJson,
+        triggered_by: s.trigger,
+        updated_at: finished,
+        is_failure:
+          extra.is_failure ?? (failing ? 1 : status === "ok" ? 0 : null),
+        ack_attempts: extra.ack_attempts ?? 0,
+        dispatch_attempts: extra.dispatch_attempts ?? 0,
+        retry_attempt: extra.retry ?? 0,
+        retry_of_execution_id: extra.retry ? rows[rows.length - 1].id : null,
+        deleted_at: extra.deleted ? now - 60_000 : null,
+        task_counter: i + 1,
+      }),
+    );
+  });
+  return rows;
+}
+
+// --- main ------------------------------------------------------------------
+// Fresh-DB only: a database that already has the dev account is left
+// untouched. RUNWISP_SEED_FORCE=1 regenerates against an existing account
+// (wiping execution history; see seedHistory).
+await waitForApi();
+const fresh = await ensureFreshUser();
+if (!fresh && !FORCE) {
+  ok(
+    "database already seeded; leaving existing data untouched " +
+      "(run the backend:dev-seed task to regenerate sample history)",
+  );
+  process.exit(0);
+}
+const orgId = await ensureOrg();
+await ensureRunner(orgId, "dev");
+await ensureRunner(orgId, "ci");
+const specs = await ensureTasks(orgId);
+await seedHistory(orgId, specs);
+ok(`dev seed complete. Log in at the dash with ${EMAIL} / ${PASSWORD}`);
