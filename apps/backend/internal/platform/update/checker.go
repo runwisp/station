@@ -151,3 +151,91 @@ func (c *Checker) Run(ctx context.Context, src Source) error {
 	}
 }
 
+// check sends one Ping and reads the answer. A failure is dropped: no retry,
+// no queue.
+func (c *Checker) check(ctx context.Context, client *http.Client, src Source, logger *slog.Logger) (answer, error) {
+	p, err := c.collect(ctx, src, logger)
+	if err != nil {
+		return answer{}, err
+	}
+	body, err := json.Marshal(p)
+	if err != nil {
+		return answer{}, err
+	}
+	logger.Debug("update check: sending", "payload", string(body))
+	url := c.URL
+	if url == "" {
+		url = DefaultURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return answer{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "runwisp-station/"+c.Version)
+	resp, err := client.Do(req)
+	if err != nil {
+		return answer{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return answer{}, fmt.Errorf("concierge returned HTTP %d", resp.StatusCode)
+	}
+	var a answer
+	if err := json.NewDecoder(resp.Body).Decode(&a); err != nil {
+		return answer{}, fmt.Errorf("decode answer: %w", err)
+	}
+	return a, nil
+}
+
+func (c *Checker) collect(ctx context.Context, src Source, logger *slog.Logger) (Ping, error) {
+	id, err := src.Platform.InstallationID(ctx)
+	if err != nil {
+		return Ping{}, fmt.Errorf("installation id: %w", err)
+	}
+	users, err := src.Platform.CountUsers(ctx)
+	if err != nil {
+		return Ping{}, fmt.Errorf("count users: %w", err)
+	}
+	orgIDs, err := src.Platform.ListActiveOrganizationIDs(ctx)
+	if err != nil {
+		return Ping{}, fmt.Errorf("list orgs: %w", err)
+	}
+	p := Ping{
+		ID: id, Version: c.Version,
+		OS: runtime.GOOS, Arch: runtime.GOARCH,
+		Orgs: len(orgIDs), Users: users,
+	}
+	if src.Machines != nil {
+		p.Machines = src.Machines()
+	}
+	for _, orgID := range orgIDs {
+		runners, tasks, err := src.Orgs.UsageCounts(ctx, orgID)
+		if err != nil {
+			// One unreachable org shouldn't cost the whole check; its totals
+			// are just missing from this ping.
+			logger.Debug("update check: org counts", "org", orgID, "err", err)
+			continue
+		}
+		p.Runners += runners
+		p.Tasks += tasks
+	}
+	return p, nil
+}
+
+// IsNewer reports whether latest is a strictly higher semver than current.
+// Either one not being a version (a "dev" build) is never newer.
+func IsNewer(latest, current string) bool {
+	lv, cv := vPrefixed(latest), vPrefixed(current)
+	return semver.IsValid(lv) && semver.IsValid(cv) && semver.Compare(lv, cv) > 0
+}
+
+// vPrefixed adds the leading "v" golang.org/x/mod/semver requires.
+func vPrefixed(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" || strings.HasPrefix(v, "v") {
+		return v
+	}
+	return "v" + v
+}

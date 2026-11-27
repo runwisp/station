@@ -77,6 +77,16 @@ export const FAILURE_REASONS: FailureReason[] = [
 
 export type ExitRule = "any" | "codes" | "ignore";
 
+export interface FailureRules {
+    /** Checked reasons, never `failed`. */
+    reasons: string[];
+    exit: ExitRule;
+    /** Exit codes as typed, e.g. "1, 3-5". */
+    codes: string;
+    /** Output regexes, one per row (blank rows are dropped on save). */
+    patterns: string[];
+}
+
 const OUTPUT = "output:";
 const isDelta = (t: string) => t[0] === "+" || t[0] === "-";
 

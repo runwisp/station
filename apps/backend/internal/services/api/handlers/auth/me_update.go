@@ -29,6 +29,21 @@ type UpdateMeOutput struct {
 	}
 }
 
+// RegisterUpdateMe mounts PATCH /api/v1/me.
+func RegisterUpdateMe(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "me-update",
+		Method:      http.MethodPatch,
+		Path:        "/api/v1/me",
+		Summary:     "Update profile",
+		Description: "Update the authenticated user's name, email and avatar. An email change needs the current password (an account without one: a sign-in within the last 10 minutes) and, when verification is required, re-verifies the new address.",
+		Tags:        []string{"me"},
+	}, func(ctx context.Context, in *UpdateMeInput) (*UpdateMeOutput, error) {
+		sess, err := middleware.RequireSession(ctx)
+		if err != nil {
+			return nil, err
+		}
+
 		user, err := deps.Service.UpdateProfile(ctx, sess, in.Body.Name, in.Body.Email, in.Body.Gravatar, in.Body.CurrentPassword)
 		switch {
 		case errors.Is(err, password.ErrTooManyAttempts):

@@ -19,6 +19,17 @@ func TestHandler_NotBundled(t *testing.T) {
 	}
 }
 
+// Regardless of whether a build is staged, /api/* must never resolve to the SPA
+// shell or the not-bundled hint: that path belongs to the API router and a
+// miss is a real 404.
+func TestHandler_APIPathNeverSPA(t *testing.T) {
+	rec := httptest.NewRecorder()
+	Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/nope", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("want 404 for /api miss, got %d", rec.Code)
+	}
+}
+
 // The dashboard only serves reads; a write to a non-API path is refused, not
 // answered with the SPA shell.
 func TestHandler_WriteToUIPathRefused(t *testing.T) {

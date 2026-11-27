@@ -28,6 +28,13 @@
         system: "text-[var(--rw-con-dim)]",
     };
 
+    // Terms are marked on the matching line only, not its context.
+    function lineHtml(line: LogSearchLine, hit: boolean): string {
+        const html = ansiLineToHtml(line.text);
+        return hit ? markedHtml(html, pattern, MARK) : html;
+    }
+</script>
+
 <li class="border-outline-faint bg-surface-raised overflow-hidden rounded-md border">
     <div class="border-outline-faint bg-surface-sunken flex items-center gap-3 border-b px-3 py-2">
         <TaskRef

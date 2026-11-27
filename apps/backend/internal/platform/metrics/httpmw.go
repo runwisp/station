@@ -33,6 +33,17 @@ func (r *Registry) Instrument() func(http.Handler) http.Handler {
 	}
 }
 
+// methodLabel bounds the method label: Go accepts any token as a method, up
+// to the header limit, and each new one would be a series kept forever.
+func methodLabel(m string) string {
+	switch m {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+		http.MethodPatch, http.MethodDelete, http.MethodOptions:
+		return m
+	}
+	return "other"
+}
+
 // routePattern extracts the chi route pattern after the handler has run.
 // Falls back to "unmatched" so we never label-bomb on 404s with the raw URL.
 func routePattern(req *http.Request) string {
