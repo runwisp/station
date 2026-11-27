@@ -6883,3 +6883,1332 @@ paths:
             type: string
         - in: path
           name: runnerId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+        - description: Substring (or RE2 regex when regex=true) to search for
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Substring (or RE2 regex when regex=true) to search for
+            maxLength: 1024
+            minLength: 1
+            type: string
+        - description: Treat q as an RE2 regular expression
+          explode: false
+          in: query
+          name: regex
+          schema:
+            description: Treat q as an RE2 regular expression
+            type: boolean
+        - description: Match case-sensitively (default is case-insensitive)
+          explode: false
+          in: query
+          name: case
+          schema:
+            description: Match case-sensitively (default is case-insensitive)
+            type: boolean
+        - description: Max hits to return (default 200)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Max hits to return (default 200)
+            format: int64
+            maximum: 1000
+            minimum: 1
+            type: integer
+        - description: "Resume cursor: skip lines whose absolute number is <= fromLine"
+          explode: false
+          in: query
+          name: fromLine
+          schema:
+            description: "Resume cursor: skip lines whose absolute number is <= fromLine"
+            format: int64
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogSearchOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Full-text search one run's log
+      tags:
+        - runs
+  /api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/stop:
+    post:
+      description: "202 Accepted when the stop was requested (outcome=stopping): a queued run ends right away, a running one when its runner stops it, waiting for a runner that is reconnecting; if the runner never answers, the run ends stopped/abandoned and the stop is sent again when the runner reconnects still running it. A run that ended crashed because its runner disconnected may still be running there, so it is stopped the same way (it ends stopped/abandoned until the runner reports). 204 No Content when the run was otherwise already terminal (outcome=noop)."
+      operationId: runs-stop
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StopInputBody"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StopOutputBody"
+          description: Accepted
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Stop a run
+      tags:
+        - runs
+  /api/v1/orgs/{orgId}/runners/{runnerId}/system:
+    get:
+      description: "Latest live host snapshot (CPU, memory, uptime, identity) each of the runner's connected daemons piggybacked on its heartbeat, newest connection first, straight from the in-memory live registry, never the durable DB. An empty list means no snapshot is on hand: the runner is offline (snapshots go with their connection) or its daemons report none."
+      operationId: runners-get-system-stats
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetSystemStatsOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get a runner's latest system metrics
+      tags:
+        - runners
+  /api/v1/orgs/{orgId}/runners/{runnerId}/tasks/{taskId}/dispatch:
+    post:
+      description: Starts a run now. inputValues override the task's parameter defaults and need tasks.run.inputs; without them the run uses the defaults.
+      operationId: runs-dispatch
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+        - description: the task's id, or its name on the runner
+          in: path
+          name: taskId
+          required: true
+          schema:
+            description: the task's id, or its name on the runner
+            type: string
+        - in: header
+          name: Idempotency-Key
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DispatchInputBody"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DispatchOutputBody"
+          description: Accepted
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Manually dispatch a task
+      tags:
+        - runs
+  /api/v1/orgs/{orgId}/runners/{runnerId}/tokens:
+    get:
+      operationId: runner-tokens-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListTokensOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List runner tokens
+      tags:
+        - runner-tokens
+    post:
+      description: Returns the plaintext token *once*. The hash is stored; the plaintext is never recoverable.
+      operationId: runner-tokens-mint
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MintTokenInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MintTokenOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Mint a runner token
+      tags:
+        - runner-tokens
+  /api/v1/orgs/{orgId}/runners/{runnerId}/tokens/{hash}:
+    delete:
+      operationId: runner-tokens-revoke
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: hash
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Revoke a runner token
+      tags:
+        - runner-tokens
+  /api/v1/orgs/{orgId}/runners/{runnerId}/upgrade:
+    post:
+      description: Sends agent:upgrade to every connected daemon of the runner, asking it to install the given version and restart into it, and returns each one's answer. delivered=false with no results means the runner was offline.
+      operationId: runners-upgrade
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpgradeRunnerInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DaemonResults"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Upgrade a runner's daemons
+      tags:
+        - runners
+  /api/v1/orgs/{orgId}/runs:
+    get:
+      description: Returns the org's runs across all runners and tasks, newest first by default, one page at a time, with the same filters and sorts as the runner- and task-scoped lists plus optional runnerId/taskId narrowing. Powers the Runs page and the dashboard overview without fanning out one request per runner.
+      operationId: runs-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+        - description: filter on run status (exact match)
+          explode: false
+          in: query
+          name: status
+          schema:
+            description: filter on run status (exact match)
+            type: string
+        - description: filter on trigger type (manual/schedule/success/failure/service)
+          explode: false
+          in: query
+          name: trigger
+          schema:
+            description: filter on trigger type (manual/schedule/success/failure/service)
+            type: string
+        - description: filter on exit code (exact match)
+          explode: false
+          in: query
+          name: exitCode
+          schema:
+            description: filter on exit code (exact match)
+            type: string
+        - description: filter startedAt >= this yyyy-mm-dd (UTC)
+          explode: false
+          in: query
+          name: dateFrom
+          schema:
+            description: filter startedAt >= this yyyy-mm-dd (UTC)
+            type: string
+        - description: filter startedAt <= this yyyy-mm-dd (UTC, inclusive)
+          explode: false
+          in: query
+          name: dateTo
+          schema:
+            description: filter startedAt <= this yyyy-mm-dd (UTC, inclusive)
+            type: string
+        - description: "created: by when the run was queued; duration: by how long it ran, unfinished runs as the shortest"
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: created
+            description: "created: by when the run was queued; duration: by how long it ran, unfinished runs as the shortest"
+            enum:
+              - created
+              - duration
+            type: string
+        - explode: false
+          in: query
+          name: dir
+          schema:
+            default: desc
+            enum:
+              - asc
+              - desc
+            type: string
+        - description: only runs assigned to this runner
+          explode: false
+          in: query
+          name: runnerId
+          schema:
+            description: only runs assigned to this runner
+            type: string
+        - description: only runs of this task
+          explode: false
+          in: query
+          name: taskId
+          schema:
+            description: only runs of this task
+            type: string
+        - description: show only soft-deleted (trashed) runs instead of live ones
+          explode: false
+          in: query
+          name: deleted
+          schema:
+            description: show only soft-deleted (trashed) runs instead of live ones
+            type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunListPage"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List runs org-wide
+      tags:
+        - runs
+  /api/v1/orgs/{orgId}/runs/bulk/cancel:
+    post:
+      description: Stops each run that has not finished. Already-terminal rows are skipped.
+      operationId: runs-bulk-cancel
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Cancel runs
+      tags:
+        - runs
+  /api/v1/orgs/{orgId}/runs/bulk/delete:
+    post:
+      description: Soft-deletes each terminal run (hidden from the run lists, restorable until the retention cascade reclaims it). Non-terminal rows are skipped.
+      operationId: runs-bulk-delete
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Delete runs
+      tags:
+        - runs
+  /api/v1/orgs/{orgId}/runs/bulk/rerun:
+    post:
+      description: "Re-enqueues each terminal run as a fresh manual run reusing its task, input values, and priority. A run whose input values differ from the task's own is forbidden without tasks.run.inputs on its task. Skipped: non-terminal runs, runs of an out-of-sync task or of a disabled runner, and runs whose input values the task's parameters no longer accept."
+      operationId: runs-bulk-rerun
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Run again
+      tags:
+        - runs
+  /api/v1/orgs/{orgId}/runs/bulk/restore:
+    post:
+      description: Clears the soft-delete flag, returning each run to the run lists.
+      operationId: runs-bulk-restore
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Restore deleted runs
+      tags:
+        - runs
+  /api/v1/orgs/{orgId}/runs/summary:
+    get:
+      description: Counts runs by outcome bucket (succeeded/failed/active/pending) with the success rate, most-recent failure time, and mean successful-run duration. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget.
+      operationId: runs-summary
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SummaryOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get an org-wide run-health rollup
+      tags:
+        - runs
+  /api/v1/orgs/{orgId}/settings/log-storage:
+    get:
+      description: "The mode tasks inherit unless they pick their own: where run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand)."
+      operationId: orgs-log-storage-get
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgLogStorageOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get the org's log storage mode
+      tags:
+        - orgs
+    put:
+      description: "Applies to runs dispatched from now on: where run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand)."
+      operationId: orgs-log-storage-set
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOrgLogStorageInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgLogStorageOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Set the org's log storage mode
+      tags:
+        - orgs
+  /api/v1/orgs/{orgId}/settings/retention:
+    get:
+      description: How many runs a task keeps when it sets no retention of its own, and how long audit events are kept.
+      operationId: orgs-retention-get
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgRetentionOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get the org's retention settings
+      tags:
+        - orgs
+    put:
+      description: Run retention applies as new runs start; audit retention as new events are written.
+      operationId: orgs-retention-set
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOrgRetentionInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgRetentionOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Set the org's retention settings
+      tags:
+        - orgs
+  /api/v1/orgs/{orgId}/tasks:
+    get:
+      description: One page of the org's tasks, as the task list shows them; get one task for its script, env and settings.
+      operationId: tasks-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+        - description: "group: grouped tasks first, by group then name; name: by name; failing: tasks whose newest run failed first, then by name (needs runnerId, ascending only)"
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: group
+            description: "group: grouped tasks first, by group then name; name: by name; failing: tasks whose newest run failed first, then by name (needs runnerId, ascending only)"
+            enum:
+              - group
+              - name
+              - failing
+            type: string
+        - explode: false
+          in: query
+          name: dir
+          schema:
+            default: asc
+            enum:
+              - asc
+              - desc
+            type: string
+        - description: case-insensitive substring of the task's name, runner, group or id
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: case-insensitive substring of the task's name, runner, group or id
+            maxLength: 200
+            type: string
+        - description: only tasks of this runner
+          explode: false
+          in: query
+          name: runnerId
+          schema:
+            description: only tasks of this runner
+            type: string
+        - description: only tasks in this group
+          explode: false
+          in: query
+          name: group
+          schema:
+            description: only tasks in this group
+            maxLength: 100
+            type: string
+        - description: list only trashed tasks (dropped from their runner's runwisp.toml) instead of live ones
+          explode: false
+          in: query
+          name: deleted
+          schema:
+            description: list only trashed tasks (dropped from their runner's runwisp.toml) instead of live ones
+            type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListTasksOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List tasks
+      tags:
+        - tasks
+    post:
+      operationId: tasks-create
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTaskInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateTaskOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Create task
+      tags:
+        - tasks
+  /api/v1/orgs/{orgId}/tasks/upcoming:
+    get:
+      description: The soonest scheduled fires of enabled tasks, soonest first. A task with several schedules may appear once per schedule.
+      operationId: tasks-list-upcoming
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 5
+            format: int64
+            maximum: 20
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListUpcomingOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List upcoming scheduled runs
+      tags:
+        - tasks
+  /api/v1/orgs/{orgId}/tasks/{taskId}:
+    delete:
+      operationId: tasks-delete
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Delete task
+      tags:
+        - tasks
+    get:
+      operationId: tasks-get
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetTaskOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get task
+      tags:
+        - tasks
+    patch:
+      operationId: tasks-update
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTaskInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateTaskOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Update task
+      tags:
+        - tasks
+  /api/v1/orgs/{orgId}/tasks/{taskId}/clear-overrides:
+    post:
+      description: Drops the per-field override markers an operator set on a TOML-synced task so the daemon's config value re-overlays on the next sync. An empty fields list reverts everything. The field values don't change until that sync lands. 404 if the task is missing.
+      operationId: tasks-clear-overrides
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClearOverridesInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClearOverridesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Revert sticky field overrides on a synced task
+      tags:
+        - tasks
+  /api/v1/orgs/{orgId}/tasks/{taskId}/logs/search:
+    get:
+      description: Greps the task's recent runs (newest first) for matching lines, aggregating hits across runs up to the limit. Stored logs are searched on the station; a run whose log is only on an offline runner is skipped. nextCursor resumes a partial scan; it is empty once exhausted. scannedRuns counts runs actually grepped.
+      operationId: tasks-logs-search
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+        - description: Substring (or RE2 regex when regex=true) to search for
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Substring (or RE2 regex when regex=true) to search for
+            maxLength: 1024
+            minLength: 1
+            type: string
+        - description: Treat q as an RE2 regular expression
+          explode: false
+          in: query
+          name: regex
+          schema:
+            description: Treat q as an RE2 regular expression
+            type: boolean
+        - description: Match case-sensitively (default is case-insensitive)
+          explode: false
+          in: query
+          name: case
+          schema:
+            description: Match case-sensitively (default is case-insensitive)
+            type: boolean
+        - description: Max hits to return (default 200)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Max hits to return (default 200)
+            format: int64
+            maximum: 1000
+            minimum: 1
+            type: integer
+        - description: Opaque continuation token returned by a previous call
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque continuation token returned by a previous call
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskLogSearchOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Full-text search a task's recent run logs
+      tags:
+        - tasks
+  /api/v1/orgs/{orgId}/tasks/{taskId}/runs:
+    get:
+      operationId: tasks-list-runs
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+        - description: filter on run status (exact match)
+          explode: false
+          in: query
+          name: status
+          schema:
+            description: filter on run status (exact match)
+            type: string
+        - description: filter on trigger type (manual/schedule/success/failure/service)
+          explode: false
+          in: query
+          name: trigger
+          schema:
+            description: filter on trigger type (manual/schedule/success/failure/service)
+            type: string
+        - description: filter on exit code (exact match)
+          explode: false
+          in: query
+          name: exitCode
+          schema:
+            description: filter on exit code (exact match)
+            type: string
+        - description: filter startedAt >= this yyyy-mm-dd (UTC)
+          explode: false
+          in: query
+          name: dateFrom
+          schema:
+            description: filter startedAt >= this yyyy-mm-dd (UTC)
+            type: string
+        - description: filter startedAt <= this yyyy-mm-dd (UTC, inclusive)
+          explode: false
+          in: query
+          name: dateTo
+          schema:
+            description: filter startedAt <= this yyyy-mm-dd (UTC, inclusive)
+            type: string
+        - description: "created: by when the run was queued; duration: by how long it ran, unfinished runs as the shortest"
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: created
+            description: "created: by when the run was queued; duration: by how long it ran, unfinished runs as the shortest"
+            enum:
+              - created
+              - duration
+            type: string
+        - explode: false
+          in: query
+          name: dir
+          schema:
+            default: desc
+            enum:
+              - asc
+              - desc
+            type: string
+        - description: show only soft-deleted (trashed) runs instead of live ones
+          explode: false
+          in: query
+          name: deleted
+          schema:
+            description: show only soft-deleted (trashed) runs instead of live ones
+            type: boolean
+        - description: "a run id: answer the runs around it instead of a page, up to limit/2 on each side, newest first; filters, sort and after are ignored"
+          explode: false
+          in: query
+          name: around
+          schema:
+            description: "a run id: answer the runs around it instead of a page, up to limit/2 on each side, newest first; filters, sort and after are ignored"
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListTaskRunsOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List task runs
+      tags:
+        - tasks
+  /api/v1/orgs/{orgId}/tasks/{taskId}/runs/{runId}:
+    get:
+      operationId: tasks-get-run
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetTaskRunOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get a single task run
+      tags:
+        - tasks
+  /api/v1/orgs/{orgId}/tasks/{taskId}/service/control:
+    post:
+      description: Records the service's desired state and sends the action (start | stop | restart) to every connected daemon of its runner, returning each one's answer. delivered=false with no results means the runner was offline; the desired state still applies when it reconnects. 400 if the task is not a service. Needs tasks.run.start, tasks.run.stop or tasks.run.restart, by action.
+      operationId: tasks-control-service
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ControlServiceInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DaemonResults"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Start, stop, or restart a service
+      tags:
+        - tasks
+  /api/v1/orgs/{orgId}/tasks/{taskId}/service/status:
+    get:
+      description: "Latest per-instance state, restart counts, and rollup health the daemon reported for an always-on service, straight from the in-memory live registry, never the durable DB. available=false means no snapshot is on hand: the runner is offline (the snapshot expired with its connection) or the service has never reported. 400 if the task is not a service."
+      operationId: tasks-get-service-status
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetServiceStatusOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get a service's latest supervisor status
+      tags:
+        - tasks
+  /healthz:
+    get:
+      operationId: healthz
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Liveness probe
+      tags:
+        - meta
