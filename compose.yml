@@ -1,0 +1,74 @@
+# RunWisp Station: the station plus the Postgres it stores its data in.
+#
+#   echo "RUNWISP_AUTH_SECRET_KEY=$(openssl rand -hex 32)" > .env
+#   echo "RUNWISP_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+#   docker compose up -d          # or: podman-compose up -d
+#
+# Then open the setup link the station logs at boot (docker compose logs
+# station) to create the first account, which becomes the owner. Daemons
+# refuse a plain http:// station unless RUNWISP_STATION_ALLOW_INSECURE=true is
+# set on them, so put a TLS reverse proxy in front before connecting daemons
+# on other hosts (see docs/reverse-proxy.md).
+
+name: runwisp-station
+
+services:
+  station:
+    # Latest 0.1.x release; pin :X.Y.Z to control upgrades. To build this
+    # checkout instead: docker compose -f compose.yml -f compose.dev.yml up -d --build
+    image: ghcr.io/runwisp/station:0.1
+    environment:
+      RUNWISP_AUTH_SECRET_KEY: ${RUNWISP_AUTH_SECRET_KEY:?set RUNWISP_AUTH_SECRET_KEY in .env (openssl rand -hex 32)}
+      RUNWISP_DATABASE_URL: postgres://station:${RUNWISP_DB_PASSWORD}@postgres:5432/station?sslmode=disable
+      # Optional: public origin of the dashboard (https://station.example.com)
+      # for links in emails and notifications. Unset, the address the instance
+      # operator (the first account) last signed in through is used. Daemons
+      # don't need it.
+      RUNWISP_DASH_URL: ${RUNWISP_DASH_URL:-}
+      RUNWISP_DATA_DIR: /data
+      RUNWISP_METRICS_ADDR: ":9787"
+      # Behind a reverse proxy, list its address so client IPs and HTTPS are
+      # seen (the dashboard names it to the operator when it's missing).
+      # RUNWISP_HTTP_TRUSTED_PROXIES: 172.16.0.0/12
+      # Add any other variable from docs/configuration.md here.
+    ports:
+      - "8787:8787"            # dashboard, API, daemon WebSocket
+      - "127.0.0.1:9787:9787"  # /healthz /readyz /metrics, host-only
+    volumes:
+      - station-data:/data     # log archives
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # Distroless: no shell or curl, so the binary probes its own /healthz.
+      test: ["CMD", "/station", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      # First boot migrates the database.
+      start_period: 30s
+    restart: unless-stopped
+
+  postgres:
+    image: docker.io/library/postgres:18
+    environment:
+      POSTGRES_USER: station
+      POSTGRES_PASSWORD: ${RUNWISP_DB_PASSWORD:?set RUNWISP_DB_PASSWORD in .env (openssl rand -hex 24)}
+      POSTGRES_DB: station
+      # Station needs the C collation and UTF8.
+      POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "station", "-d", "station"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    # Time for Postgres to shut down cleanly.
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+volumes:
+  station-data:
+  postgres-data:
