@@ -14,6 +14,17 @@ const (
 	AuditActorSystem AuditActorKind = "system"
 )
 
+// AuditEntry is what a management service reports about one change it just
+// made. Action is "<target kind>.<verb>" (task.update, member.remove, ...).
+// Details holds a few small, non-secret facts (a changed name, a role list).
+type AuditEntry struct {
+	Action     string
+	TargetKind string
+	TargetID   string
+	TargetName string
+	Details    map[string]any
+}
+
 // AuditEvent is one stored audit log row: an AuditEntry plus who and when.
 // ActorUserID is empty for the system actor; ActorIP is the request's client
 // IP, empty for the system actor and for events recorded before it was kept.

@@ -119,3 +119,81 @@ func TestIsNewer(t *testing.T) {
 	}
 }
 
+func TestNilCheckerHasNoLatest(t *testing.T) {
+	var c *Checker
+	if got := c.Latest(); got != "" {
+		t.Fatalf("nil Latest() = %q", got)
+	}
+}
+
+// waitClock records every wait Run asks for, so the test can step the fake
+// clock exactly when Run is parked on it.
+type waitClock struct {
+	*timex.FakeClock
+	waits chan time.Duration
+}
+
+func (c waitClock) After(d time.Duration) <-chan time.Time {
+	ch := c.FakeClock.After(d)
+	c.waits <- d
+	return ch
+}
+
+// TestRunFollowsTheAnswers: the first check FirstDelay after boot, the next
+// one ttl later (clamped to MinInterval), FallbackInterval after a failure
+// (keeping the last answer), and a release that isn't newer clears Latest.
+func TestRunFollowsTheAnswers(t *testing.T) {
+	answers := make(chan string, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		body := <-answers
+		if body == "" {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	clock := waitClock{FakeClock: timex.NewFake(), waits: make(chan time.Duration, 4)}
+	c := &Checker{Version: "v1.2.3", URL: srv.URL, Clock: clock, Logger: slog.New(slog.DiscardHandler)}
+	src := Source{Platform: fakePlatform{}, Orgs: fakeOrgs{"a": {1, 1}, "b": {1, 1}, "broken": {0, 0}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { _ = c.Run(ctx, src); close(done) }()
+	defer func() { cancel(); <-done }()
+
+	next := func() time.Duration {
+		select {
+		case d := <-clock.waits:
+			return d
+		case <-time.After(5 * time.Second):
+			t.Fatal("TIMEOUT waiting for Run to wait")
+			return 0
+		}
+	}
+	steps := []struct {
+		answer     string
+		wantLatest string
+		wantWait   time.Duration
+	}{
+		{`{"version":"v1.3.0","ttl":7200}`, "v1.3.0", 2 * time.Hour},
+		{"", "v1.3.0", FallbackInterval},
+		{`{"version":"v1.4.0","ttl":60}`, "v1.4.0", MinInterval},
+		{`{"version":"v1.2.3"}`, "", FallbackInterval},
+	}
+	wait := next()
+	if wait != FirstDelay {
+		t.Fatalf("first wait = %v, want %v", wait, FirstDelay)
+	}
+	for i, st := range steps {
+		answers <- st.answer
+		clock.Advance(wait)
+		wait = next()
+		if wait != st.wantWait {
+			t.Errorf("step %d: wait = %v, want %v", i, wait, st.wantWait)
+		}
+		if got := c.Latest(); got != st.wantLatest {
+			t.Errorf("step %d: Latest() = %q, want %q", i, got, st.wantLatest)
+		}
+	}
+}

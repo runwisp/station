@@ -36,6 +36,35 @@
     }
 </script>
 
+<div class="space-y-6">
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <Select
+            label="Method"
+            disabled={readonly}
+            value={execution.method}
+            options={[
+                { value: "GET", label: "GET" },
+                { value: "POST", label: "POST" },
+                { value: "PUT", label: "PUT" },
+                { value: "PATCH", label: "PATCH" },
+                { value: "DELETE", label: "DELETE" },
+                { value: "HEAD", label: "HEAD" },
+                { value: "OPTIONS", label: "OPTIONS" },
+            ]}
+            onchange={(v) => (execution.method = v as HttpMethod)}
+        />
+        <div class="md:col-span-2">
+            <Input
+                label="URL"
+                placeholder="https://api.example.com/v1/tasks"
+                bind:value={execution.url}
+                disabled={readonly}
+                class="font-mono"
+                hint="Public addresses only: the runner refuses private and loopback hosts."
+            />
+        </div>
+    </div>
+
     <div class="border-outline bg-surface-raised rounded-md border p-4">
         <KeyValueCollection
             label="Headers"
