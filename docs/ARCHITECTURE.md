@@ -45,3 +45,72 @@ goes through one guarded `UPDATE ... WHERE status is active`, and only the
 writer that wins it fires the side effects (slot release, retry, trigger,
 notification).
 
+`hub` is the daemon WebSocket (subprotocol `runwisp.v1`): handshake, token
+check over the bus, heartbeats, commands and their results, and acks of the
+daemon's sequenced updates. It translates daemon messages into bus events
+and bus commands into daemon messages, and holds the only per-connection
+state. Daemon message types are generated into `internal/protocol/daemon`
+and only the hub imports them; see [PROTOCOL-COMPAT.md](PROTOCOL-COMPAT.md).
+
+## Event bus and work queue
+
+`internal/platform/eventbus` implements the messaging ports in
+`internal/core` in memory. Topics and payload structs are declared only in
+`internal/msg`, and payloads are msgpack-encoded on publish
+(`internal/platform/wire`), so no mutable value crosses a module boundary.
+
+Best-effort events (fan-out, named groups, request-reply) carry execution
+updates, live log lines, runner connects and disconnects, schedule changes
+and log commands. Losing one is harmless: deadlines and the seeder reconcile.
+The work queue delivers at least once, with acks and delayed redelivery, for
+what must not be dropped: `cmd.execution.{enqueue,dispatch,stop,report}` and
+`events.notification.*.raised`.
+
+The queue is not persisted. After a crash the scheduler re-derives in-flight
+work from the database: pending runs are still `pending`, and running ones
+are bounded by `expected_terminal_by` and the disconnect grace. A manual run
+not yet inserted, a stop not yet applied and a notification still being
+retried can be lost.
+
+## Offline runners
+
+A run due while its runner is offline stays `pending`, and its
+`dispatch_after` backs off 1m, 5m, 30m, 1h, 6h, then 24h
+(`internal/services/scheduler/offlinebackoff`). When the runner reconnects,
+the scheduler rewinds that runner's deferred runs and wakes the org, so the
+backlog dispatches at once. After 30 deferred attempts in one outage (about
+25 days) a pending run is dropped and raises `run.missed`. Each task's
+`maxQueueSize` (1 unless set, 0 for no cap) caps how big the backlog can
+grow; it applies to every new run, not to retries.
+
+## Data
+
+Both schemas live in one Postgres database, each with its own pool.
+`platform` holds users, organizations, members, roles, sessions, invites,
+API tokens, the installation row (ID, operator, license lease) and the
+single-instance lease (30s TTL; a second process waits 40s, then exits).
+`org` is one set of tables shared by every organization: runners, tasks,
+schedules, runs and their timelines, notification settings, the inbox and
+the audit log. Every org table leads its primary key, indexes and foreign
+keys with `org_id`, and the org repository (`internal/db/org/repo`) scopes
+every query to one org.
+
+Schemas are goose migrations in `internal/db/schema/{platform,org}/*.sql`,
+applied at boot; queries are sqlc-generated in `internal/db/{platform,org}`.
+Migrations run while another instance may still be serving, so they set
+`lock_timeout = 2s` and retry, and `safety_test.go` rejects statements that
+hold long locks. Multi-statement writes run in SERIALIZABLE transactions that
+retry on conflicts.
+
+Log archives are stored under `<RUNWISP_DATA_DIR>/blobs/` by
+`internal/platform/fsblob`, behind HMAC-signed URLs. Log bytes reach the
+station only as those uploads, as a live tail while someone watches, and as
+capped search hits.
+
+In memory (`internal/platform/memstate`): the wake index, concurrency
+counters, connection registry, idempotency cache, runner-auth cache, rate
+limits and notification de-duplication. All of it is rebuilt from the
+database at boot or safe to lose.
+
+The dependency rules that keep this shape are enforced by `depguard` and
+listed in [AGENTS.md](../AGENTS.md).
