@@ -30,6 +30,19 @@ func TestUpdateProfileEmailWithoutPassword(t *testing.T) {
 	}
 }
 
+// A changed address is unproven even where sign-in doesn't require
+// verification: invites and single sign-on trust a verified address.
+func TestUpdateProfileEmailClearsVerification(t *testing.T) {
+	svc, repo, sender, _, _ := newSvcWithAccess(t, "", AccessPolicy{RequireEmailVerification: false})
+	ctx := context.Background()
+	hash, err := password.Hash("hunter2!")
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifiedAt := time.Unix(0, 0).UTC()
+	repo.users["u1"] = domain.User{ID: "u1", Email: "me@example.com", Name: "M", PasswordHash: &hash, EmailVerifiedAt: &verifiedAt}
+	repo.usersByEmail["me@example.com"] = "u1"
+
 	got, err := svc.UpdateProfile(ctx, core.Session{UserID: "u1"}, "M", "boss@example.com", false, "hunter2!")
 	if err != nil {
 		t.Fatal(err)

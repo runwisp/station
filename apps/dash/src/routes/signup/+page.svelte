@@ -38,6 +38,33 @@
         });
     }
 
+    async function handleSignUp(name: string, email: string, password: string) {
+        busy = true;
+        error = undefined;
+        try {
+            const inviteToken = resolveInviteToken();
+            // The first account's link (logged by the station at boot) carries ?setup=.
+            const setupToken = page.url.searchParams.get("setup") ?? undefined;
+            const result = await signup(email, password, name, inviteToken, setupToken);
+            if (inviteToken) {
+                window.location.href = `/invite/${inviteToken}`;
+                return;
+            }
+            if (result.emailVerificationRequired) {
+                goto(`/signup/success?email=${encodeURIComponent(email)}`);
+            } else {
+                // The station's first account starts with no org: onboarding
+                // greets it as the owner rather than as someone awaiting an invite.
+                window.location.href = setupToken ? "/onboarding?welcome=owner" : "/";
+            }
+        } catch (e: unknown) {
+            error = errorMessage(e, "Sign up failed. Please try again later.");
+        } finally {
+            busy = false;
+        }
+    }
+</script>
+
 {#if needsSetupLink}
     <SetupNeeded />
 {:else}

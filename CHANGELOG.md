@@ -25,3 +25,64 @@ First public release. Station needs RunWisp daemon 1.12 or newer.
 - `POST /api/v1/orgs/{orgId}/runners/{runnerId}/tasks/{task}/dispatch` takes the task's ID or its name on the runner
 - Create a task on several runners at once, and run several tasks at once from the tasks list
 
+#### Logs
+
+- Live tail of a run in the browser, and live output of each service instance across its last restarts
+- Three log storage modes: `stream` (uploaded every few seconds), `archive` (one upload at the end) and `runner` (read from the runner while it is online); `RUNWISP_LOG_STORAGE_DEFAULT` picks the default
+- Search across every run's logs, on the connected runners and in the logs stored on the station
+- Daemons upload logs to the address they connected to, so neither `RUNWISP_DASH_URL` nor `RUNWISP_STORAGE_BASE_URL` is needed for them
+- `RUNWISP_RETENTION_RUNS`: runs a task keeps when neither it nor its organization sets a limit (default 1000, `0` keeps everything); tasks can also trim by age
+- `RUNWISP_STORAGE_ORG_QUOTA`: bytes of logs one organization may store (unset: unlimited)
+
+#### Teams and access
+
+- Organizations, invites, API tokens (`rwapi_...`), and default Owner, Developer, Operator and Viewer roles
+- Permissions as a tree: a parent such as `tasks.run` grants everything below it, and a grant can be scoped to one runner or one task. Without `tasks.run.inputs` a run starts with the task's default input values
+- First-account setup link logged at boot: in every signup mode, only that link can create the owner account
+- Single sign-on with one OpenID Connect provider (`RUNWISP_OIDC_ISSUER`, `RUNWISP_OIDC_CLIENT_ID`, `RUNWISP_OIDC_CLIENT_SECRET`, optional `RUNWISP_OIDC_NAME`, `RUNWISP_OIDC_ALLOWED_DOMAINS`, `RUNWISP_OIDC_SCOPES`); `RUNWISP_OIDC_ONLY=true` turns off password sign-in
+- An organization always keeps at least one owner; owners can delete it, and users can delete their own account
+- Copy invite link for stations without email
+
+#### Notifications
+
+- Slack, Discord, Telegram, ntfy, Gotify, Pushover, webhooks, email, sendmail (`RUNWISP_NOTIFY_SENDMAIL_PATH`) and an in-app inbox, with routing rules per organization
+- Email channels without their own SMTP server send through the station's `RUNWISP_SMTP_*` relay
+- `runner.token_expiring` warns 14 days before a runner token that daemons still use expires
+
+#### Licensing
+
+- Free with any number of machines and users (Community). A license key (`rwlic_...`) unlocks the audit log, custom roles, permissions given to a single member, and single sign-on through enterprise identity providers (Microsoft Entra ID, ADFS, Okta, Ping Identity, IBM Verify, Oracle, SAP, CyberArk, OneLogin, Cisco Duo). Every other OpenID Connect provider is free
+- Audit log (Settings, `GET /api/v1/orgs/{orgId}/audit-events`) of changes and of runs started or stopped by hand, with the actor's IP and CSV export; `RUNWISP_AUDIT_RETENTION` keeps it 90 days by default
+- Keys are set on the Station page or in `RUNWISP_LICENSE_KEY`, renewed with the license server once a day and tied to one station; "Move license here" takes a key over from another station. A week without the license server changes nothing, and a station without a key never contacts it
+- Free Early Access keys from the Station page. A key works on official Early Access releases for 90 days after each one ships, and updating renews it. A banner warns a month ahead once a newer release is out. If a key lapses nothing stops: the station goes back to Community and the licensed features wait
+- A paid license is sized in machines (connected daemons, the 95th percentile of hourly counts over 30 days); going over only shows the operator a notice
+
+#### Operations
+
+- One binary or container; data lives in Postgres and is migrated at boot, and `compose.yml` runs a Postgres alongside the station
+- `RUNWISP_DATABASE_URL` (required) and `RUNWISP_DATABASE_MAX_CONNS` (default 32)
+- `RUNWISP_DASH_URL` is optional: unset, links in emails and notifications use the address the first account last signed in through
+- API reference at `/api-docs/`, and these docs inside the dashboard at `/docs`, readable without signing in
+- Connect a runner with Docker: the wizard prefills the station's public address, warns about `localhost`, and helps when the daemon doesn't show up within 30 seconds
+- An operator-only Station page with signup, email, sign-in and license status and every organization and user
+- `/healthz`, `/readyz`, Prometheus `/metrics` and pprof on a separate ops listener (`RUNWISP_METRICS_ADDR`); the public listener has `/healthz` too, without the version
+- A banner for the operator when requests come through a reverse proxy missing from `RUNWISP_HTTP_TRUSTED_PROXIES`
+- `station reset-password <email>`, `station healthcheck` and `station --version`
+- Update check: release builds ask for the latest release every few hours (the update server sets the interval, at most hourly, six hours when it doesn't say) and the dashboard footer shows when a newer one is out. The request carries an anonymous usage ping; `RUNWISP_CHECK_UPDATES=false` turns both off
+- Signed multi-arch images (amd64, arm64) and checksums (cosign), with SBOM and provenance attestations
+
+### Security
+
+- Sessions, API tokens, runner tokens and emailed links (verification, reset, invite) are stored as SHA-256 hashes; notification credentials and webhook headers are encrypted at rest
+- With email enabled, signup doesn't reveal whether an address already has an account
+- Per-IP rate limits on the auth and runner routes, keying IPv6 clients by their /64
+- Revoking a runner token or deleting a runner closes its daemon connections at once; removing a member revokes their API tokens and their sessions' access to the organization
+- Notification channels can't reach `localhost` or private addresses unless `RUNWISP_NOTIFY_ALLOW_PRIVATE` is set
+- Stored log archives can't be overwritten through their upload URL
+- API tokens of a single sign-on user pause when the provider stops vouching for them for `RUNWISP_OIDC_API_TOKEN_DAYS` (default 30)
+- `RUNWISP_AUTH_COOKIE_SECURE=auto` (default) marks the session cookie `Secure` on HTTPS requests, and HTTPS responses carry HSTS
+- Password guesses are limited per account, and reset and verification emails per address
+- Changing an account's email tells the old address
+- Per-organization caps on invites, uploads, live log bandwidth, run updates and queued notifications, so one organization can't starve the others
+
+[Unreleased]: https://github.com/runwisp/station/commits/main

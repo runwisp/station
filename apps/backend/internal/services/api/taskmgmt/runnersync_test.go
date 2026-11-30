@@ -51,6 +51,17 @@ func TestSubscribeRunnerSync(t *testing.T) {
 		t.Fatal("hash known before any sync")
 	}
 
+	rep := ask[msg.RunnerTasksSyncReply](t, bus, msg.TopicReqRunnerTasksSync, msg.RunnerTasksSyncRequest{
+		OrgID: "org-1", RunnerID: "runner-a", Hash: "h1",
+		Tasks: []msg.RunnerTask{{Name: "a", Kind: "task", Enabled: true, OnOverlap: "kill", RestartPolicy: "on_failure"}},
+	})
+	if rep.Code != "" || rep.Added != 1 || rep.Total != 1 {
+		t.Fatalf("sync reply = %+v", rep)
+	}
+	if !hash("h1") || hash("h2") {
+		t.Fatal("stored hash not reported as known (or another one was)")
+	}
+
 	store, _, _ := repo.Open(context.Background(), "org-1")
 	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
 	if len(tasks) != 1 || tasks[0].ConcurrencyBehavior != domain.ConcurrencyBehaviorTerminate ||

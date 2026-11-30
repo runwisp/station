@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 570 380" width="570" height="380" font-family="'Geist Mono Variable','Geist Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">
+  <style>
+    .rwd-box { fill: #ffffff; stroke: #c8d2d2; stroke-width: 1.2; }
+    .rwd-sta { fill: #eef8f8; stroke: #15a0a8; stroke-width: 1.5; }
+    .rwd-chip { fill: #ffffff; stroke: #a6dadd; stroke-width: 1.2; }
+    .rwd-line { fill: none; stroke: #869798; stroke-width: 1.4; }
+    .rwd-head { fill: #869798; }
+    .rwd-t { fill: #14262a; font-size: 13px; font-weight: 600; }
+    .rwd-s { fill: #5a6d70; font-size: 11px; }
+    .rwd-a { fill: #0e7c86; font-size: 12px; font-weight: 700; letter-spacing: 0.12em; }
+    @media (prefers-color-scheme: dark) {
+      .rwd-box { fill: #122226; stroke: #2a3a45; }
+      .rwd-sta { fill: #0f2a2e; stroke: #2fd4dd; }
+      .rwd-chip { fill: #122226; stroke: #1f5459; }
+      .rwd-line { stroke: #5f7079; }
+      .rwd-head { fill: #5f7079; }
+      .rwd-t { fill: #e8eff4; }
+      .rwd-s { fill: #94a6b1; }
+      .rwd-a { fill: #2fd4dd; }
+    }
+  </style>
+  <defs>
+    <marker id="rwd-overview-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path class="rwd-head" d="M0 0 L10 5 L0 10 z"/>
+    </marker>
+  </defs>
+
+  <!-- Clients -->
+  <rect class="rwd-box" x="10" y="10" width="150" height="60" rx="3"/>
+  <text class="rwd-t" x="85" y="36" text-anchor="middle">Browser</text>
+  <text class="rwd-s" x="85" y="54" text-anchor="middle">or API token</text>
+
+  <!-- Daemons -->
+  <rect class="rwd-box" x="220" y="10" width="110" height="60" rx="3"/>
+  <text class="rwd-t" x="275" y="36" text-anchor="middle">daemon</text>
+  <text class="rwd-s" x="275" y="54" text-anchor="middle">web-01</text>
+  <rect class="rwd-box" x="335" y="10" width="110" height="60" rx="3"/>
+  <text class="rwd-t" x="390" y="36" text-anchor="middle">daemon</text>
+  <text class="rwd-s" x="390" y="54" text-anchor="middle">web-02</text>
+  <rect class="rwd-box" x="450" y="10" width="110" height="60" rx="3"/>
+  <text class="rwd-t" x="505" y="36" text-anchor="middle">daemon</text>
+  <text class="rwd-s" x="505" y="54" text-anchor="middle">db-01</text>
+
+  <!-- Connections into Station -->
+  <path class="rwd-line" d="M85 70 V136" marker-end="url(#rwd-overview-arrow)"/>
+  <text class="rwd-s" x="94" y="108">HTTPS</text>
+  <path class="rwd-line" d="M275 70 V136" marker-end="url(#rwd-overview-arrow)"/>
+  <path class="rwd-line" d="M390 70 V136" marker-end="url(#rwd-overview-arrow)"/>
+  <path class="rwd-line" d="M505 70 V136" marker-end="url(#rwd-overview-arrow)"/>
+  <text class="rwd-s" x="283" y="100">WebSocket,</text>
+  <text class="rwd-s" x="283" y="115">opened by</text>
+  <text class="rwd-s" x="283" y="130">the daemon</text>
+
+  <!-- Station -->
+  <rect class="rwd-sta" x="10" y="140" width="550" height="104" rx="3"/>
+  <text class="rwd-a" x="26" y="164">STATION</text>
+  <rect class="rwd-chip" x="26" y="178" width="122" height="46" rx="3"/>
+  <text class="rwd-t" x="87" y="205" text-anchor="middle">Dashboard</text>
+  <rect class="rwd-chip" x="158" y="178" width="122" height="46" rx="3"/>
+  <text class="rwd-t" x="219" y="205" text-anchor="middle">REST API</text>
+  <rect class="rwd-chip" x="290" y="178" width="122" height="46" rx="3"/>
+  <text class="rwd-t" x="351" y="205" text-anchor="middle">Scheduler</text>
+  <rect class="rwd-chip" x="422" y="178" width="122" height="46" rx="3"/>
+  <text class="rwd-t" x="483" y="205" text-anchor="middle">Notifications</text>
+
+  <!-- Storage -->
+  <path class="rwd-line" d="M180 244 V284" marker-end="url(#rwd-overview-arrow)"/>
+  <path class="rwd-line" d="M400 244 V284" marker-end="url(#rwd-overview-arrow)"/>
+
+  <path class="rwd-box" d="M120 296 V338 A60 9 0 0 0 240 338 V296"/>
+  <ellipse class="rwd-box" cx="180" cy="296" rx="60" ry="9"/>
+  <text class="rwd-t" x="180" y="326" text-anchor="middle">Postgres</text>
+  <text class="rwd-s" x="180" y="368" text-anchor="middle">tasks, runs, settings</text>
+
+  <rect class="rwd-box" x="335" y="288" width="130" height="52" rx="3"/>
+  <text class="rwd-t" x="400" y="319" text-anchor="middle">Log archives</text>
+  <text class="rwd-s" x="400" y="368" text-anchor="middle">uploaded by daemons</text>
+</svg>

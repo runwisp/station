@@ -32,6 +32,12 @@ const (
 	testWindow = 10 * time.Minute
 )
 
+// Limiter counts attempts per key and bucket in fixed windows
+// (memstate.RateLimiter).
+type Limiter interface {
+	Allow(ctx context.Context, key, bucket string, limit int, window time.Duration) (bool, time.Duration, error)
+}
+
 // SetTestLimiter caps test sends per org. Without one they aren't limited.
 func (s *Service) SetTestLimiter(l Limiter) { s.tests = l }
 

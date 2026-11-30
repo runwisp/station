@@ -75,6 +75,15 @@ var knownDaemonErrorCodes = map[string]struct{}{
 	"internal":     {},
 }
 
+// NormalizeDaemonErrorCode maps a daemon error code to a bounded
+// label value. Unknown codes fold to "other".
+func NormalizeDaemonErrorCode(code string) string {
+	if _, ok := knownDaemonErrorCodes[code]; ok {
+		return code
+	}
+	return "other"
+}
+
 // NormalizeDispatchFailReason maps a dispatch send-failure reason to the fixed
 // set. Unknown reasons fold to "send_error" (the catch-all for delivery
 // faults).

@@ -194,6 +194,20 @@ func (x *Indexer) Run(ctx context.Context) {
 	wg.Wait()
 }
 
+// drained queues a scan of every overflowed org once the queue is empty.
+func (x *Indexer) drained() {
+	if len(x.jobs) > 0 {
+		return
+	}
+	x.mu.Lock()
+	orgs := x.overflow
+	x.overflow = map[string]struct{}{}
+	x.mu.Unlock()
+	for org := range orgs {
+		x.enqueue(job{org: org})
+	}
+}
+
 func (x *Indexer) do(ctx context.Context, j job) {
 	repo, closeFn, err := x.d.Repos.Open(ctx, j.org)
 	if err != nil {

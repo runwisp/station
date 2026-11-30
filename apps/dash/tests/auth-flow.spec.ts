@@ -46,6 +46,10 @@ test.describe("Auth flows", () => {
         await page.getByLabel(/password/i).fill("wrong-password");
         await page.getByRole("button", { name: /^sign in$/i }).click();
 
+        await expect(page.getByText(/sign-in failed/i)).toBeVisible({ timeout: 10000 });
+        await expect(page).toHaveURL(/\/login$/);
+    });
+
     test("sign-out from the user menu clears the session", async ({ authenticatedPage: page }) => {
         // The user menu lives inside the <header role="banner">. Both the
         // menu trigger and per-row action dropdowns share aria-label="Options",

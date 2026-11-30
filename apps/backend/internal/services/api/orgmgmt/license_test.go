@@ -16,6 +16,22 @@ func (k kindLicense) Status() core.LicenseStatus         { return core.LicenseSt
 func (kindLicense) SetKey(context.Context, string) error { return nil }
 func (kindLicense) Move(context.Context) error           { return nil }
 
+// Without a license an org keeps its default roles: no role is created or
+// edited and no member gets new permissions of their own, but what a lapsed
+// license left behind can still be kept or taken away.
+func TestCommunityHasOnlyDefaultRoles(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	alice, _ := f.signupUser("a@x.com", "Alice")
+	org, _ := f.svc.CreateOrg(ctx, alice, "Acme")
+	bob := f.addOwner(t, org.ID, "bob")
+	sess := f.fresh(alice)
+	guest := f.roleID(t, org.ID, "Viewer")
+	aliceMember, _ := f.repo.GetMemberByOrgUser(ctx, org.ID, alice.UserID)
+	if _, err := f.svc.UpdateMember(ctx, bob, org.ID, aliceMember.ID, []string{guest}, []string{"tasks.read", "logs.read"}); err != nil {
+		t.Fatal(err)
+	}
+
 	f.svc.SetLicense(kindLicense("community"))
 	if _, err := f.svc.CreateRole(ctx, sess, org.ID, "Ops", "", []string{"tasks.read"}); !errors.Is(err, ErrUnlicensed) {
 		t.Errorf("create role: err = %v, want ErrUnlicensed", err)

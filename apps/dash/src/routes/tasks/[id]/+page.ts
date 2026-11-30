@@ -22,6 +22,16 @@ export const load: PageLoad = async ({ params, parent, url, untrack }) => {
     const orgId = user?.activeOrgId;
     if (!orgId) return empty;
 
+    const runsPage = firstRuns(orgId, params.id, runsQuery);
+    try {
+        const canReadRunners = can(user.permissions, "runners.read");
+        const detail = await fetchTaskDetail(orgId, params.id, canReadRunners);
+        return { ...empty, detail, runsPage: await runsPage };
+    } catch (err) {
+        return { ...empty, loadError: errorMessage(err, "This task couldn't be loaded.") };
+    }
+};
+
 type RunsPage = NonNullable<Awaited<ReturnType<typeof firstRuns>>>;
 
 function firstRuns(orgId: string, taskId: string, query: RunQuery) {
