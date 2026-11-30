@@ -87,3 +87,76 @@ happen.
 
 ### Before 1.0
 
+Upgrading is always safe. Any release upgrades in place from any earlier one,
+and keeps working with every daemon from 1.12 on, so daemons never have to be
+upgraded at the same time as Station. The daemon protocol only grows: older
+messages get deprecated but stay accepted. What can still change between 0.x
+releases is the [REST API](api.md). The [changelog](../CHANGELOG.md) lists
+every change and says when one needs something from you.
+
+1.0 is the one upgrade that drops what was deprecated before it. Its release
+notes will list all of it in advance.
+
+### Downgrades
+
+Migrations only run forward. To go back, stop the station,
+[restore](#restore) the backup from before the upgrade, and start the older
+version. Anything written since the upgrade is lost.
+
+### Upgrading Postgres
+
+Upgrading Postgres is separate from upgrading Station. Changing the
+`postgres:18` tag in `compose.yml` to a newer major does not upgrade the data
+in the `postgres-data` volume: dump before, restore into the new server after
+(or use `pg_upgrade`).
+
+## Postgres requirements
+
+Station is tested against Postgres 18. The database must use the `C`
+collation and UTF-8, because IDs are ULIDs that sort bytewise. Station checks
+this at boot and refuses anything else. To create one by hand:
+
+```sql
+CREATE DATABASE station TEMPLATE template0 LOCALE 'C' ENCODING 'UTF8';
+```
+
+The role needs `CREATE` on that database. Station creates two schemas,
+`platform` (users, organizations, sessions) and `org` (every organization's
+runners, tasks and runs), and migrates them itself.
+
+It opens up to `RUNWISP_DATABASE_MAX_CONNS` (32) connections for organization
+data, 8 more for the platform schema, and a few while migrating. Leave room
+for them in the server's `max_connections`.
+
+Then run the image without compose:
+
+```sh
+echo "RUNWISP_AUTH_SECRET_KEY=$(openssl rand -hex 32)" > station.env
+echo "RUNWISP_DATABASE_URL=postgres://station:secret@db.internal/station" >> station.env
+docker run -d --name runwisp-station --restart=unless-stopped \
+  --env-file station.env -p 8787:8787 -v station-data:/data \
+  ghcr.io/runwisp/station:0.1
+```
+
+The setup link is in `docker logs runwisp-station`. Keep `station.env`: the
+same secret is needed for every restart and restore.
+
+Only one station process runs per database. The running one holds a lease; a
+second waits up to 40 seconds and then exits with an error naming the holder.
+
+## Rotating the auth secret
+
+`RUNWISP_AUTH_SECRET_KEY` doesn't protect sessions or tokens, so changing it
+signs nobody out. It does invalidate:
+
+1. notification channel credentials, unless `RUNWISP_NOTIFY_SECRET_KEY` is
+   set. They have to be entered again.
+2. log upload and download URLs already handed out, unless
+   `RUNWISP_STORAGE_SECRET` is set. Runs going on at that moment can't upload
+   their logs.
+3. pending email verification, password reset and invite links.
+4. single sign-on refresh tokens. Those users sign in again at their next
+   session check.
+
+Changing `RUNWISP_NOTIFY_SECRET_KEY` or `RUNWISP_STORAGE_SECRET`, including
+setting one for the first time, does the same to what it covers.

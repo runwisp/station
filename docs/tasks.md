@@ -1,0 +1,129 @@
+# Tasks
+
+A task is a script plus the rules for when and how it runs. Every task belongs
+to one runner. **New task** can create the same task on several runners at
+once.
+
+Most tasks run to completion, on a schedule, a trigger or by hand. A
+[service](services.md) is a task that is kept running instead. This page
+covers what both share and what's specific to run-to-completion tasks.
+
+## Types
+
+The editor offers the types the runner's daemons can run, and greys out the
+rest with the reason the daemon gave.
+
+1. Shell runs a script on the daemon. With the Docker install the daemon
+   itself runs in a container, so the script runs in that container; use the
+   binary install for scripts that need the machine itself.
+2. Container runs a script in a container built from a base image and the
+   packages you list. The daemon decides which host paths may be mounted.
+3. Compose runs a Docker Compose project that already exists on the machine:
+   one service, the whole stack, or a command in a running service.
+4. HTTP makes one request from the daemon, so it reaches whatever the
+   machine's network does. The task's timeout applies to the request.
+
+## runwisp.toml tasks and Station tasks
+
+Tasks come from two places.
+
+Tasks in a daemon's `runwisp.toml` sync to Station every time the daemon
+connects, and the file stays the source of truth. You can still change most
+settings in the dashboard. A changed field is marked **Overridden in Station**
+and wins over the file until you reset it. A field set back to the file's
+value stops being an override by itself.
+
+Tasks created in the dashboard or the [API](api.md) only run on daemons
+started with `RUNWISP_ALLOW=station-defaults`; see
+[Runners](runners.md#what-the-settings-mean).
+
+When a task disappears from `runwisp.toml`, Station moves it to the trash
+instead of deleting it: it stops running, keeps its runs, and is deleted with
+them 7 days later. Put it back in the file and it returns with its runs and
+overrides. A task renamed in the file keeps its runs too, as long as its
+script didn't change at the same time. Only trashed `runwisp.toml` tasks can
+be deleted from the dashboard.
+
+## Concurrency
+
+**Max concurrent runs** counts across all the runner's daemons; empty is
+unlimited. When it's full, the task's **When full** setting decides: Queue
+waits for a slot, Skip drops the new run (status Skipped), Terminate stops the
+oldest running run to make room.
+
+**Max queue size** caps how many runs of this task may wait. Empty means 1,
+`0` is unlimited. It caps every waiting run: waiting for a concurrency slot,
+and waiting for an offline runner. With the default of 1, an every-minute task
+whose machine is down for the night keeps one run for when it's back, not 600.
+When the queue is full, Queue and Skip drop the new run; Terminate drops the
+oldest waiting one instead. Either way `run.queue_full` goes out once, not
+once per dropped run. Retries and service restarts don't count against the
+queue.
+
+The runner has its own **Max parallel runs** shared by all its tasks; a run
+needs a slot in both.
+
+Priority (API and `runwisp.toml` only) orders waiting runs: higher first.
+
+## Timeout
+
+A run that takes longer than the timeout is stopped and marked **Timed out**.
+Empty is no timeout. **Graceful stop** (5 seconds by default) is how long a
+stopping run gets after `SIGTERM` before `SIGKILL`; it applies to timeouts and
+to stopping by hand.
+
+## Retries
+
+The retry delay is 5 seconds by default. Linear backoff multiplies it by the
+attempt, exponential doubles it, and either is capped at 5 minutes. **Always
+rerun** retries after successes too.
+
+A retry is a new run linked to the one it retries, with the same trigger and
+inputs. A stopped run is never retried. [Triggers](schedules.md#triggers)
+fire only after the last attempt, not after each retry.
+
+## What counts as a failure
+
+By default a run fails when it exits non-zero, times out, crashes, can't
+start, hits its log limit or misses its schedule. A `runwisp.toml` task uses
+the file's `failures` list if it has one. **Custom rules** change that:
+
+1. Which exit codes fail: any non-zero, only some (`1, 3-5, 42`), or none.
+2. Output patterns: a line matching a regular expression (RE2, like
+   `(?i)error|fatal`) fails the run even when it exits with 0.
+3. Which other endings count as a failure.
+
+What counts as a failure decides retries, `run.failed` notifications and
+failure triggers.
+
+## Environment variables
+
+Overlaid on the process environment for every run. Up to 64 KiB in total.
+They're stored in plain text and anyone who can see the task can read them,
+so keep real secrets on the machine instead.
+
+## Parameters
+
+A task can declare parameters in `runwisp.toml` (`[tasks.<name>.params]`):
+values passed as environment variables or command-line arguments, with
+defaults, choices and required flags. **Run now** uses the defaults; the
+[API](api.md#starting-a-run) and schedules can pass values.
+
+## Logs and retention
+
+A run may write 100 MB of log by default. Past the cap, old lines are dropped
+unless the task says to drop new lines or kill the run. Where the log is kept
+is in [Runs and logs](runs.md#where-logs-are-kept), and how many runs a task
+keeps in [Retention](runs.md#retention).
+
+## Disabling and deleting
+
+**Disable task** stops its schedules and triggers. **Run now** and retries
+still work, so you can test a task without it firing on its own.
+
+**Delete task** removes a Station task with its schedules, runs and logs at
+once; there is no trash for it. A `runwisp.toml` task is removed from the
+file instead (see above).
+
+A bulk run from the task list leaves out services, disabled and trashed
+tasks.

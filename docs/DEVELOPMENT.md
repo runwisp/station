@@ -80,3 +80,110 @@ source comes from `RUNWISP_DIR` if set, otherwise a managed shallow clone in
 
 ### The compose stack
 
+`moon run up` builds the station image from the checkout and starts it
+(`compose.yml` plus `compose.dev.yml`),
+generating `RUNWISP_AUTH_SECRET_KEY` and `RUNWISP_DB_PASSWORD` into `.env` on
+first use. `moon run logs`
+tails it, `moon run down` stops it. It uses the same port 8787 as `moon run
+dev`, so run one at a time.
+
+## Build, test, lint
+
+```sh
+moon run backend:build backend:test backend:lint   # go build, go test ./..., golangci-lint
+bun --filter @runwisp/dash check                   # svelte-check
+bun --filter @runwisp/dash lint                    # prettier --check, eslint
+bun --filter @runwisp/station-ui check
+bun test ./apps/dash/src ./packages                 # unit tests (bare `bun test` also runs the e2e specs)
+```
+
+Backend tests run against `RUNWISP_TEST_DATABASE_URL`, with one schema per
+test. Unset, `moon run backend:test` uses the dev Postgres container's
+`postgres` database; a bare `go test` needs the variable set. A migration under
+`internal/db/schema` must pass `safety_test.go` (no statement that blocks
+writes for long), and every org query must mention `org_id`.
+
+A full binary with the dashboard: `moon run backend:build-ui backend:build`
+writes `apps/backend/dist/station`. A container image: `podman build -t
+runwisp-station .` from the repo root.
+
+## End-to-end tests
+
+The Playwright suite in `apps/dash/tests` runs against a live station. Every
+spec signs up its own user, so start the dev loop (which already opens
+signup) without the per-IP rate limits:
+
+```sh
+RUNWISP_HTTP_RATELIMIT_DISABLED=true moon run dev
+bun --filter @runwisp/dash test:e2e
+```
+
+`runner-sync.spec.ts` and `runner-live.spec.ts` drive a real daemon and are
+skipped unless the `runwisp` binary exists: `RUNWISP_BINARY`, else
+`apps/runwisp/runwisp` in `RUNWISP_DIR`, else the one `moon run
+connect-daemon` builds in `tmp/connect-daemon/runwisp`. Set `RUNWISP_E2E_DASH_URL` to test against the Vite
+dev server instead.
+
+The email specs (`auth-email.spec.ts`, and `invite-accept.spec.ts` when SMTP is
+on) read the station's mail from [Mailpit](https://mailpit.axllent.org) and skip
+without it. Run Mailpit (`podman run -d -p 1025:1025 -p 8025:8025
+axllent/mailpit`), start the station with `RUNWISP_SMTP_HOST=127.0.0.1
+RUNWISP_SMTP_PORT=1025 RUNWISP_SMTP_TLS=none RUNWISP_SMTP_FROM=station@example.com
+RUNWISP_DASH_URL=http://localhost:8787`, and set
+`RUNWISP_E2E_MAILPIT_URL=http://127.0.0.1:8025`. The rest of the suite needs
+`RUNWISP_REQUIRE_EMAIL_VERIFICATION=false` there, since its fixture signs in
+straight after signup; the signup verification spec runs only when
+verification is required and skips otherwise.
+
+## README screenshot
+
+`moon run readme-screenshot` regenerates `docs/assets/station-overview.webp`.
+It boots a throwaway station on `:8797` (a scratch `readme_screenshot`
+database on the dev Postgres container, files in `tmp/readme-screenshot`),
+connects four real daemons with made-up tasks, fabricates two days of runs
+and captures the overview with Playwright. It needs a daemon that speaks `runwisp.v1`
+(`runwisp` on PATH, or `RUNWISP_BINARY`) and `cwebp`. Commit the new image.
+
+## Code generation
+
+```sh
+moon run backend:gen-sqlc      # after editing internal/db/**/queries/*.sql or schema
+moon run backend:gen-openapi   # after changing REST handlers -> api/openapi.yaml
+moon run dash:gen-api          # gen-openapi + regenerate the dashboard's TS client
+moon run backend:gen-daemon    # daemon WS types from the AsyncAPI spec
+```
+
+Commit generated diffs. `gen-daemon` reads the spec from `RUNWISP_DIR` (your
+daemon checkout, when you are changing the protocol) or the managed clone of
+`station`. CI fails if the committed types drift from the daemon's `station`
+branch.
+
+## Shared UI packages
+
+`@runwisp/ui` (and `@runwisp/common`) come from the daemon repo's preview
+builds, `https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@<commit>`. Only pushes
+to its `station` or `main` that touch `packages/ui`, `packages/common` or
+`bun.lock` publish one. To upgrade, change the short commit in
+`apps/dash/package.json` and `packages/station-ui/package.json`, then run
+`bun install`. To iterate on them locally, `bun link` the package from a
+daemon checkout:
+
+```sh
+cd <daemon checkout>/packages/ui && bun link
+cd <this repo>/apps/dash && bun link @runwisp/ui     # same in packages/station-ui
+```
+
+`bun install` restores the pinned copy. Don't commit a `link:` specifier.
+`bunfig.toml` pins bun's hoisted linker; svelte-check can't resolve
+`@runwisp/ui`'s own dependencies with the isolated one.
+
+## Troubleshooting
+
+- **Port 8787 in use**: a previous server or the compose stack is still
+  running. `lsof -ti tcp:8787 | xargs kill`, or `moon run down`.
+- **Inspecting the database**:
+  `psql postgres://station:station@127.0.0.1:55432/station` (or
+  `podman exec -it runwisp-station-dev-pg psql -U station`), then `SET search_path = org;` and filter
+  on `org_id`.
+- **Dashboard shows a "not bundled" page**: the binary was built without
+  `backend:build-ui`.

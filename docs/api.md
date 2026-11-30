@@ -63,6 +63,11 @@ curl -H "Authorization: Bearer rwapi_..." \
 
 and read its log:
 
+```sh
+curl -H "Authorization: Bearer rwapi_..." \
+  "https://station.example.com/api/v1/orgs/$ORG/runners/web-01/runs/$RUN/logs?fromLine=-100"
+```
+
 `fromLine=-100` gives the last 100 lines. Reading logs needs `logs.read` on the
 token.
 

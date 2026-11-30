@@ -120,3 +120,39 @@ providers:
     filename: /etc/traefik/station.yml
 ```
 
+`/etc/traefik/station.yml`:
+
+```yaml
+http:
+  routers:
+    station:
+      rule: Host(`station.example.com`)
+      entryPoints: [websecure]
+      service: station
+      tls:
+        certResolver: le
+  services:
+    station:
+      loadBalancer:
+        servers:
+          - url: http://127.0.0.1:8787
+```
+
+Traefik handles WebSockets and forwarding headers on its own. It has no body
+size limit unless you add the `buffering` middleware.
+
+## Without TLS
+
+On a network you trust (your LAN, a VPN like Tailscale) you can skip the proxy.
+Daemons refuse an `http://` station unless they run with
+`RUNWISP_STATION_ALLOW_INSECURE=true`, and the Connect runner wizard adds it
+for you when the station URL is `http://`. Browsers sign in fine over plain
+HTTP; see [Signing in over plain HTTP](troubleshooting.md#signing-in-over-plain-http).
+
+## Publishing the port
+
+With the proxy on the same host, publish the station on loopback only
+(`127.0.0.1:8787:8787` in `compose.yml`) so nothing reaches it around the
+proxy. The ops listener (`/healthz`, `/readyz`, `/metrics`) is on
+`127.0.0.1:9787` and should stay off the internet; see
+[Monitoring](monitoring.md).

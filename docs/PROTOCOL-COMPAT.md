@@ -57,6 +57,13 @@ everything deprecated during 0.x. Its release notes list what goes and the
 oldest daemon it still supports, so operators can upgrade daemons first.
 Until then, nothing deprecated is removed.
 
+Change the AsyncAPI spec in the daemon repo first, then run
+`RUNWISP_DIR=<daemon checkout> moon run backend:gen-daemon` and commit the
+diff with the Station change. CI's `protocol-drift` job checks the committed
+types against the daemon's `station` branch. Golden fixtures of every message
+(`internal/protocol/daemon/testdata/v1/`) pin the wire shapes Station reads
+and writes.
+
 ## Delivery and pacing
 
 - Execution updates are sequenced by the daemon and kept until Station acks

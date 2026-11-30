@@ -118,3 +118,87 @@ test.describe("Real runner e2e", () => {
                     );
                 });
 
+            await test.step("At least one synced task is visible on the dashboard", async () => {
+                await page.goto("/tasks");
+                await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
+                // Just one is enough: the API-side assertion above is
+                // the load-bearing one; the dashboard probe confirms
+                // the dash → API → DB read path.
+                await expect(page.getByText("deploy-migrate").first()).toBeVisible({
+                    timeout: 10_000,
+                });
+            });
+
+            const deployTask = matchedTasks.find((t) => t.name === "deploy-migrate");
+            expect(deployTask, "deploy-migrate missing in sync output").toBeDefined();
+
+            await test.step("Trigger deploy-migrate via the dispatch endpoint", async () => {
+                const res = await page.request.post(
+                    `/api/v1/orgs/${orgId}/runners/${runnerId}/tasks/${deployTask!.id}/dispatch`,
+                    { data: {} },
+                );
+                expect(
+                    res.ok() || res.status() === 202,
+                    `dispatch failed: ${res.status()} ${await res.text()}`,
+                ).toBeTruthy();
+            });
+
+            await test.step("Run reaches terminal status 'ok'", async () => {
+                await waitFor(
+                    async () => {
+                        const res = await page.request.get(
+                            `/api/v1/orgs/${orgId}/tasks/${deployTask!.id}/runs?limit=10`,
+                        );
+                        if (!res.ok()) return undefined;
+                        const body = (await res.json()) as {
+                            runs: RunRow[];
+                        };
+                        // Terminal vocab is locked to the Station's domain enum
+                        // (internal/domain/run.go): ok | err | stopped |
+                        // timeout | crashed. We assert "ok" exactly; anything
+                        // else is a real failure, not a polling miss.
+                        const terminal = body.runs.find((e) =>
+                            ["ok", "err", "stopped", "timeout", "crashed"].includes(e.status),
+                        );
+                        if (!terminal) return undefined;
+                        expect(terminal.status, `run finished but status=${terminal.status}`).toBe(
+                            "ok",
+                        );
+                        return terminal;
+                    },
+                    30_000,
+                    500,
+                    "run did not reach terminal status within 30s",
+                );
+            });
+        } finally {
+            await cleanup();
+        }
+    });
+});
+
+/**
+ * Poll `probe` every `intervalMs` until it returns a truthy value or
+ * `timeoutMs` elapses. Returns the truthy value; throws with `message` on
+ * timeout. Plain Playwright `expect.poll` is awkward when the predicate
+ * must return *the matched value* for downstream use.
+ */
+async function waitFor<T>(
+    probe: () => Promise<T | undefined>,
+    timeoutMs: number,
+    intervalMs: number,
+    message: string,
+): Promise<T> {
+    const deadline = Date.now() + timeoutMs;
+    let lastErr: unknown;
+    while (Date.now() < deadline) {
+        try {
+            const v = await probe();
+            if (v !== undefined && v !== null && v !== false) return v;
+        } catch (err) {
+            lastErr = err;
+        }
+        await new Promise((r) => setTimeout(r, intervalMs));
+    }
+    throw new Error(`${message}${lastErr ? ` (last error: ${String(lastErr)})` : ""}`);
+}

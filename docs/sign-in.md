@@ -115,3 +115,94 @@ customer tenants (B2C, External ID).
 These need a [license key](administration.md#license-key). Without one, or
 when the key lapses, sign-in through the provider pauses:
 
+- The sign-in button is replaced by a note that the provider needs a license
+  key, and a sign-in already under way is refused. The station logs a warning
+  at boot and on each refused attempt, and the Station page says so.
+- People already signed in stay signed in, with the usual hourly check with
+  the provider. Accounts, links, roles and API tokens are kept.
+- The installation operator (the first account) can still sign in with a
+  password, even with `RUNWISP_OIDC_ONLY=true` or an account linked to the
+  provider, and set a key on the Station page. Without a password, give
+  yourself one with [`station reset-password`](#lost-password). A fresh
+  station can be claimed with a password through the setup link.
+- Everyone else keeps the usual rules: no password for linked accounts, none
+  at all with `RUNWISP_OIDC_ONLY=true`.
+
+Single sign-on comes back as soon as a key is set, no restart needed.
+
+### Keycloak
+
+In your realm, *Clients → Create client*: type *OpenID Connect*, client ID
+`runwisp-station`. Turn *Client authentication* on and keep only *Standard
+flow*. Set *Valid redirect URIs* to the callback above and *Web origins* to
+`https://station.example.com`. The secret is on the client's *Credentials*
+tab, and the issuer is `https://<keycloak host>/realms/<realm>`.
+
+Users need an email with *Email verified* on. Keycloak sets it when they
+confirm the address; an admin can switch it on in the user's details.
+
+### Authentik
+
+Create an *OAuth2/OpenID Provider* (confidential client, the callback above,
+the `openid`, `email` and `profile` scope mappings) and an application for
+it. The issuer is `https://<authentik host>/application/o/<application slug>/`,
+trailing slash included. Check that its email mapping reports
+`email_verified` as true.
+
+### Dex
+
+Dex hands out a refresh token only for the `offline_access` scope:
+
+```sh
+RUNWISP_OIDC_SCOPES=openid email profile offline_access
+```
+
+Without it, sessions end when the ID token expires.
+
+### How accounts are matched
+
+The provider must send a verified email (`email` and `email_verified: true`
+in the ID token), or the sign-in is refused.
+
+The first sign-in through the provider matches an existing account by email
+and links the two. Later sign-ins follow that link, so changing the email at
+the provider keeps the account. An account whose address was never proven
+(typed in while the station didn't verify email) is taken over instead, the
+way "Forgot password" would: the provider's verified email proves who owns the
+address, so the account's sessions and the API tokens it created end, its
+password stops working, and the person signing in gets the account with its
+organization memberships.
+
+Someone without an account gets one only where signup allows it: anyone in
+`open` mode, an invited address (the sign-in button on the invite page carries
+the invite), or the first account through the setup link.
+
+### What linking changes
+
+Once an account is linked, it signs in through the provider only. Its password
+and "Forgot password" stop working while single sign-on is configured, so
+disabling someone at the provider doesn't leave a password behind.
+
+Every session is checked with the provider about once an hour using its
+refresh token (stored encrypted). When the provider refuses, for example
+because the user was disabled there, the session ends. When the provider
+can't be reached, nobody is signed out and the check runs again a few minutes
+later.
+
+API tokens of a linked user only work while the provider has vouched for that
+user recently: a sign-in or an accepted session check within the last
+`RUNWISP_OIDC_API_TOKEN_DAYS` (30). A refused session check pauses them at
+once. Paused tokens answer `401` with the reason and resume after the user
+signs in through the provider again. So when you offboard someone at the
+provider, their tokens stop within 30 days of their last sign-in, or right
+away if they still had a session. `0` turns this check off.
+
+### Locked out
+
+Single sign-on paused for a missing license key: see
+[Enterprise identity providers](#enterprise-identity-providers).
+
+When the provider is down and nobody can sign in, remove the `RUNWISP_OIDC_*`
+variables and restart. Linked accounts get their passwords back; with
+`RUNWISP_OIDC_ONLY=true` set before, use
+[`station reset-password`](#lost-password) to give yourself one.
