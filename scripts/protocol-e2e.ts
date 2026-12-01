@@ -2,8 +2,9 @@
 // protocol-e2e.ts: run a REAL runwisp daemon against a running station and
 // walk the runwisp.v1 protocol end to end through the REST API: task sync,
 // dispatch, exit codes and signals, archived and streamed logs, live log
-// replay, stop, service control, and a daemon restart. Exits non-zero on the
-// first broken expectation.
+// replay, stop, service control, log rotation, ack backpressure, two installs
+// on one runner, a daemon restart and (opt-in) a station restart. Exits
+// non-zero on the first broken expectation.
 //
 //   moon run dev                 (or any station on RUNWISP_API_BASE)
 //   bun scripts/protocol-e2e.ts
@@ -14,37 +15,50 @@
 //                           signed up with RUNWISP_SETUP_TOKEN if missing)
 //   RUNWISP_DAEMON_BIN      daemon binary to use; otherwise built from
 //                           origin/station (scripts/lib/daemon-build.ts)
+//   E2E_STATION_CMD         shell command that runs a station serving
+//                           RUNWISP_API_BASE: the script then starts it, and
+//                           restarts it for the station-restart scenario
+//                           (skipped without it). Its output goes to
+//                           tmp/protocol-e2e/station.log.
 
-import crypto from "node:crypto";
-import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type AddressInfo } from "node:net";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { gunzipSync } from "node:zlib";
-import {
-  createApiClient,
-  request,
-  log,
-  ok,
-  fail,
-  sleep,
-} from "./lib/dev-api-client.mjs";
+import { log, ok } from "./lib/dev-api-client.mjs";
 import { buildDaemon } from "./lib/daemon-build.ts";
-
-const API_BASE = process.env.RUNWISP_API_BASE ?? "http://127.0.0.1:8787";
-const EMAIL = process.env.E2E_EMAIL ?? "dev@poppycake.eu";
-const PASSWORD = process.env.E2E_PASSWORD ?? "devdevdev";
-
-const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const WORK_DIR = join(REPO_ROOT, "tmp", "protocol-e2e");
-const TOML = join(WORK_DIR, "runwisp.toml");
-const DATA_DIR = join(WORK_DIR, "data");
+import {
+  apiCall,
+  apiGet,
+  expect,
+  newInstall,
+  runnerApi,
+  setup,
+  startDaemon,
+  terminal,
+  until,
+  type Run,
+  type Task,
+} from "./lib/protocol-e2e-harness.ts";
+import { lifecycle } from "./lib/protocol-e2e-lifecycle.ts";
 
 const LINES = 3000;
+// e2e-rotate prints ROTATE_LINES fixed-width lines under a ROTATE_CAP byte
+// log cap with drop_old, so the log rotates a few times.
+const ROTATE_LINES = 2000;
+const ROTATE_CAP = 4096;
+// e2e-flood: FLOOD_INSTANCES instances that each exit at once and restart
+// FLOOD_RESTARTS times: that many runs in a second or two.
+const FLOOD_INSTANCES = 50;
+const FLOOD_RESTARTS = 9;
+const FLOOD_RUNS = FLOOD_INSTANCES * (FLOOD_RESTARTS + 1);
 const TOML_BODY = `
 [tasks.e2e-lines]
 run = 'i=1; while [ $i -le ${LINES} ]; do echo "line $i"; i=$((i+1)); done'
+
+[tasks.e2e-rotate]
+log_max_size = '${ROTATE_CAP}B'
+log_on_full = 'drop_old'
+run = 'i=1; while [ $i -le ${ROTATE_LINES} ]; do printf "line %06d\\n" $i; i=$((i+1)); done'
+
+[tasks.e2e-slow]
+run = 'sleep 6; exit 4'
 
 [tasks.e2e-fail]
 run = 'echo boom >&2; exit 3'
@@ -53,7 +67,7 @@ run = 'echo boom >&2; exit 3'
 run = 'kill -9 $$'
 
 [tasks.e2e-sleep]
-run = 'echo started; sleep 300'
+run = 'echo "started on $E2E_INSTALL"; sleep 300'
 
 [tasks.e2e-locked]
 manual_trigger = false
@@ -62,158 +76,37 @@ run = 'echo scheduled'
 
 [services.e2e-svc]
 run = 'while true; do echo alive; sleep 1; done'
+
+[services.e2e-flood]
+autostart = false
+instances = ${FLOOD_INSTANCES}
+restart_delay = '0s'
+restart_attempts = ${FLOOD_RESTARTS}
+run = 'exit 7'
 `;
 
-const { apiCall, apiGet, apiPost } = createApiClient(API_BASE);
-
-// until polls fn every 500 ms until it returns a truthy value.
-async function until<T>(
-  what: string,
-  fn: () => Promise<T | undefined | null | false>,
-  timeoutMs = 60_000,
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() > deadline) fail(`timed out waiting for ${what}`);
-    await sleep(500);
-  }
-}
-
-function expect(cond: unknown, what: string, got?: unknown) {
-  if (!cond)
-    fail(`${what}${got === undefined ? "" : `: got ${JSON.stringify(got)}`}`);
-}
-
-async function login() {
-  const { status } = await apiCall(
-    "POST",
-    "/api/v1/auth/login",
-    { email: EMAIL, password: PASSWORD },
-    { allowFail: true },
-  );
-  if (status === 200) return;
-  await apiPost("/api/v1/auth/signup", {
-    email: EMAIL,
-    password: PASSWORD,
-    name: "E2E",
-    setupToken: process.env.RUNWISP_SETUP_TOKEN,
-  });
-}
-
-async function orgId(): Promise<string> {
-  const me = await apiGet("/api/v1/me");
-  if (me.activeOrg?.id) return me.activeOrg.id;
-  return (await apiPost("/api/v1/orgs", { name: "Protocol E2E" })).org.id;
-}
-
-async function freePort(): Promise<string> {
-  const srv = createServer();
-  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
-  const port = (srv.address() as AddressInfo).port;
-  await new Promise((r) => srv.close(r));
-  return String(port);
-}
-
-function startDaemon(bin: string, token: string, port: string): ChildProcess {
-  const child = spawn(
-    bin,
-    [
-      "station",
-      "--url",
-      API_BASE,
-      "--token",
-      token,
-      "--no-tui",
-      "--config",
-      TOML,
-      "--data",
-      DATA_DIR,
-      "--port",
-      port,
-    ],
-    {
-      stdio: ["ignore", "inherit", "inherit"],
-      env: {
-        ...process.env,
-        RUNWISP_STATION_ALLOW_INSECURE: "true",
-        RUNWISP_ALLOW: "station-defaults",
-      },
-    },
-  );
-  child.on("exit", (code, sig) => {
-    if (!stopping.has(child))
-      fail(`daemon exited unexpectedly (code ${code}, signal ${sig})`);
-  });
-  return child;
-}
-const stopping = new Set<ChildProcess>();
-async function stopDaemon(child: ChildProcess) {
-  stopping.add(child);
-  const exited = new Promise((r) => child.once("exit", r));
-  child.kill("SIGTERM");
-  await exited;
-}
-
 // --- main ---------------------------------------------------------------------
-const health = await request("GET", `${API_BASE}/healthz`).catch(() => null);
-if (!health || health.status >= 300)
-  fail(`station not reachable at ${API_BASE}`);
-await login();
-const org = await orgId();
-const runnerId = `e2e-${crypto.randomBytes(3).toString("hex")}`;
-await apiPost(`/api/v1/orgs/${org}/runners`, { id: runnerId, enabled: true });
-const token = (
-  await apiPost(`/api/v1/orgs/${org}/runners/${runnerId}/tokens`, {
-    expiresInDays: 1,
-  })
-).token;
-ok(`runner ${runnerId} in org ${org}`);
-
-rmSync(WORK_DIR, { recursive: true, force: true });
-mkdirSync(DATA_DIR, { recursive: true });
-writeFileSync(TOML, TOML_BODY);
+const { org, runnerId, token } = await setup();
+const runner = runnerApi(org, runnerId);
 const bin = process.env.RUNWISP_DAEMON_BIN ?? buildDaemon();
-const port = await freePort();
-let daemon = startDaemon(bin, token, port);
-const cleanup = () => {
-  stopping.add(daemon);
-  daemon.kill("SIGKILL");
-};
-process.on("exit", cleanup);
+const installA = await newInstall("A", TOML_BODY);
+const daemonA = startDaemon(installA, bin, token);
 
 // 1. tasks:sync: every runwisp.toml task shows up, with what it declares.
 log("tasks:sync");
-type Task = {
-  id: string;
-  name: string;
-  runnerId: string;
-  kind: string;
-  manualTrigger?: boolean;
-};
-const tasks = await until("the runner's tasks to sync", async () => {
-  const { status, json } = await apiCall(
-    "GET",
-    `/api/v1/orgs/${org}/tasks?runnerId=${runnerId}`,
-    undefined,
-    { allowFail: true },
-  );
-  const mine: Task[] =
-    status === 200
-      ? (json.tasks ?? []).filter((t: Task) => t.runnerId === runnerId)
-      : [];
-  return mine.length === 6 ? new Map(mine.map((t) => [t.name, t])) : null;
+const TASK_COUNT = TOML_BODY.match(/^\[(tasks|services)\./gm)!.length;
+const synced = await until("the runner's tasks to sync", async () => {
+  const mine = await runner.runnerTasks();
+  return mine.length === TASK_COUNT && mine;
 });
-const task = (name: string) =>
-  tasks.get(name) ?? fail(`task ${name} not synced`);
+for (const t of synced) runner.tasks.set(t.name, t);
 expect(
-  task("e2e-svc").kind === "service",
+  runner.task("e2e-svc").kind === "service",
   "e2e-svc syncs as a service",
-  task("e2e-svc").kind,
+  runner.task("e2e-svc").kind,
 );
 const detail = async (name: string): Promise<Task> =>
-  (await apiGet(`/api/v1/orgs/${org}/tasks/${task(name).id}`)).task.task;
+  (await apiGet(`/api/v1/orgs/${org}/tasks/${runner.task(name).id}`)).task.task;
 expect(
   (await detail("e2e-locked")).manualTrigger === false,
   "e2e-locked syncs manualTrigger=false",
@@ -223,68 +116,14 @@ expect(
   (await detail("e2e-lines")).manualTrigger !== false,
   "e2e-lines may be started by hand",
 );
-ok("6 tasks synced");
-
-type Run = {
-  id: string;
-  status: string;
-  exitCode?: number;
-  signal?: string;
-  isFailure?: boolean;
-  endReason?: string;
-};
-const terminal = new Set([
-  "ok",
-  "err",
-  "stopped",
-  "skip",
-  "timeout",
-  "crashed",
-]);
-async function dispatch(name: string): Promise<string> {
-  const res = await apiPost(
-    `/api/v1/orgs/${org}/runners/${runnerId}/tasks/${task(name).id}/dispatch`,
-    {},
-  );
-  return res.runId;
-}
-// run is undefined until the dispatch's async insert lands.
-async function run(name: string, id: string): Promise<Run | undefined> {
-  const { status, json } = await apiCall(
-    "GET",
-    `/api/v1/orgs/${org}/tasks/${task(name).id}/runs/${id}`,
-    undefined,
-    { allowFail: true },
-  );
-  if (status === 404) return undefined;
-  expect(status === 200, `GET run ${id}`, status);
-  return json.run;
-}
-async function waitStatus(
-  name: string,
-  id: string,
-  want: (r: Run) => boolean,
-  what: string,
-  timeoutMs?: number,
-) {
-  return until(
-    `${name} ${what}`,
-    async () => {
-      const r = await run(name, id);
-      return r && want(r) ? r : null;
-    },
-    timeoutMs,
-  );
-}
-const finished = (name: string, id: string) =>
-  waitStatus(name, id, (r) => terminal.has(r.status), "to finish");
+ok(`${TASK_COUNT} tasks synced`);
 
 // 2. manual_trigger = false: the station refuses a manual run itself.
 log("manualTrigger");
 {
   const { status } = await apiCall(
     "POST",
-    `/api/v1/orgs/${org}/runners/${runnerId}/tasks/${task("e2e-locked").id}/dispatch`,
+    `${runner.runnerPath}/tasks/${runner.task("e2e-locked").id}/dispatch`,
     {},
     { allowFail: true },
   );
@@ -298,7 +137,7 @@ log("manualTrigger");
   // must not refuse that.
   const r = await until("a scheduled e2e-locked run to finish", async () => {
     const { runs } = await apiGet(
-      `/api/v1/orgs/${org}/tasks/${task("e2e-locked").id}/runs`,
+      `/api/v1/orgs/${org}/tasks/${runner.task("e2e-locked").id}/runs`,
     );
     return (runs as Run[]).find((x) => terminal.has(x.status));
   });
@@ -309,31 +148,16 @@ log("manualTrigger");
 // 3. A run that streams its log: exit 0, every line stored, in order.
 log("dispatch + streamed log");
 {
-  await apiCall("PATCH", `/api/v1/orgs/${org}/tasks/${task("e2e-lines").id}`, {
-    logStorage: "stream",
-  });
-  const id = await dispatch("e2e-lines");
-  const r = await finished("e2e-lines", id);
+  await runner.streamLogs("e2e-lines");
+  const id = await runner.dispatch("e2e-lines");
+  const r = await runner.finished("e2e-lines", id);
   expect(
     r.status === "ok" && r.exitCode === 0,
     "e2e-lines ends ok with exit 0",
     r,
   );
-  const parts = await apiGet(
-    `/api/v1/orgs/${org}/runners/${runnerId}/runs/${id}/logs/parts`,
-  );
-  let text = "";
-  for (const url of parts.parts) {
-    const res = await fetch(new URL(url, API_BASE));
-    expect(res.ok, `log part fetch ${url}`, res.status);
-    const buf = new Uint8Array(await res.arrayBuffer());
-    text +=
-      buf[0] === 0x1f && buf[1] === 0x8b
-        ? gunzipSync(buf).toString()
-        : new TextDecoder().decode(buf);
-  }
-  const got = text
-    .split("\n")
+  const { lines, firstLine } = await runner.storedLog(id);
+  const got = lines
     .filter((l) => /line \d+$/.test(l))
     .map((l) => Number(l.split(" ").pop()));
   expect(
@@ -341,15 +165,11 @@ log("dispatch + streamed log");
     `stored log holds lines 1..${LINES} in order`,
     got.length,
   );
-  expect(
-    parts.firstLine === 0,
-    "an unrotated log starts at line 0",
-    parts.firstLine,
-  );
+  expect(firstLine === 0, "an unrotated log starts at line 0", firstLine);
   // The archive is uploaded, so the daemon dropped its copy: a replay ends
   // at once with nothing (the spec's log:subscribe rule).
   const gone = await apiGet(
-    `/api/v1/orgs/${org}/runners/${runnerId}/runs/${id}/logs?fromLine=-5&limit=5`,
+    `${runner.runnerPath}/runs/${id}/logs?fromLine=-5&limit=5`,
   );
   expect(
     gone.final === true && gone.lines.length === 0,
@@ -359,11 +179,73 @@ log("dispatch + streamed log");
   ok(`${LINES} lines stored`);
 }
 
-// 4. Exit code and failure verdict.
+// 4. drop_old rotation: the stored log is the two newest segments (the
+// rotated-away `.prev` one and the current one), a contiguous run of lines up
+// to the last one printed, and firstLine numbers its first line.
+log("log rotation (drop_old)");
+{
+  await runner.streamLogs("e2e-rotate");
+  const id = await runner.dispatch("e2e-rotate");
+  const r = await runner.finished("e2e-rotate", id);
+  expect(r.status === "ok", "e2e-rotate ends ok", r);
+  const { lines, firstLine } = await runner.storedLog(id);
+  const rotated = /\[SYSTEM\] Log rotated: /;
+  expect(
+    rotated.test(lines[0] ?? ""),
+    "the stored log opens with the rotation notice",
+    lines.slice(0, 2),
+  );
+  const got = lines
+    .filter((l) => /^line \d{6}$/.test(l))
+    .map((l) => Number(l.slice(5)));
+  expect(
+    got.length > 0 &&
+      got.at(-1) === ROTATE_LINES &&
+      got.every((n, i) => n === got[0] + i),
+    `stored lines are contiguous and end at ${ROTATE_LINES}`,
+    [got[0], got.at(-1), got.length],
+  );
+  // Replay the writer: a printed line that would push the segment past the
+  // cap first starts a new one, opened by the rotation notice. Every line
+  // written, the notices included, takes the next absolute number. The
+  // stored log starts where the segment before the last one does.
+  const lineBytes = "line 000001\n".length;
+  const noticeBytes = lines[0].length + 1;
+  let abs = 0,
+    size = 0,
+    lastNotice = -1,
+    firstPrinted = 1,
+    prevNotice = -1,
+    prevFirst = 1;
+  for (let n = 1; n <= ROTATE_LINES; n++) {
+    if (size + lineBytes > ROTATE_CAP) {
+      prevNotice = lastNotice;
+      prevFirst = firstPrinted;
+      lastNotice = abs++;
+      size = noticeBytes;
+      firstPrinted = n;
+    }
+    abs++;
+    size += lineBytes;
+  }
+  expect(
+    got[0] === prevFirst,
+    `the stored log starts with line ${prevFirst}`,
+    got[0],
+  );
+  expect(
+    firstLine === prevNotice,
+    `firstLine is the stored log's absolute first line (${prevNotice})`,
+    firstLine,
+  );
+  ok(`rotated: lines ${got[0]}..${ROTATE_LINES} from line ${firstLine}`);
+}
+
+// 5. Exit code and failure verdict.
 log("failing run");
 {
-  const id = await dispatch("e2e-fail");
-  const r = await finished("e2e-fail", id);
+  const id = await runner.dispatch("e2e-fail");
+  const r = await runner.finished("e2e-fail", id);
   expect(
     r.status === "err" && r.exitCode === 3 && r.isFailure === true,
     "e2e-fail ends err, exit 3, isFailure",
@@ -372,11 +254,11 @@ log("failing run");
   ok("err, exit 3");
 }
 
-// 5. A signal kill is reported by name.
+// 6. A signal kill is reported by name.
 log("signal");
 {
-  const id = await dispatch("e2e-kill");
-  const r = await finished("e2e-kill", id);
+  const id = await runner.dispatch("e2e-kill");
+  const r = await runner.finished("e2e-kill", id);
   expect(
     r.status === "err" && r.signal === "SIGKILL" && r.exitCode == null,
     "e2e-kill ends err, killed by SIGKILL, no exit code",
@@ -385,36 +267,41 @@ log("signal");
   ok("killed by SIGKILL");
 }
 
-// 6. Stop a running run.
+// 7. Stop a running run.
 log("stop");
 {
-  const id = await dispatch("e2e-sleep");
-  await waitStatus("e2e-sleep", id, (r) => r.status === "running", "to start");
+  const id = await runner.dispatch("e2e-sleep");
+  await runner.waitStatus(
+    "e2e-sleep",
+    id,
+    (r) => r.status === "running",
+    "to start",
+  );
   // log:subscribe straight from the runner while the run goes on.
   const tail = await until("the live tail to show the first line", async () => {
     const t = await apiGet(
-      `/api/v1/orgs/${org}/runners/${runnerId}/runs/${id}/logs?fromLine=-5&limit=5`,
+      `${runner.runnerPath}/runs/${id}/logs?fromLine=-5&limit=5`,
     );
-    return t.lines.at(-1)?.text === "started" ? t : null;
+    return t.lines.at(-1)?.text?.startsWith("started on ") ? t : null;
   });
   expect(tail.final === false, "a running run's tail is not final", tail);
   ok("live tail read from the runner");
   const { status } = await apiCall(
     "POST",
-    `/api/v1/orgs/${org}/runners/${runnerId}/runs/${id}/stop`,
+    `${runner.runnerPath}/runs/${id}/stop`,
     {},
     { allowFail: true },
   );
   expect(status === 202, "stop accepted", status);
-  const r = await finished("e2e-sleep", id);
+  const r = await runner.finished("e2e-sleep", id);
   expect(r.status === "stopped", "e2e-sleep ends stopped", r);
   ok("stopped");
 }
 
-// 7. Service status and control.
+// 8. Service status and control.
 log("service");
 {
-  const svc = task("e2e-svc").id;
+  const svc = runner.task("e2e-svc").id;
   const svcState = (want: string, n: number) =>
     until(`e2e-svc ${want} with ${n} running`, async () => {
       const { status, json } = await apiCall(
@@ -430,43 +317,22 @@ log("service");
         : null;
     });
   await svcState("running", 1);
-  const control = async (action: string) => {
-    const res = await apiPost(
-      `/api/v1/orgs/${org}/tasks/${svc}/service/control`,
-      { action },
-    );
-    expect(
-      res.results.length === 1 && res.results.every((x: any) => x.ok),
-      `service ${action} answered ok`,
-      res,
-    );
-  };
-  await control("stop");
+  await runner.serviceControl("e2e-svc", "stop");
   await svcState("stopped", 0);
-  await control("start");
+  await runner.serviceControl("e2e-svc", "start");
   await svcState("running", 1);
   ok("running, stopped, running again");
 }
 
-// 8. Daemon restart: a run cut short by the shutdown still ends, the runner
-// reconnects, and dispatch works again.
-log("daemon restart");
-{
-  const id = await dispatch("e2e-sleep");
-  await waitStatus("e2e-sleep", id, (r) => r.status === "running", "to start");
-  await stopDaemon(daemon);
-  daemon = startDaemon(bin, token, port);
-  const r = await finished("e2e-sleep", id);
-  expect(
-    r.status === "stopped",
-    "a run cut short by the daemon's shutdown ends stopped",
-    r,
-  );
-  const again = await dispatch("e2e-fail");
-  const r2 = await finished("e2e-fail", again);
-  expect(r2.exitCode === 3, "dispatch works after the restart", r2);
-  ok("ended stopped, reconnected, dispatched again");
-}
+await lifecycle({
+  r: runner,
+  bin,
+  token,
+  toml: TOML_BODY,
+  installA,
+  daemonA,
+  floodRuns: FLOOD_RUNS,
+});
 
 ok("protocol e2e passed");
 process.exit(0);

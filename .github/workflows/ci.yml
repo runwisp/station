@@ -180,17 +180,30 @@ jobs:
           bun run test:e2e
 
       # A real daemon, built from the daemon repo's station branch, walked
-      # through runwisp.v1 against this station: sync, dispatch, logs, stop,
-      # service control and a daemon restart.
+      # through runwisp.v1: sync, dispatch, logs, stop, service control, ack
+      # backpressure, two installs, daemon and station restarts. The script
+      # runs (and restarts) its own station from the build above, on :8790
+      # over a second database.
       - name: protocol e2e
         env:
-          E2E_EMAIL: owner@ci.test
-          E2E_PASSWORD: ci-owner-password
-        run: bun scripts/protocol-e2e.ts
+          E2E_STATION_CMD: apps/backend/dist/station
+          RUNWISP_API_BASE: http://127.0.0.1:8790
+          RUNWISP_HTTP_ADDR: 127.0.0.1:8790
+          RUNWISP_METRICS_ADDR: 127.0.0.1:9790
+          RUNWISP_DATABASE_URL: postgres://station:station@localhost:5432/station_e2e?sslmode=disable
+          RUNWISP_DATA_DIR: ${{ runner.temp }}/protocol-e2e-data
+          RUNWISP_AUTH_SECRET_KEY: ci-e2e-secret-0123456789abcdef0123456789
+          RUNWISP_AUTH_COOKIE_SECURE: "false"
+          RUNWISP_SETUP_TOKEN: ci-setup
+          RUNWISP_HTTP_RATELIMIT_DISABLED: "true"
+          RUNWISP_CHECK_UPDATES: "false"
+        run: |
+          PGPASSWORD=station psql -h localhost -U station -d station -c 'CREATE DATABASE station_e2e'
+          bun scripts/protocol-e2e.ts
 
       - name: station log
         if: failure()
-        run: cat "$RUNNER_TEMP/station.log" || true
+        run: cat "$RUNNER_TEMP/station.log" tmp/protocol-e2e/station.log || true
 
       # Screenshots and traces of failed specs.
       - name: e2e results
