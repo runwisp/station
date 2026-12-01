@@ -77,6 +77,16 @@ func (k TaskKind) IsService() bool { return k == KindService }
 // its runs. A disabled task still runs when asked to (RunsAutomatically).
 func (t Task) CanStartRuns() bool { return !t.Trashed() && !t.Kind.IsService() }
 
+// IsConfigScript reports whether script is a reference to a task in the
+// runner's own runwisp.toml (spec type "config"), rather than a script the
+// station holds.
+func IsConfigScript(script json.RawMessage) bool {
+	var head struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(script, &head) == nil && head.Type == "config"
+}
+
 // RunsAutomatically reports whether cron and trigger chains start the task.
 // Disabling a task stops only those: a manual or bulk run, and a retry of any
 // run, still start.
@@ -223,9 +233,38 @@ type ServiceDaemonState struct {
 // snapshot-only, no DB write: mirrors SystemStats and the no-per-heartbeat-
 // write cost rule). It
 // has no identity of its own; it is always read in the context of a known
-// (runner, service task). TaskID is the station task ID for a station-declared
-// service, the bare name for a TOML one. ReportedAt is stamped station-side on write so a
-// reader can judge freshness independent of the daemon clock.
+// ServiceRef names a service the way its runner's daemon knows it: exactly
+// one of TaskID (a service the station declared, by its task ID) and
+// TaskName (one from the daemon's runwisp.toml, by name).
+type ServiceRef struct {
+	TaskID   string `json:"taskId,omitempty"`
+	TaskName string `json:"taskName,omitempty"`
+}
+
+// ServiceRef is how t's daemon knows it: a TOML-synced service by name, a
+// station-declared one by its ID.
+func (t Task) ServiceRef() ServiceRef {
+	if t.Sync != nil {
+		return ServiceRef{TaskName: t.Name}
+	}
+	return ServiceRef{TaskID: t.ID}
+}
+
+// Valid reports whether exactly one of the two is set.
+func (r ServiceRef) Valid() bool { return (r.TaskID == "") != (r.TaskName == "") }
+
+// Key is r as one string for in-memory maps, where a name can never pass for
+// an ID. It is never parsed back.
+func (r ServiceRef) Key() string {
+	if r.TaskID != "" {
+		return "id:" + r.TaskID
+	}
+	return "name:" + r.TaskName
+}
+
+// (runner, service task). TaskID is the service's ServiceRef.Key until the
+// API layer restamps the station task ID. ReportedAt is stamped station-side
+// on write so a reader can judge freshness independent of the daemon clock.
 type ServiceStatus struct {
 	TaskID           string
 	State            ServiceState
@@ -393,16 +432,24 @@ func (t Task) HasOverride(key string) bool { return slices.Contains(t.Overridden
 // overrides are sent; an echoed TOML env would also trip the daemon's
 // station-dispatch gate for env. A Station task, or a TOML task whose
 // script the station overrode (the daemon then builds the run from the
-// dispatch alone), sends them all.
+// dispatch alone), sends them all. Env and Timeout are nil unless they are
+// sent: an empty env clears the TOML task's, a 0 timeout is none.
 func (t Task) DaemonKnobs() Task {
+	if len(t.Env) == 0 {
+		t.Env = nil
+	}
 	if t.Sync == nil || t.HasOverride(OverrideScript) {
 		return t
 	}
 	if !t.HasOverride(OverrideTimeout) {
 		t.Timeout = nil
+	} else if t.Timeout == nil {
+		t.Timeout = new(0) // overridden to none: 0, as absent keeps the TOML's
 	}
 	if !t.HasOverride(OverrideEnv) {
 		t.Env = nil
+	} else if t.Env == nil {
+		t.Env = map[string]string{}
 	}
 	if !t.HasOverride(OverrideGracefulStop) {
 		t.GracefulStop = nil

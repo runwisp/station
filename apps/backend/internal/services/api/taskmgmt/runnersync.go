@@ -141,15 +141,16 @@ func toSyncTaskInput(t msg.RunnerTask) SyncTaskInput {
 	return out
 }
 
-// toInputDefinition maps the catalog's parameters. Unknown kind/type strings
-// pass through; validateInputDefinition rejects them.
-func toInputDefinition(in map[string]msg.RunnerTaskParam) domain.InputDefinition {
+// toInputDefinition maps the catalog's parameters, keyed by name. Each keeps
+// its declaration index as Order, so the order survives the map. Unknown
+// kind/type strings pass through; validateInputDefinition rejects them.
+func toInputDefinition(in []msg.RunnerTaskParam) domain.InputDefinition {
 	if len(in) == 0 {
 		return nil
 	}
 	out := make(domain.InputDefinition, len(in))
-	for name, p := range in {
-		out[name] = domain.TaskParam{
+	for i, p := range in {
+		out[p.Key] = domain.TaskParam{
 			Kind:        domain.TaskParamKind(p.Kind),
 			Type:        domain.TaskParamType(p.Type),
 			Required:    p.Required,
@@ -157,6 +158,7 @@ func toInputDefinition(in map[string]msg.RunnerTaskParam) domain.InputDefinition
 			Choices:     p.Choices,
 			AllowCustom: p.AllowCustom,
 			Description: p.Description,
+			Order:       i,
 		}
 	}
 	return out

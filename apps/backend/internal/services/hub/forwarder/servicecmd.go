@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/ptr"
 
 	"github.com/runwisp/station-backend/internal/core"
@@ -52,7 +53,7 @@ func (f *Forwarder) SubscribeServiceCommands(ctx context.Context, replier core.R
 // handleServiceApply sends service:apply to the runner's daemons, or only
 // to cmd.ConnectionID when set.
 func (f *Forwarder) handleServiceApply(cmd msg.ServiceApplyCmd) {
-	if cmd.RunnerID == "" || cmd.TaskID == "" {
+	if cmd.RunnerID == "" || !cmd.Service.Valid() {
 		return
 	}
 	f.sendToConns(cmd.OrgID, cmd.RunnerID, cmd.ConnectionID, serviceApply(cmd))
@@ -61,18 +62,19 @@ func (f *Forwarder) handleServiceApply(cmd msg.ServiceApplyCmd) {
 // serviceControl builds the command for a ServiceControlCmd: "remove" (the
 // service was deleted) is service:remove, the rest service:control.
 func (f *Forwarder) serviceControl(cmd msg.ServiceControlCmd) (wsserver.Command, bool) {
-	if cmd.RunnerID == "" || cmd.TaskID == "" {
+	svc := cmd.Service
+	if cmd.RunnerID == "" || !svc.Valid() {
 		return wsserver.Command{}, false
 	}
 	if cmd.Action == serviceActionRemove {
-		return wsserver.Command{Type: daemon.TypeServiceRemove, Data: daemon.ServiceRemove{TaskID: cmd.TaskID}}, true
+		return wsserver.Command{Type: daemon.TypeServiceRemove, Data: daemon.ServiceRemove{TaskID: svc.TaskID, TaskName: svc.TaskName}}, true
 	}
 	action := daemon.ServiceAction(cmd.Action)
 	if !slices.Contains(daemon.ServiceActionValues, action) {
-		f.logger.Warn("forwarder: unknown service action", "action", cmd.Action, "taskId", cmd.TaskID)
+		f.logger.Warn("forwarder: unknown service action", "action", cmd.Action, "service", svc)
 		return wsserver.Command{}, false
 	}
-	return wsserver.Command{Type: daemon.TypeServiceControl, Data: daemon.ServiceControl{TaskID: cmd.TaskID, Action: action}}, true
+	return wsserver.Command{Type: daemon.TypeServiceControl, Data: daemon.ServiceControl{TaskID: svc.TaskID, TaskName: svc.TaskName, Action: action}}, true
 }
 
 // serviceActionRemove is the ServiceControlCmd action for a deleted service.
@@ -120,14 +122,14 @@ const (
 	sendRetryDelay = 50 * time.Millisecond
 )
 
-// serviceApply maps the flat ServiceApplyCmd onto service:apply. TaskID is
-// the station task ULID, which the daemon reports the service under. Every knob
+// serviceApply maps the flat ServiceApplyCmd onto service:apply. Every knob
 // past Instances is sent only when set, so an omitted one leaves the daemon
 // default (a runwisp.toml service's own value). A spec requires its exec feature.
 func serviceApply(cmd msg.ServiceApplyCmd) wsserver.Command {
 	apply := daemon.ServiceApply{
-		TaskID: cmd.TaskID,
-		Spec:   nullIfEmpty(daemon.WireSpec(cmd.Script)),
+		TaskID:   cmd.Service.TaskID,
+		TaskName: cmd.Service.TaskName,
+		Spec:     nullIfEmpty(daemon.WireSpec(cmd.Script)),
 		Settings: &daemon.ServiceSettings{
 			Instances:           cmd.Instances,
 			RestartDelayMs:      cmd.RestartDelay,
@@ -135,6 +137,8 @@ func serviceApply(cmd msg.ServiceApplyCmd) wsserver.Command {
 		},
 		Options: runOptions(cmd.Env, cmd.GracefulStop, cmd.LogMaxSize, cmd.LogOnFull, cmd.Failures),
 		State:   daemon.DesiredStateStopped,
+		// Service runs never upload their logs: the station refuses them.
+		LogUpload: daemon.LogUploadNone,
 	}
 	if cmd.Running {
 		apply.State = daemon.DesiredStateRunning
@@ -158,7 +162,7 @@ func runOptions(env map[string]string, gracefulStop *int, logMaxSize *int64, log
 		LogOnFull:      daemon.LogOnFull(logOnFull),
 		Failures:       failures,
 	}
-	if len(o.Env) == 0 && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" && len(o.Failures) == 0 {
+	if o.Env == nil && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" && len(o.Failures) == 0 {
 		return nil
 	}
 	return o
@@ -183,7 +187,7 @@ func (f *Forwarder) handleServiceAlert(frame wsserver.InboundFrame) {
 	ev := msg.ServiceAlertEvent{
 		OrgID:    frame.OrgID,
 		RunnerID: frame.RunnerID,
-		TaskID:   st.TaskID,
+		Service:  domain.ServiceRef{TaskID: st.TaskID, TaskName: st.TaskName},
 		State:    string(st.State),
 		At:       f.clock.Now().UnixMilli(),
 	}
@@ -198,6 +202,6 @@ func (f *Forwarder) handleServiceAlert(frame wsserver.InboundFrame) {
 	ctx, cancel := f.pubCtx()
 	defer cancel()
 	if err := f.publisher.Publish(ctx, msg.TopicServiceAlert(frame.OrgID), ev); err != nil {
-		f.logger.Warn("forwarder: publish service alert", "orgId", frame.OrgID, "taskId", ev.TaskID, "err", err)
+		f.logger.Warn("forwarder: publish service alert", "orgId", frame.OrgID, "service", ev.Service, "err", err)
 	}
 }

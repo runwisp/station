@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -65,10 +66,22 @@ type TaskParam struct {
 	Choices     []string      `json:"choices,omitempty"`
 	AllowCustom bool          `json:"allowCustom,omitempty"`
 	Description string        `json:"description,omitempty"`
+	// Order is the parameter's declaration index in the daemon's task, set when
+	// the definition is synced from it. Zero for a parameter the daemon never
+	// declared, which sorts with the others by name.
+	Order int `json:"order,omitempty"`
 }
 
 // InputDefinition is a task's declared set of parameters, keyed by name.
 type InputDefinition map[string]TaskParam
+
+// Keys returns the parameter names in declaration order: by Order, then by
+// name. It is the order a daemon's ordered params are sent in.
+func (d InputDefinition) Keys() []string {
+	keys := slices.Sorted(maps.Keys(d))
+	slices.SortStableFunc(keys, func(a, b string) int { return cmp.Compare(d[a].Order, d[b].Order) })
+	return keys
+}
 
 // InputValues is the runtime values supplied by a trigger, keyed by
 // parameter name.

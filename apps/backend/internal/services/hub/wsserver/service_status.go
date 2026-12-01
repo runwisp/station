@@ -16,8 +16,8 @@ import (
 // latest snapshot for the reporting runner's service. Best-effort, like
 // recordStats: any failure is logged and dropped so it can't disrupt the
 // read loop. A state a newer daemon adds is stored verbatim. The snapshot is keyed by the
-// daemon-reported taskId (a station-declared service's ULID, a TOML service's
-// bare name); a DB-free Hub leaves the name→ULID mapping to the API layer.
+// service's domain.ServiceRef.Key; a DB-free Hub leaves the mapping to a
+// station task to the API layer.
 func (s *Server) recordServiceStatus(ctx context.Context, conn *WSConn, data []byte) {
 	// The counts below bound how many statuses are kept, this their size: the
 	// frame is held as is for a startup alert, and a 4 MB task name kept per
@@ -31,12 +31,13 @@ func (s *Server) recordServiceStatus(ctx context.Context, conn *WSConn, data []b
 		s.logger.Warn("wsserver: decode service:status", "connId", conn.ID, "err", err)
 		return
 	}
-	// A station-declared service reports its task ULID, a TOML-synced one its
-	// bare name: the key the station stores and addresses it under either way.
-	taskID := raw.TaskID
-	if taskID == "" || len(taskID) > maxServiceFieldLen || len(raw.State) > maxServiceFieldLen {
+	// A station-declared service reports its task ID, a TOML-synced one its
+	// name, never both.
+	ref := domain.ServiceRef{TaskID: raw.TaskID, TaskName: raw.TaskName}
+	if !ref.Valid() || len(raw.TaskID)+len(raw.TaskName) > maxServiceFieldLen || len(raw.State) > maxServiceFieldLen {
 		return
 	}
+	taskID := ref.Key()
 	// A daemon reports the services it runs; one inventing services, or
 	// instances, by the thousand must not grow the station's memory with them.
 	from := serviceReporter(conn)
@@ -93,7 +94,7 @@ func (s *Server) recordServiceStatus(ctx context.Context, conn *WSConn, data []b
 	instances := make([]domain.ServiceInstanceStatus, len(raw.Instances))
 	for i, in := range raw.Instances {
 		instances[i] = domain.ServiceInstanceStatus{
-			Index:        in.Index,
+			Index:        in.Instance,
 			State:        domain.ServiceInstanceState(in.State),
 			PID:          ptr.Deref(in.Pid),
 			StartedAt:    daemon.TimeFromMs(in.StartedAt),

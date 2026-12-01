@@ -48,7 +48,7 @@ func TestControlServiceValidatesActionAndKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cmd.RunnerID != "runner-a" || cmd.Action != "restart" || cmd.TaskID != created.Task.ID {
+	if cmd.RunnerID != "runner-a" || cmd.Action != "restart" || cmd.Service.TaskID != created.Task.ID {
 		t.Errorf("cmd = %+v, want a restart for runner-a", cmd)
 	}
 }
@@ -122,8 +122,8 @@ func TestGetServiceStatus(t *testing.T) {
 	}
 
 	// Seed a snapshot → returned.
-	status.statuses["org-1|runner-a|"+created.Task.ID] = domain.ServiceStatus{
-		TaskID: created.Task.ID, State: domain.ServiceStateRunning, DesiredInstances: 2, RunningInstances: 2,
+	status.statuses["org-1|runner-a|"+domain.ServiceRef{TaskID: created.Task.ID}.Key()] = domain.ServiceStatus{
+		TaskID: domain.ServiceRef{TaskID: created.Task.ID}.Key(), State: domain.ServiceStateRunning, DesiredInstances: 2, RunningInstances: 2,
 	}
 	got, ok, err := svc.GetServiceStatus(context.Background(), "org-1", created.Task.ID)
 	if err != nil || !ok {
@@ -190,11 +190,11 @@ func TestReapplyServicesReassertsEnabledServicesOnly(t *testing.T) {
 	}
 	autostartByTask := map[string]bool{}
 	for _, a := range applies {
-		autostartByTask[a.TaskID] = a.Running
+		autostartByTask[a.Service.TaskID] = a.Running
 		// Only the daemon that connected is re-declared to; the runner's
 		// others already run their services.
 		if a.ConnectionID != "c-new" {
-			t.Errorf("apply for %s addressed %q, want the connecting daemon c-new", a.TaskID, a.ConnectionID)
+			t.Errorf("apply for %s addressed %q, want the connecting daemon c-new", a.Service.TaskID, a.ConnectionID)
 		}
 	}
 	if !autostartByTask[runningTask.Task.ID] {
@@ -204,7 +204,7 @@ func TestReapplyServicesReassertsEnabledServicesOnly(t *testing.T) {
 		t.Errorf("desired=stopped service must re-apply with autostart=false")
 	}
 	controls := pub.controls()
-	if len(controls) != 1 || controls[0].TaskID != offTask.Task.ID || controls[0].Action != "stop" || controls[0].ConnectionID != "c-new" {
+	if len(controls) != 1 || controls[0].Service.TaskID != offTask.Task.ID || controls[0].Action != "stop" || controls[0].ConnectionID != "c-new" {
 		t.Errorf("controls = %+v, want one stop of the disabled service to c-new", controls)
 	}
 }
@@ -228,7 +228,7 @@ func TestDisablingServiceStopsIt(t *testing.T) {
 			t.Fatal(err)
 		}
 		applies := pub.applies()
-		if len(applies) != 1 || applies[0].Running != enabled || applies[0].TaskID != created.Task.ID {
+		if len(applies) != 1 || applies[0].Running != enabled || applies[0].Service.TaskID != created.Task.ID {
 			t.Errorf("enabled=%v: applies = %+v", enabled, applies)
 		}
 		if !enabled {

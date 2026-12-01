@@ -144,7 +144,7 @@ func TestServer_FirstFrameMustBeHello(t *testing.T) {
 // than a connection keeps, is refused before it is authenticated.
 func TestServer_OversizedHelloRefused(t *testing.T) {
 	h := newHarness(t, admitAll(), nil)
-	long := testHello(strings.Repeat("i", maxInstanceIDLen+1))
+	long := testHello(strings.Repeat("i", maxInstallIDLen+1))
 	padded := testHello("inst-1")
 	padded.Features["pad"] = &daemon.FeatureStatus{Reason: strings.Repeat("x", maxIdentityBytes)}
 	for _, hello := range []daemon.Hello{long, padded} {
@@ -173,14 +173,14 @@ func TestServer_MissingTokenRefused(t *testing.T) {
 
 // A second connection from the same install replaces the first: the older
 // one is told goodbye and closed, and only the newer stays routable.
-func TestServer_DuplicateInstance(t *testing.T) {
+func TestServer_DuplicateInstall(t *testing.T) {
 	h := newHarness(t, admitAll(), nil)
 	first, _ := h.connect(t, testHello("inst-1"))
 	other, _ := h.connect(t, testHello("inst-2"))
 	_, w := h.connect(t, testHello("inst-1"))
 
 	gb := readGoodbye(t, first)
-	if gb.Code != daemon.GoodbyeCodeDuplicateInstance || !gb.Retry || gb.RetryAfterMs != duplicateRetryAfter {
+	if gb.Code != daemon.GoodbyeCodeDuplicateInstall || !gb.Retry || gb.RetryAfterMs != duplicateRetryAfter {
 		t.Fatalf("goodbye = %+v", gb)
 	}
 	waitFor(t, time.Second, func() bool { return len(h.srv.RunnerConns("org-1", "rnr-1")) == 2 })
@@ -189,7 +189,7 @@ func TestServer_DuplicateInstance(t *testing.T) {
 	}
 	waitFor(t, time.Second, func() bool {
 		var ok bool
-		h.reg.read(func() { ok = len(h.reg.reasons) == 1 && h.reg.reasons[0] == "duplicate-instance" })
+		h.reg.read(func() { ok = len(h.reg.reasons) == 1 && h.reg.reasons[0] == "duplicate-install" })
 		return ok
 	})
 	// The other install is untouched.
@@ -207,7 +207,7 @@ func TestServer_ShutdownDrains(t *testing.T) {
 	defer cancel()
 	h.srv.Shutdown(ctx)
 
-	if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeDraining || !gb.Retry || gb.RetryAfterMs != drainRetryAfter {
+	if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeDraining || !gb.Retry || !gb.RetrySpread || gb.RetryAfterMs != drainRetryAfter {
 		t.Fatalf("goodbye = %+v", gb)
 	}
 	// Shutdown waited for the deferred Unregister.

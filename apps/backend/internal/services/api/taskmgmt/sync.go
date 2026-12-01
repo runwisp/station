@@ -271,7 +271,7 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 			// marker is deliberately NOT stamped: a station-declared service is
 			// station-authored (sync stays NULL), so it is addressed by ULID,
 			// never goes stale via sync absence, and stays deletable
-			// station-side; see serviceTaskKey, the leftover pass, and the
+			// station-side; see domain.Task.ServiceRef, the leftover pass, and the
 			// DeleteTask guard. An unknown id is a phantom (the station task was
 			// deleted while this daemon was away, so it never got the
 			// service:remove): the daemon is told to remove it once the sync
@@ -337,7 +337,7 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 	// services gets no thousand commands, and its unrecorded hash
 	// brings the rest round on its next sync.
 	for _, id := range phantoms[:min(len(phantoms), maxPhantomRemoves)] {
-		s.publishServiceControl(ctx, orgID, runnerID, id, "remove")
+		s.publishServiceControl(ctx, orgID, runnerID, domain.ServiceRef{TaskID: id}, "remove")
 	}
 	for _, ev := range scheduleEv {
 		subj := msg.TopicScheduleUpsert(orgID)

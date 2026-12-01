@@ -250,7 +250,7 @@ func TestSearchRunners_MergesAndReportsNotSearched(t *testing.T) {
 	}}
 	s := startSearch(t, store, fleet, Request{}, DefaultMaxHits)
 	cmds := commands(t, s.bus, 2)
-	if c := cmds["c1"]; c.MaxHits != DefaultMaxHits || c.Timeout != grepTimeout || c.Tasks != nil || len(c.Terms) != 1 || c.Context != HitContext {
+	if c := cmds["c1"]; c.MaxHits != DefaultMaxHits || c.Timeout != grepTimeout || c.TaskIDs != nil || c.TaskNames != nil || len(c.Terms) != 1 || c.Context != HitContext {
 		t.Fatalf("command = %+v", c)
 	}
 
@@ -351,7 +351,7 @@ func TestSearchRunners_TaskScope(t *testing.T) {
 	fleet := fakeFleet{conns: map[string][]domain.RunnerConnection{"r1": {conn("c1")}, "r2": {conn("c2")}}}
 	s := startSearch(t, store, fleet, Request{Tasks: []string{"t1"}}, DefaultMaxHits)
 	cmds := commands(t, s.bus, 1)
-	if c, ok := cmds["c1"]; !ok || !slices.Equal(c.Tasks, []string{"t1", "backup"}) {
+	if c, ok := cmds["c1"]; !ok || !slices.Equal(c.TaskIDs, []string{"t1"}) || !slices.Equal(c.TaskNames, []string{"backup"}) {
 		t.Fatalf("commands = %+v", cmds)
 	}
 	s.bus.answer(t, msg.LogGrepEvent{RunnerID: "r1", ConnectionID: "c1", Done: true,

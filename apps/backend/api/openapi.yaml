@@ -1852,6 +1852,9 @@ components:
           type: string
         text:
           type: string
+        truncated:
+          description: Set on a search hit whose text was cut off at 4 KiB
+          type: boolean
         ts:
           description: Unix milliseconds; 0 if unavailable
           format: int64
@@ -3714,6 +3717,9 @@ components:
           type: string
         kind:
           type: string
+        order:
+          format: int64
+          type: integer
         required:
           type: boolean
         type:

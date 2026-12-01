@@ -2786,6 +2786,8 @@ export interface components {
             /** @enum {string} */
             stream: "stdout" | "stderr" | "system";
             text: string;
+            /** @description Set on a search hit whose text was cut off at 4 KiB */
+            truncated?: boolean;
             /**
              * Format: int64
              * @description Unix milliseconds; 0 if unavailable
@@ -3865,6 +3867,8 @@ export interface components {
             default?: string;
             description?: string;
             kind?: string;
+            /** Format: int64 */
+            order?: number;
             required?: boolean;
             type?: string;
         };

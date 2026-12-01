@@ -111,7 +111,7 @@ type RunnerConnection struct {
 	ID       string
 	OrgID    string
 	RunnerID string
-	// Fingerprint is the daemon's install id (hello.instanceId): stable across
+	// Fingerprint is the daemon's install id (hello.installId): stable across
 	// its reconnects and restarts, shared by no other daemon.
 	Fingerprint      *string
 	AgentVersion     *string

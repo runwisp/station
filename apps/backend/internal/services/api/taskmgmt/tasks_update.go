@@ -77,7 +77,7 @@ func (s *Service) UpdateTask(ctx context.Context, orgID, taskID string, in Updat
 
 			// A script override runs Station's def instead of the TOML task,
 			// which a runner without Station dispatch rejects.
-			if existing.Sync != nil && !isConfigScript(patched.Script) && !sameScript(patched.Script, existing.Script) {
+			if existing.Sync != nil && !domain.IsConfigScript(patched.Script) && !sameScript(patched.Script, existing.Script) {
 				runner, err := tx.GetRunnerByID(ctx, existing.RunnerID)
 				if err != nil {
 					return err

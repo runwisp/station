@@ -127,7 +127,7 @@ type runnerSearch struct {
 // runnerGrep is one runner's part of the search: a grep on each of its
 // daemons, as each holds its own runs' logs.
 type runnerGrep struct {
-	tasks   []string               // daemon-side task keys, nil for every task
+	tasks   grepTasks              // both empty for every task
 	daemons map[string]*daemonGrep // by connection ID
 	pending int                    // daemons still searching
 	state   string                 // the final state when not done
@@ -155,7 +155,8 @@ func (rs *runnerSearch) plan(ctx context.Context) error {
 		return fmt.Errorf("logsearch: online runners: %w", err)
 	}
 	for _, id := range ids {
-		if len(rs.req.Runners) > 0 && !slices.Contains(rs.req.Runners, id) || keys != nil && len(keys[id]) == 0 {
+		tasks, scoped := keys[id]
+		if len(rs.req.Runners) > 0 && !slices.Contains(rs.req.Runners, id) || keys != nil && !scoped {
 			continue // out of scope
 		}
 		var conns []domain.RunnerConnection
@@ -168,7 +169,7 @@ func (rs *runnerSearch) plan(ctx context.Context) error {
 			rs.m.Source(SourceEvent{Source: SourceRunner, RunnerID: id, Name: id, State: StateNotSearched, Reason: ReasonOffline})
 			continue
 		}
-		g := &runnerGrep{tasks: keys[id], daemons: map[string]*daemonGrep{}}
+		g := &runnerGrep{tasks: tasks, daemons: map[string]*daemonGrep{}}
 		for _, c := range conns {
 			g.daemons[c.ID] = &daemonGrep{}
 		}
@@ -179,11 +180,14 @@ func (rs *runnerSearch) plan(ctx context.Context) error {
 	return nil
 }
 
-// taskKeys maps each runner to the keys its daemon knows the requested
-// tasks' runs by, and sets allowed; both nil when every task is searched.
-// The daemon matches a key as the id of a task the station dispatched or
-// declared, or as the name of a runwisp.toml task.
-func (rs *runnerSearch) taskKeys(ctx context.Context) (map[string][]string, error) {
+// grepTasks are the tasks one runner's daemon searches, as it knows their
+// runs: by the station's id (inline dispatches, declared services) and, for a
+// synced task, by its runwisp.toml name too (config dispatches, its service).
+type grepTasks struct{ ids, names []string }
+
+// taskKeys maps each runner to its grepTasks and sets allowed; both nil when
+// every task is searched.
+func (rs *runnerSearch) taskKeys(ctx context.Context) (map[string]grepTasks, error) {
 	if len(rs.req.Tasks) == 0 {
 		return nil, nil
 	}
@@ -195,12 +199,14 @@ func (rs *runnerSearch) taskKeys(ctx context.Context) (map[string][]string, erro
 	if err != nil {
 		return nil, err
 	}
-	keys := make(map[string][]string, len(tasks))
+	keys := make(map[string]grepTasks, len(tasks))
 	for _, t := range tasks {
-		keys[t.RunnerID] = append(keys[t.RunnerID], t.ID)
+		g := keys[t.RunnerID]
+		g.ids = append(g.ids, t.ID)
 		if t.Sync != nil {
-			keys[t.RunnerID] = append(keys[t.RunnerID], t.Name)
+			g.names = append(g.names, t.Name)
 		}
+		keys[t.RunnerID] = g
 	}
 	return keys, nil
 }
@@ -219,7 +225,8 @@ func (rs *runnerSearch) publish(ctx context.Context) {
 				ConnectionID:  connID,
 				Terms:         rs.req.Query.Terms(),
 				CaseSensitive: rs.req.CaseSensitive,
-				Tasks:         g.tasks,
+				TaskIDs:       g.tasks.ids,
+				TaskNames:     g.tasks.names,
 				Since:         rs.req.Since,
 				Until:         rs.req.Until,
 				Context:       HitContext,

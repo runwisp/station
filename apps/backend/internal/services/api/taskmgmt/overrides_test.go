@@ -288,8 +288,8 @@ func TestReapplyTOMLSyncedServiceAddressesByName(t *testing.T) {
 	if len(applies) != 1 {
 		t.Fatalf("apply cmds = %d, want 1: %+v", len(applies), applies)
 	}
-	if applies[0].TaskID != "web" {
-		t.Errorf("apply addressed by %q, want bare name web", applies[0].TaskID)
+	if applies[0].Service != (domain.ServiceRef{TaskName: "web"}) {
+		t.Errorf("apply addressed by %+v, want taskName web", applies[0].Service)
 	}
 	if len(applies[0].Script) != 0 {
 		t.Errorf("TOML-synced service apply must omit script, got %s", applies[0].Script)
@@ -304,8 +304,8 @@ func TestReapplyTOMLSyncedServiceAddressesByName(t *testing.T) {
 	// Status snapshot is keyed by the same bare name; GetServiceStatus restamps
 	// the station ULID for the dashboard.
 	id := mustTaskID(t, svc, "org-1", "runner-a", "web")
-	status.statuses["org-1|runner-a|web"] = domain.ServiceStatus{
-		TaskID: "web", State: domain.ServiceStateRunning, DesiredInstances: 2, RunningInstances: 2,
+	status.statuses["org-1|runner-a|"+domain.ServiceRef{TaskName: "web"}.Key()] = domain.ServiceStatus{
+		TaskID: domain.ServiceRef{TaskName: "web"}.Key(), State: domain.ServiceStateRunning, DesiredInstances: 2, RunningInstances: 2,
 	}
 	got, ok, err := svc.GetServiceStatus(context.Background(), "org-1", id)
 	if err != nil || !ok {

@@ -67,7 +67,7 @@ func TestServer_ServiceFatalTransitionForwardedOnce(t *testing.T) {
 	if err := json.Unmarshal([]byte((*forwarded)[0]), &alert); err != nil || alert.TaskID != "B" {
 		t.Fatalf("alert payload = %s (%v)", (*forwarded)[0], err)
 	}
-	if len(reg.svcStatus) != len(frames)-1 || reg.svcStatus[0].TaskID != "A" {
+	if len(reg.svcStatus) != len(frames)-1 || reg.svcStatus[0].TaskID != (domain.ServiceRef{TaskID: "A"}).Key() {
 		t.Fatalf("recorded %+v", reg.svcStatus)
 	}
 }
@@ -80,7 +80,7 @@ func TestServer_DegradedHeldThroughStartupGrace(t *testing.T) {
 	srv, _, forwarded := alertHarness(clock)
 	ctx := context.Background()
 	conn := &WSConn{ID: "c1", OrgID: "org-1", RunnerID: "rnr-1", ConnectedAt: clock.Now(),
-		serviceStates: map[string]string{"A": "running", "B": "running"}}
+		serviceStates: map[string]string{"id:A": "running", "id:B": "running"}}
 
 	for _, f := range [][]byte{
 		statusFrame("A", "degraded"), statusFrame("B", "degraded"),
@@ -123,7 +123,7 @@ func TestServer_ServiceStatusSizeBounded(t *testing.T) {
 	if len(reg.svcStatus) != 0 {
 		t.Fatalf("recorded oversized statuses: %d", len(reg.svcStatus))
 	}
-	srv.handleFrame(context.Background(), conn, []byte(`{"type":"service:status","data":{"taskId":"svc","state":"running","instances":[{"index":0,"state":"running","executionId":"../x"},{"index":1,"state":"restarting","executionId":"01JH8Z6Q4V3N2M1K0P9R8S7T6W"}]}}`))
+	srv.handleFrame(context.Background(), conn, []byte(`{"type":"service:status","data":{"taskId":"svc","state":"running","instances":[{"instance":0,"state":"running","executionId":"../x"},{"instance":1,"state":"restarting","executionId":"01JH8Z6Q4V3N2M1K0P9R8S7T6W"}]}}`))
 	if len(reg.svcStatus) != 1 || len(reg.svcStatus[0].Instances) != 1 || reg.svcStatus[0].Instances[0].Index != 1 {
 		t.Fatalf("recorded %+v, want only instance 1", reg.svcStatus)
 	}
@@ -163,5 +163,24 @@ func TestServer_ServiceRemovedForgotten(t *testing.T) {
 	}
 	if len(*forwarded) != 0 || len(conn.serviceStates) != 1 || reg.svcStatus[1].State != "removed" {
 		t.Fatalf("forwarded %v, states %v, recorded %+v", *forwarded, conn.serviceStates, reg.svcStatus)
+	}
+}
+
+// A status names its service by exactly one of taskId and taskName; any other
+// is dropped, and the two kinds never share a key.
+func TestServer_ServiceStatusRef(t *testing.T) {
+	clock := timex.NewFakeAt(time.UnixMilli(1_700_000_000_000))
+	srv, reg, _ := alertHarness(clock)
+	conn := &WSConn{ID: "c1", OrgID: "org-1", RunnerID: "rnr-1", ConnectedAt: clock.Now()}
+	for _, data := range []string{
+		`{"taskId":"web","taskName":"web","state":"running","instances":[]}`,
+		`{"state":"running","instances":[]}`,
+		`{"taskName":"web","state":"running","instances":[]}`,
+		`{"taskId":"web","state":"fatal","instances":[]}`,
+	} {
+		srv.handleFrame(context.Background(), conn, []byte(`{"type":"service:status","data":`+data+`}`))
+	}
+	if len(reg.svcStatus) != 2 || reg.svcStatus[0].TaskID != "name:web" || reg.svcStatus[1].TaskID != "id:web" {
+		t.Fatalf("recorded %+v", reg.svcStatus)
 	}
 }

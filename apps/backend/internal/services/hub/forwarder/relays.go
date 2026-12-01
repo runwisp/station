@@ -3,6 +3,7 @@ package forwarder
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
@@ -183,7 +184,8 @@ func (f *Forwarder) answer(frame wsserver.InboundFrame, data any, failure *daemo
 }
 
 // runnerTask flattens a v1 task definition for the API. Zero numbers are
-// "not set" on the wire, so they stay nil here.
+// "not set" on the wire, so they stay nil here. An enum value a newer daemon
+// added becomes the spec's fallback for it, so the task still syncs.
 func runnerTask(t daemon.TaskDefinition) msg.RunnerTask {
 	rt := msg.RunnerTask{
 		Name:           t.Name,
@@ -194,13 +196,13 @@ func runnerTask(t daemon.TaskDefinition) msg.RunnerTask {
 		Script:         daemon.StoredScript(t.Spec),
 		Timeout:        positive(t.TimeoutMs),
 		MaxConcurrent:  positive(t.MaxConcurrent),
-		OnOverlap:      string(t.OnOverlap),
-		RestartPolicy:  string(t.RestartPolicy),
+		OnOverlap:      known(t.OnOverlap, daemon.OverlapPolicyValues, daemon.OverlapPolicySkip),
+		RestartPolicy:  known(t.RestartPolicy, daemon.RestartPolicyValues, daemon.RestartPolicyNever),
 		MaxRetries:     positive(t.MaxRetries),
 		RetryDelay:     t.RetryDelayMs,
-		RetryBackoff:   string(t.RetryBackoff),
+		RetryBackoff:   known(t.RetryBackoff, daemon.BackoffValues, daemon.BackoffExponential),
 		Jitter:         t.JitterMs,
-		CatchUp:        string(t.CatchUp),
+		CatchUp:        known(t.CatchUp, daemon.CatchUpValues, daemon.CatchUpSkip),
 		MaxCatchUpRuns: positive(t.MaxCatchUpRuns),
 	}
 	if o := t.Options; o != nil {
@@ -210,22 +212,19 @@ func runnerTask(t daemon.TaskDefinition) msg.RunnerTask {
 			size := o.LogMaxBytes
 			rt.LogMaxSize = &size
 		}
-		rt.LogOnFull = string(o.LogOnFull)
+		rt.LogOnFull = known(o.LogOnFull, daemon.LogOnFullValues, "")
 	}
 	for _, s := range t.Schedules {
 		rt.Schedules = append(rt.Schedules, msg.RunnerTaskSchedule{Cron: s.Cron, Timezone: s.Timezone, Enabled: s.Enabled})
 	}
-	if len(t.Params) > 0 {
-		rt.Params = make(map[string]msg.RunnerTaskParam, len(t.Params))
-		for name, p := range t.Params {
-			if p == nil {
-				continue
-			}
-			rt.Params[name] = msg.RunnerTaskParam{
-				Kind: string(p.Kind), Type: string(p.Type), Required: p.Required, Default: p.Default,
-				Choices: p.Choices, AllowCustom: p.AllowCustom, Description: p.Description,
-			}
-		}
+	for _, p := range t.Params {
+		rt.Params = append(rt.Params, msg.RunnerTaskParam{
+			Key:      p.Key,
+			Kind:     known(p.Kind, daemon.ParamKindValues, daemon.ParamKindOption),
+			Type:     known(p.Type, daemon.ParamTypeValues, daemon.ParamTypeString),
+			Required: p.Required, Default: p.Default,
+			Choices: p.Choices, AllowCustom: p.AllowCustom, Description: p.Description,
+		})
 	}
 	if c := t.Compose; c != nil {
 		rt.ComposeService = c.Service
@@ -234,10 +233,19 @@ func runnerTask(t daemon.TaskDefinition) msg.RunnerTask {
 		rt.Instances = positive(s.Instances)
 		rt.Autostart = &t.Autostart
 		rt.RestartDelay = s.RestartDelayMs
-		rt.RestartBackoff = string(s.RestartBackoff)
+		rt.RestartBackoff = known(s.RestartBackoff, daemon.BackoffValues, daemon.BackoffExponential)
 		rt.BackoffResetAfter = s.BackoffResetAfterMs
 	}
 	return rt
+}
+
+// known is v, or fallback when v is a value this station doesn't know.
+// Empty, the default, stays empty.
+func known[T ~string](v T, values []T, fallback T) string {
+	if v == "" || slices.Contains(values, v) {
+		return string(v)
+	}
+	return string(fallback)
 }
 
 func positive(v int) *int {

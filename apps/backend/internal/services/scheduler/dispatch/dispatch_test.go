@@ -117,8 +117,8 @@ func TestDecide_Happy_MarkDispatched(t *testing.T) {
 	if got1.cmd.TriggeredBy != string(domain.TriggerSchedule) {
 		t.Errorf("triggeredBy=%q want %q", got1.cmd.TriggeredBy, domain.TriggerSchedule)
 	}
-	if got1.cmd.Timeout != 5000 {
-		t.Errorf("timeout=%d", got1.cmd.Timeout)
+	if got1.cmd.Timeout == nil || *got1.cmd.Timeout != 5000 {
+		t.Errorf("timeout=%v", got1.cmd.Timeout)
 	}
 	if v, ok := got1.cmd.InputValues["k"]; !ok || v != "v" {
 		t.Errorf("inputValues lost: %+v", got1.cmd.InputValues)

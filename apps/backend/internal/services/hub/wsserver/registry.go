@@ -61,11 +61,11 @@ func (s *Server) add(conn *WSConn) (ok bool) {
 	s.mu.Unlock()
 	for _, c := range older {
 		go s.closeWith(c, daemon.Goodbye{
-			Code:         daemon.GoodbyeCodeDuplicateInstance,
+			Code:         daemon.GoodbyeCodeDuplicateInstall,
 			Message:      "a newer connection from this daemon install replaced this one",
 			Retry:        true,
 			RetryAfterMs: duplicateRetryAfter,
-		}, "duplicate-instance")
+		}, "duplicate-install")
 	}
 	return true
 }

@@ -98,7 +98,7 @@ func TestCreateServiceTaskPublishesApplyWithAutostart(t *testing.T) {
 		t.Fatalf("apply cmds = %d, want 1", len(applies))
 	}
 	a := applies[0]
-	if a.TaskID != out.Task.ID || a.RunnerID != "runner-a" || a.Instances != 2 {
+	if a.Service.TaskID != out.Task.ID || a.RunnerID != "runner-a" || a.Instances != 2 {
 		t.Errorf("apply = %+v", a)
 	}
 	if !a.Running {
@@ -188,7 +188,7 @@ func TestDeleteServiceTaskPublishesRemove(t *testing.T) {
 	if len(controls) != 1 {
 		t.Fatalf("control cmds = %d, want 1", len(controls))
 	}
-	if controls[0].Action != "remove" || controls[0].TaskID != created.Task.ID {
+	if controls[0].Action != "remove" || controls[0].Service.TaskID != created.Task.ID {
 		t.Errorf("delete must emit remove for the task, got %+v", controls[0])
 	}
 }
@@ -226,7 +226,7 @@ func TestSyncRemovesServiceDeletedWhileDaemonAway(t *testing.T) {
 		t.Fatal(err)
 	}
 	controls := pub.controls()
-	if len(controls) != 1 || controls[0].Action != "remove" || controls[0].TaskID != created.Task.ID || controls[0].RunnerID != "runner-a" {
+	if len(controls) != 1 || controls[0].Action != "remove" || controls[0].Service.TaskID != created.Task.ID || controls[0].RunnerID != "runner-a" {
 		t.Fatalf("controls = %+v, want one remove of %s", controls, created.Task.ID)
 	}
 	if known, _ := svc.TasksHashKnown(ctx, "org-1", "runner-a", "h1"); known {

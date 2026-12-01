@@ -38,9 +38,10 @@ func (f *Forwarder) handleExecutionUpdate(frame wsserver.InboundFrame) error {
 		StartedAt:   daemon.TimeFromMs(up.StartedAt),
 		FinishedAt:  daemon.TimeFromMs(up.FinishedAt),
 	}
-	if up.TaskID != "" {
+	// A service's run names it; the state writer drops one naming it by both.
+	if svc := (domain.ServiceRef{TaskID: up.TaskID, TaskName: up.TaskName}); svc != (domain.ServiceRef{}) {
 		ev.Service = &msg.ServiceRun{
-			TaskKey:      up.TaskID,
+			Service:      svc,
 			Instance:     max(ptr.Deref(up.Instance), 0),
 			ConnectionID: frame.ConnectionID,
 			Fingerprint:  frame.Fingerprint,

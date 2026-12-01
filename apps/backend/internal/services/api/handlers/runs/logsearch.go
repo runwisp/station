@@ -90,6 +90,7 @@ func registerLogSearch(api huma.API, deps Deps) {
 				Stream:    ln.Stream,
 				Text:      ln.Text,
 				Continued: ln.Continued,
+				Truncated: ln.Truncated,
 			})
 		}
 		out.Body.NextLine = res.NextLine

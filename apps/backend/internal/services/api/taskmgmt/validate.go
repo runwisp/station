@@ -411,21 +411,12 @@ func validateFailureToken(tok, raw string) error {
 	return nil
 }
 
-// isConfigScript reports whether script is a reference to a task in the
-// runner's own runwisp.toml (type "config").
-func isConfigScript(script json.RawMessage) bool {
-	var head struct {
-		Type string `json:"type"`
-	}
-	return json.Unmarshal(script, &head) == nil && head.Type == "config"
-}
-
 // StationScript is t's script as the API shows it: nil while a runwisp.toml
 // task runs what its TOML defines. The config reference stored then is how
 // dispatch asks the daemon for its own TOML task; it isn't a script anyone
 // edits, so it stays out of the API (ResolvedScript shows that command).
 func StationScript(t domain.Task) json.RawMessage {
-	if isConfigScript(t.Script) {
+	if domain.IsConfigScript(t.Script) {
 		return nil
 	}
 	return t.Script

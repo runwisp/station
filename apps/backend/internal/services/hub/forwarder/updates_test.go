@@ -215,7 +215,7 @@ func TestExecutionUpdate_UnapplicableAcked(t *testing.T) {
 func TestHello_PublishesInventory(t *testing.T) {
 	pub := &recPublisher{}
 	f := newForwarder(newSender(nil), pub)
-	_ = f.OnInbound(frame(daemon.TypeHello, "c-1", daemon.Hello{InstanceID: "i", Executions: []daemon.InventoryEntry{
+	_ = f.OnInbound(frame(daemon.TypeHello, "c-1", daemon.Hello{InstallID: "i", Executions: []daemon.InventoryEntry{
 		{ExecutionID: "exe-1", Status: daemon.ExecutionStatusRunning},
 		{ExecutionID: "exe-2", Status: daemon.ExecutionStatusFinished},
 	}}))
@@ -228,7 +228,7 @@ func TestHello_PublishesInventory(t *testing.T) {
 	// An empty inventory is still published: it crashes what the daemon lost.
 	pub = &recPublisher{}
 	f = newForwarder(newSender(nil), pub)
-	_ = f.OnInbound(frame(daemon.TypeHello, "c-1", daemon.Hello{InstanceID: "i"}))
+	_ = f.OnInbound(frame(daemon.TypeHello, "c-1", daemon.Hello{InstallID: "i"}))
 	if ev := pub.snapshot()[0].payload.(msg.RunnerInventoryEvent); ev.ExecutionIDs == nil {
 		t.Fatal("nil execution ids")
 	}
@@ -250,5 +250,21 @@ func TestEveryEndReasonMapped(t *testing.T) {
 		if !st && !er {
 			t.Errorf("end reason %q maps to nothing", r)
 		}
+	}
+}
+
+// A run killed by a signal has no exit code: the update's ExitCode stays nil,
+// so nothing reports one (not -1, not 0).
+func TestExecutionUpdate_SignalKilledHasNoExitCode(t *testing.T) {
+	pub := &recPublisher{}
+	queue := &recPublisher{}
+	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: discardLogger()})
+	up := finished("stopped", new(true))
+	up.Signal = new(9)
+	if err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up)); !errors.Is(err, wsserver.ErrAwaitApply) {
+		t.Fatalf("err = %v, want ErrAwaitApply", err)
+	}
+	if ev := onlyEvent(t, pub); ev.ExitCode != nil {
+		t.Fatalf("exit code = %d, want none for a signal", *ev.ExitCode)
 	}
 }

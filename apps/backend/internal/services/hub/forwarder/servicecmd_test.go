@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
@@ -16,7 +17,7 @@ func TestServiceApply_Mapped(t *testing.T) {
 	f := newForwarder(sender, &recPublisher{})
 
 	f.handleServiceApply(msg.ServiceApplyCmd{
-		OrgID: "org-1", RunnerID: "rnr-1", TaskID: "tsk-7",
+		OrgID: "org-1", RunnerID: "rnr-1", Service: domain.ServiceRef{TaskID: "tsk-7"},
 		Script:    json.RawMessage(`{"type":"shell","script":"sleep 1"}`),
 		Instances: 3, Running: true, RestartDelay: new(1500), RestartBackoff: "exponential",
 		BackoffResetAfter: new(60000), Env: map[string]string{"K": "v"}, GracefulStop: new(4000),
@@ -29,7 +30,7 @@ func TestServiceApply_Mapped(t *testing.T) {
 	}
 	a := cmds[0].cmd.Data.(daemon.ServiceApply)
 	s := a.Settings
-	if a.TaskID != "tsk-7" || a.State != daemon.DesiredStateRunning || s.Instances != 3 || *s.RestartDelayMs != 1500 ||
+	if a.TaskID != "tsk-7" || a.State != daemon.DesiredStateRunning || a.LogUpload != daemon.LogUploadNone || s.Instances != 3 || *s.RestartDelayMs != 1500 ||
 		s.RestartBackoff != "exponential" || *s.BackoffResetAfterMs != 60000 || a.Options.Env["K"] != "v" ||
 		*a.Options.GracefulStopMs != 4000 || a.Options.LogMaxBytes != 2048 || a.Options.LogOnFull != "drop_old" || a.Options.Failures[0] != "exit != 0" {
 		t.Fatalf("apply = %+v %+v %+v", a, a.Settings, a.Options)
@@ -41,15 +42,24 @@ func TestServiceApply_Mapped(t *testing.T) {
 func TestServiceApply_NoSpecNoOptions(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
 	f := newForwarder(sender, &recPublisher{})
-	f.handleServiceApply(msg.ServiceApplyCmd{OrgID: "org-1", RunnerID: "rnr-1", TaskID: "web", Instances: 1, Script: json.RawMessage("null")})
+	f.handleServiceApply(msg.ServiceApplyCmd{OrgID: "org-1", RunnerID: "rnr-1", Service: domain.ServiceRef{TaskName: "web"}, Instances: 1, Script: json.RawMessage("null")})
 	cmds := sender.sent(daemon.TypeServiceApply)
 	a := cmds[0].cmd.Data.(daemon.ServiceApply)
 	if len(cmds[0].cmd.Requires) != 0 || a.Spec != nil || a.Options != nil {
 		t.Fatalf("sent %+v", cmds[0].cmd)
 	}
 	raw, _ := json.Marshal(a)
-	if string(raw) != `{"taskId":"web","settings":{"instances":1},"state":"stopped"}` {
+	if string(raw) != `{"taskName":"web","settings":{"instances":1},"state":"stopped","logUpload":"none"}` {
 		t.Fatalf("wire = %s", raw)
+	}
+}
+
+// An empty env is sent, as {}: it clears a runwisp.toml service's env.
+func TestServiceApply_EmptyEnvSent(t *testing.T) {
+	a := serviceApply(msg.ServiceApplyCmd{Service: domain.ServiceRef{TaskName: "web"}, Instances: 1, Env: map[string]string{}}).Data.(daemon.ServiceApply)
+	raw, _ := json.Marshal(a.Options)
+	if string(raw) != `{"env":{}}` {
+		t.Fatalf("options = %s", raw)
 	}
 }
 
@@ -59,20 +69,27 @@ func TestServiceControl_TargetsAndActions(t *testing.T) {
 	f := newForwarder(sender, &recPublisher{})
 
 	reply := msg.DaemonResultsReply{}
-	if c, ok := f.serviceControl(msg.ServiceControlCmd{OrgID: "org-1", RunnerID: "rnr-1", TaskID: "t", Action: "restart"}); ok {
+	if c, ok := f.serviceControl(msg.ServiceControlCmd{OrgID: "org-1", RunnerID: "rnr-1", Service: domain.ServiceRef{TaskID: "t"}, Action: "restart"}); ok {
 		reply = f.fanOut("org-1", "rnr-1", "c-2", c)
 	}
 	if len(reply.Results) != 1 || reply.Results[0].ConnectionID != "c-2" || !reply.Results[0].OK {
 		t.Fatalf("reply = %+v", reply)
 	}
-	if c, _ := f.serviceControl(msg.ServiceControlCmd{RunnerID: "rnr-1", TaskID: "t", Action: "remove"}); c.Type != daemon.TypeServiceRemove {
+	if c, _ := f.serviceControl(msg.ServiceControlCmd{RunnerID: "rnr-1", Service: domain.ServiceRef{TaskID: "t"}, Action: "remove"}); c.Type != daemon.TypeServiceRemove {
 		t.Fatalf("remove = %+v", c)
 	}
-	if _, ok := f.serviceControl(msg.ServiceControlCmd{RunnerID: "rnr-1", TaskID: "t", Action: "explode"}); ok {
+	if _, ok := f.serviceControl(msg.ServiceControlCmd{RunnerID: "rnr-1", Service: domain.ServiceRef{TaskID: "t"}, Action: "explode"}); ok {
 		t.Fatal("unknown action accepted")
 	}
 	if _, ok := f.serviceControl(msg.ServiceControlCmd{RunnerID: "rnr-1", Action: "stop"}); ok {
 		t.Fatal("no task accepted")
+	}
+	if _, ok := f.serviceControl(msg.ServiceControlCmd{RunnerID: "rnr-1", Service: domain.ServiceRef{TaskID: "t", TaskName: "web"}, Action: "stop"}); ok {
+		t.Fatal("a service named both ways accepted")
+	}
+	c, _ := f.serviceControl(msg.ServiceControlCmd{RunnerID: "rnr-1", Service: domain.ServiceRef{TaskName: "web"}, Action: "stop"})
+	if d := c.Data.(daemon.ServiceControl); d.TaskName != "web" || d.TaskID != "" {
+		t.Fatalf("control of a TOML service = %+v", d)
 	}
 }
 
@@ -82,14 +99,14 @@ func TestServiceAlert_Published(t *testing.T) {
 	_ = f.OnInbound(frame(daemon.TypeServiceStatus, "c-1", daemon.ServiceStatus{
 		TaskID: "01HXYZ", State: daemon.ServiceStateFatal,
 		Instances: []daemon.ServiceInstance{
-			{Index: 0, State: daemon.ServiceInstanceStateStopped},
-			{Index: 1, State: daemon.ServiceInstanceStateFatal, RestartCount: 5, LastExitCode: new(3)},
+			{Instance: 0, State: daemon.ServiceInstanceStateStopped},
+			{Instance: 1, State: daemon.ServiceInstanceStateFatal, RestartCount: 5, LastExitCode: new(3)},
 		},
 	}))
 	calls := pub.snapshot()
 	ev, ok := calls[0].payload.(msg.ServiceAlertEvent)
 	if len(calls) != 1 || !ok || calls[0].topic != msg.TopicServiceAlert("org-1") ||
-		ev.TaskID != "01HXYZ" || ev.State != "fatal" || *ev.LastExitCode != 3 {
+		ev.Service != (domain.ServiceRef{TaskID: "01HXYZ"}) || ev.State != "fatal" || *ev.LastExitCode != 3 {
 		t.Fatalf("published %+v", calls)
 	}
 }
@@ -103,7 +120,7 @@ func TestServiceApply_WaitsOutFullBuffer(t *testing.T) {
 	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: discardLogger(), Clock: clock})
 	done := make(chan struct{})
 	go func() {
-		f.handleServiceApply(msg.ServiceApplyCmd{OrgID: "org-1", RunnerID: "rnr-1", TaskID: "web", Instances: 1})
+		f.handleServiceApply(msg.ServiceApplyCmd{OrgID: "org-1", RunnerID: "rnr-1", Service: domain.ServiceRef{TaskName: "web"}, Instances: 1})
 		close(done)
 	}()
 	for {

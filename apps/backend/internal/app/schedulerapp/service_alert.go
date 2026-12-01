@@ -1,6 +1,7 @@
 package schedulerapp
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/wire"
+	"github.com/runwisp/station-backend/internal/services/scheduler/statewriter"
 	"github.com/runwisp/station-backend/internal/services/scheduler/worker"
 )
 
@@ -32,36 +34,27 @@ func subscribeServiceAlerts(ctx context.Context, bus core.Subscriber, repos work
 }
 
 // raiseServiceAlert resolves the service's display name and raises the
-// notification. ev.TaskID is the service registry key: a task ULID for a
-// station-declared service, or the bare name of a TOML-synced one, looked up
-// on the alert's runner. A miss in the task table falls back to the key itself
-// as the name.
+// notification. A service the task table doesn't have (yet) is named by what
+// its daemon calls it.
 func raiseServiceAlert(ctx context.Context, repos worker.RepoFactory, raise func(context.Context, msg.NotificationRaisedEvent), logger *slog.Logger, ev msg.ServiceAlertEvent) {
-	if ev.OrgID == "" || ev.TaskID == "" {
+	if ev.OrgID == "" || !ev.Service.Valid() {
 		return
 	}
-	name, taskID := ev.TaskID, ""
+	name, taskID := cmp.Or(ev.Service.TaskName, ev.Service.TaskID), ""
 	bundle, closeFn, err := repos.Open(ctx, ev.OrgID)
 	if err != nil {
-		// Still alert, just with the raw key as the name.
+		// Still alert, just with the daemon's name for it.
 		logger.Warn("service alert: open org db", "orgId", ev.OrgID, "err", err)
 	} else {
 		defer closeFn()
-		task, terr := bundle.Tasks.GetTaskByID(ctx, ev.TaskID)
-		if terr == nil && task.RunnerID != ev.RunnerID {
-			// Another runner's task: a daemon only reports its own services,
-			// so it can't name (and alert as) a task it doesn't run.
-			terr = core.ErrNotFound
-		}
-		if errors.Is(terr, core.ErrNotFound) {
-			// A TOML-synced service is keyed by its bare name, unique per runner.
-			task, terr = bundle.Tasks.GetTaskByRunnerName(ctx, ev.RunnerID, ev.TaskID)
-		}
+		// A daemon only reports its own services, so it can't name (and alert
+		// as) another runner's task.
+		task, terr := statewriter.ServiceTask(ctx, ev.RunnerID, ev.Service, bundle.Tasks.GetTaskByID, bundle.Tasks.GetTaskByRunnerName)
 		switch {
 		case terr == nil:
 			name, taskID = task.Name, task.ID
 		case !errors.Is(terr, core.ErrNotFound):
-			logger.Warn("service alert: task lookup", "orgId", ev.OrgID, "taskId", ev.TaskID, "err", terr)
+			logger.Warn("service alert: task lookup", "orgId", ev.OrgID, "service", ev.Service, "err", terr)
 		}
 	}
 	kind := domain.KindServiceFatal

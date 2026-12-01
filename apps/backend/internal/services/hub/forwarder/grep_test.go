@@ -1,6 +1,7 @@
 package forwarder
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ func grepCmd() msg.LogGrepCmd {
 	return msg.LogGrepCmd{
 		RequestID: "q-1", OrgID: "org-1", RunnerID: "rnr-1", ConnectionID: "c-1",
 		Terms:   []logquery.Term{{Parts: []string{"boom"}, WordStart: true, WordEnd: true}},
-		Tasks:   []string{"t-1"},
+		TaskIDs: []string{"t-1"}, TaskNames: []string{"web"},
 		MaxHits: 500, Timeout: 30 * time.Second,
 	}
 }
@@ -45,7 +46,7 @@ func TestGrep_FramesThenResult(t *testing.T) {
 		t.Fatalf("commands = %+v", cmds)
 	}
 	d := cmds[0].cmd.Data.(daemon.LogSearch)
-	if d.TimeoutMs != 30000 || d.MaxHits != 500 || len(d.Terms) != 1 || d.Terms[0].Start != daemon.TermAnchorWord || d.Tasks[0] != "t-1" {
+	if d.TimeoutMs != 30000 || d.MaxHits != 500 || len(d.Terms) != 1 || d.Terms[0].Start != daemon.TermAnchorWord || !slices.Equal(d.TaskIds, []string{"t-1"}) || !slices.Equal(d.TaskNames, []string{"web"}) {
 		t.Fatalf("log:search = %+v", d)
 	}
 	cmds[0].cmd.OnFrame(daemon.TypeLogSearchHits, mustRaw(daemon.LogSearchHits{

@@ -36,10 +36,10 @@ func (w *Writer) recordServiceRun(ctx context.Context, ev msg.ExecutionUpdateEve
 		return nil
 	}
 	svc := ev.Service
-	task, err := serviceTask(ctx, tasks, ev.RunnerID, svc.TaskKey)
+	task, err := ServiceTask(ctx, ev.RunnerID, svc.Service, tasks.GetTaskByID, tasks.GetTaskByRunnerName)
 	if errors.Is(err, core.ErrNotFound) {
 		w.logger.Debug("statewriter: run of an unknown service",
-			"orgId", ev.OrgID, "runnerId", ev.RunnerID, "service", svc.TaskKey, "executionId", ev.ExecutionID)
+			"orgId", ev.OrgID, "runnerId", ev.RunnerID, "service", svc.Service, "executionId", ev.ExecutionID)
 		return nil
 	}
 	if err != nil {
@@ -54,7 +54,7 @@ func (w *Writer) recordServiceRun(ctx context.Context, ev msg.ExecutionUpdateEve
 	}
 	if svc.Instance >= instances {
 		w.logger.Debug("statewriter: service run past the task's instances",
-			"orgId", ev.OrgID, "runnerId", ev.RunnerID, "service", svc.TaskKey, "instance", svc.Instance)
+			"orgId", ev.OrgID, "runnerId", ev.RunnerID, "service", svc.Service, "instance", svc.Instance)
 		return nil
 	}
 	createdAt := now
@@ -78,18 +78,27 @@ func (w *Writer) recordServiceRun(ctx context.Context, ev msg.ExecutionUpdateEve
 	return nil
 }
 
-// serviceTask resolves the service a runner's daemon reports as key: a
-// synced service by its name, a station-declared one by its task ID (see
-// wsserver.ServiceKey). Anything but a service of that runner is not found.
-func serviceTask(ctx context.Context, tasks TaskRepo, runnerID, key string) (domain.Task, error) {
-	task, err := tasks.GetTaskByRunnerName(ctx, runnerID, key)
-	if errors.Is(err, core.ErrNotFound) {
-		task, err = tasks.GetTaskByID(ctx, key)
+// ServiceTask resolves the service a runner's daemon reports: a synced one
+// by its name, a station-declared one by its task ID. Anything but a service
+// of that runner, known to the daemon that way, is core.ErrNotFound.
+func ServiceTask(ctx context.Context, runnerID string, ref domain.ServiceRef,
+	byID func(context.Context, string) (domain.Task, error),
+	byName func(context.Context, string, string) (domain.Task, error),
+) (domain.Task, error) {
+	var task domain.Task
+	var err error
+	switch {
+	case !ref.Valid():
+		return domain.Task{}, core.ErrNotFound
+	case ref.TaskName != "":
+		task, err = byName(ctx, runnerID, ref.TaskName)
+	default:
+		task, err = byID(ctx, ref.TaskID)
 	}
 	if err != nil {
 		return domain.Task{}, err
 	}
-	if task.RunnerID != runnerID || !task.Kind.IsService() {
+	if task.RunnerID != runnerID || !task.Kind.IsService() || task.ServiceRef() != ref {
 		return domain.Task{}, core.ErrNotFound
 	}
 	return task, nil

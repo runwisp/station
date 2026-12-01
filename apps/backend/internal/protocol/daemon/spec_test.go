@@ -46,6 +46,10 @@ func TestWireSpecFromEditor(t *testing.T) {
 			`{"type":"http","method":"POST","url":"https://x","body":{"kind":"formData","fields":[{"key":"a","value":"1"}]}}`,
 			`{"type":"http","method":"POST","url":"https://x","body":{"kind":"form","fields":[{"key":"a","value":"1"}]}}`,
 		},
+		{ // a raw Dockerfile replaces the image and blocks the editor keeps
+			`{"type":"container","script":"x","baseImage":"alpine","blocks":[{"label":"on","dockerfile":"RUN a","enabled":true}],"dockerfile":"FROM b"}`,
+			`{"type":"container","script":"x","dockerfile":"FROM b"}`,
+		},
 		{`{"type":"shell","script":"x"}`, `{"type":"shell","script":"x"}`},
 	} {
 		if got := WireSpec(json.RawMessage(c.stored)); !jsonEqual(got, json.RawMessage(c.want)) {

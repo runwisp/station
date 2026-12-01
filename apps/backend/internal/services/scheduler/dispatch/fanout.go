@@ -5,6 +5,8 @@ package dispatch
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -33,8 +35,9 @@ func (d *Dispatcher) publishDispatchCmd(ctx context.Context, orgID string, runne
 		Attempt:      exec.RetryAttempt + 1,
 		TriggeredBy:  string(exec.TriggeredBy.Decode()),
 		InputValues:  exec.InputValues,
+		Params:       dispatchParams(exec.Script, task.InputDefinition, exec.InputValues),
 		Script:       exec.Script,
-		Timeout:      intOrZero(knobs.Timeout),
+		Timeout:      knobs.Timeout,
 		Env:          knobs.Env,
 		GracefulStop: knobs.GracefulStop,
 		LogMaxSize:   knobs.LogMaxSize,
@@ -120,4 +123,41 @@ func (d *Dispatcher) fanOutSiblings(ctx context.Context, repo ExecutionRepo, ins
 			"runnerId", runner.ID,
 		)
 	}
+}
+
+// dispatchParams is the declared parameters a run sends with its dispatch, in
+// declaration order. A config spec runs the daemon's own task, which declares
+// its own parameters, so it sends none.
+func dispatchParams(script json.RawMessage, def domain.InputDefinition, values map[string]string) []msg.RunnerTaskParam {
+	if domain.IsConfigScript(script) {
+		return nil
+	}
+	var out []msg.RunnerTaskParam
+	for _, key := range def.Keys() {
+		p := def[key]
+		out = append(out, msg.RunnerTaskParam{
+			Key:         key,
+			Kind:        string(p.Kind),
+			Type:        string(p.Type),
+			Required:    p.Required,
+			Default:     p.Default,
+			Choices:     p.Choices,
+			AllowCustom: p.AllowCustom,
+			Description: p.Description,
+		})
+	}
+	// A value with no declared param (the definition changed after it was
+	// saved) still reaches the run as an env var, as it did before params were
+	// sent; the daemon refuses an input no param declares.
+	var extra []string
+	for key := range values {
+		if _, ok := def[key]; !ok {
+			extra = append(extra, key)
+		}
+	}
+	slices.Sort(extra)
+	for _, key := range extra {
+		out = append(out, msg.RunnerTaskParam{Key: key, Kind: string(domain.TaskParamEnv), Type: string(domain.TaskParamTypeString)})
+	}
+	return out
 }

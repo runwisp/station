@@ -2,11 +2,15 @@ package msg
 
 // LogLine is one absolutely-numbered log line as emitted by the daemon.
 type LogLine struct {
-	N         int64  `json:"n"`
-	Ts        int64  `json:"ts,omitempty"` // unix ms; 0 if unavailable
-	Stream    string `json:"stream"`       // "stdout" | "stderr" | "system"
-	Text      string `json:"text"`
-	Continued bool   `json:"continued,omitempty"`
+	N      int64  `json:"n"`
+	Ts     int64  `json:"ts,omitempty"` // unix ms; 0 if unavailable
+	Stream string `json:"stream"`       // "stdout" | "stderr" | "system"
+	Text   string `json:"text"`
+	// Continued: this segment continues the previous line, which the daemon
+	// split at its maximum line size.
+	Continued bool `json:"continued,omitempty"`
+	// Truncated: a search hit whose text was cut off at 4 KiB.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // ExecutionLogEvent is the live-tail batch Hub publishes on the

@@ -101,8 +101,8 @@ func (s *Server) readHello(ctx context.Context, c *websocket.Conn) (daemon.Hello
 	if err := json.Unmarshal(env.Data, &hello); err != nil {
 		return daemon.Hello{}, nil, fmt.Errorf("decode hello: %w", err)
 	}
-	if hello.InstanceID == "" || len(hello.InstanceID) > maxInstanceIDLen {
-		return daemon.Hello{}, nil, errors.New("hello has no usable instanceId")
+	if hello.InstallID == "" || len(hello.InstallID) > maxInstallIDLen {
+		return daemon.Hello{}, nil, errors.New("hello has no usable installId")
 	}
 	if identitySize(hello.Agent, hello.Features) > maxIdentityBytes {
 		return daemon.Hello{}, nil, errors.New("hello's agent info and features are too large")
@@ -167,7 +167,7 @@ func overloaded(message string) daemon.Goodbye {
 }
 
 func draining() daemon.Goodbye {
-	return daemon.Goodbye{Code: daemon.GoodbyeCodeDraining, Message: "the station is restarting", Retry: true, RetryAfterMs: drainRetryAfter}
+	return daemon.Goodbye{Code: daemon.GoodbyeCodeDraining, Message: "the station is restarting", Retry: true, RetryAfterMs: drainRetryAfter, RetrySpread: true}
 }
 
 // refuse sends gb on a socket that never became a connection and closes it.
@@ -204,7 +204,7 @@ func (s *Server) welcome(conn *WSConn, tasksKnown bool) []byte {
 
 func (s *Server) buildConn(c *websocket.Conn, reply msg.RunnerAuthReply, hello daemon.Hello, r *http.Request) *WSConn {
 	now := s.clock.Now().UTC()
-	instance := hello.InstanceID
+	instance := hello.InstallID
 	conn := &WSConn{
 		ID:           ulid.Make().String(),
 		OrgID:        reply.OrgID,

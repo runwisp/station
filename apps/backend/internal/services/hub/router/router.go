@@ -317,9 +317,9 @@ func stopTarget(cmd msg.ExecutionStopCmd, conns []string) (string, bool) {
 }
 
 // buildDispatch maps an ExecutionDispatchCmd to execution:dispatch. Script
-// is the task's script as stored, sent as its wire spec. Timeout always goes:
-// 0 is no timeout, over a runwisp.toml task's own too, so an override to none
-// holds. TriggeredBy is station bookkeeping the daemon doesn't need. No notAfter: a dispatch has no
+// is the task's script as stored, sent as its wire spec. Timeout is sent when
+// set: absent keeps a runwisp.toml task's own (else none), 0 is none even
+// over the TOML's, so an override to none holds. TriggeredBy is station bookkeeping the daemon doesn't need. No notAfter: a dispatch has no
 // natural deadline past the ack-deadline sweep, which re-dispatches what was
 // never accepted.
 func buildDispatch(cmd msg.ExecutionDispatchCmd) daemon.ExecutionDispatch {
@@ -332,7 +332,8 @@ func buildDispatch(cmd msg.ExecutionDispatchCmd) daemon.ExecutionDispatch {
 		TaskID:      cmd.TaskID,
 		Spec:        daemon.WireSpec(cmd.Script),
 		Inputs:      inputs,
-		TimeoutMs:   max(cmd.Timeout, 0),
+		Params:      wireParams(cmd.Params),
+		TimeoutMs:   nonNegative(cmd.Timeout),
 		Options:     buildOptions(cmd),
 		LogUpload:   logUpload(cmd.LogStorage),
 	}
@@ -362,7 +363,7 @@ func buildOptions(cmd msg.ExecutionDispatchCmd) *daemon.RunOptions {
 	if onFull := daemon.LogOnFull(cmd.LogOnFull); slices.Contains(daemon.LogOnFullValues, onFull) {
 		o.LogOnFull = onFull
 	}
-	if len(o.Env) == 0 && len(o.Failures) == 0 && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" {
+	if o.Env == nil && len(o.Failures) == 0 && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" {
 		return nil
 	}
 	return o
@@ -377,4 +378,12 @@ func clip(s string, n int) string {
 		n--
 	}
 	return s[:n]
+}
+
+// nonNegative is v with a negative value clamped to 0, nil staying nil.
+func nonNegative(v *int) *int {
+	if v == nil {
+		return nil
+	}
+	return new(max(*v, 0))
 }

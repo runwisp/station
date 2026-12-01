@@ -56,7 +56,7 @@ func TestTasksSync_Relayed(t *testing.T) {
 		TimeoutMs: 60000, MaxRetries: 0, RetryDelayMs: new(1500), JitterMs: new(0),
 		Options:   &daemon.RunOptions{GracefulStopMs: new(2000), LogMaxBytes: 1 << 20, Env: map[string]string{"A": "1"}},
 		Schedules: []daemon.TaskSchedule{{Cron: "0 * * * *", Timezone: "UTC", Enabled: true}},
-		Params:    map[string]*daemon.TaskParam{"who": {Kind: "env", Required: true}},
+		Params:    []daemon.TaskParam{{Key: "who", Kind: "env", Type: "string", Required: true}},
 	}, {
 		Name: "web", Kind: daemon.TaskKindService,
 		Spec:    json.RawMessage(`{"type":"shell","script":"serve"}`),
@@ -75,7 +75,7 @@ func TestTasksSync_Relayed(t *testing.T) {
 	task := got.Tasks[0]
 	if *task.Timeout != 60000 || task.MaxRetries != nil || *task.RetryDelay != 1500 || *task.Jitter != 0 ||
 		*task.GracefulStop != 2000 || *task.LogMaxSize != 1<<20 || task.Env["A"] != "1" ||
-		len(task.Schedules) != 1 || !task.Params["who"].Required || string(task.Script) != `{"type":"shell","script":"true"}` {
+		len(task.Schedules) != 1 || len(task.Params) != 1 || task.Params[0].Key != "who" || !task.Params[0].Required || string(task.Script) != `{"type":"shell","script":"true"}` {
 		t.Fatalf("task = %+v", task)
 	}
 	svc := got.Tasks[1]
@@ -159,5 +159,24 @@ func TestRelays_BoundedPerConnection(t *testing.T) {
 	res := decodeResult(t, sender.waitReply(t), nil)
 	if res == nil || res.Code != daemon.ErrorCodeBusy || !res.Retryable {
 		t.Fatalf("result = %+v, want a retryable busy", res)
+	}
+}
+
+// A value a newer daemon added becomes its safe fallback, so the task still
+// syncs instead of dropping out.
+func TestRunnerTask_UnknownEnumsFallBack(t *testing.T) {
+	rt := runnerTask(daemon.TaskDefinition{
+		Name: "t", OnOverlap: "replace", RestartPolicy: "on_success", RetryBackoff: "fibonacci", CatchUp: "smart",
+		Options: &daemon.RunOptions{LogOnFull: "rotate"},
+		Params:  []daemon.TaskParam{{Key: "p", Kind: "secret", Type: "date"}},
+		Service: &daemon.ServiceSettings{RestartBackoff: "jitter"},
+	})
+	p := rt.Params[0]
+	if rt.OnOverlap != "skip" || rt.RestartPolicy != "never" || rt.RetryBackoff != "exponential" || rt.CatchUp != "skip" ||
+		rt.LogOnFull != "" || p.Key != "p" || p.Kind != "option" || p.Type != "string" || rt.RestartBackoff != "exponential" {
+		t.Fatalf("runnerTask = %+v", rt)
+	}
+	if known(daemon.OverlapPolicy(""), daemon.OverlapPolicyValues, daemon.OverlapPolicySkip) != "" {
+		t.Error("absent must stay absent")
 	}
 }

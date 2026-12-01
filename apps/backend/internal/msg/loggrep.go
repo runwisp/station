@@ -13,8 +13,9 @@ import (
 // LogGrepEvent per hits frame and a Done one at the end, also when the
 // command can't be sent.
 //
-// Terms are compiled by the API (logquery) from the user's query. Tasks are the daemon-side task keys to
-// search, empty for all. Since and Until bound the run start in unix ms, 0
+// Terms are compiled by the API (logquery) from the user's query. TaskIDs
+// (station task IDs) and TaskNames (the daemon's runwisp.toml names) are the
+// tasks to search, both empty for all. Since and Until bound the run start in unix ms, 0
 // for no bound.
 type LogGrepCmd struct {
 	RequestID     string          `json:"requestId"`
@@ -23,7 +24,8 @@ type LogGrepCmd struct {
 	ConnectionID  string          `json:"connectionId"`
 	Terms         []logquery.Term `json:"terms"`
 	CaseSensitive bool            `json:"caseSensitive,omitempty"`
-	Tasks         []string        `json:"tasks,omitempty"`
+	TaskIDs       []string        `json:"taskIds,omitempty"`
+	TaskNames     []string        `json:"taskNames,omitempty"`
 	Since         int64           `json:"since,omitempty"`
 	Until         int64           `json:"until,omitempty"`
 	Context       int             `json:"context,omitempty"`

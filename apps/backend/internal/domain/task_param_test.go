@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -80,5 +82,21 @@ func TestMergeInputValues(t *testing.T) {
 	want := InputValues{"a": "1", "b": "override"}
 	if len(got) != len(want) || got["a"] != want["a"] || got["b"] != want["b"] {
 		t.Errorf("MergeInputValues() = %v, want %v", got, want)
+	}
+}
+
+func TestInputDefinitionKeysInDeclarationOrder(t *testing.T) {
+	def := InputDefinition{"b": {Order: 1}, "a": {Order: 2}, "z": {}, "c": {}}
+	if got := def.Keys(); strings.Join(got, ",") != "c,z,b,a" {
+		t.Fatalf("keys = %v, want c,z (unordered, by name), then b, a", got)
+	}
+}
+
+func TestIsConfigScript(t *testing.T) {
+	if !IsConfigScript(json.RawMessage(`{"type":"config","taskName":"x"}`)) {
+		t.Error("config reference not recognised")
+	}
+	if IsConfigScript(json.RawMessage(`{"type":"shell","script":"true"}`)) || IsConfigScript(nil) {
+		t.Error("a station script read as config")
 	}
 }

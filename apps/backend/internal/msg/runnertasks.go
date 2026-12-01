@@ -51,26 +51,27 @@ type RunnerTask struct {
 	Group string `json:"group,omitempty"`
 	// ComposeService is the compose service the daemon imported the task
 	// from, when it came from a [compose.<alias>] block.
-	ComposeService string                     `json:"composeService,omitempty"`
-	Description    string                     `json:"description,omitempty"`
-	Enabled        bool                       `json:"enabled"`
-	Script         json.RawMessage            `json:"script"`
-	Timeout        *int                       `json:"timeout,omitempty"`
-	Env            map[string]string          `json:"env,omitempty"`
-	GracefulStop   *int                       `json:"gracefulStop,omitempty"`
-	LogMaxSize     *int64                     `json:"logMaxSize,omitempty"`
-	LogOnFull      string                     `json:"logOnFull,omitempty"`
-	MaxConcurrent  *int                       `json:"maxConcurrent,omitempty"`
-	OnOverlap      string                     `json:"onOverlap,omitempty"`
-	RestartPolicy  string                     `json:"restartPolicy,omitempty"`
-	MaxRetries     *int                       `json:"maxRetries,omitempty"`
-	RetryDelay     *int                       `json:"retryDelay,omitempty"`
-	RetryBackoff   string                     `json:"retryBackoff,omitempty"`
-	Schedules      []RunnerTaskSchedule       `json:"schedules,omitempty"`
-	Jitter         *int                       `json:"jitter,omitempty"`
-	CatchUp        string                     `json:"catchUp,omitempty"`
-	MaxCatchUpRuns *int                       `json:"maxCatchUpRuns,omitempty"`
-	Params         map[string]RunnerTaskParam `json:"params,omitempty"`
+	ComposeService string               `json:"composeService,omitempty"`
+	Description    string               `json:"description,omitempty"`
+	Enabled        bool                 `json:"enabled"`
+	Script         json.RawMessage      `json:"script"`
+	Timeout        *int                 `json:"timeout,omitempty"`
+	Env            map[string]string    `json:"env,omitempty"`
+	GracefulStop   *int                 `json:"gracefulStop,omitempty"`
+	LogMaxSize     *int64               `json:"logMaxSize,omitempty"`
+	LogOnFull      string               `json:"logOnFull,omitempty"`
+	MaxConcurrent  *int                 `json:"maxConcurrent,omitempty"`
+	OnOverlap      string               `json:"onOverlap,omitempty"`
+	RestartPolicy  string               `json:"restartPolicy,omitempty"`
+	MaxRetries     *int                 `json:"maxRetries,omitempty"`
+	RetryDelay     *int                 `json:"retryDelay,omitempty"`
+	RetryBackoff   string               `json:"retryBackoff,omitempty"`
+	Schedules      []RunnerTaskSchedule `json:"schedules,omitempty"`
+	Jitter         *int                 `json:"jitter,omitempty"`
+	CatchUp        string               `json:"catchUp,omitempty"`
+	MaxCatchUpRuns *int                 `json:"maxCatchUpRuns,omitempty"`
+	// Params are the task's parameters in declaration order.
+	Params []RunnerTaskParam `json:"params,omitempty"`
 	// Service settings, set when Kind is "service".
 	Instances         *int   `json:"instances,omitempty"`
 	Autostart         *bool  `json:"autostart,omitempty"`
@@ -86,8 +87,10 @@ type RunnerTaskSchedule struct {
 	Enabled  bool   `json:"enabled"`
 }
 
-// RunnerTaskParam is one input parameter of a RunnerTask.
+// RunnerTaskParam is one input parameter of a RunnerTask, or of a dispatch
+// whose spec is not the daemon's own task (ExecutionDispatchCmd.Params).
 type RunnerTaskParam struct {
+	Key         string   `json:"key"`
 	Kind        string   `json:"kind,omitempty"`
 	Type        string   `json:"type,omitempty"`
 	Required    bool     `json:"required,omitempty"`

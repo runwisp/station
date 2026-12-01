@@ -24,17 +24,16 @@ type ServiceApplyCmd struct {
 	// reconnect reconcile re-declares services to the daemon that just
 	// connected, not to the runner's others. Empty reaches every daemon.
 	ConnectionID string `json:"connectionId,omitempty"`
-	// TaskID is the station task ULID; the daemon reports the service's
-	// status under it.
-	TaskID    string          `json:"taskId"`
-	Script    json.RawMessage `json:"script"`
-	Instances int             `json:"instances"`
+	// Service is the service the command declares or overrides.
+	Service   domain.ServiceRef `json:"service"`
+	Script    json.RawMessage   `json:"script"`
+	Instances int               `json:"instances"`
 	// Running is the desired state: true starts the instances, false stops them.
 	Running           bool              `json:"running,omitempty"`
 	RestartDelay      *int              `json:"restartDelay,omitempty"`
 	RestartBackoff    string            `json:"restartBackoff,omitempty"`
 	BackoffResetAfter *int              `json:"backoffResetAfter,omitempty"`
-	Env               map[string]string `json:"env,omitempty"`
+	Env               map[string]string `json:"env"` // nil = the task's own; empty clears it
 	GracefulStop      *int              `json:"gracefulStop,omitempty"`
 	LogMaxSize        *int64            `json:"logMaxSize,omitempty"`
 	LogOnFull         string            `json:"logOnFull,omitempty"`
@@ -121,9 +120,9 @@ type ServiceControlCmd struct {
 	OrgID    string `json:"orgId"`
 	RunnerID string `json:"runnerId"`
 	// ConnectionID limits the command to one daemon, as on ServiceApplyCmd.
-	ConnectionID string `json:"connectionId,omitempty"`
-	TaskID       string `json:"taskId"`
-	Action       string `json:"action"`
+	ConnectionID string            `json:"connectionId,omitempty"`
+	Service      domain.ServiceRef `json:"service"`
+	Action       string            `json:"action"`
 }
 
 // ServiceAlertEvent is Hub's one-shot signal that a service moved INTO the
@@ -134,14 +133,11 @@ type ServiceControlCmd struct {
 // the daemon sends. The scheduler
 // turns it into a service.fatal or service.degraded notification. Best-effort
 // core publish: a dropped event loses one alert, never state.
-//
-// TaskID is the service's registry key (station ULID, or the bare name of a
-// TOML-synced service): the same key service:status snapshots are stored under.
 type ServiceAlertEvent struct {
-	OrgID        string `json:"orgId"`
-	RunnerID     string `json:"runnerId"`
-	TaskID       string `json:"taskId"`
-	State        string `json:"state"` // "fatal" or "degraded"
-	LastExitCode *int   `json:"lastExitCode,omitempty"`
-	At           int64  `json:"at"` // unix ms
+	OrgID        string            `json:"orgId"`
+	RunnerID     string            `json:"runnerId"`
+	Service      domain.ServiceRef `json:"service"`
+	State        string            `json:"state"` // "fatal" or "degraded"
+	LastExitCode *int              `json:"lastExitCode,omitempty"`
+	At           int64             `json:"at"` // unix ms
 }

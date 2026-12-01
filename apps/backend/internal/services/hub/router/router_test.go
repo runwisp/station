@@ -100,7 +100,7 @@ func dispatchCmd() msg.ExecutionDispatchCmd {
 		OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-1", TaskID: "t-1", TaskName: "build",
 		Priority: 5, Attempt: 2, InputValues: map[string]string{"k": "v"},
 		Script:  json.RawMessage(`{"type":"shell","script":"echo hi"}`),
-		Timeout: 30000, GracefulStop: new(4000), LogOnFull: "kill", LogStorage: domain.LogStorageStream,
+		Timeout: new(30000), GracefulStop: new(4000), LogOnFull: "kill", LogStorage: domain.LogStorageStream,
 	}
 }
 
@@ -125,12 +125,12 @@ func TestDispatch_Command(t *testing.T) {
 	d := s.cmd.Data.(daemon.ExecutionDispatch)
 	if s.connID != "c-1" || s.cmd.Type != daemon.TypeExecutionDispatch || s.cmd.Requires[0] != "exec.shell" ||
 		d.ExecutionID != "exe-1" || d.TaskID != "t-1" ||
-		d.TimeoutMs != 30000 || d.Inputs["k"] != "v" || d.LogUpload != daemon.LogUploadStream ||
+		*d.TimeoutMs != 30000 || d.Inputs["k"] != "v" || d.LogUpload != daemon.LogUploadStream ||
 		*d.Options.GracefulStopMs != 4000 || d.Options.LogOnFull != "kill" {
 		t.Fatalf("dispatch = %+v %+v", s.cmd, d)
 	}
 	raw, _ := json.Marshal(buildDispatch(msg.ExecutionDispatchCmd{ExecutionID: "e", Script: json.RawMessage(`{"type":"config"}`)}))
-	if string(raw) != `{"executionId":"e","taskId":"","spec":{"type":"config"},"inputs":{},"timeoutMs":0,"logUpload":"archive"}` {
+	if string(raw) != `{"executionId":"e","taskId":"","spec":{"type":"config"},"inputs":{},"logUpload":"archive"}` {
 		t.Fatalf("minimal dispatch wire = %s", raw)
 	}
 }

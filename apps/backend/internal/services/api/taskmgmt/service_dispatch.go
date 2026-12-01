@@ -8,27 +8,6 @@ import (
 	"github.com/runwisp/station-backend/internal/msg"
 )
 
-// serviceTaskKey returns the identifier a runner's daemon knows a service by:
-// the value the station puts in a service:apply / service:control taskId and the
-// key its status snapshot lands under. Two shapes:
-//
-//   - A TOML-synced service (Sync != nil) is addressed by its bare name: the
-//     daemon registered it under that name from its own config, so
-//     resolveServiceTarget hits it literally and merges the station overlay onto
-//     the live definition.
-//   - A station-declared service (Sync == nil) is addressed by its ULID, and the
-//     daemon reports its status under it.
-//
-// This is why a station-declared service must keep Sync == nil even after the
-// daemon lists it in tasks.sync: its identity is
-// the ULID, not its display name.
-func serviceTaskKey(t domain.Task) string {
-	if t.Sync != nil {
-		return t.Name
-	}
-	return t.ID
-}
-
 // initialDesiredState seeds a new service's persisted desired-state from its
 // autostart flag: an autostart service is born running, otherwise stopped.
 // Non-service tasks get the empty state (the column stays NULL).
@@ -85,7 +64,7 @@ func (s *Service) ControlService(ctx context.Context, orgID, taskID, action stri
 		return msg.ServiceControlCmd{}, err
 	}
 	s.recordTask(ctx, orgID, "service."+action, t, nil)
-	return msg.ServiceControlCmd{OrgID: orgID, RunnerID: t.RunnerID, TaskID: serviceTaskKey(t), Action: action}, nil
+	return msg.ServiceControlCmd{OrgID: orgID, RunnerID: t.RunnerID, Service: t.ServiceRef(), Action: action}, nil
 }
 
 // GetServiceStatus returns the latest supervisor snapshot for a service task,
@@ -118,11 +97,10 @@ func (s *Service) ServiceStatusOf(ctx context.Context, orgID string, t domain.Ta
 	if !t.Kind.IsService() {
 		return domain.ServiceStatus{}, false, nil
 	}
-	// The daemon keys its status snapshot by the same name it is addressed by
-	// (bare name for a TOML-synced service, ULID for a station-declared one).
-	// Read under that key, then restamp
-	// the station task ULID so the dashboard always sees a stable task identity.
-	status, ok, err := s.status.GetServiceStatus(ctx, orgID, t.RunnerID, serviceTaskKey(t))
+	// The snapshot is kept under the service's ServiceRef.Key: read it there,
+	// then restamp the station task ULID so the dashboard always sees a stable
+	// task identity.
+	status, ok, err := s.status.GetServiceStatus(ctx, orgID, t.RunnerID, t.ServiceRef().Key())
 	if err != nil || !ok {
 		return status, ok, err
 	}
@@ -130,9 +108,8 @@ func (s *Service) ServiceStatusOf(ctx context.Context, orgID string, t domain.Ta
 	return status, true, nil
 }
 
-// ServiceTaskKey resolves a station task ULID to the key the runner's daemon
-// reports its service:status under (bare name for a TOML-synced service, the
-// ULID for a station-declared one). The SSE fan-out resolves this once per stream
+// ServiceTaskKey resolves a station task ULID to the ServiceRef.Key its
+// service:status snapshots are kept under. The SSE fan-out resolves this once per stream
 // to match incoming live frames against the watched task without a per-event DB
 // read. Returns ErrTaskNotFound if the task is missing.
 func (s *Service) ServiceTaskKey(ctx context.Context, orgID, taskID string) (string, error) {
@@ -142,7 +119,7 @@ func (s *Service) ServiceTaskKey(ctx context.Context, orgID, taskID string) (str
 		if err != nil {
 			return err
 		}
-		key = serviceTaskKey(t)
+		key = t.ServiceRef().Key()
 		return nil
 	}); err != nil {
 		return "", err
@@ -169,15 +146,14 @@ func (s *Service) publishServiceApplyTo(ctx context.Context, orgID, connID strin
 	if s.publisher == nil || !t.Kind.IsService() || t.RunnerID == "" {
 		return
 	}
-	key := serviceTaskKey(t)
 	knobs := t.DaemonKnobs()
 	cmd := msg.ServiceApplyCmd{
 		OrgID:        orgID,
 		RunnerID:     t.RunnerID,
 		ConnectionID: connID,
-		// The daemon resolves taskId as a bare name (a TOML service: merge) or
-		// a ULID (the service it declared).
-		TaskID:       key,
+		// A TOML service by name (the apply merges onto it), else the service
+		// the station declares, by ID.
+		Service:      t.ServiceRef(),
 		Running:      t.Enabled && t.DesiredState == domain.ServiceDesiredRunning,
 		Env:          knobs.Env,
 		GracefulStop: knobs.GracefulStop,
@@ -237,7 +213,7 @@ func (s *Service) ReapplyServices(ctx context.Context, orgID, runnerID, connID s
 		// autostart after a restart) is told to stop it. A stop for a service
 		// the daemon doesn't have is a no-op there.
 		if !t.Enabled {
-			s.publishServiceControlTo(ctx, orgID, t.RunnerID, connID, serviceTaskKey(t), "stop")
+			s.publishServiceControlTo(ctx, orgID, t.RunnerID, connID, t.ServiceRef(), "stop")
 			continue
 		}
 		s.publishServiceApplyTo(ctx, orgID, connID, t)
@@ -247,13 +223,13 @@ func (s *Service) ReapplyServices(ctx context.Context, orgID, runnerID, connID s
 
 // publishServiceControl sends a start/stop/restart action for an already-applied
 // service. Fire-and-forget like publishServiceApplyTo.
-func (s *Service) publishServiceControl(ctx context.Context, orgID, runnerID, taskID, action string) {
-	s.publishServiceControlTo(ctx, orgID, runnerID, "", taskID, action)
+func (s *Service) publishServiceControl(ctx context.Context, orgID, runnerID string, svc domain.ServiceRef, action string) {
+	s.publishServiceControlTo(ctx, orgID, runnerID, "", svc, action)
 }
 
 // publishServiceControlTo is publishServiceControl limited to one of the
 // runner's daemons (connID; empty means all of them).
-func (s *Service) publishServiceControlTo(ctx context.Context, orgID, runnerID, connID, taskID, action string) {
+func (s *Service) publishServiceControlTo(ctx context.Context, orgID, runnerID, connID string, svc domain.ServiceRef, action string) {
 	if runnerID == "" {
 		return
 	}
@@ -261,7 +237,7 @@ func (s *Service) publishServiceControlTo(ctx context.Context, orgID, runnerID, 
 		OrgID:        orgID,
 		RunnerID:     runnerID,
 		ConnectionID: connID,
-		TaskID:       taskID,
+		Service:      svc,
 		Action:       action,
 	})
 }

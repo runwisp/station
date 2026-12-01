@@ -41,15 +41,18 @@ type ExecutionDispatchCmd struct {
 	Priority     int               `json:"priority"`
 	TriggeredBy  string            `json:"triggeredBy"`
 	InputValues  map[string]string `json:"inputValues"`
+	// Params are the run's declared parameters, in declaration order, for a
+	// spec other than the daemon's own task. Empty for one of those.
+	Params []RunnerTaskParam `json:"params,omitempty"`
 	// Attempt is the run's 1-based attempt (retries count up).
 	Attempt int             `json:"attempt,omitempty"`
 	Script  json.RawMessage `json:"script"`
-	Timeout int             `json:"timeout"`
+	Timeout *int            `json:"timeout"` // ms; nil keeps a TOML task's own, 0 is none
 	// Per-run execution knobs forwarded to the daemon as the dispatch's
 	// options. All optional. GracefulStop is milliseconds (mirrors Timeout);
 	// LogMaxSize is bytes; LogOnFull is drop_new/drop_old/kill; Failures is
 	// the task's `failures` token list.
-	Env          map[string]string `json:"env,omitempty"`
+	Env          map[string]string `json:"env"` // nil = the task's own; empty clears it
 	GracefulStop *int              `json:"gracefulStop,omitempty"`
 	LogMaxSize   *int64            `json:"logMaxSize,omitempty"`
 	LogOnFull    string            `json:"logOnFull,omitempty"`
@@ -147,13 +150,12 @@ type ExecutionDiagnosticEvent struct {
 }
 
 // ServiceRun names the service instance a daemon-started run belongs to.
-// TaskKey is the service as the daemon reports it (see service:status);
 // ConnectionID and Fingerprint name the reporting daemon, recorded on the row
 // like a dispatch's so stops and log tails reach it and a reconnect adopts
 // the run.
 type ServiceRun struct {
-	TaskKey      string `json:"taskKey"`
-	Instance     int    `json:"instance"`
-	ConnectionID string `json:"connectionId"`
-	Fingerprint  string `json:"fingerprint,omitempty"`
+	Service      domain.ServiceRef `json:"service"`
+	Instance     int               `json:"instance"`
+	ConnectionID string            `json:"connectionId"`
+	Fingerprint  string            `json:"fingerprint,omitempty"`
 }

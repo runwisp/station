@@ -15,11 +15,11 @@ func TestHandle_ServiceRunRecordedAndFinished(t *testing.T) {
 	maxRetries, instances := 3, 2
 	exec := &testExecRepo{}
 	tasks := &multiTaskRepo{tasks: map[string]domain.Task{
-		"svc1": {ID: "svc1", Name: "web", RunnerID: "r1", Kind: domain.KindService,
+		"svc1": {ID: "svc1", Name: "web", RunnerID: "r1", Kind: domain.KindService, Sync: new("s1"),
 			RestartPolicy: domain.RestartAlways, MaxRetries: &maxRetries, Instances: &instances},
 	}}
 	w := newWriter(&customFactory{exec: exec, task: tasks, trigger: &testTriggerRepo{}}, memstate.NewConcurrencyChecker(nil), memstate.NewWakeIndex())
-	svc := &msg.ServiceRun{TaskKey: "web", Instance: 1, ConnectionID: "c1", Fingerprint: "fp"}
+	svc := &msg.ServiceRun{Service: domain.ServiceRef{TaskName: "web"}, Instance: 1, ConnectionID: "c1", Fingerprint: "fp"}
 
 	for _, status := range []domain.ExecutionStatus{domain.ExecutionStatusRunning, domain.ExecutionStatusErr} {
 		if err := w.handle(context.Background(), msg.ExecutionUpdateEvent{
@@ -55,18 +55,24 @@ func TestHandle_ServiceRunRecordedAndFinished(t *testing.T) {
 	}
 }
 
-// A run of a service the station doesn't know (or of another runner's) is
-// not recorded.
+// A run of a service the station doesn't know (or of another runner's, or
+// named the way its daemon doesn't know it) is not recorded.
 func TestHandle_ServiceRunOfUnknownService(t *testing.T) {
 	exec := &testExecRepo{}
 	tasks := &multiTaskRepo{tasks: map[string]domain.Task{
-		"svc1": {ID: "svc1", Name: "web", RunnerID: "r2", Kind: domain.KindService},
+		"svc1": {ID: "svc1", Name: "web", RunnerID: "r2", Kind: domain.KindService, Sync: new("s1")},
+		"svc2": {ID: "svc2", Name: "api", RunnerID: "r1", Kind: domain.KindService, Sync: new("s1")},
+		"svc3": {ID: "svc3", Name: "db", RunnerID: "r1", Kind: domain.KindService},
 	}}
 	w := newWriter(&customFactory{exec: exec, task: tasks, trigger: &testTriggerRepo{}}, memstate.NewConcurrencyChecker(nil), memstate.NewWakeIndex())
-	for _, key := range []string{"web", "svc1", "nope"} {
+	for _, ref := range []domain.ServiceRef{
+		{TaskName: "web"}, {TaskID: "svc1"}, {TaskName: "nope"}, // another runner's, or none
+		{TaskID: "svc2"}, {TaskName: "db"}, // named the way its daemon doesn't know it
+		{TaskID: "svc3", TaskName: "db"}, // both
+	} {
 		if err := w.handle(context.Background(), msg.ExecutionUpdateEvent{
 			OrgID: "org1", ExecutionID: "run1", RunnerID: "r1", Status: string(domain.ExecutionStatusRunning),
-			Service: &msg.ServiceRun{TaskKey: key, ConnectionID: "c1"},
+			Service: &msg.ServiceRun{Service: ref, ConnectionID: "c1"},
 		}); err != nil {
 			t.Fatalf("handle: %v", err)
 		}
@@ -81,12 +87,12 @@ func TestHandle_ServiceRunOfUnknownService(t *testing.T) {
 func TestHandle_ServiceRunWithUnsafeIDNotRecorded(t *testing.T) {
 	exec := &testExecRepo{}
 	tasks := &multiTaskRepo{tasks: map[string]domain.Task{
-		"svc1": {ID: "svc1", Name: "web", RunnerID: "r1", Kind: domain.KindService},
+		"svc1": {ID: "svc1", Name: "web", RunnerID: "r1", Kind: domain.KindService, Sync: new("s1")},
 	}}
 	w := newWriter(&customFactory{exec: exec, task: tasks, trigger: &testTriggerRepo{}}, memstate.NewConcurrencyChecker(nil), memstate.NewWakeIndex())
 	if err := w.handle(context.Background(), msg.ExecutionUpdateEvent{
 		OrgID: "org1", ExecutionID: "../../org2/2026-05", RunnerID: "r1", Status: string(domain.ExecutionStatusRunning),
-		Service: &msg.ServiceRun{TaskKey: "web", ConnectionID: "c1"},
+		Service: &msg.ServiceRun{Service: domain.ServiceRef{TaskName: "web"}, ConnectionID: "c1"},
 	}); err != nil {
 		t.Fatalf("handle: %v", err)
 	}
@@ -104,13 +110,13 @@ func TestHandle_ServiceRunStartFailedIsQuiet(t *testing.T) {
 	}{{domain.EndReasonStartFailed, 0}, {"", 1}} {
 		exec := &testExecRepo{}
 		tasks := &multiTaskRepo{tasks: map[string]domain.Task{
-			"svc1": {ID: "svc1", Name: "web", RunnerID: "r1", Kind: domain.KindService},
+			"svc1": {ID: "svc1", Name: "web", RunnerID: "r1", Kind: domain.KindService, Sync: new("s1")},
 		}}
 		n := &raisedCapture{}
 		w := newWriterWithNotifier(&customFactory{exec: exec, task: tasks, trigger: &testTriggerRepo{}}, n)
 		if err := w.handle(context.Background(), msg.ExecutionUpdateEvent{
 			OrgID: "org1", ExecutionID: "run1", RunnerID: "r1", Status: string(domain.ExecutionStatusErr),
-			EndReason: string(c.reason), Service: &msg.ServiceRun{TaskKey: "web", ConnectionID: "c1"},
+			EndReason: string(c.reason), Service: &msg.ServiceRun{Service: domain.ServiceRef{TaskName: "web"}, ConnectionID: "c1"},
 		}); err != nil {
 			t.Fatalf("handle: %v", err)
 		}
@@ -125,12 +131,12 @@ func TestHandle_ServiceRunStartFailedIsQuiet(t *testing.T) {
 func TestHandle_ServiceRunPastInstancesNotRecorded(t *testing.T) {
 	exec := &testExecRepo{}
 	tasks := &multiTaskRepo{tasks: map[string]domain.Task{
-		"svc1": {ID: "svc1", Name: "web", RunnerID: "r1", Kind: domain.KindService},
+		"svc1": {ID: "svc1", Name: "web", RunnerID: "r1", Kind: domain.KindService, Sync: new("s1")},
 	}}
 	w := newWriter(&customFactory{exec: exec, task: tasks, trigger: &testTriggerRepo{}}, memstate.NewConcurrencyChecker(nil), memstate.NewWakeIndex())
 	if err := w.handle(context.Background(), msg.ExecutionUpdateEvent{
 		OrgID: "org1", ExecutionID: "run1", RunnerID: "r1", Status: string(domain.ExecutionStatusRunning),
-		Service: &msg.ServiceRun{TaskKey: "web", Instance: 1, ConnectionID: "c1"},
+		Service: &msg.ServiceRun{Service: domain.ServiceRef{TaskName: "web"}, Instance: 1, ConnectionID: "c1"},
 	}); err != nil {
 		t.Fatalf("handle: %v", err)
 	}

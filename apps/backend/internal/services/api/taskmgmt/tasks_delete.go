@@ -55,7 +55,7 @@ func (s *Service) DeleteTask(ctx context.Context, orgID, taskID string) error {
 	// the task definition. Best-effort like the other publishes: a daemon that
 	// misses it is sent another when its next sync names the service.
 	if deleted.Kind.IsService() {
-		s.publishServiceControl(ctx, orgID, deleted.RunnerID, serviceTaskKey(deleted), "remove")
+		s.publishServiceControl(ctx, orgID, deleted.RunnerID, deleted.ServiceRef(), "remove")
 	}
 	s.recordTask(ctx, orgID, "task.delete", deleted, nil)
 	return nil

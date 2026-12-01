@@ -328,3 +328,16 @@ func TestSearchIndexKeepsRunsOverlappingTheRange(t *testing.T) {
 		t.Fatalf("hits = %+v, want only the run that overlaps the range", hits)
 	}
 }
+
+// A hit line cut at the 4 KiB limit is marked truncated, not continued: the
+// continued flag is only for a segment of a line the daemon split.
+func TestHitLine_CutIsTruncatedNotContinued(t *testing.T) {
+	long := strings.Repeat("a", maxHitLineBytes+10)
+	line := hitLine(3, "[ERR] "+long)
+	if !line.Truncated || line.Continued || len(line.Text) != maxHitLineBytes || line.Stream != "stderr" {
+		t.Fatalf("line = %+v", line)
+	}
+	if short := hitLine(4, "ok"); short.Truncated || short.Continued {
+		t.Fatalf("short line = %+v", short)
+	}
+}

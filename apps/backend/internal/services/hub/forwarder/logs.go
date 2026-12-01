@@ -382,7 +382,8 @@ func buildGrep(cmd msg.LogGrepCmd) daemon.LogSearch {
 	return daemon.LogSearch{
 		Terms:         terms,
 		CaseSensitive: cmd.CaseSensitive,
-		Tasks:         cmd.Tasks,
+		TaskIds:       cmd.TaskIDs,
+		TaskNames:     cmd.TaskNames,
 		Since:         cmd.Since,
 		Until:         cmd.Until,
 		Context:       cmd.Context,
@@ -441,5 +442,5 @@ func toLine(l daemon.LogLine) msg.LogLine {
 	default:
 		stream = daemon.LogStreamStdout
 	}
-	return msg.LogLine{N: l.N, Ts: l.Ts, Stream: string(stream), Text: l.Text, Continued: l.Continued}
+	return msg.LogLine{N: l.N, Ts: l.Ts, Stream: string(stream), Text: l.Text, Continued: l.Continued, Truncated: l.Truncated}
 }

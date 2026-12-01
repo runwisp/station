@@ -265,7 +265,7 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		// Warn is for disconnects that might signal a fault.
 		logClosed := s.logger.Warn
 		switch reason {
-		case "server-shutdown", "client-closed", "client-goodbye", "duplicate-instance":
+		case "server-shutdown", "client-closed", "client-goodbye", "duplicate-install":
 			logClosed = s.logger.Info
 		}
 		logClosed("wsserver: connection closed",

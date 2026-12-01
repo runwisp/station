@@ -418,7 +418,7 @@ func hitLine(n int64, text string) msg.LogLine {
 		for cut > 0 && !utf8.RuneStart(text[cut]) {
 			cut--
 		}
-		line.Text, line.Continued = text[:cut], true
+		line.Text, line.Truncated = text[:cut], true
 	}
 	return line
 }

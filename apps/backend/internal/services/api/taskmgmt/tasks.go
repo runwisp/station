@@ -76,7 +76,7 @@ func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInp
 	}
 	// A TOML task comes from the runner's sync; a Station copy referencing one
 	// would be a second, unmanaged duplicate of it.
-	if isConfigScript(in.Script) {
+	if domain.IsConfigScript(in.Script) {
 		return TaskWithChildren{}, fmt.Errorf("%w: a Station task can't reference a runwisp.toml task", ErrInvalid)
 	}
 

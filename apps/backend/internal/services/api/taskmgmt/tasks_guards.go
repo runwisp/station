@@ -41,7 +41,7 @@ func checkEditable(existing domain.Task, in UpdateTaskInput) error {
 	// API never shows one, so it may not send one either. Resetting a script
 	// override goes through ClearTaskOverrides. Resending a task's own script
 	// is a no-op, not an edit.
-	if in.Script != nil && isConfigScript(*in.Script) && !sameScript(*in.Script, existing.Script) {
+	if in.Script != nil && domain.IsConfigScript(*in.Script) && !sameScript(*in.Script, existing.Script) {
 		return fmt.Errorf("%w: a script can't reference a runwisp.toml task; reset the script override instead", ErrInvalid)
 	}
 	if existing.Sync != nil {

@@ -46,7 +46,7 @@ type WSConn struct {
 	ID       string
 	OrgID    string
 	RunnerID string
-	// Fingerprint is the daemon's install id (hello.instanceId).
+	// Fingerprint is the daemon's install id (hello.installId).
 	Fingerprint *string
 	IP          *string
 	ConnectedAt time.Time
@@ -112,12 +112,12 @@ type WSConn struct {
 // identify records what the daemon says about itself. nil arguments leave
 // the current value (agent:update sends only what changed).
 // maxIdentityBytes bounds what a connection keeps of its daemon's identity
-// (agent info, features, labels), and maxInstanceIDLen its install id: both
+// (agent info, features, labels), and maxInstallIDLen its install id: both
 // are held for the connection's life and copied into its live record, so a
 // few MB per socket over many sockets would add up.
 const (
 	maxIdentityBytes = 16 << 10
-	maxInstanceIDLen = 128
+	maxInstallIDLen  = 128
 )
 
 // identitySize approximates the bytes identify would keep; each map entry

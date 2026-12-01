@@ -118,9 +118,14 @@ func specType(raw json.RawMessage) string {
 }
 
 func (c storedContainer) wire() ContainerSpec {
-	s := ContainerSpec{Type: "container", Script: c.Script, BaseImage: c.BaseImage, Ports: c.Ports, Dockerfile: c.Dockerfile}
+	s := ContainerSpec{Type: "container", Script: c.Script, Ports: c.Ports, Dockerfile: c.Dockerfile}
+	// The editor keeps the image and blocks next to a raw Dockerfile, which
+	// replaces them; the wire takes one or the other.
+	if c.Dockerfile == "" {
+		s.BaseImage = c.BaseImage
+	}
 	for _, b := range c.Blocks {
-		if b.Enabled {
+		if b.Enabled && c.Dockerfile == "" {
 			s.Blocks = append(s.Blocks, DockerfileBlock{Label: b.Label, Dockerfile: b.Dockerfile})
 		}
 	}
