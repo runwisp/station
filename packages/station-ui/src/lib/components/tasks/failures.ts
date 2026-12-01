@@ -90,10 +90,13 @@ export interface FailureRules {
 const OUTPUT = "output:";
 const isDelta = (t: string) => t[0] === "+" || t[0] === "-";
 
-/** Resolves a token list (bare or delta) against the built-in default. */
-export function parseFailures(tokens: readonly string[]): FailureRules {
-    const list = tokens.map((t) => t.trim()).filter(Boolean);
-    const delta = list.length === 0 || isDelta(list[0]);
+/**
+ * Resolves a token list (bare or delta) against the built-in default. null
+ * (no list) is the default itself; an empty list is nothing failing.
+ */
+export function parseFailures(tokens: readonly string[] | null | undefined): FailureRules {
+    const list = (tokens ?? []).map((t) => t.trim()).filter(Boolean);
+    const delta = tokens == null || (list.length > 0 && isDelta(list[0]));
     const reasons = new Set<string>(delta ? DEFAULT_FAILURES : []);
     let codes: string[] = [];
     let patterns: string[] = [];
@@ -130,7 +133,7 @@ export function invalidCode(codes: string): string | undefined {
 
 /** Form state back to an absolute token list. */
 export function serializeFailures(rules: FailureRules): string[] {
-    const tokens = [
+    return [
         ...(rules.exit === "any" ? ["failed"] : []),
         ...(rules.exit === "codes" ? splitCodes(rules.codes) : []),
         ...rules.reasons.filter((r) => r !== "failed"),
@@ -139,7 +142,4 @@ export function serializeFailures(rules: FailureRules): string[] {
             .filter(Boolean)
             .map((p) => OUTPUT + p),
     ];
-    // An empty list means "use the default", so "nothing fails" is spelled as
-    // dropping every default reason.
-    return tokens.length ? tokens : DEFAULT_FAILURES.map((r) => `-${r}`);
 }

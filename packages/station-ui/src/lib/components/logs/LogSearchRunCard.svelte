@@ -84,7 +84,12 @@
                     <span
                         class="min-w-0 wrap-anywhere whitespace-pre-wrap {STREAM_TEXT[
                             line.stream
-                        ] ?? ''}">{@html lineHtml(line, line.hit)}</span
+                        ] ?? ''}"
+                        >{@html lineHtml(line, line.hit)}{#if line.truncated}<span
+                                class="text-[var(--rw-con-dim)]"
+                                title="Line cut off at 4 KiB; open the run's log for all of it"
+                                >…</span
+                            >{/if}</span
                     >
                 </a>
             {/each}

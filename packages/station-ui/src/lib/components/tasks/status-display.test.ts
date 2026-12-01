@@ -1,5 +1,10 @@
 import { test } from "bun:test";
-import { serviceActions, serviceCrashLoop, serviceListState } from "./status-display.js";
+import {
+    serviceActions,
+    serviceCrashLoop,
+    serviceListState,
+    signalLabel,
+} from "./status-display.js";
 import type { ServiceStatus } from "./types.js";
 
 test("service status display", () => {
@@ -85,4 +90,9 @@ test("service status display", () => {
     assert(acts(rollup("fatal", 0), "stopped") === "start", "fatal and stopped by hand: start");
     assert(acts(null, "running") === "stop", "offline, wanted up: stop");
     assert(acts(null, "stopped") === "start", "offline, stopped by hand: start");
+});
+
+test("signal label", () => {
+    if (signalLabel(9) !== "SIGKILL (9)") throw new Error(signalLabel(9));
+    if (signalLabel(10) !== "signal 10") throw new Error(signalLabel(10));
 });

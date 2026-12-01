@@ -8,9 +8,14 @@ test("failure rules", () => {
     };
 
     // Unset = built-in default.
-    const def = parseFailures([]);
+    const def = parseFailures(null);
     eq(def.exit, "any");
     eq(def.reasons, ["timeout", "crashed", "log_overflow", "start_failed", "unhealthy", "missed"]);
+
+    // An empty list = nothing fails.
+    const none = parseFailures([]);
+    eq(none.exit, "ignore");
+    eq(none.reasons, []);
 
     // Deltas adjust the default.
     const d = parseFailures(["-failed", "+1-23", "+stopped", "-missed", "+output:ERR"]);
@@ -25,8 +30,8 @@ test("failure rules", () => {
     eq(b.exit, "codes");
     eq(serializeFailures(b), ["42", "timeout", "output:(?i)fatal"]);
 
-    // Nothing checked can't be an empty list (that means default).
-    eq(serializeFailures({ reasons: [], exit: "ignore", codes: "", patterns: [" "] }).length, 7);
+    // Nothing checked is the empty list (nothing fails), not null (default).
+    eq(serializeFailures({ reasons: [], exit: "ignore", codes: "", patterns: [" "] }), []);
 
     eq(invalidCode("1, 3-5 255"), undefined);
     eq(invalidCode("1 0"), "0");

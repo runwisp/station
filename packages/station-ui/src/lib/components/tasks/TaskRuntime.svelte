@@ -56,7 +56,7 @@
         logMaxSize?: number | null;
         logOnFull?: LogOnFull;
         logStorage?: LogStorage;
-        failures?: string[];
+        failures?: string[] | null;
         instances?: number | null;
         autostart?: boolean;
         restartDelay?: number | null;

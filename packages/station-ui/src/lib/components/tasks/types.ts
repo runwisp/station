@@ -150,9 +150,10 @@ export interface Task {
     /**
      * `failures` classification in runwisp.toml grammar (end reasons, exit
      * codes/ranges, output:<regex>; bare replaces the default, +/- adjusts it).
-     * Station-created tasks only.
+     * Station-created tasks only. null = the built-in default; [] = no end
+     * counts as failed.
      */
-    failures?: string[];
+    failures?: string[] | null;
     /**
      * Missed-cron-tick policy (the Station owns scheduling, distinct from the
      * per-run offline-backoff). catchUp: latest fires one catch-up run for
@@ -268,6 +269,8 @@ export interface TaskRun {
     /** The run of the same task this one retries. */
     retryOfRunId?: string | null;
     exitCode?: number | null;
+    /** The signal that killed the process (exitCode is then null). */
+    signal?: number | null;
     /**
      * Daemon's terminal report; null when not reported (older runner, run
      * never spawned). isFailure false on an err run = the task's `failures`

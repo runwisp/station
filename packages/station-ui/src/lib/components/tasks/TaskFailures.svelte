@@ -17,7 +17,8 @@
         kind,
         purpose,
     }: {
-        failures?: string[];
+        /** null: the built-in default (or the runwisp.toml's); []: nothing fails. */
+        failures?: string[] | null;
         kind?: TaskKind;
         /** What the classification drives for this kind, e.g. retries. */
         purpose: string;
@@ -33,28 +34,28 @@
     // Edits write `failures` only from user input (commit), so loading a task
     // never rewrites its list. A `failures` change the form didn't make (a
     // reset to the runwisp.toml value) re-seeds it.
-    let custom = $state((failures ?? []).length > 0);
-    let rules = $state(parseFailures(failures ?? []));
-    let written = JSON.stringify(failures ?? []);
-    let open = $state((failures ?? []).length > 0);
+    let custom = $state(failures != null);
+    let rules = $state(parseFailures(failures));
+    let written = JSON.stringify(failures ?? null);
+    let open = $state(failures != null);
 
     function commit() {
-        failures = custom ? serializeFailures(rules) : [];
+        failures = custom ? serializeFailures(rules) : null;
         written = JSON.stringify(failures);
     }
     $effect(() => {
-        const incoming = JSON.stringify(failures ?? []);
+        const incoming = JSON.stringify(failures ?? null);
         if (incoming === written) return;
         written = incoming;
-        custom = (failures ?? []).length > 0;
-        rules = parseFailures(failures ?? []);
+        custom = failures != null;
+        rules = parseFailures(failures);
     });
 
     function setMode(mode: string) {
         custom = mode === "custom";
         // Start a custom list from what applied until now.
         const toml = overrides?.values.failures;
-        if (custom) rules = parseFailures(fromToml && Array.isArray(toml) ? toml : []);
+        if (custom) rules = parseFailures(fromToml && Array.isArray(toml) ? toml : null);
         commit();
     }
     function setReason(reason: string, on: boolean) {

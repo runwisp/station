@@ -105,7 +105,7 @@
     let logMaxSize = $state<number | null>(null);
     let logOnFull = $state<LogOnFull | undefined>(undefined);
     let logStorage = $state<LogStorage>("inherit");
-    let failures = $state<string[]>([]);
+    let failures = $state<string[] | null>(null);
     let catchUp = $state<CatchUpPolicy | undefined>(undefined);
     let maxCatchUpRuns = $state<number | null>(null);
     let jitter = $state<number | null>(null);

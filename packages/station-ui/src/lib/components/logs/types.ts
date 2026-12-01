@@ -42,6 +42,8 @@ export interface LogSearchLine {
     stream: string;
     text: string;
     continued?: boolean;
+    /** The text was cut off at 4 KiB. */
+    truncated?: boolean;
 }
 
 export interface LogSearchHit {

@@ -25,7 +25,7 @@
         maxRetries: number | null;
         retryDelay: number | null;
         retryBackoff: "linear" | "exponential" | null;
-        failures?: string[];
+        failures?: string[] | null;
         kind?: TaskKind;
     } = $props();
 

@@ -22,7 +22,7 @@ import {
 import type { Component } from "svelte";
 import { isTerminalExecStatus } from "@runwisp/station-common";
 import { formatDuration } from "@runwisp/ui/utils/format.js";
-import { getEndReasonText, getExitCodeText } from "./status-display.js";
+import { getEndReasonText, getExitCodeText, signalLabel } from "./status-display.js";
 import type { TaskRun } from "./types.js";
 
 export type StoryTone = "calm" | "info" | "muted" | "warn" | "danger";
@@ -139,6 +139,7 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
     };
     const exitWhy = () => {
         const code = run.exitCode;
+        if (code == null && run.signal != null) return `Killed by ${signalLabel(run.signal)}.`;
         if (code == null || code === 0) return undefined;
         const meaning = getExitCodeText(code);
         return meaning ? `${meaning}.` : undefined;

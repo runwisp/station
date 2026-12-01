@@ -23,7 +23,7 @@
         restartDelay?: number | null;
         restartBackoff?: ServiceRestartBackoff | null;
         backoffResetAfter?: number | null;
-        failures?: string[];
+        failures?: string[] | null;
         kind?: TaskKind;
     } = $props();
 
