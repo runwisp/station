@@ -179,6 +179,15 @@ jobs:
           bunx playwright install --with-deps chromium
           bun run test:e2e
 
+      # A real daemon, built from the daemon repo's station branch, walked
+      # through runwisp.v1 against this station: sync, dispatch, logs, stop,
+      # service control and a daemon restart.
+      - name: protocol e2e
+        env:
+          E2E_EMAIL: owner@ci.test
+          E2E_PASSWORD: ci-owner-password
+        run: bun scripts/protocol-e2e.ts
+
       - name: station log
         if: failure()
         run: cat "$RUNNER_TEMP/station.log" || true
