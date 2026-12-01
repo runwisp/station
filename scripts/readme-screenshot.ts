@@ -17,8 +17,8 @@
 //   4. signs in with Playwright, captures the overview at 1440x900 @2x and
 //      encodes it with cwebp.
 //
-// Needs `runwisp` (daemon >= 1.12) on PATH, or RUNWISP_BINARY pointing at one,
-// and cwebp, plus podman or docker for the dev Postgres. The moon task builds
+// Builds the daemon from origin/station (scripts/lib/daemon-build.ts, cached
+// in tmp/connect-daemon) unless RUNWISP_BINARY points at one >= 1.12. Needs cwebp, plus podman or docker for the dev Postgres. The moon task builds
 // the dashboard first.
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -41,6 +41,7 @@ import {
   openStationDb,
   replaceExecutions,
 } from "./lib/seed-db.mjs";
+import { buildDaemon } from "./lib/daemon-build.ts";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WORK_DIR = join(REPO_ROOT, "tmp", "readme-screenshot");
@@ -48,7 +49,6 @@ const DATA_DIR = join(WORK_DIR, "station");
 const OUT = join(REPO_ROOT, "docs", "assets", "station-overview.webp");
 const PORT = 8797;
 const BASE = `http://127.0.0.1:${PORT}`;
-const DAEMON_BIN = process.env.RUNWISP_BINARY ?? "runwisp";
 const DEV_PG = "postgres://station:station@127.0.0.1:55432";
 const DATABASE_URL = `${DEV_PG}/readme_screenshot?sslmode=disable`;
 
@@ -150,6 +150,8 @@ const FLEET: Record<string, Task[]> = {
   ],
 };
 const RUNNING_TASK = "deploy-api";
+
+const DAEMON_BIN = process.env.RUNWISP_BINARY ?? buildDaemon();
 
 const children: ChildProcess[] = [];
 function cleanup() {
@@ -261,9 +263,14 @@ function startDaemon(runnerId: string, token: string, port: number) {
   );
 }
 
-async function buildFleet(orgId: string) {
+type SyncedTask = { id: string; name: string; runnerId: string };
+
+// Daemons connect one at a time: the station runs one task sync per org and
+// answers a concurrent one "busy", which the daemon only retries on reconnect.
+async function buildFleet(orgId: string): Promise<SyncedTask[]> {
   let port = 9601;
-  for (const runnerId of Object.keys(FLEET)) {
+  let tasks: SyncedTask[] = [];
+  for (const [runnerId, specs] of Object.entries(FLEET)) {
     await apiPost(`/api/v1/orgs/${orgId}/runners`, {
       id: runnerId,
       enabled: true,
@@ -273,32 +280,22 @@ async function buildFleet(orgId: string) {
       { expiresInDays: 1 },
     );
     startDaemon(runnerId, token, port++);
-    ok(`runner ${runnerId} connecting`);
-  }
-  const want = Object.values(FLEET).flat().length;
-  for (let i = 0; i < 60; i++) {
-    const { tasks = [] } = await apiGet(`/api/v1/orgs/${orgId}/tasks`);
-    const { connections = [] } = await apiGet(
-      `/api/v1/orgs/${orgId}/connections/live`,
-    );
-    if (
-      tasks.length >= want &&
-      connections.length >= Object.keys(FLEET).length
-    ) {
-      ok(`${connections.length} daemons online, ${tasks.length} tasks synced`);
-      return tasks as { id: string; name: string; runnerId: string }[];
+    for (let i = 0; ; i++) {
+      if (i === 30)
+        fail(
+          `${runnerId} did not sync its tasks in 30s (is ${DAEMON_BIN} a daemon >= 1.12?)`,
+        );
+      await sleep(1000);
+      tasks = (await apiGet(`/api/v1/orgs/${orgId}/tasks`)).tasks ?? [];
+      if (tasks.filter((t) => t.runnerId === runnerId).length >= specs.length)
+        break;
     }
-    await sleep(1000);
+    ok(`runner ${runnerId} online, ${specs.length} tasks synced`);
   }
-  fail(
-    `daemons did not sync ${want} tasks in 60s (is ${DAEMON_BIN} a daemon >= 1.12?)`,
-  );
+  return tasks;
 }
 
-async function seedHistory(
-  orgId: string,
-  tasks: { id: string; name: string; runnerId: string }[],
-) {
+async function seedHistory(orgId: string, tasks: SyncedTask[]) {
   const rng = mulberry32(42);
   const randInt = (min: number, max: number) =>
     min + Math.floor(rng() * (max - min + 1));
@@ -362,7 +359,7 @@ async function capture() {
       .fill(PASSWORD);
     await page.keyboard.press("Enter");
     await page.waitForURL(`${BASE}/`);
-    await page.getByText("All systems operational").waitFor();
+    await page.getByText("All runners connected").waitFor();
     await page.waitForLoadState("networkidle");
     const png = join(WORK_DIR, "overview.png");
     await page.screenshot({ path: png });

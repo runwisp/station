@@ -141,8 +141,9 @@ verification is required and skips otherwise.
 It boots a throwaway station on `:8797` (a scratch `readme_screenshot`
 database on the dev Postgres container, files in `tmp/readme-screenshot`),
 connects four real daemons with made-up tasks, fabricates two days of runs
-and captures the overview with Playwright. It needs a daemon that speaks `runwisp.v1`
-(`runwisp` on PATH, or `RUNWISP_BINARY`) and `cwebp`. Commit the new image.
+and captures the overview with Playwright. It builds the daemon from the daemon repo's `station` branch (cached in
+`tmp/connect-daemon`, shared with `connect-daemon`) unless `RUNWISP_BINARY`
+points at one that speaks `runwisp.v1`, and needs `cwebp`. Commit the new image.
 
 ## Code generation
 

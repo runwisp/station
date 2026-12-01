@@ -37,8 +37,8 @@
 // (scripts/lib/daemon-src.sh).
 
 import crypto from "node:crypto";
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,6 +52,7 @@ import {
   fail,
   sleep,
 } from "./lib/dev-api-client.mjs";
+import { buildDaemon } from "./lib/daemon-build.ts";
 
 const API_BASE = process.env.RUNWISP_API_BASE ?? "http://127.0.0.1:8787";
 
@@ -62,8 +63,6 @@ const ORG_NAME = "Poppycake Dev";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE_DIR = join(REPO_ROOT, "tmp", "connect-daemon");
-const WORKTREE = join(CACHE_DIR, "runwisp");
-const BINARY = join(WORKTREE, "apps", "runwisp", "runwisp");
 const TOML = join(CACHE_DIR, "runwisp.toml");
 const DATA_DIR = join(CACHE_DIR, "data");
 
@@ -247,63 +246,6 @@ function writeToml(count: number): string | null {
   return echoName;
 }
 
-// --- daemon build (dedicated origin/station worktree) -----------------------
-function git(args: string[], cwd?: string) {
-  const res = spawnSync("git", args, { cwd, stdio: "inherit" });
-  if (res.status !== 0) fail(`git ${args.join(" ")} failed`);
-}
-// RUNWISP_DIR, or the managed clone, resolved by the shared shell helper.
-function daemonSrc(): string {
-  const res = spawnSync(
-    "sh",
-    [
-      "-c",
-      '. scripts/lib/daemon-src.sh && runwisp_daemon_src "$PWD" && printf %s "$RUNWISP_DIR"',
-    ],
-    {
-      cwd: REPO_ROOT,
-      stdio: ["ignore", "pipe", "inherit"],
-      encoding: "utf8",
-    },
-  );
-  if (res.status !== 0 || !res.stdout)
-    fail(
-      "could not resolve the runwisp daemon repo (set RUNWISP_DIR to a checkout)",
-    );
-  return res.stdout;
-}
-function buildDaemon(rebuild: boolean) {
-  if (existsSync(BINARY) && !rebuild)
-    return ok(
-      `using cached daemon binary (${BINARY}); pass --rebuild to refresh`,
-    );
-  const src = daemonSrc();
-  mkdirSync(CACHE_DIR, { recursive: true });
-  log(
-    "fetching origin/station and building the daemon (headless, no UI build)",
-  );
-  git(["-C", src, "fetch", "origin", "station"]);
-  if (existsSync(join(WORKTREE, ".git")))
-    git(["-C", WORKTREE, "checkout", "--force", "--detach", "origin/station"]);
-  else
-    git([
-      "-C",
-      src,
-      "worktree",
-      "add",
-      "--force",
-      "--detach",
-      WORKTREE,
-      "origin/station",
-    ]);
-  const build = spawnSync("bash", ["scripts/build.sh"], {
-    cwd: join(WORKTREE, "apps", "runwisp"),
-    stdio: "inherit",
-  });
-  if (build.status !== 0) fail("daemon build failed");
-  ok(`built daemon (${BINARY})`);
-}
-
 // --- daemon process ---------------------------------------------------------
 // The daemon also serves its own web UI, on 9477 by default, which a RunWisp
 // installed on the dev machine usually holds already. Use RUNWISP_PORT when
@@ -384,7 +326,7 @@ const orgId = await resolveOrg();
 const token = await ensureToken(orgId, args);
 const echoName = writeToml(args.count);
 
-buildDaemon(args.rebuild);
+const BINARY = buildDaemon(args.rebuild);
 const daemon = await startDaemon(token);
 
 if (args.dispatch && echoName) void dispatchEcho(orgId, echoName);
