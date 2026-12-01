@@ -188,10 +188,10 @@ func TestSyncRunnerTasksLeavesStationAuthoredTasks(t *testing.T) {
 	}
 }
 
-// TestSyncRunnerTasksConfirmsStationService verifies that a station-declared service
-// the daemon lists in services is confirmed in place (out_of_sync cleared, Sync
-// left nil) rather than inserted as a runner-owned task, and that a TOML task
-// named like the daemon's local name for it is just a TOML task.
+// TestSyncRunnerTasksConfirmsStationService verifies that a sync leaves a
+// station-declared service in place (not trashed, Sync left nil) rather than
+// inserting it as a runner-owned task, and that a TOML task named like the
+// daemon's local name for it is just a TOML task.
 func TestSyncRunnerTasksConfirmsStationService(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "runner-a")
@@ -207,9 +207,8 @@ func TestSyncRunnerTasksConfirmsStationService(t *testing.T) {
 	svcID := created.Task.ID
 
 	got, err := svc.SyncRunnerTasks(context.Background(), "org-1", "runner-a", SyncRunnerTasksInput{
-		SyncID:          "sync-1",
-		Tasks:           []SyncTaskInput{{Name: "toml-task"}, {Name: "station-web"}},
-		StationServices: []string{svcID},
+		SyncID: "sync-1",
+		Tasks:  []SyncTaskInput{{Name: "toml-task"}, {Name: "station-web"}},
 	})
 	if err != nil {
 		t.Fatalf("SyncRunnerTasks: %v", err)
@@ -270,11 +269,10 @@ func TestSyncRunnerTasksDroppedStationServiceStaysPresent(t *testing.T) {
 	svcID := created.Task.ID
 
 	if _, err := svc.SyncRunnerTasks(context.Background(), "org-1", "runner-a", SyncRunnerTasksInput{
-		SyncID:          "sync-1",
-		Tasks:           []SyncTaskInput{},
-		StationServices: []string{svcID},
+		SyncID: "sync-1",
+		Tasks:  []SyncTaskInput{},
 	}); err != nil {
-		t.Fatalf("confirming sync: %v", err)
+		t.Fatalf("first sync: %v", err)
 	}
 
 	// Daemon no longer reports the service (runner offline / daemon bounce).

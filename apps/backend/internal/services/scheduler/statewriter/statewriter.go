@@ -170,7 +170,7 @@ func (w *Writer) Subscribe(ctx context.Context, bus core.Subscriber) error {
 			w.logger.Warn("statewriter: drop malformed update", "topic", m.Topic, "err", err)
 			return
 		}
-		if err := w.handle(ctx, ev); err != nil {
+		if err := w.handleEvent(ctx, ev); err != nil {
 			w.logger.Error("statewriter: handle", "executionId", ev.ExecutionID, "err", err)
 		}
 	}); err != nil {
@@ -191,7 +191,8 @@ func (w *Writer) Subscribe(ctx context.Context, bus core.Subscriber) error {
 // HandleReport applies one queued report from the cmd.execution.report.>
 // consumer: a running, stopping or terminal update (see
 // msg.TopicExecutionReport for who publishes which). It is the same apply the
-// best-effort events.execution.*.update path runs, and every one of them is a
+// best-effort events.execution.*.update path runs (which leaves a service
+// run's updates to this one, see handleEvent), and every one is a
 // guarded UPDATE (running: status='dispatched'; stopping: pending, then
 // dispatched/running; terminal: still active), so consuming both the (lossy,
 // fast) event and this (queued) copy converges: whichever lands first writes,
@@ -216,6 +217,19 @@ func (w *Writer) HandleReport(ctx context.Context, data []byte) error {
 	if ev.DaemonAck || (status != domain.ExecutionStatusRunning && status != domain.ExecutionStatusStopping && !status.IsTerminal()) {
 		w.logger.Warn("statewriter: drop unexpected queued report",
 			"orgId", ev.OrgID, "executionId", ev.ExecutionID, "status", ev.Status, "daemonAck", ev.DaemonAck)
+		return nil
+	}
+	return w.handle(ctx, ev)
+}
+
+// handleEvent applies a best-effort update, except a service run's: only its
+// queued copy (HandleReport) applies, because the queue keeps a connection's
+// updates in order and this path may skip or overtake some. A connection runs
+// one copy of each service instance (InsertServiceExecution), so an
+// instance's later run recorded first would make the earlier one record
+// nothing, and its end then names an unknown execution: the run is lost.
+func (w *Writer) handleEvent(ctx context.Context, ev msg.ExecutionUpdateEvent) error {
+	if ev.Service != nil {
 		return nil
 	}
 	return w.handle(ctx, ev)

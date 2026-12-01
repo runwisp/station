@@ -95,6 +95,12 @@ and writes.
   their runs; pending archive uploads follow. A sync refusal is retryable
   (`unavailable`, `busy`) only when a retry may pass, or the wait would
   stall the daemon's run reports.
+- The catalog (`tasks:sync`, `hello.tasksHash`) is only the daemon's
+  runwisp.toml tasks and services. The services Station declared
+  (`service:apply`) are per install and reported in `hello.services`: on
+  every connect Station re-applies the runner's services to that connection
+  and sends it `service:remove` for any it lists that Station no longer has.
+  Applying or removing one never triggers a `tasks:sync`.
 
 ## Where this lives in code
 
@@ -109,4 +115,5 @@ Paths are under `apps/backend/` unless they name the daemon repo.
 | Execution updates, reason mapping | `internal/services/hub/forwarder/updates.go` |
 | `tasks:sync` and `upload:request` relays | `internal/services/hub/forwarder/relays.go` |
 | Dispatch and stop results | `internal/services/hub/router/router.go` |
+| Re-apply on connect, `hello.services` removals | `internal/services/api/servicereconcile/consumer.go` |
 | Wire-compat regression net | `internal/protocol/daemon/codec_test.go` (+ `testdata/v1/`) |

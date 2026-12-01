@@ -11,8 +11,6 @@ type RunnerTasksSyncRequest struct {
 	RunnerID string       `json:"runnerId"`
 	Hash     string       `json:"hash"`
 	Tasks    []RunnerTask `json:"tasks"`
-	// Services are the ids of the station-declared services the daemon holds.
-	Services []string `json:"services"`
 }
 
 // RunnerTasksSyncReply is the sync's outcome. Removed counts the tasks the

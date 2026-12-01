@@ -224,11 +224,11 @@ func TestHello_PublishesInventory(t *testing.T) {
 	_ = f.OnInbound(frame(daemon.TypeHello, "c-1", daemon.Hello{InstallID: "i", Executions: []daemon.InventoryEntry{
 		{ExecutionID: "exe-1", Status: daemon.ExecutionStatusRunning},
 		{ExecutionID: "exe-2", Status: daemon.ExecutionStatusFinished},
-	}}))
+	}, Services: []string{"svc-1"}}))
 	calls := pub.snapshot()
 	ev, ok := calls[0].payload.(msg.RunnerInventoryEvent)
 	if len(calls) != 1 || !ok || calls[0].topic != msg.TopicRunnerInventory("org-1", "rnr-1") ||
-		ev.ConnectionID != "c-1" || len(ev.ExecutionIDs) != 2 {
+		ev.ConnectionID != "c-1" || len(ev.ExecutionIDs) != 2 || len(ev.Services) != 1 || ev.Services[0] != "svc-1" {
 		t.Fatalf("published %+v", calls)
 	}
 	// An empty inventory is still published: it crashes what the daemon lost.

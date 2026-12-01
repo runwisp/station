@@ -67,17 +67,17 @@ type SyncTaskInput struct {
 // twice the 10k tasks one sync may carry. It also bounds the task list,
 // which returns them all.
 const (
-	maxSyncIDBytes    = 128
-	maxOrgTasks       = 20_000
-	maxPhantomRemoves = 64
+	maxSyncIDBytes = 128
+	maxOrgTasks    = 20_000
 )
 
 // syncIngestVersion is folded into the catalog hash a sync records. Bump it
 // whenever sync ingestion learns something new (a task kind, a catalog field
 // it used to drop): every runner's recorded hash then stops matching, so each
 // daemon sends one full sync after the upgrade and its catalog lands with
-// what this station now understands.
-const syncIngestVersion = 2
+// what this station now understands. 3: station-declared services left the
+// catalog (hello reports them).
+const syncIngestVersion = 3
 
 // knownTasksHash is the form a daemon's catalog hash is recorded in.
 func knownTasksHash(hash string) string {
@@ -106,11 +106,8 @@ func (s *Service) TasksHashKnown(ctx context.Context, orgID, runnerID, hash stri
 // this snapshot (and not matched as a rename) goes to the trash: hidden,
 // revived if a later snapshot names it again, purged after the trash grace.
 type SyncRunnerTasksInput struct {
-	Tasks []SyncTaskInput
-	// StationServices are the ids of the station-declared services the
-	// daemon holds (tasks:sync services).
-	StationServices []string
-	SyncID          string
+	Tasks  []SyncTaskInput
+	SyncID string
 }
 
 // SyncSummary is the response payload, in the summary shape the runner-side
@@ -178,12 +175,11 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 		summary    SyncSummary
 		scheduleEv []scheduleEvent
 		renamed    []renameEvent
-		phantoms   []string
 	)
 
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		return repo.RunInTx(ctx, func(tx Repo) error {
-			summary, renamed, phantoms = SyncSummary{}, nil, nil // reset on a retried attempt
+			summary, renamed = SyncSummary{}, nil // reset on a retried attempt
 			runner, err := tx.GetRunnerByID(ctx, runnerID)
 			if err != nil {
 				if errors.Is(err, core.ErrNotFound) {
@@ -197,12 +193,8 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 				return fmt.Errorf("list runner tasks: %w", err)
 			}
 			byName := make(map[string]domain.Task, len(existing))
-			services := make(map[string]domain.Task)
 			for _, t := range existing {
 				byName[t.Name] = t
-				if t.Kind.IsService() {
-					services[t.ID] = t
-				}
 			}
 
 			matchRenames(in.Tasks, byName)
@@ -224,7 +216,7 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 				}
 			}
 
-			summary.Total = len(in.Tasks) + len(in.StationServices)
+			summary.Total = len(in.Tasks)
 			scheduleEv = make([]scheduleEvent, 0, len(in.Tasks))
 
 			for _, item := range in.Tasks {
@@ -282,27 +274,6 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 				delete(byName, item.Name)
 			}
 
-			// A station-declared service the daemon holds. It is left as is
-			// rather than rebuilt from a TOML-shaped snapshot row, and its sync
-			// marker is deliberately NOT stamped: a station-declared service is
-			// station-authored (sync stays NULL), so it is addressed by ULID,
-			// never goes stale via sync absence, and stays deletable
-			// station-side; see domain.Task.ServiceRef, the leftover pass, and the
-			// DeleteTask guard. An unknown id is a phantom (the station task was
-			// deleted while this daemon was away, so it never got the
-			// service:remove): the daemon is told to remove it once the sync
-			// commits.
-			for _, id := range in.StationServices {
-				svc, ok := services[id]
-				if !ok {
-					phantoms = append(phantoms, id)
-					continue
-				}
-				// Drop the real-name entry so the leftover pass doesn't see a
-				// confirmed service as stale.
-				delete(byName, svc.Name)
-			}
-
 			for _, leftover := range byName {
 				// Station-authored tasks (Sync == nil) have no TOML counterpart, so a
 				// snapshot that omits them is not evidence of removal: only TOML
@@ -332,13 +303,11 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 				return fmt.Errorf("update runner task_names: %w", err)
 			}
 			// The sync id is the catalog's hash: a reconnect naming it skips
-			// the next sync (TasksHashKnown). A catalog still running a deleted
-			// service is not recorded, so the next connect syncs again and
-			// re-sends a remove the daemon missed. Nor is one with tasks left
-			// out: recorded, it would keep them out even after an upgrade
-			// taught the station to take them.
+			// the next sync (TasksHashKnown). A catalog with tasks left out is
+			// not recorded: recorded, it would keep them out even after an
+			// upgrade taught the station to take them.
 			hash := knownTasksHash(in.SyncID)
-			if len(phantoms) > 0 || leftOut {
+			if leftOut {
 				hash = ""
 			}
 			if err := tx.SetRunnerTasksHash(ctx, runnerID, hash); err != nil {
@@ -351,12 +320,6 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 		return SyncSummary{}, err
 	}
 
-	// At most maxPhantomRemoves per sync: a daemon naming thousands of made-up
-	// services gets no thousand commands, and its unrecorded hash
-	// brings the rest round on its next sync.
-	for _, id := range phantoms[:min(len(phantoms), maxPhantomRemoves)] {
-		s.publishServiceControl(ctx, orgID, runnerID, domain.ServiceRef{TaskID: id}, "remove")
-	}
 	for _, ev := range scheduleEv {
 		subj := msg.TopicScheduleUpsert(orgID)
 		if !ev.hasNow {

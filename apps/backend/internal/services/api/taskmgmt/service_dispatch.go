@@ -212,7 +212,9 @@ func (s *Service) ReapplyServices(ctx context.Context, orgID, runnerID, connID s
 		return err
 	}
 	for _, t := range tasks {
-		if !t.Kind.IsService() {
+		// A trashed service left the daemon's runwisp.toml: the daemon no
+		// longer has it to apply or stop.
+		if !t.Kind.IsService() || t.Trashed() {
 			continue
 		}
 		// A disabled service stays down: it is not re-declared, and a daemon
@@ -224,6 +226,48 @@ func (s *Service) ReapplyServices(ctx context.Context, orgID, runnerID, connID s
 			continue
 		}
 		s.publishServiceApplyTo(ctx, orgID, connID, t)
+	}
+	return nil
+}
+
+// maxDroppedRemoves bounds the removes one hello brings: a daemon naming
+// thousands of made-up services gets no thousand commands. The rest go on its
+// next hello.
+const maxDroppedRemoves = 64
+
+// RemoveDroppedServices tears down, on connID only, the station-declared
+// services its daemon reported holding in hello (held, by task ID) that the
+// station no longer has: deleted while the daemon was away, so it never got
+// the service:remove. Every connection reports its own, so two installs
+// sharing a runner token each converge on their own.
+func (s *Service) RemoveDroppedServices(ctx context.Context, orgID, runnerID, connID string, held []string) error {
+	if runnerID == "" || len(held) == 0 {
+		return nil
+	}
+	var tasks []domain.Task
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		got, err := repo.ListTasksByRunnerID(ctx, runnerID)
+		tasks = got
+		return err
+	}); err != nil {
+		return err
+	}
+	known := make(map[string]bool, len(tasks))
+	for _, t := range tasks {
+		if t.Kind.IsService() {
+			known[t.ID] = true
+		}
+	}
+	removed := 0
+	for _, id := range held {
+		if known[id] {
+			continue
+		}
+		if removed == maxDroppedRemoves {
+			break
+		}
+		removed++
+		s.publishServiceControlTo(ctx, orgID, runnerID, connID, domain.ServiceRef{TaskID: id}, "remove")
 	}
 	return nil
 }

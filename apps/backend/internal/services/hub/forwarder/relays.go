@@ -59,7 +59,7 @@ func (f *Forwarder) relayTasksSync(frame wsserver.InboundFrame) {
 		f.refuse(frame, wsserver.Refusal(daemon.ErrorCodeInvalid, "malformed tasks:sync: "+err.Error(), false))
 		return
 	}
-	if len(sync.Tasks)+len(sync.Services) > maxSyncTasks {
+	if len(sync.Tasks) > maxSyncTasks {
 		f.refuse(frame, wsserver.Refusal(daemon.ErrorCodeInvalid, "tasks:sync carries more tasks than a runner may have", false))
 		return
 	}
@@ -68,7 +68,6 @@ func (f *Forwarder) relayTasksSync(frame wsserver.InboundFrame) {
 		RunnerID: frame.RunnerID,
 		Hash:     sync.Hash,
 		Tasks:    make([]msg.RunnerTask, len(sync.Tasks)),
-		Services: sync.Services,
 	}
 	for i, t := range sync.Tasks {
 		req.Tasks[i] = runnerTask(t)

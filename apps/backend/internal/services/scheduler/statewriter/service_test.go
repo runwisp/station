@@ -7,6 +7,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/platform/wire"
 )
 
 // A service instance's run is recorded from its daemon's first update, then
@@ -142,5 +143,36 @@ func TestHandle_ServiceRunPastInstancesNotRecorded(t *testing.T) {
 	}
 	if exec.parent.ID != "" {
 		t.Fatalf("recorded %+v", exec.parent)
+	}
+}
+
+// Only the queued copy of a service run's update applies: the best-effort
+// event may overtake an earlier run of the same instance, which recording it
+// first would then lose.
+func TestHandleEvent_ServiceRunAppliedOnlyFromQueue(t *testing.T) {
+	exec := &testExecRepo{}
+	tasks := &multiTaskRepo{tasks: map[string]domain.Task{
+		"svc1": {ID: "svc1", Name: "web", RunnerID: "r1", Kind: domain.KindService, Sync: new("s1")},
+	}}
+	w := newWriter(&customFactory{exec: exec, task: tasks, trigger: &testTriggerRepo{}}, memstate.NewConcurrencyChecker(nil), memstate.NewWakeIndex())
+	ev := msg.ExecutionUpdateEvent{
+		OrgID: "org1", ExecutionID: "run1", RunnerID: "r1", Status: string(domain.ExecutionStatusRunning),
+		Service: &msg.ServiceRun{Service: domain.ServiceRef{TaskName: "web"}, ConnectionID: "c1"},
+	}
+	if err := w.handleEvent(context.Background(), ev); err != nil {
+		t.Fatalf("handleEvent: %v", err)
+	}
+	if exec.parent.ID != "" || len(exec.running) != 0 {
+		t.Fatalf("the best-effort event applied: recorded %+v, running %v", exec.parent, exec.running)
+	}
+	data, err := wire.Encode(ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.HandleReport(context.Background(), data); err != nil {
+		t.Fatalf("HandleReport: %v", err)
+	}
+	if exec.parent.ID != "run1" || len(exec.running) != 1 {
+		t.Fatalf("the queued report recorded %+v, running %v; want run1 running", exec.parent, exec.running)
 	}
 }

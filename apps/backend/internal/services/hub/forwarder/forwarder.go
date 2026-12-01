@@ -160,7 +160,9 @@ func (f *Forwarder) OnInbound(frame wsserver.InboundFrame) error {
 }
 
 // handleHello publishes the executions a daemon still owns, from the hello
-// it opened the session with, for the scheduler to crash the ones it lost.
+// it opened the session with, for the scheduler to crash the ones it lost,
+// and the station-declared services it holds, for the API to remove the ones
+// the station no longer has.
 func (f *Forwarder) handleHello(frame wsserver.InboundFrame) {
 	var hello daemon.Hello
 	if err := json.Unmarshal(frame.Data, &hello); err != nil {
@@ -172,6 +174,7 @@ func (f *Forwarder) handleHello(frame wsserver.InboundFrame) {
 		RunnerID:     frame.RunnerID,
 		ConnectionID: frame.ConnectionID,
 		ExecutionIDs: make([]string, 0, len(hello.Executions)),
+		Services:     hello.Services,
 	}
 	for _, e := range hello.Executions {
 		if !domain.ValidExecutionID(e.ExecutionID) {

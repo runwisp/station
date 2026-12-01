@@ -194,43 +194,42 @@ func TestDeleteServiceTaskPublishesRemove(t *testing.T) {
 }
 
 // A daemon offline when its service was deleted keeps running it. Its next
-// connect must sync (the delete forgot the catalog hash), and that sync tells
-// it to remove the service, without recording the hash until it has.
-func TestSyncRemovesServiceDeletedWhileDaemonAway(t *testing.T) {
+// hello lists it, and only that connection is told to remove it; the services
+// the station still has are left alone, and the delete leaves the runner's
+// catalog hash known (declared services are not catalog).
+func TestRemoveDroppedServicesRemovesServiceDeletedWhileDaemonAway(t *testing.T) {
 	ctx := context.Background()
 	svc, repo, pub, _ := newServiceWithCapture()
 	seedRunner(t, repo, "org-1", "runner-a")
 	insts := 1
-	created, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
-		Script: serviceScript(),
-	})
-	if err != nil {
+	create := func(name string) string {
+		created, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{
+			RunnerID: "runner-a", Name: name, Kind: domain.KindService, Instances: &insts,
+			Script: serviceScript(),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return created.Task.ID
+	}
+	gone, kept := create("gone"), create("kept")
+	if _, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", SyncRunnerTasksInput{SyncID: "h1", Tasks: []SyncTaskInput{}}); err != nil {
 		t.Fatal(err)
 	}
-	daemonCatalog := SyncRunnerTasksInput{SyncID: "h1", Tasks: []SyncTaskInput{}, StationServices: []string{created.Task.ID}}
-	if _, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", daemonCatalog); err != nil {
+	if err := svc.DeleteTask(ctx, "org-1", gone); err != nil {
 		t.Fatal(err)
 	}
 	if known, _ := svc.TasksHashKnown(ctx, "org-1", "runner-a", "h1"); !known {
-		t.Fatal("hash of a clean catalog must be recorded")
-	}
-	if err := svc.DeleteTask(ctx, "org-1", created.Task.ID); err != nil {
-		t.Fatal(err)
-	}
-	if known, _ := svc.TasksHashKnown(ctx, "org-1", "runner-a", "h1"); known {
-		t.Fatal("deleting a service must forget the runner's catalog hash")
+		t.Fatal("deleting a service must not cost the runner a sync")
 	}
 	pub.calls = nil
-	if _, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", daemonCatalog); err != nil {
+	if err := svc.RemoveDroppedServices(ctx, "org-1", "runner-a", "c-2", []string{gone, kept}); err != nil {
 		t.Fatal(err)
 	}
 	controls := pub.controls()
-	if len(controls) != 1 || controls[0].Action != "remove" || controls[0].Service.TaskID != created.Task.ID || controls[0].RunnerID != "runner-a" {
-		t.Fatalf("controls = %+v, want one remove of %s", controls, created.Task.ID)
-	}
-	if known, _ := svc.TasksHashKnown(ctx, "org-1", "runner-a", "h1"); known {
-		t.Fatal("a catalog still running a deleted service must not be recorded")
+	if len(controls) != 1 || controls[0].Action != "remove" || controls[0].Service.TaskID != gone ||
+		controls[0].RunnerID != "runner-a" || controls[0].ConnectionID != "c-2" {
+		t.Fatalf("controls = %+v, want one remove of %s on c-2", controls, gone)
 	}
 }
 
@@ -273,5 +272,29 @@ func TestDeleteServiceGatedBySync(t *testing.T) {
 	}
 	if err := svc.DeleteTask(context.Background(), "org-1", svcID); err != nil {
 		t.Fatalf("DeleteTask after drop = %v, want nil", err)
+	}
+}
+
+// A runwisp.toml service the daemon's last sync dropped is trashed: the
+// daemon no longer has it, so a reconnect neither applies nor stops it.
+func TestReapplyServicesSkipsTrashed(t *testing.T) {
+	svc, repo, pub, _ := newServiceWithCapture()
+	seedRunner(t, repo, "org-1", "runner-a")
+	insts := 1
+	ctx := context.Background()
+	for i, tasks := range [][]SyncTaskInput{
+		{{Name: "svc", Kind: domain.KindService, Instances: &insts, Script: serviceScript()}},
+		{},
+	} {
+		if _, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", SyncRunnerTasksInput{SyncID: string(rune('a'+i)), Tasks: tasks}); err != nil {
+			t.Fatalf("sync %d: %v", i, err)
+		}
+	}
+	pub.calls = nil
+	if err := svc.ReapplyServices(ctx, "org-1", "runner-a", "c-new"); err != nil {
+		t.Fatal(err)
+	}
+	if len(pub.applies()) != 0 || len(pub.controls()) != 0 {
+		t.Fatalf("reapply of a trashed service: applies %+v, controls %+v", pub.applies(), pub.controls())
 	}
 }

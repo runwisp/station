@@ -36,15 +36,6 @@ func (s *Service) DeleteTask(ctx context.Context, orgID, taskID string) error {
 				return err
 			}
 			deleted = t
-			// A daemon offline now misses the service:remove below, and one
-			// whose catalog hash is known skips its sync on reconnect, which
-			// is where the leftover service is caught (SyncRunnerTasks'
-			// phantoms). Forget the hash so every daemon of the runner syncs.
-			if t.Kind.IsService() {
-				if err := tx.SetRunnerTasksHash(ctx, t.RunnerID, ""); err != nil {
-					return fmt.Errorf("reset tasks hash: %w", err)
-				}
-			}
 			return tx.DeleteTask(ctx, taskID)
 		})
 	}); err != nil {
@@ -53,7 +44,8 @@ func (s *Service) DeleteTask(ctx context.Context, orgID, taskID string) error {
 	s.publishSchedule(ctx, msg.TopicScheduleDelete(orgID), msg.ScheduleEvent{OrgID: orgID, TaskID: taskID})
 	// Tear a deleted service down on the runner so its instances don't outlive
 	// the task definition. Best-effort like the other publishes: a daemon that
-	// misses it is sent another when its next sync names the service.
+	// misses it is sent another when its next hello names the service
+	// (RemoveDroppedServices).
 	if deleted.Kind.IsService() {
 		s.publishServiceControl(ctx, orgID, deleted.RunnerID, deleted.ServiceRef(), "remove")
 	}

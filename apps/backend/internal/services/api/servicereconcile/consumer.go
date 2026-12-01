@@ -8,7 +8,8 @@
 // org on the same event) but lives in the API because services are
 // API-declared: the scheduler never touches them. The
 // re-apply is autostart=false: a reconnect must never restart a service an
-// operator has stopped.
+// operator has stopped. On the hello's inventory event it also removes the
+// station-declared services the daemon still holds and the station deleted.
 package servicereconcile
 
 import (
@@ -29,6 +30,7 @@ const QueueGroupReconcile = "api-service-reconcile"
 // Reapplier is the narrow taskmgmt surface the consumer needs.
 type Reapplier interface {
 	ReapplyServices(ctx context.Context, orgID, runnerID, connID string) error
+	RemoveDroppedServices(ctx context.Context, orgID, runnerID, connID string, held []string) error
 }
 
 // Consumer subscribes to events.runner.> and re-applies services on connect.
@@ -57,10 +59,15 @@ func (c *Consumer) Run(ctx context.Context) error {
 	return nil
 }
 
-// handle re-applies services on a .connected event. The events.runner.> filter
-// also carries .disconnected events, which are ignored: there is nothing to
-// re-assert when a runner goes away.
+// handle re-applies services on a .connected event and removes dropped ones
+// on an .inventory event. The events.runner.> filter also carries
+// .disconnected events, which are ignored: there is nothing to re-assert
+// when a runner goes away.
 func (c *Consumer) handle(m core.InboundMessage) {
+	if strings.HasSuffix(m.Topic, ".inventory") {
+		c.handleInventory(m)
+		return
+	}
 	if !strings.HasSuffix(m.Topic, ".connected") {
 		return
 	}
@@ -71,6 +78,18 @@ func (c *Consumer) handle(m core.InboundMessage) {
 	}
 	if err := c.reapplier.ReapplyServices(context.Background(), ev.OrgID, ev.RunnerID, ev.ConnectionID); err != nil {
 		c.logger.Warn("servicereconcile: reapply services failed",
+			"orgId", ev.OrgID, "runnerId", ev.RunnerID, "err", err)
+	}
+}
+
+func (c *Consumer) handleInventory(m core.InboundMessage) {
+	var ev msg.RunnerInventoryEvent
+	if err := wire.Decode(m.Data, &ev); err != nil {
+		c.logger.Warn("servicereconcile: decode runner.inventory", "topic", m.Topic, "err", err)
+		return
+	}
+	if err := c.reapplier.RemoveDroppedServices(context.Background(), ev.OrgID, ev.RunnerID, ev.ConnectionID, ev.Services); err != nil {
+		c.logger.Warn("servicereconcile: remove dropped services failed",
 			"orgId", ev.OrgID, "runnerId", ev.RunnerID, "err", err)
 	}
 }

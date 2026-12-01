@@ -39,12 +39,14 @@ type RunnerTokenUsedEvent struct {
 }
 
 // RunnerInventoryEvent is fired by Hub when a daemon lists, in the hello that
-// opens ConnectionID, every execution it still owns.
+// opens ConnectionID, every execution it still owns and the station-declared
+// services (by task ID) it holds.
 type RunnerInventoryEvent struct {
 	OrgID        string   `json:"orgId"`
 	RunnerID     string   `json:"runnerId"`
 	ConnectionID string   `json:"connectionId"`
 	ExecutionIDs []string `json:"executionIds"`
+	Services     []string `json:"services"`
 }
 
 // NewRunnerConnectedEvent builds the connected event from a live connection,
