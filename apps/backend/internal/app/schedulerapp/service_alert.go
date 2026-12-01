@@ -66,7 +66,10 @@ func raiseServiceAlert(ctx context.Context, repos worker.RepoFactory, raise func
 	}
 	// Exit code 0 is an instance that ended cleanly (or a starting one that
 	// hasn't run yet): it says nothing about what is wrong.
-	if ev.LastExitCode != nil && *ev.LastExitCode != 0 {
+	switch {
+	case ev.LastSignal != "":
+		detail += fmt.Sprintf(" Last killed by %s.", ev.LastSignal)
+	case ev.LastExitCode != nil && *ev.LastExitCode != 0:
 		detail += fmt.Sprintf(" Last exit code: %d.", *ev.LastExitCode)
 	}
 	raise(ctx, msg.NotificationRaisedEvent{

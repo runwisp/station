@@ -104,7 +104,7 @@ func (f *Forwarder) relayUploadRequest(frame wsserver.InboundFrame) {
 		RunnerID:    frame.RunnerID,
 		ExecutionID: up.ExecutionID,
 		Purpose:     string(up.Purpose),
-		FromSeq:     up.FromSeq,
+		FromChunk:   up.FromChunk,
 		Count:       up.Count,
 	}
 	f.goRelay(frame, func() {
@@ -124,7 +124,7 @@ func (f *Forwarder) relayUploadRequest(frame wsserver.InboundFrame) {
 				headers = map[string]string{}
 			}
 			out.Uploads[i] = daemon.UploadTarget{
-				Seq: t.Seq,
+				Chunk: t.Chunk,
 				// Path-only URLs are completed with the origin this daemon dialled.
 				URL:     f.sender.AbsoluteURL(frame.ConnectionID, t.URL),
 				Method:  "PUT",

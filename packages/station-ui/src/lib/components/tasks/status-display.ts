@@ -158,29 +158,6 @@ export function getExitCodeText(code: number | null | undefined): string | undef
     return code == null ? undefined : EXIT_CODE_TEXT[code];
 }
 
-// Only the numbers Linux and macOS agree on: 7, 10 and 12 differ between them,
-// so those (and any other) show as a bare number.
-const SIGNAL_NAMES: Record<number, string> = {
-    1: "SIGHUP",
-    2: "SIGINT",
-    3: "SIGQUIT",
-    4: "SIGILL",
-    5: "SIGTRAP",
-    6: "SIGABRT",
-    8: "SIGFPE",
-    9: "SIGKILL",
-    11: "SIGSEGV",
-    13: "SIGPIPE",
-    14: "SIGALRM",
-    15: "SIGTERM",
-};
-
-/** "SIGKILL (9)", or "signal 42" for a number without a portable name. */
-export function signalLabel(signal: number): string {
-    const name = SIGNAL_NAMES[signal];
-    return name ? `${name} (${signal})` : `signal ${signal}`;
-}
-
 // The supervisor reports "running" between crashes, so a crash loop looks
 // healthy. Daemons that report startFails (failed starts in a row since the
 // instance last ran healthy, operator stops and restarts not counted) say it
@@ -223,7 +200,9 @@ export function serviceCrashLoop(
     return {
         restarts: count(worst),
         exit: worst.lastExitCode ?? null,
-        exitText: getExitCodeText(worst.lastExitCode),
+        exitText: worst.lastSignal
+            ? `Killed by ${worst.lastSignal}`
+            : getExitCodeText(worst.lastExitCode),
         instance: worst.index,
     };
 }

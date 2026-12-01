@@ -13,9 +13,10 @@ import (
 )
 
 // publishLines forwards one log:lines frame of a live subscription as a
-// single event: one bus publish (and one SSE fanout) per burst. A gap (lines
-// the daemon dropped under backpressure) is only logged; the console
-// backfills missing lines from the replay endpoint.
+// single event: one bus publish (and one SSE fanout) per burst. A gap is lines
+// the daemon lost under backpressure: they are gone from the daemon too, so no
+// replay can fetch them again, and it is only logged. (Lines the station
+// itself drops, past spendLiveLog, are different: the daemon still has them.)
 func (f *Forwarder) publishLines(orgID, executionID string, data json.RawMessage) {
 	var batch daemon.LogLines
 	if err := json.Unmarshal(data, &batch); err != nil {
@@ -44,7 +45,8 @@ func (f *Forwarder) publishLines(orgID, executionID string, data json.RawMessage
 // liveLogBytesPerSecond is how much live log text one org's daemons may
 // push per second. Every org's lines share one topic and its subscriber's
 // mailbox, so one org's flood would make the others' lines drop. Past it
-// lines are dropped; the console backfills them from the replay endpoint.
+// lines are dropped here; the daemon still has them, so the console can fetch
+// them again from the replay endpoint.
 const liveLogBytesPerSecond = 2 << 20
 
 type logBudget struct {

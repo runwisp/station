@@ -192,11 +192,11 @@ func (f *Forwarder) handleServiceAlert(frame wsserver.InboundFrame) {
 		State:    string(st.State),
 		At:       f.clock.Now().UnixMilli(),
 	}
-	// The exit code of an instance that is down: the fatal one, or for a
-	// degraded service one that is restarting.
+	// How an instance that is down ended (its exit code or signal): the
+	// fatal one, or for a degraded service one that is restarting.
 	for _, in := range st.Instances {
-		if in.State != daemon.ServiceInstanceStateRunning && in.LastExitCode != nil {
-			ev.LastExitCode = in.LastExitCode
+		if in.State != daemon.ServiceInstanceStateRunning && (in.LastExitCode != nil || in.LastSignal != "") {
+			ev.LastExitCode, ev.LastSignal = in.LastExitCode, in.LastSignal
 			break
 		}
 	}

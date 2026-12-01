@@ -331,8 +331,9 @@ export function createRunLogStreaming(callbacks: LogStreamCallbacks) {
     // loadArchive loads a terminal run's whole log. /logs/parts lists
     // signed URLs for what storage holds: the archive, or the chunks a
     // streamed run uploaded before its runner went away. Each part is its own
-    // gzip file; concatenated they are the log (lines already stream-prefixed,
-    // index = absolute line number). A 404 means storage holds nothing (the
+    // gzip file; concatenated they are the log (lines already stream-prefixed),
+    // starting at absolute line firstLine: the runner may have rotated the
+    // lines before it away. A 404 means storage holds nothing (the
     // log stays on the runner, or never got uploaded), so the tail is
     // fetched from the runner and scroll-up pages the rest via fetchLogs.
     async function loadArchive(orgId: string, runnerId: string, runId: string): Promise<void> {
@@ -363,9 +364,11 @@ export function createRunLogStreaming(callbacks: LogStreamCallbacks) {
         // Drop the trailing empty element from the final newline.
         if (rows.length > 0 && rows[rows.length - 1] === "") rows.pop();
         const slice: LogSlice = {};
-        for (let n = 0; n < rows.length; n++) {
-            state.add(n, rows[n]);
-            slice[n] = rows[n];
+        const first = parts.data.firstLine ?? 0;
+        if (first > 0) state.firstAvailable = Math.max(state.firstAvailable, first);
+        for (let i = 0; i < rows.length; i++) {
+            state.add(first + i, rows[i]);
+            slice[first + i] = rows[i];
         }
         callbacks.onNewLines?.(state.event(slice));
         callbacks.onFinished?.();

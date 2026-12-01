@@ -53,8 +53,9 @@ func (w *Worker) reconcileUnconfirmed(ctx context.Context, orgID string, bundle 
 					if redispatched {
 						continue
 					}
-					// No live connection: the daemon dropped with the
-					// dispatch in flight and may have started it.
+					// No live connection of the row's install: the daemon
+					// dropped with the dispatch in flight and may have
+					// started it.
 					if w.awaitReconnect(ctx, bundle, orgID, exec, now) {
 						continue
 					}
@@ -81,8 +82,9 @@ func (w *Worker) reconcileUnconfirmed(ctx context.Context, orgID string, bundle 
 	return nil
 }
 
-// awaitReconnect re-arms the ack deadline of a dispatched row whose runner has
-// no live connection to the end of the disconnect grace, on the same (dead)
+// awaitReconnect re-arms the ack deadline of a dispatched row whose daemon
+// install has no live connection (other installs of the runner may) to the
+// end of the disconnect grace, on the same (dead)
 // connection, spending one redispatch attempt. Ending it err/dispatch-timeout
 // now would be final: a daemon back within the grace that did start the run
 // could not correct it, and the retry would run the task a second time. By the

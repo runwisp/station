@@ -411,19 +411,33 @@ func (d *Dispatcher) liveConns(ctx context.Context, orgID, runnerID string) ([]d
 	return conns, err
 }
 
-// RedispatchUnacked re-targets an unacked dispatched execution at the
-// runner's newest connection and re-publishes the dispatch cmd. Called by
-// the worker's ack-deadline sweep; the daemon-side idempotent dispatch guard
-// makes a duplicate delivery a re-ack, not a duplicate run.
+// RedispatchUnacked re-targets an unacked dispatched execution at the newest
+// live connection of the daemon install it was dispatched to, and
+// re-publishes the dispatch cmd. Called by the worker's ack-deadline sweep;
+// the daemon dedupes a dispatch by execution ID within one install, so a
+// duplicate delivery there is a re-ack, not a duplicate run.
+//
+// Another install of the same runner has no record of the run: sending it
+// there could run it twice if the first install did get it and only the ack
+// was lost. So while the original install is offline this reports no
+// connection, and the caller waits out its disconnect grace (awaitReconnect).
+// Coming back within it, the install's new connection adopts the row and gets
+// the next re-send; staying away, the disconnect reconcile ends the row
+// connection-lost and its retry is a new execution, free to go to any install.
 //
 // Returns (true, nil) when the cmd was re-published OR when the row moved on
 // concurrently (acked/started/terminal: nothing to reconcile). Returns
-// (false, nil) when the runner has no live connection; the caller decides
+// (false, nil) when the install has no live connection; the caller decides
 // the terminal fallout.
 func (d *Dispatcher) RedispatchUnacked(ctx context.Context, repo ExecutionRepo, orgID string, exec domain.Execution, task domain.Task, runner domain.Runner) (bool, error) {
 	conns, err := d.liveConns(ctx, orgID, runner.ID)
 	if err != nil {
 		return false, fmt.Errorf("dispatch: registry list: %w", err)
+	}
+	if fp := exec.RunnerConnectionFingerprint; fp != nil && *fp != "" {
+		conns = slices.DeleteFunc(conns, func(c domain.RunnerConnection) bool {
+			return c.Fingerprint == nil || *c.Fingerprint != *fp
+		})
 	}
 	if len(conns) == 0 {
 		return false, nil

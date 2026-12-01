@@ -157,7 +157,8 @@ WITH attached AS (
         peak_memory_bytes = COALESCE(peak_memory_bytes, $4),
         cpu_time_ms = COALESCE(cpu_time_ms, $5),
         updated_at = $6,
-        signal = COALESCE(signal, $9)
+        signal = COALESCE(signal, $9),
+        log_first_line = $10
     WHERE executions.org_id = $8 AND executions.id = $7
       AND status IN ('ok', 'err', 'timeout', 'crashed', 'stopped', 'skip')
       AND (log_path IS NULL OR log_path LIKE '%/')
@@ -179,7 +180,8 @@ type AttachExecutionLogArchiveParams struct {
 	UpdatedAt       int64
 	ID              string
 	OrgID           string
-	Signal          *int64
+	Signal          *string
+	LogFirstLine    *int64
 }
 
 // Late log-archive attach: the daemon now sends the terminal update before
@@ -205,6 +207,7 @@ func (q *Queries) AttachExecutionLogArchive(ctx context.Context, arg AttachExecu
 		arg.ID,
 		arg.OrgID,
 		arg.Signal,
+		arg.LogFirstLine,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -224,7 +227,8 @@ WITH corrected AS (
         peak_memory_bytes = $8,
         cpu_time_ms  = $9,
         updated_at   = $10,
-        signal       = $13
+        signal       = $13,
+        log_first_line = COALESCE($14, log_first_line)
     WHERE executions.org_id = $12 AND executions.id = $11
       AND ((status = 'crashed' AND end_reason = 'connection-lost')
         OR (status = 'stopped' AND end_reason = 'abandoned'))
@@ -250,7 +254,8 @@ type CorrectLostExecutionParams struct {
 	UpdatedAt       int64
 	ID              string
 	OrgID           string
-	Signal          *int64
+	Signal          *string
+	LogFirstLine    *int64
 }
 
 // A runner that reconnects after its grace reports how a run really ended,
@@ -276,6 +281,7 @@ func (q *Queries) CorrectLostExecution(ctx context.Context, arg CorrectLostExecu
 		arg.ID,
 		arg.OrgID,
 		arg.Signal,
+		arg.LogFirstLine,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -430,7 +436,7 @@ func (q *Queries) DeferQueuePending(ctx context.Context, arg DeferQueuePendingPa
 }
 
 const findPendingRetryChild = `-- name: FindPendingRetryChild :one
-SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal FROM executions
+SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal, log_first_line FROM executions
 WHERE org_id = $1 AND retry_of_execution_id = $2
   AND status = 'pending'
 ORDER BY retry_attempt ASC, id ASC
@@ -490,12 +496,13 @@ func (q *Queries) FindPendingRetryChild(ctx context.Context, arg FindPendingRetr
 		&i.StoppedByUserID,
 		&i.ServiceInstance,
 		&i.Signal,
+		&i.LogFirstLine,
 	)
 	return i, err
 }
 
 const getExecutionByID = `-- name: GetExecutionByID :one
-SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal FROM executions WHERE org_id = $1 AND id = $2
+SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal, log_first_line FROM executions WHERE org_id = $1 AND id = $2
 `
 
 type GetExecutionByIDParams struct {
@@ -547,6 +554,7 @@ func (q *Queries) GetExecutionByID(ctx context.Context, arg GetExecutionByIDPara
 		&i.StoppedByUserID,
 		&i.ServiceInstance,
 		&i.Signal,
+		&i.LogFirstLine,
 	)
 	return i, err
 }
@@ -618,7 +626,7 @@ SELECT $1, $2, $3, $4, $5, 'pending',
     $14, $15, $16,
     counter.execution_counter, $17
 FROM counter
-RETURNING org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal
+RETURNING org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal, log_first_line
 `
 
 type InsertExecutionPendingParams struct {
@@ -708,6 +716,7 @@ func (q *Queries) InsertExecutionPending(ctx context.Context, arg InsertExecutio
 		&i.StoppedByUserID,
 		&i.ServiceInstance,
 		&i.Signal,
+		&i.LogFirstLine,
 	)
 	return i, err
 }
@@ -847,7 +856,7 @@ func (q *Queries) LatestExecutionByTask(ctx context.Context, arg LatestExecution
 }
 
 const listAckExpired = `-- name: ListAckExpired :many
-SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal FROM executions
+SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal, log_first_line FROM executions
 WHERE org_id = $1
   AND ack_deadline IS NOT NULL
   AND ack_deadline <= $2
@@ -914,6 +923,7 @@ func (q *Queries) ListAckExpired(ctx context.Context, arg ListAckExpiredParams) 
 			&i.StoppedByUserID,
 			&i.ServiceInstance,
 			&i.Signal,
+			&i.LogFirstLine,
 		); err != nil {
 			return nil, err
 		}
@@ -929,7 +939,7 @@ func (q *Queries) ListAckExpired(ctx context.Context, arg ListAckExpiredParams) 
 }
 
 const listActiveByConnection = `-- name: ListActiveByConnection :many
-SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal FROM executions
+SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal, log_first_line FROM executions
 WHERE org_id = $1
   AND runner_id = $2
   AND runner_connection_id = $3
@@ -1005,6 +1015,7 @@ func (q *Queries) ListActiveByConnection(ctx context.Context, arg ListActiveByCo
 			&i.StoppedByUserID,
 			&i.ServiceInstance,
 			&i.Signal,
+			&i.LogFirstLine,
 		); err != nil {
 			return nil, err
 		}
@@ -1130,7 +1141,7 @@ func (q *Queries) ListLogPathsByTask(ctx context.Context, arg ListLogPathsByTask
 }
 
 const listPendingDue = `-- name: ListPendingDue :many
-SELECT e.org_id, e.id, e.task_id, e.schedule_id, e.runner_id, e.runner_connection_id, e.runner_connection_fingerprint, e.status, e.started_at, e.finished_at, e.exit_code, e.end_reason, e.log_path, e.log_size, e.script, e.input_values, e.retry_of_execution_id, e.retry_attempt, e.dispatch_after, e.priority, e.triggered_by, e.triggered_by_execution_id, e.idempotency_key, e.updated_at, e.dispatch_attempts, e.expected_terminal_by, e.task_counter, e.daemon_acked_at, e.ack_deadline, e.ack_attempts, e.created_at, e.deleted_at, e.is_failure, e.peak_memory_bytes, e.cpu_time_ms, e.queued_at, e.triggered_by_user_id, e.stopped_by_user_id, e.service_instance, e.signal FROM executions e
+SELECT e.org_id, e.id, e.task_id, e.schedule_id, e.runner_id, e.runner_connection_id, e.runner_connection_fingerprint, e.status, e.started_at, e.finished_at, e.exit_code, e.end_reason, e.log_path, e.log_size, e.script, e.input_values, e.retry_of_execution_id, e.retry_attempt, e.dispatch_after, e.priority, e.triggered_by, e.triggered_by_execution_id, e.idempotency_key, e.updated_at, e.dispatch_attempts, e.expected_terminal_by, e.task_counter, e.daemon_acked_at, e.ack_deadline, e.ack_attempts, e.created_at, e.deleted_at, e.is_failure, e.peak_memory_bytes, e.cpu_time_ms, e.queued_at, e.triggered_by_user_id, e.stopped_by_user_id, e.service_instance, e.signal, e.log_first_line FROM executions e
 WHERE e.org_id = $1
   AND e.status = 'pending'
   AND (e.dispatch_after IS NULL OR e.dispatch_after <= $2)
@@ -1200,6 +1211,7 @@ func (q *Queries) ListPendingDue(ctx context.Context, arg ListPendingDueParams) 
 			&i.StoppedByUserID,
 			&i.ServiceInstance,
 			&i.Signal,
+			&i.LogFirstLine,
 		); err != nil {
 			return nil, err
 		}
@@ -1267,7 +1279,7 @@ func (q *Queries) ListRunTasksByIDs(ctx context.Context, arg ListRunTasksByIDsPa
 }
 
 const listRunningExpired = `-- name: ListRunningExpired :many
-SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal FROM executions
+SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal, log_first_line FROM executions
 WHERE org_id = $1
   AND status IN ('dispatched', 'running')
   AND expected_terminal_by IS NOT NULL
@@ -1334,6 +1346,7 @@ func (q *Queries) ListRunningExpired(ctx context.Context, arg ListRunningExpired
 			&i.StoppedByUserID,
 			&i.ServiceInstance,
 			&i.Signal,
+			&i.LogFirstLine,
 		); err != nil {
 			return nil, err
 		}
@@ -1552,7 +1565,8 @@ WITH ended AS (
         cpu_time_ms  = $9,
         ack_deadline = NULL,
         updated_at   = $10,
-        signal       = $13
+        signal       = $13,
+        log_first_line = COALESCE($14, log_first_line)
     WHERE executions.org_id = $12 AND executions.id = $11 AND status IN ('pending', 'dispatched', 'running', 'stopping')
     RETURNING executions.org_id, executions.id, executions.log_path
 ), marked AS (
@@ -1576,7 +1590,8 @@ type MarkExecutionTerminalIfActiveParams struct {
 	UpdatedAt       int64
 	ID              string
 	OrgID           string
-	Signal          *int64
+	Signal          *string
+	LogFirstLine    *int64
 }
 
 // Exactly-once terminalization guard: the rows-affected result gates every
@@ -1603,6 +1618,7 @@ func (q *Queries) MarkExecutionTerminalIfActive(ctx context.Context, arg MarkExe
 		arg.ID,
 		arg.OrgID,
 		arg.Signal,
+		arg.LogFirstLine,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -1649,7 +1665,7 @@ func (q *Queries) MarkPendingTerminal(ctx context.Context, arg MarkPendingTermin
 }
 
 const oldestPendingByRunnerTask = `-- name: OldestPendingByRunnerTask :one
-SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal FROM executions
+SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal, log_first_line FROM executions
 WHERE org_id = $1 AND runner_id = $2 AND task_id = $3 AND status = 'pending'
 ORDER BY id ASC
 LIMIT 1
@@ -1707,6 +1723,7 @@ func (q *Queries) OldestPendingByRunnerTask(ctx context.Context, arg OldestPendi
 		&i.StoppedByUserID,
 		&i.ServiceInstance,
 		&i.Signal,
+		&i.LogFirstLine,
 	)
 	return i, err
 }
@@ -1924,7 +1941,7 @@ func (q *Queries) StreamServiceExecutionLog(ctx context.Context, arg StreamServi
 }
 
 const terminateCandidateByRunnerTask = `-- name: TerminateCandidateByRunnerTask :one
-SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal FROM executions
+SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal, log_first_line FROM executions
 WHERE org_id = $1 AND runner_id = $2 AND task_id = $3
   AND status IN ('dispatched', 'running', 'stopping')
 ORDER BY (status = 'stopping') DESC, id ASC
@@ -1985,6 +2002,7 @@ func (q *Queries) TerminateCandidateByRunnerTask(ctx context.Context, arg Termin
 		&i.StoppedByUserID,
 		&i.ServiceInstance,
 		&i.Signal,
+		&i.LogFirstLine,
 	)
 	return i, err
 }

@@ -228,7 +228,7 @@ func (s *Service) LogDownload(ctx context.Context, in LogDownloadInput) (string,
 	if s.urlIssuer == nil {
 		return "", fmt.Errorf("dispatchmgmt: url issuer not configured")
 	}
-	key, err := s.terminalLogPath(ctx, in)
+	key, _, err := s.terminalLogPath(ctx, in)
 	if err != nil {
 		return "", err
 	}
@@ -243,25 +243,26 @@ func (s *Service) LogDownload(ctx context.Context, in LogDownloadInput) (string,
 }
 
 // terminalLogPath validates ownership and returns the stored log_path of a
-// terminal execution, ErrLogNotAvailable when it has none or still runs.
-func (s *Service) terminalLogPath(ctx context.Context, in LogDownloadInput) (string, error) {
+// terminal execution and the absolute line its archive starts at,
+// ErrLogNotAvailable when it has none or still runs.
+func (s *Service) terminalLogPath(ctx context.Context, in LogDownloadInput) (string, int64, error) {
 	var exec domain.Execution
 	if err := s.withRepo(ctx, in.OrgID, func(repo Repo) error {
 		var err error
 		exec, err = requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
 		return err
 	}); err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if !exec.Status.IsTerminal() || exec.LogPath == nil || *exec.LogPath == "" {
-		return "", ErrLogNotAvailable
+		return "", 0, ErrLogNotAvailable
 	}
 	// log_path is normally the key the station issued and the daemon echoed,
 	// but it is still a stored value this caller is about to sign a URL for.
 	// Hold it to the execution's own namespace so a bad row can never resolve
 	// to another organization's archive or chunk set.
 	if !logobject.OwnsExecutionKey(in.OrgID, in.ExecutionID, *exec.LogPath) {
-		return "", ErrLogNotAvailable
+		return "", 0, ErrLogNotAvailable
 	}
-	return *exec.LogPath, nil
+	return *exec.LogPath, exec.LogFirstLine, nil
 }

@@ -36,7 +36,7 @@ func uploadService(repo *fakeRepo, def domain.LogStorage) *Service {
 	return New(Deps{Repo: fakeRepoFor{repo: repo}, URLIssuer: keyIssuer{}, DefaultLogStorage: def, Clock: timex.NewFakeAt(now)})
 }
 
-// Chunk targets come in batches from the asked seq, capped per request and
+// Chunk targets come in batches from the asked chunk, capped per request and
 // overall, only while the run is still streaming.
 func TestUploadTargets_Chunks(t *testing.T) {
 	prefix := logobject.ChunkPrefix("org1", "e1")
@@ -45,20 +45,20 @@ func TestUploadTargets_Chunks(t *testing.T) {
 		exec:   &domain.Execution{ID: "e1", RunnerID: "r1", Status: domain.ExecutionStatusRunning, LogPath: &prefix},
 	}
 	svc := uploadService(repo, "")
-	req := msg.LogUploadRequest{OrgID: "org1", RunnerID: "r1", ExecutionID: "e1", Purpose: msg.UploadLogChunk, FromSeq: 4, Count: 2}
+	req := msg.LogUploadRequest{OrgID: "org1", RunnerID: "r1", ExecutionID: "e1", Purpose: msg.UploadLogChunk, FromChunk: 4, Count: 2}
 	targets, err := svc.UploadTargets(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(targets) != 2 || targets[0].Seq != 4 || targets[1].Key != logobject.ChunkKey("org1", "e1", 5) ||
+	if len(targets) != 2 || targets[0].Chunk == nil || *targets[0].Chunk != 4 || targets[1].Key != logobject.ChunkKey("org1", "e1", 5) ||
 		targets[0].URL != "put:"+targets[0].Key {
 		t.Fatalf("targets = %+v", targets)
 	}
-	req.Count = 0
-	if targets, _ := svc.UploadTargets(context.Background(), req); len(targets) != logobject.ChunkURLBatch {
-		t.Fatalf("default batch = %d", len(targets))
+	req.FromChunk, req.Count = 0, 0
+	if targets, _ := svc.UploadTargets(context.Background(), req); len(targets) != logobject.ChunkURLBatch || targets[0].Chunk == nil || *targets[0].Chunk != 0 {
+		t.Fatalf("default batch = %+v", targets)
 	}
-	req.FromSeq = logobject.MaxChunks - 1
+	req.FromChunk = logobject.MaxChunks - 1
 	if targets, _ := svc.UploadTargets(context.Background(), req); len(targets) != 1 {
 		t.Fatalf("at the cap = %d targets, want 1", len(targets))
 	}
@@ -141,7 +141,7 @@ func TestUploadTargets_Archive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(targets) != 1 || targets[0].Key != "org1/2026-03/e1.log.gz" || !strings.HasSuffix(targets[0].URL, targets[0].Key) {
+	if len(targets) != 1 || targets[0].Chunk != nil || targets[0].Key != "org1/2026-03/e1.log.gz" || !strings.HasSuffix(targets[0].URL, targets[0].Key) {
 		t.Fatalf("targets = %+v", targets)
 	}
 	stored := "org1/2026-02/e1.log.gz"

@@ -190,7 +190,8 @@ const (
 type ServiceInstanceState string
 
 // ServiceInstanceStatus is one instance's latest reported supervisor state.
-// LastExitCode is nil when the instance has not exited yet.
+// LastExitCode is nil when the instance has not exited yet, or was killed by
+// a signal: then LastSignal names it (SIGKILL).
 type ServiceInstanceStatus struct {
 	Index        int
 	State        ServiceInstanceState
@@ -202,6 +203,7 @@ type ServiceInstanceStatus struct {
 	// nil from daemons too old to report it.
 	StartFails   *int
 	LastExitCode *int
+	LastSignal   string
 	// ExecutionID is the instance's current or latest run; "" before its
 	// first.
 	ExecutionID string

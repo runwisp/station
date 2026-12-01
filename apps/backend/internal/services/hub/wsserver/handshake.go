@@ -32,7 +32,6 @@ const typeHello = daemon.TypeHello
 const (
 	overloadedRetryAfter = 5_000
 	drainRetryAfter      = 2_000
-	duplicateRetryAfter  = 30_000
 )
 
 // handshake reads the daemon's hello, authenticates it and builds its
@@ -186,14 +185,18 @@ func (s *Server) refuse(ctx context.Context, c *websocket.Conn, gb daemon.Goodby
 func (s *Server) welcome(conn *WSConn, tasksKnown bool) []byte {
 	w := daemon.Welcome{
 		ConnectionID: conn.ID,
-		Features:     []string{},
+		Features:     map[string]*daemon.FeatureStatus{},
 		Heartbeat: &daemon.Heartbeat{
 			IntervalMs: int(s.session.HeartbeatInterval.Milliseconds()),
 			TimeoutMs:  int(s.session.HeartbeatTimeout.Milliseconds()),
 		},
 		StatsIntervalMs: int(s.session.StatsInterval.Milliseconds()),
 		MaxFrameBytes:   s.session.MaxFrameBytes,
-		TasksSync:       daemon.TasksSyncModeFull,
+		// The daemon then never sends more than the read loop takes before
+		// waiting on applies (awaitApplied), so it holds back instead of
+		// the station's reads stalling.
+		MaxUnackedUpdates: maxUnapplied,
+		TasksSync:         daemon.TasksSyncModeFull,
 	}
 	if tasksKnown {
 		w.TasksSync = daemon.TasksSyncModeNone

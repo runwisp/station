@@ -62,8 +62,8 @@ const searchCtxEvery = 4096
 // regex).
 var ErrInvalidSearch = errors.New("invalid log search")
 
-// StoredLogSearch is one search over a stored log. Lines are numbered from 0
-// in log order, as the dashboard numbers an archive; the scan covers lines
+// StoredLogSearch is one search over a stored log. Lines carry their absolute
+// number, counted from the line the archive starts at; the scan covers lines
 // n >= FromLine and stops after Limit hits.
 type StoredLogSearch struct {
 	Query         string
@@ -98,7 +98,7 @@ func (s *Service) SearchStoredLog(ctx context.Context, in LogDownloadInput, q St
 	}
 	// terminalLogPath checks the run is the runner's before anything else, so
 	// the daemon fallback never runs for a run of another runner.
-	key, err := s.terminalLogPath(ctx, in)
+	key, firstLine, err := s.terminalLogPath(ctx, in)
 	if err != nil {
 		return StoredLogResult{}, err
 	}
@@ -121,7 +121,7 @@ func (s *Service) SearchStoredLog(ctx context.Context, in LogDownloadInput, q St
 	}
 
 	res := StoredLogResult{Hits: []StoredLogHit{}, Exhausted: true}
-	sc := scanState{budget: maxSearchScanBytes}
+	sc := scanState{n: firstLine, budget: maxSearchScanBytes}
 	for _, k := range keys {
 		stop, err := s.scanStoredPart(ctx, k, &sc, q, match, &res)
 		if err != nil {

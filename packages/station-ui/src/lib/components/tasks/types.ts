@@ -38,6 +38,8 @@ export interface ServiceInstanceStatus {
      */
     startFails?: number | null;
     lastExitCode?: number | null;
+    /** The signal that killed the latest run (SIGKILL); lastExitCode is then null. */
+    lastSignal?: string;
     /** The daemon running the instance, when several daemons serve the runner. */
     daemon?: string;
     /** The instance's current or latest run. */
@@ -269,12 +271,13 @@ export interface TaskRun {
     /** The run of the same task this one retries. */
     retryOfRunId?: string | null;
     exitCode?: number | null;
-    /** The signal that killed the process (exitCode is then null). */
-    signal?: number | null;
+    /** Name of the signal that killed the process, e.g. "SIGKILL" (exitCode is then null). */
+    signal?: string | null;
     /**
      * Daemon's terminal report; null when not reported (older runner, run
-     * never spawned). isFailure false on an err run = the task's `failures`
-     * list excluded it.
+     * never spawned). isFailure decides ok or err: an ok run with a non-zero
+     * exit = the task's `failures` list excluded it (older rows: err with
+     * isFailure false).
      */
     isFailure?: boolean | null;
     peakMemoryBytes?: number | null;

@@ -9,6 +9,7 @@ import (
 
 	orgsqlc "github.com/runwisp/station-backend/internal/db/org/sqlc"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // ListActiveByConnection returns every execution still owned by the given
@@ -321,7 +322,8 @@ func toDomainExecution(row orgsqlc.Execution) (domain.Execution, error) {
 			IsFailure:       nullableInt64ToBool(row.IsFailure),
 			PeakMemoryBytes: row.PeakMemoryBytes,
 			CPUTimeMs:       row.CpuTimeMs,
-			Signal:          nullableInt64ToInt(row.Signal),
+			Signal:          ptr.Deref(row.Signal),
+			LogFirstLine:    ptr.Deref(row.LogFirstLine),
 		},
 		Script:                 rawStringToJSON(row.Script),
 		InputValues:            inputValues,

@@ -101,6 +101,7 @@ func (s *Server) recordServiceStatus(ctx context.Context, conn *WSConn, data []b
 			RestartCount: in.RestartCount,
 			StartFails:   new(in.StartFails),
 			LastExitCode: in.LastExitCode,
+			LastSignal:   in.LastSignal,
 			ExecutionID:  in.ExecutionID,
 		}
 	}

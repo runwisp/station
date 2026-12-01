@@ -54,7 +54,7 @@ func TestExecutionSignalPersisted(t *testing.T) {
 	dbtest.InsertExecution(t, r.db, map[string]any{"id": "lost", "status": "crashed", "end_reason": "connection-lost", "finished_at": int64(10)})
 	dbtest.InsertExecution(t, r.db, map[string]any{"id": "late", "status": "timeout", "end_reason": "timeout", "finished_at": int64(10)})
 	now := time.UnixMilli(1_000)
-	sig := domain.TerminalReport{Signal: new(9)}
+	sig := domain.TerminalReport{Signal: "SIGKILL"}
 	if rows, err := r.MarkExecutionTerminalIfActive(ctx, "killed", domain.ExecutionStatusErr, &now, nil, nil, nil, nil, sig, now); err != nil || rows != 1 {
 		t.Fatalf("terminal: rows=%d err=%v", rows, err)
 	}
@@ -69,8 +69,43 @@ func TestExecutionSignalPersisted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if e.Signal == nil || *e.Signal != 9 || e.ExitCode != nil {
-			t.Errorf("%s: signal %v exit %v, want 9 and no exit code", id, e.Signal, e.ExitCode)
+		if e.Signal != "SIGKILL" || e.ExitCode != nil {
+			t.Errorf("%s: signal %q exit %v, want SIGKILL and no exit code", id, e.Signal, e.ExitCode)
+		}
+	}
+}
+
+// The line an archive starts at lands with the archive on every terminal path;
+// 0 is stored as NULL and reads back as 0.
+func TestExecutionLogFirstLinePersisted(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	dbtest.InsertExecution(t, r.db, map[string]any{"id": "ended", "status": "running"})
+	dbtest.InsertExecution(t, r.db, map[string]any{"id": "lost", "status": "crashed", "end_reason": "connection-lost", "finished_at": int64(10)})
+	dbtest.InsertExecution(t, r.db, map[string]any{"id": "late", "status": "timeout", "end_reason": "timeout", "finished_at": int64(10)})
+	dbtest.InsertExecution(t, r.db, map[string]any{"id": "whole", "status": "running"})
+	now := time.UnixMilli(1_000)
+	rep := domain.TerminalReport{LogFirstLine: 120_000}
+	path := func(id string) *string { return new("org/" + id + "/run.log") }
+	if rows, err := r.MarkExecutionTerminalIfActive(ctx, "ended", domain.ExecutionStatusOK, &now, nil, nil, path("ended"), nil, rep, now); err != nil || rows != 1 {
+		t.Fatalf("terminal: rows=%d err=%v", rows, err)
+	}
+	if rows, err := r.CorrectLostExecution(ctx, "lost", domain.ExecutionStatusOK, &now, nil, nil, path("lost"), nil, rep, now); err != nil || rows != 1 {
+		t.Fatalf("correct: rows=%d err=%v", rows, err)
+	}
+	if rows, err := r.AttachExecutionLogArchive(ctx, "late", "org/late/run.log", 1, rep, now); err != nil || rows != 1 {
+		t.Fatalf("attach: rows=%d err=%v", rows, err)
+	}
+	if rows, err := r.MarkExecutionTerminalIfActive(ctx, "whole", domain.ExecutionStatusOK, &now, nil, nil, path("whole"), nil, domain.TerminalReport{}, now); err != nil || rows != 1 {
+		t.Fatalf("terminal whole: rows=%d err=%v", rows, err)
+	}
+	for id, want := range map[string]int64{"ended": 120_000, "lost": 120_000, "late": 120_000, "whole": 0} {
+		e, err := r.GetExecutionByID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.LogFirstLine != want {
+			t.Errorf("%s: first line %d, want %d", id, e.LogFirstLine, want)
 		}
 	}
 }

@@ -412,6 +412,7 @@ export function toServiceStatus(s: ServiceStatusDTO): ServiceStatus {
             restartCount: i.restartCount,
             startFails: i.startFails ?? null,
             lastExitCode: i.lastExitCode ?? null,
+            lastSignal: i.lastSignal || undefined,
             daemon: i.daemon || undefined,
             runId: i.runId || undefined,
         })),
@@ -440,6 +441,7 @@ export interface ServiceStatusFrame {
         restartCount: number;
         startFails?: number;
         lastExitCode?: number | null;
+        lastSignal?: string;
         daemon?: string;
         runId?: string;
     }[];
@@ -465,6 +467,7 @@ export function serviceStatusFrameToStatus(
             restartCount: i.restartCount,
             startFails: i.startFails ?? null,
             lastExitCode: i.lastExitCode ?? null,
+            lastSignal: i.lastSignal || undefined,
             daemon: i.daemon || undefined,
             runId: i.runId || undefined,
         })),

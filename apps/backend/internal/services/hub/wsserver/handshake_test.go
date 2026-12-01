@@ -172,7 +172,9 @@ func TestServer_MissingTokenRefused(t *testing.T) {
 }
 
 // A second connection from the same install replaces the first: the older
-// one is told goodbye and closed, and only the newer stays routable.
+// one is told goodbye, not to come back (two hosts sharing an install id
+// would otherwise push each other off forever), and closed, and only the
+// newer stays routable.
 func TestServer_DuplicateInstall(t *testing.T) {
 	h := newHarness(t, admitAll(), nil)
 	first, _ := h.connect(t, testHello("inst-1"))
@@ -180,7 +182,7 @@ func TestServer_DuplicateInstall(t *testing.T) {
 	_, w := h.connect(t, testHello("inst-1"))
 
 	gb := readGoodbye(t, first)
-	if gb.Code != daemon.GoodbyeCodeDuplicateInstall || !gb.Retry || gb.RetryAfterMs != duplicateRetryAfter {
+	if gb.Code != daemon.GoodbyeCodeDuplicateInstall || gb.Retry || !strings.Contains(gb.Message, "another host") {
 		t.Fatalf("goodbye = %+v", gb)
 	}
 	waitFor(t, time.Second, func() bool { return len(h.srv.RunnerConns("org-1", "rnr-1")) == 2 })

@@ -77,6 +77,7 @@
                 tone: inst.startFails ? "text-warning-soft-text" : undefined,
             },
             inst.lastExitCode != null && { text: `last exit ${inst.lastExitCode}` },
+            inst.lastSignal && { text: `last killed by ${inst.lastSignal}` },
         ].filter((f): f is { text: string; tone?: string } => !!f);
     }
     // The crash banner's instance, by index; with several daemons the first

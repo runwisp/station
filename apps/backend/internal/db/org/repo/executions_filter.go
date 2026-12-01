@@ -240,6 +240,7 @@ func scanExecutionRow(rows *sql.Rows) (i orgsqlc.Execution, taskName, taskDispla
 		&i.StoppedByUserID,
 		&i.ServiceInstance,
 		&i.Signal,
+		&i.LogFirstLine,
 		&name,
 		&displayName,
 	)

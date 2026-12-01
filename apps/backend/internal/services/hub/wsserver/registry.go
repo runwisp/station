@@ -32,10 +32,21 @@ const maxConnsPerOrg = 10_000
 
 // add inserts conn into the station's connection maps. An older connection
 // of the same daemon install (same runner and instance id) is told goodbye
-// and closed: it is either a socket the daemon already gave up on, or a
-// second host running a copy of the same install. ok=false, and conn not
-// added, when the runner already has maxConnsPerRunner other connections
-// or its org maxConnsPerOrg.
+// and closed: it is either a socket the daemon already gave up on (so it
+// never reads the goodbye), or a second host running a copy of the same
+// install. The goodbye says not to come back: with a retry, two such hosts
+// would push each other off forever. ok=false, and conn not added, when the
+// runner already has maxConnsPerRunner other connections or its org
+// maxConnsPerOrg.
+//
+// Remaining risk with two hosts sharing an install id: the newcomer adopts
+// the runs the displaced host was running (same fingerprint), and its hello
+// inventory, which can't list them, then crashes them missing-from-inventory
+// while that host may still be running them; a retry can start on the
+// newcomer meanwhile. Skipping those rows in the inventory check isn't safe:
+// adoption may already have merged them with the newcomer's own, and a run
+// without a timeout would then hold its slot forever. The displaced host
+// doesn't reconnect, so its runs could never report anyway.
 func (s *Server) add(conn *WSConn) (ok bool) {
 	s.mu.Lock()
 	rk := runnerKey(conn.OrgID, conn.RunnerID)
@@ -61,10 +72,9 @@ func (s *Server) add(conn *WSConn) (ok bool) {
 	s.mu.Unlock()
 	for _, c := range older {
 		go s.closeWith(c, daemon.Goodbye{
-			Code:         daemon.GoodbyeCodeDuplicateInstall,
-			Message:      "a newer connection from this daemon install replaced this one",
-			Retry:        true,
-			RetryAfterMs: duplicateRetryAfter,
+			Code: daemon.GoodbyeCodeDuplicateInstall,
+			Message: "a newer connection with this daemon's install id replaced this one: " +
+				"another host uses the same install id (a copied data directory?); give each host its own",
 		}, "duplicate-install")
 	}
 	return true

@@ -2801,6 +2801,11 @@ export interface components {
              * @example https://example.com/schemas/LogPartsOutputBody.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Absolute line number of the log's first line; the runner rotated the lines before it away.
+             */
+            firstLine: number;
             /** @description Signed, short-lived GET URLs of the gzip-compressed log parts, in order: the archive alone, or the chunks a streamed run uploaded before its runner went away. */
             parts: string[];
         };
@@ -3198,7 +3203,7 @@ export interface components {
              * @description a service run's 0-based instance slot
              */
             instance?: number;
-            /** @description the task's failures verdict; false on an err run means the policy excluded it */
+            /** @description the task's failures verdict, which decides ok or err: an ok run with a non-zero exit code means the policy excluded it */
             isFailure?: boolean;
             /** Format: date-time */
             nextDispatchAt?: string;
@@ -3217,11 +3222,8 @@ export interface components {
             runnerId: string;
             /** @description Pending-only: whether the runner currently has a live connection */
             runnerOnline?: boolean;
-            /**
-             * Format: int64
-             * @description the signal number that killed the run's process (exitCode is then absent)
-             */
-            signal?: number;
+            /** @description name of the signal that killed the run's process, e.g. SIGKILL, or SIG<number> when unnamed (exitCode is then absent) */
+            signal?: string;
             /** Format: date-time */
             startedAt?: string;
             /** @enum {string} */
@@ -3457,8 +3459,13 @@ export interface components {
             daemon?: string;
             /** Format: int64 */
             index: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Exit code of the instance's latest ended run, when it exited on its own.
+             */
             lastExitCode?: number;
+            /** @description Signal that killed the instance's latest ended run (SIGKILL); lastExitCode is then absent. */
+            lastSignal?: string;
             /** Format: int64 */
             pid?: number;
             /** Format: int64 */

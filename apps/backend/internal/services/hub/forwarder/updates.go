@@ -120,14 +120,13 @@ func (f *Forwarder) applyLog(frame wsserver.InboundFrame, up daemon.ExecutionUpd
 	if up.Log.Chunks != nil && *up.Log.Chunks >= 0 {
 		ev.LogChunks = up.Log.Chunks
 	}
+	ev.TerminalReport.LogFirstLine = max(up.Log.FirstLine, 0)
 }
 
-// reasonStatus maps the end reasons that mean something other than a plain
-// pass or fail onto their domain status. The reason is an open set: one not
-// listed here falls back to isFailure (finishedStatus).
+// reasonStatus maps the end reasons that mean something other than a pass or
+// a fail (a stop, a timeout, a skip) onto their domain status. Pass or fail is
+// isFailure's alone (finishedStatus), so succeeded and failed aren't here.
 var reasonStatus = map[daemon.EndReason]domain.ExecutionStatus{
-	daemon.EndReasonSucceeded:     domain.ExecutionStatusOK,
-	daemon.EndReasonFailed:        domain.ExecutionStatusErr,
 	daemon.EndReasonStopped:       domain.ExecutionStatusStopped,
 	daemon.EndReasonDaemonStopped: domain.ExecutionStatusStopped,
 	daemon.EndReasonTimeout:       domain.ExecutionStatusTimeout,
@@ -153,13 +152,23 @@ var reasonEndReason = map[daemon.EndReason]domain.EndReason{
 	daemon.EndReasonDstSkipped:    domain.EndReasonDSTSkipped,
 }
 
-// finishedStatus is the domain status of a finished execution: its reason's
-// when known, else ok or err by isFailure (err when the daemon didn't say).
+// finishedStatus is the domain status of a finished execution. A stop, a
+// timeout or a skip has its own status; otherwise the daemon's isFailure alone
+// says whether the run failed, whatever the reason: a succeeded exit an
+// output rule counts is err, and a failed exit the task's failures rules
+// exclude is ok (its exit code still says how it ended). Without isFailure
+// (a daemon that didn't say) only a succeeded reason is ok.
 func finishedStatus(reason daemon.EndReason, isFailure *bool) domain.ExecutionStatus {
 	if st, ok := reasonStatus[reason]; ok {
 		return st
 	}
-	if isFailure != nil && !*isFailure {
+	if isFailure != nil {
+		if *isFailure {
+			return domain.ExecutionStatusErr
+		}
+		return domain.ExecutionStatusOK
+	}
+	if reason == daemon.EndReasonSucceeded {
 		return domain.ExecutionStatusOK
 	}
 	return domain.ExecutionStatusErr

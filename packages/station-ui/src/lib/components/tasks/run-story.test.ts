@@ -53,6 +53,7 @@ test("run story", () => {
     says(story({ status: "ok" }), "Succeeded in", "ok");
     says(story({ status: "err", exitCode: 127 }), "Failed after", "err");
     assert(story({ status: "err", exitCode: 127 }).why === "Command not found.", "exit meaning");
+    assert(story({ status: "err", signal: "SIGKILL" }).why === "Killed by SIGKILL.", "signal name");
     assert(story({ status: "err", exitCode: 1 }).quote, "failure quotes the log");
     says(
         story({ status: "err", exitCode: 3, isFailure: false }),
@@ -62,6 +63,17 @@ test("run story", () => {
     assert(
         story({ status: "err", exitCode: 3, isFailure: false }).tone === "calm",
         "excused is calm",
+    );
+    // isFailure decides the status: a forgiven exit is ok, and still says how it ended.
+    says(
+        story({ status: "ok", exitCode: 3, isFailure: false }),
+        "Exited with code 3 after",
+        "forgiven ok",
+    );
+    says(story({ status: "ok", exitCode: 0, isFailure: false }), "Succeeded in", "plain ok");
+    assert(
+        story({ status: "err", exitCode: 0, isFailure: true }).why!.includes("failure rules"),
+        "clean exit counted as failure explains itself",
     );
     assert(
         story({ status: "timeout" }, { timeoutMs: 300_000 }).why!.includes("5m"),

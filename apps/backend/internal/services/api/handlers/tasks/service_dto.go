@@ -15,7 +15,8 @@ type ServiceInstanceDTO struct {
 	StartedAt    *time.Time `json:"startedAt,omitempty"`
 	RestartCount int        `json:"restartCount"`
 	StartFails   *int       `json:"startFails,omitempty" doc:"Failed starts in a row since the instance last ran healthy; operator stops and restarts don't count. Absent for daemons too old to report it."`
-	LastExitCode *int       `json:"lastExitCode,omitempty"`
+	LastExitCode *int       `json:"lastExitCode,omitempty" doc:"Exit code of the instance's latest ended run, when it exited on its own."`
+	LastSignal   string     `json:"lastSignal,omitempty" doc:"Signal that killed the instance's latest ended run (SIGKILL); lastExitCode is then absent."`
 	// RunID is the instance's current or latest run; absent before its first.
 	RunID string `json:"runId,omitempty"`
 	// Daemon labels the daemon running the instance when several daemons
@@ -45,6 +46,7 @@ func toServiceStatusDTO(s domain.ServiceStatus) ServiceStatusDTO {
 			RestartCount: in.RestartCount,
 			StartFails:   in.StartFails,
 			LastExitCode: in.LastExitCode,
+			LastSignal:   in.LastSignal,
 			RunID:        in.ExecutionID,
 			Daemon:       in.Daemon,
 		}

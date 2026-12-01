@@ -91,7 +91,8 @@ func TestToSyncTaskInputSchedulerKnobs(t *testing.T) {
 	}
 }
 
-// blockedRepoFor holds every Open until release closes, after telling entered.
+// blockedRepoFor holds every Open until it takes a value off release, after
+// telling entered.
 type blockedRepoFor struct {
 	*fakeRepoFor
 	entered chan struct{}
@@ -105,10 +106,10 @@ func (b blockedRepoFor) Open(ctx context.Context, orgID string) (Repo, func(), e
 }
 
 // Only maxConcurrentSyncs syncs run at once, and one per org; one past either
-// is told busy (retryable) at once instead of queueing for the shared org
-// pool.
+// waits for its turn instead of being refused, so a fleet connecting together
+// all gets synced.
 func TestRunnerSyncConcurrencyCapped(t *testing.T) {
-	repo := blockedRepoFor{newFakeRepoFor(), make(chan struct{}, maxConcurrentSyncs), make(chan struct{})}
+	repo := blockedRepoFor{newFakeRepoFor(), make(chan struct{}, maxConcurrentSyncs+2), make(chan struct{})}
 	defer close(repo.release)
 	svc := New(repo, &recordingPublisher{}, memstate.NewWakeIndex(), memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), timex.System(), nil)
 	bus := eventbus.Open(slog.Default())
@@ -117,22 +118,47 @@ func TestRunnerSyncConcurrencyCapped(t *testing.T) {
 	if err := svc.SubscribeRunnerSync(ctx, bus, "api", slog.Default()); err != nil {
 		t.Fatal(err)
 	}
-	for i := range maxConcurrentSyncs {
-		data, _ := wire.Encode(msg.RunnerTasksSyncRequest{OrgID: fmt.Sprintf("org-%d", i), RunnerID: "runner-a", Hash: "h"})
-		go func() { _, _ = bus.Request(ctx, msg.TopicReqRunnerTasksSync, data, 5*time.Second) }()
-		<-repo.entered
-		if i == 0 {
-			// The org's second sync is busy while the station has room.
-			if rep := ask[msg.RunnerTasksSyncReply](t, bus, msg.TopicReqRunnerTasksSync, msg.RunnerTasksSyncRequest{
-				OrgID: "org-0", RunnerID: "runner-b", Hash: "h",
-			}); rep.Code != "busy" {
-				t.Fatalf("org's second sync: code = %q, want busy", rep.Code)
+	replies := make(chan msg.RunnerTasksSyncReply, maxConcurrentSyncs+2)
+	sync := func(org string) {
+		data, _ := wire.Encode(msg.RunnerTasksSyncRequest{OrgID: org, RunnerID: "runner-a", Hash: "h"})
+		go func() {
+			raw, err := bus.Request(ctx, msg.TopicReqRunnerTasksSync, data, 5*time.Second)
+			var rep msg.RunnerTasksSyncReply
+			if err == nil {
+				err = wire.Decode(raw, &rep)
 			}
+			if err != nil {
+				rep.Code = err.Error()
+			}
+			replies <- rep
+		}()
+	}
+	stillWaiting := func(what string) {
+		t.Helper()
+		select {
+		case <-repo.entered:
+			t.Fatalf("%s started past the cap", what)
+		case <-time.After(50 * time.Millisecond):
 		}
 	}
-	if rep := ask[msg.RunnerTasksSyncReply](t, bus, msg.TopicReqRunnerTasksSync, msg.RunnerTasksSyncRequest{
-		OrgID: "org-new", RunnerID: "runner-a", Hash: "h",
-	}); rep.Code != "busy" {
-		t.Fatalf("sync past the cap: code = %q, want busy", rep.Code)
+
+	for i := range maxConcurrentSyncs {
+		sync(fmt.Sprintf("org-%d", i))
+		<-repo.entered
+		if i == 0 {
+			sync("org-0") // the org's second sync waits while the station has room
+			stillWaiting("org's second sync")
+		}
+	}
+	sync("org-new")
+	stillWaiting("a sync past the station-wide cap")
+
+	// Each finished sync lets one waiting sync in, until all six ran (no
+	// runner is seeded, so each one that ran answers not_found, never busy).
+	for range maxConcurrentSyncs + 2 {
+		repo.release <- struct{}{}
+		if rep := <-replies; rep.Code != "not_found" {
+			t.Fatalf("sync reply = %+v, want it to have run", rep)
+		}
 	}
 }

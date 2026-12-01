@@ -1876,6 +1876,10 @@ components:
           format: uri
           readOnly: true
           type: string
+        firstLine:
+          description: Absolute line number of the log's first line; the runner rotated the lines before it away.
+          format: int64
+          type: integer
         parts:
           description: "Signed, short-lived GET URLs of the gzip-compressed log parts, in order: the archive alone, or the chunks a streamed run uploaded before its runner went away."
           items:
@@ -1883,6 +1887,7 @@ components:
           type: array
       required:
         - parts
+        - firstLine
       type: object
     LogRangeOutputBody:
       additionalProperties: false
@@ -2629,7 +2634,7 @@ components:
           format: int64
           type: integer
         isFailure:
-          description: the task's failures verdict; false on an err run means the policy excluded it
+          description: "the task's failures verdict, which decides ok or err: an ok run with a non-zero exit code means the policy excluded it"
           type: boolean
         nextDispatchAt:
           format: date-time
@@ -2651,9 +2656,8 @@ components:
           description: "Pending-only: whether the runner currently has a live connection"
           type: boolean
         signal:
-          description: the signal number that killed the run's process (exitCode is then absent)
-          format: int64
-          type: integer
+          description: name of the signal that killed the run's process, e.g. SIGKILL, or SIG<number> when unnamed (exitCode is then absent)
+          type: string
         startedAt:
           format: date-time
           type: string
@@ -3066,8 +3070,12 @@ components:
           format: int64
           type: integer
         lastExitCode:
+          description: Exit code of the instance's latest ended run, when it exited on its own.
           format: int64
           type: integer
+        lastSignal:
+          description: Signal that killed the instance's latest ended run (SIGKILL); lastExitCode is then absent.
+          type: string
         pid:
           format: int64
           type: integer

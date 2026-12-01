@@ -265,3 +265,48 @@ func TestRedispatchUnacked_RowMovedOn(t *testing.T) {
 		t.Errorf("must not re-publish after losing the race: %+v", dp.calls)
 	}
 }
+
+// A row dispatched to one install is re-sent only to that install, even when
+// another install of the runner connected later: the other one would run it
+// a second time if only the first ack was lost.
+func TestRedispatchUnacked_StaysOnItsInstall(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	clk := timex.NewFakeAt(now)
+	a, b := "install-a", "install-b"
+	reg := liveRegistry(
+		domain.RunnerConnection{ID: "c-a", Fingerprint: &a, ConnectedAt: now.Add(-time.Hour)},
+		domain.RunnerConnection{ID: "c-b", Fingerprint: &b, ConnectedAt: now.Add(-time.Minute)},
+	)
+	dp := &fakeDispatchPublisher{}
+	repo := &fakeRepo{}
+	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, dp, clk)
+
+	exec := domain.Execution{ID: "x1", Status: domain.ExecutionStatusDispatched, RunnerConnectionFingerprint: &a}
+	handled, err := d.RedispatchUnacked(context.Background(), repo, "org1", exec, domain.Task{ID: "t1", Enabled: true}, domain.Runner{ID: "r1"})
+	if err != nil || !handled {
+		t.Fatalf("RedispatchUnacked: handled=%v err=%v", handled, err)
+	}
+	if len(dp.calls) != 1 || dp.calls[0].cmd.ConnectionID != "c-a" {
+		t.Errorf("dispatch publish=%+v, want c-a", dp.calls)
+	}
+}
+
+// With its install offline, the row waits (handled=false) instead of going to
+// another install.
+func TestRedispatchUnacked_InstallOffline(t *testing.T) {
+	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	a, b := "install-a", "install-b"
+	reg := liveRegistry(domain.RunnerConnection{ID: "c-b", Fingerprint: &b})
+	dp := &fakeDispatchPublisher{}
+	repo := &fakeRepo{}
+	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, dp, clk)
+
+	exec := domain.Execution{ID: "x1", Status: domain.ExecutionStatusDispatched, RunnerConnectionFingerprint: &a}
+	handled, err := d.RedispatchUnacked(context.Background(), repo, "org1", exec, domain.Task{ID: "t1", Enabled: true}, domain.Runner{ID: "r1"})
+	if err != nil || handled {
+		t.Fatalf("RedispatchUnacked: handled=%v err=%v, want false", handled, err)
+	}
+	if len(dp.calls) != 0 || len(repo.redispatched) != 0 {
+		t.Errorf("must not re-send to another install: %+v %v", dp.calls, repo.redispatched)
+	}
+}

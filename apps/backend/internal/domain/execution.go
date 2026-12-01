@@ -272,16 +272,22 @@ type Execution struct {
 // reconcilers (timeout, disconnect, ...), and runs never spawned or too short
 // to sample.
 type TerminalReport struct {
-	// IsFailure is the task's `failures` verdict. A non-zero exit the policy
-	// excludes stays status err with IsFailure false.
+	// IsFailure is the task's `failures` verdict, and decides a daemon-reported
+	// run's ok or err: a non-zero exit the policy excludes is ok with
+	// IsFailure false (rows from before that was so stay err).
 	IsFailure *bool `json:"isFailure,omitempty"`
 	// PeakMemoryBytes is the highest resident memory of the run's process group.
 	PeakMemoryBytes *int64 `json:"peakMemoryBytes,omitempty"`
 	// CPUTimeMs is user + system CPU time of the run's processes.
 	CPUTimeMs *int64 `json:"cpuTimeMs,omitempty"`
-	// Signal is the signal number that killed the run's process; ExitCode
-	// is then nil.
-	Signal *int `json:"signal,omitempty"`
+	// Signal names the signal that killed the run's process (SIGKILL, or
+	// SIG<number> when unnamed); ExitCode is then nil. Empty = none.
+	Signal string `json:"signal,omitempty"`
+	// LogFirstLine is the absolute line the stored archive starts at: the
+	// runner rotated the lines before it away (logOnFull drop_old). It rides
+	// with the report so it lands with the archive on every path that
+	// attaches one.
+	LogFirstLine int64 `json:"logFirstLine,omitempty"`
 }
 
 // ExecutionListFilter carries the optional filters, dynamic sort, and

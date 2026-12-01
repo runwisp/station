@@ -11,7 +11,6 @@
         getEndReasonText,
         getExitCodeText,
         getStatusDisplay,
-        signalLabel,
         triggerLabel,
     } from "./status-display.js";
     import RunTimeline from "./RunTimeline.svelte";
@@ -80,9 +79,9 @@
                 note: getExitCodeText(run.exitCode),
                 mono: true,
             },
-            run.signal != null && {
+            run.signal && {
                 label: "Signal",
-                value: `Killed by ${signalLabel(run.signal)}`,
+                value: `Killed by ${run.signal}`,
             },
             run.endReason && {
                 label: "End reason",

@@ -63,7 +63,8 @@ type ServiceStatusEvent struct {
 }
 
 // ServiceInstanceState is one supervised instance's reported state, flattened
-// for the SSE payload. LastExitCode is nil until the instance has exited.
+// for the SSE payload. LastExitCode is nil until the instance has exited on
+// its own; LastSignal names the signal that killed it instead.
 type ServiceInstanceState struct {
 	Index        int    `json:"index"`
 	State        string `json:"state"`
@@ -72,6 +73,7 @@ type ServiceInstanceState struct {
 	RestartCount int    `json:"restartCount"`
 	StartFails   *int   `json:"startFails,omitempty"`
 	LastExitCode *int   `json:"lastExitCode,omitempty"`
+	LastSignal   string `json:"lastSignal,omitempty"`
 	Daemon       string `json:"daemon,omitempty"`
 	// RunID is the instance's current or latest run.
 	RunID string `json:"runId,omitempty"`
@@ -94,6 +96,7 @@ func NewServiceStatusEvent(orgID, runnerID string, st domain.ServiceStatus) Serv
 			RestartCount: in.RestartCount,
 			StartFails:   in.StartFails,
 			LastExitCode: in.LastExitCode,
+			LastSignal:   in.LastSignal,
 			Daemon:       in.Daemon,
 			RunID:        in.ExecutionID,
 		}
@@ -139,5 +142,6 @@ type ServiceAlertEvent struct {
 	Service      domain.ServiceRef `json:"service"`
 	State        string            `json:"state"` // "fatal" or "degraded"
 	LastExitCode *int              `json:"lastExitCode,omitempty"`
+	LastSignal   string            `json:"lastSignal,omitempty"`
 	At           int64             `json:"at"` // unix ms
 }

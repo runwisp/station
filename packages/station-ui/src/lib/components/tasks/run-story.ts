@@ -22,7 +22,7 @@ import {
 import type { Component } from "svelte";
 import { isTerminalExecStatus } from "@runwisp/station-common";
 import { formatDuration } from "@runwisp/ui/utils/format.js";
-import { getEndReasonText, getExitCodeText, signalLabel } from "./status-display.js";
+import { getEndReasonText, getExitCodeText } from "./status-display.js";
 import type { TaskRun } from "./types.js";
 
 export type StoryTone = "calm" | "info" | "muted" | "warn" | "danger";
@@ -139,11 +139,22 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
     };
     const exitWhy = () => {
         const code = run.exitCode;
-        if (code == null && run.signal != null) return `Killed by ${signalLabel(run.signal)}.`;
+        if (code == null && run.signal) return `Killed by ${run.signal}.`;
         if (code == null || code === 0) return undefined;
         const meaning = getExitCodeText(code);
         return meaning ? `${meaning}.` : undefined;
     };
+    const forgiven = () => ({
+        ...base,
+        headline:
+            run.exitCode != null && run.exitCode > 0
+                ? `Exited with code ${run.exitCode} after`
+                : "Ended after",
+        clock: "run" as const,
+        tone: "calm" as StoryTone,
+        icon: CircleCheck,
+        why: "This task's failure rules don't count it as a failure.",
+    });
     const never = (
         headline: string,
         tone: StoryTone,
@@ -229,6 +240,11 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
                 why: `Asked ${runner} to stop it, waiting for it to confirm.`,
             };
         case "ok":
+            // isFailure decides ok or err, so an ok run may still have exited
+            // non-zero (or been killed, or crashed): the task's failure rules
+            // forgave it.
+            if (run.isFailure === false && ((run.exitCode ?? 0) !== 0 || run.signal || reason))
+                return forgiven();
             return {
                 ...base,
                 headline: "Succeeded in",
@@ -276,19 +292,8 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
                         `${Runner} refused this run`,
                     );
             }
-            if (run.isFailure === false) {
-                return {
-                    ...base,
-                    headline:
-                        run.exitCode != null && run.exitCode > 0
-                            ? `Exited with code ${run.exitCode} after`
-                            : "Ended after",
-                    clock: "run",
-                    tone: "calm",
-                    icon: CircleCheck,
-                    why: "This task's failure rules don't count it as a failure.",
-                };
-            }
+            // Rows from before isFailure decided the status.
+            if (run.isFailure === false) return forgiven();
             return {
                 ...base,
                 headline: reason === "crashed" ? "Crashed after" : "Failed after",
@@ -304,7 +309,10 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
                             ? (exitWhy() ?? "The process died unexpectedly.")
                             : reason
                               ? getEndReasonText(reason)
-                              : exitWhy(),
+                              : (exitWhy() ??
+                                (run.exitCode === 0 && run.isFailure
+                                    ? "It exited with code 0, but this task's failure rules count it as a failure."
+                                    : undefined)),
                 quote: true,
                 showExit: true,
             };

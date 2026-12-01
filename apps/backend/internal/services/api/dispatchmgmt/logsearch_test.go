@@ -113,6 +113,14 @@ func TestSearchStoredLog(t *testing.T) {
 		t.Fatalf("bad regex err = %v, want ErrInvalidSearch", err)
 	}
 
+	// An archive the runner rotated numbers its lines from where it starts.
+	archive := logobject.LogObjectKey("o1", "e1", time.Unix(0, 0))
+	rotated := domain.Execution{ID: "e1", RunnerID: "r1", Status: domain.ExecutionStatusOK, LogPath: &archive, LogFirstLine: 500}
+	res, err = storedLogService(rotated, memStore{archive: gz(t, "a\ntick\n")}).SearchStoredLog(ctx, in, StoredLogSearch{Query: "tick"})
+	if err != nil || len(res.Hits) != 1 || res.Hits[0].N != 501 {
+		t.Fatalf("rotated archive search = %+v, %v", res, err)
+	}
+
 	running := exec
 	running.Status = domain.ExecutionStatusRunning
 	if _, err := storedLogService(running, store).SearchStoredLog(ctx, in, StoredLogSearch{Query: "tick"}); !errors.Is(err, ErrLogNotAvailable) {

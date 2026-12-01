@@ -239,7 +239,7 @@ func registerLogParts(api huma.API, deps Deps) {
 			middleware.MetaPermissions: []string{"logs.read"},
 		},
 	}, func(ctx context.Context, in *LogDownloadInput) (*LogPartsOutput, error) {
-		parts, err := deps.Service.LogParts(ctx, dispatchmgmt.LogDownloadInput{
+		parts, firstLine, err := deps.Service.LogParts(ctx, dispatchmgmt.LogDownloadInput{
 			OrgID:       in.OrgID,
 			RunnerID:    in.RunnerID,
 			ExecutionID: in.ExecutionID,
@@ -249,6 +249,7 @@ func registerLogParts(api huma.API, deps Deps) {
 		}
 		out := &LogPartsOutput{}
 		out.Body.Parts = parts
+		out.Body.FirstLine = firstLine
 		return out, nil
 	})
 }

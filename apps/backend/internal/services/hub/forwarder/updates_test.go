@@ -40,6 +40,12 @@ func TestExecutionUpdate_ReasonMapping(t *testing.T) {
 	}{
 		{"succeeded", new(false), domain.ExecutionStatusOK},
 		{"failed", new(true), domain.ExecutionStatusErr},
+		// isFailure alone decides pass or fail: an output rule fails a clean
+		// exit, the failures rules forgive a non-zero one.
+		{"succeeded", new(true), domain.ExecutionStatusErr},
+		{"failed", new(false), domain.ExecutionStatusOK},
+		{"succeeded", nil, domain.ExecutionStatusOK},
+		{"failed", nil, domain.ExecutionStatusErr},
 		{"stopped", new(true), domain.ExecutionStatusStopped},
 		{"timeout", new(true), domain.ExecutionStatusTimeout},
 		{"skipped", new(false), domain.ExecutionStatusSkip},
@@ -100,7 +106,7 @@ func TestExecutionUpdate_FinishedCarriesReport(t *testing.T) {
 	up.StartedAt, up.FinishedAt, up.ExitCode = start.UnixMilli(), end.UnixMilli(), new(3)
 	up.Usage = &daemon.ExecutionUsage{PeakMemoryBytes: new(int64(1024)), CpuTimeMs: new(int64(50))}
 	key := logobject.LogObjectKey("org-1", "exe-1", start)
-	up.Log = &daemon.LogArchive{Key: key, Bytes: 99, Chunks: new(2)}
+	up.Log = &daemon.LogArchive{Key: key, Bytes: 99, Chunks: new(2), FirstLine: 120_000}
 
 	// Queued for the state writer: the daemon is acked once it's applied.
 	if err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up)); !errors.Is(err, wsserver.ErrAwaitApply) {
@@ -109,7 +115,7 @@ func TestExecutionUpdate_FinishedCarriesReport(t *testing.T) {
 	ev := onlyEvent(t, pub)
 	if ev.Status != "err" || *ev.ExitCode != 3 || !ev.StartedAt.Equal(start) || !ev.FinishedAt.Equal(end) ||
 		*ev.PeakMemoryBytes != 1024 || *ev.CPUTimeMs != 50 || ev.LogPath != key ||
-		ev.LogSize != 99 || *ev.LogChunks != 2 || ev.RunnerID != "rnr-1" {
+		ev.LogSize != 99 || *ev.LogChunks != 2 || ev.LogFirstLine != 120_000 || ev.RunnerID != "rnr-1" {
 		t.Fatalf("event = %+v", ev)
 	}
 	calls := queue.snapshot()
@@ -241,10 +247,14 @@ func TestOnInbound_UnknownTypeUnhandled(t *testing.T) {
 	}
 }
 
-// Every reason the spec lists maps to a status or an end reason; one that
-// maps to neither would silently fall back to isFailure.
+// Every reason the spec lists maps to a status or an end reason, except the
+// plain pass and fail that isFailure decides; one that maps to neither would
+// silently fall back to isFailure.
 func TestEveryEndReasonMapped(t *testing.T) {
 	for _, r := range daemon.EndReasonValues {
+		if r == daemon.EndReasonSucceeded || r == daemon.EndReasonFailed {
+			continue
+		}
 		_, st := reasonStatus[r]
 		_, er := reasonEndReason[r]
 		if !st && !er {
@@ -260,7 +270,7 @@ func TestExecutionUpdate_SignalKilledHasNoExitCode(t *testing.T) {
 	queue := &recPublisher{}
 	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: discardLogger()})
 	up := finished("stopped", new(true))
-	up.Signal = new(9)
+	up.Signal = "SIGKILL"
 	if err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up)); !errors.Is(err, wsserver.ErrAwaitApply) {
 		t.Fatalf("err = %v, want ErrAwaitApply", err)
 	}
@@ -268,7 +278,7 @@ func TestExecutionUpdate_SignalKilledHasNoExitCode(t *testing.T) {
 	if ev.ExitCode != nil {
 		t.Fatalf("exit code = %d, want none for a signal", *ev.ExitCode)
 	}
-	if ev.Signal == nil || *ev.Signal != 9 {
-		t.Fatalf("signal = %v, want 9", ev.Signal)
+	if ev.Signal != "SIGKILL" {
+		t.Fatalf("signal = %q, want SIGKILL", ev.Signal)
 	}
 }

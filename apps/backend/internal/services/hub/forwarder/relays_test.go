@@ -109,22 +109,22 @@ func TestUploadRequest_Relayed(t *testing.T) {
 	f := relayForwarder(sender, fakeAPI{answer: func(topic string, data []byte) (any, error) {
 		_ = wire.Decode(data, &got)
 		return msg.LogUploadReply{Targets: []msg.LogUploadTarget{
-			{Seq: 3, URL: "/storage/put/a?sig=x", Key: "org-1/exe-1/chunks/3"},
-			{Seq: 4, URL: "https://bucket.test/b", Headers: map[string]string{"X-A": "1"}, Key: "org-1/exe-1/chunks/4"},
+			{Chunk: new(3), URL: "/storage/put/a?sig=x", Key: "org-1/exe-1/chunks/3"},
+			{Chunk: new(4), URL: "https://bucket.test/b", Headers: map[string]string{"X-A": "1"}, Key: "org-1/exe-1/chunks/4"},
 		}}, nil
 	}})
 	_ = f.OnInbound(frame(daemon.TypeUploadRequest, "c-1", daemon.UploadRequest{
-		ExecutionID: "exe-1", Purpose: daemon.UploadPurposeLogChunk, FromSeq: 3, Count: 2}))
+		ExecutionID: "exe-1", Purpose: daemon.UploadPurposeLogChunk, FromChunk: 3, Count: 2}))
 
 	var out daemon.UploadRequestResult
 	if res := decodeResult(t, sender.waitReply(t), &out); res != nil || len(out.Uploads) != 2 {
 		t.Fatalf("result = %+v %+v", res, out)
 	}
-	if got.Purpose != "log.chunk" || got.FromSeq != 3 || got.Count != 2 || got.ExecutionID != "exe-1" || got.RunnerID != "rnr-1" {
+	if got.Purpose != "log.chunk" || got.FromChunk != 3 || got.Count != 2 || got.ExecutionID != "exe-1" || got.RunnerID != "rnr-1" {
 		t.Fatalf("request = %+v", got)
 	}
 	a, b := out.Uploads[0], out.Uploads[1]
-	if a.URL != "https://station.test/storage/put/a?sig=x" || a.Method != "PUT" || a.Headers == nil || a.Seq != 3 ||
+	if a.URL != "https://station.test/storage/put/a?sig=x" || a.Method != "PUT" || a.Headers == nil || a.Chunk == nil || *a.Chunk != 3 ||
 		b.Headers["X-A"] != "1" || b.URL != "https://bucket.test/b" {
 		t.Fatalf("uploads = %+v", out.Uploads)
 	}

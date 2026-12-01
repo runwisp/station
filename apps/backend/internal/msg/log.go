@@ -30,21 +30,21 @@ const (
 
 // LogUploadRequest asks the API for signed upload targets on behalf of the
 // runner that sent upload:request (RunnerID is the authenticated
-// connection's): the run's log archive, or Count chunk targets from FromSeq
+// connection's): the run's log archive, or Count chunk targets from FromChunk
 // on for a streamed run.
 type LogUploadRequest struct {
 	OrgID       string `json:"orgId"`
 	RunnerID    string `json:"runnerId"`
 	ExecutionID string `json:"executionId"`
 	Purpose     string `json:"purpose"`
-	FromSeq     int    `json:"fromSeq,omitempty"`
+	FromChunk   int    `json:"fromChunk,omitempty"`
 	Count       int    `json:"count,omitempty"`
 }
 
-// LogUploadTarget is one signed PUT. Seq is set for chunks. URL may be
+// LogUploadTarget is one signed PUT. Chunk is set for chunks. URL may be
 // path-only; Hub completes it with the origin the daemon dialled.
 type LogUploadTarget struct {
-	Seq     int               `json:"seq,omitempty"`
+	Chunk   *int              `json:"chunk,omitempty"`
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers"`
 	Key     string            `json:"key"`

@@ -69,6 +69,18 @@ const (
 	maxPhantomRemoves = 64
 )
 
+// syncIngestVersion is folded into the catalog hash a sync records. Bump it
+// whenever sync ingestion learns something new (a task kind, a catalog field
+// it used to drop): every runner's recorded hash then stops matching, so each
+// daemon sends one full sync after the upgrade and its catalog lands with
+// what this station now understands.
+const syncIngestVersion = 1
+
+// knownTasksHash is the form a daemon's catalog hash is recorded in.
+func knownTasksHash(hash string) string {
+	return fmt.Sprintf("%d:%s", syncIngestVersion, hash)
+}
+
 // TasksHashKnown reports whether hash names the task catalog the runner last
 // synced, so its daemon can skip sending it again. Any doubt says no: a sync
 // is always safe.
@@ -82,7 +94,7 @@ func (s *Service) TasksHashKnown(ctx context.Context, orgID, runnerID, hash stri
 		stored, err = repo.GetRunnerTasksHash(ctx, runnerID)
 		return err
 	})
-	return err == nil && stored == hash, err
+	return err == nil && stored == knownTasksHash(hash), err
 }
 
 // SyncRunnerTasksInput is the full snapshot the daemon sends (tasks:sync)
@@ -153,6 +165,7 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 		}
 		tasks = append(tasks, *t)
 	}
+	leftOut := len(tasks) < len(in.Tasks)
 	in.Tasks = tasks
 
 	now := s.clock.Now().UTC()
@@ -318,9 +331,11 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 			// The sync id is the catalog's hash: a reconnect naming it skips
 			// the next sync (TasksHashKnown). A catalog still running a deleted
 			// service is not recorded, so the next connect syncs again and
-			// re-sends a remove the daemon missed.
-			hash := in.SyncID
-			if len(phantoms) > 0 {
+			// re-sends a remove the daemon missed. Nor is one with tasks left
+			// out: recorded, it would keep them out even after an upgrade
+			// taught the station to take them.
+			hash := knownTasksHash(in.SyncID)
+			if len(phantoms) > 0 || leftOut {
 				hash = ""
 			}
 			if err := tx.SetRunnerTasksHash(ctx, runnerID, hash); err != nil {

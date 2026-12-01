@@ -154,11 +154,11 @@ type RunDTO struct {
 	// the dashboard banner). Empty until set.
 	EndReason   string            `json:"endReason,omitempty"`
 	ExitCode    *int              `json:"exitCode,omitempty"`
-	Signal      *int              `json:"signal,omitempty" doc:"the signal number that killed the run's process (exitCode is then absent)"`
+	Signal      string            `json:"signal,omitempty" doc:"name of the signal that killed the run's process, e.g. SIGKILL, or SIG<number> when unnamed (exitCode is then absent)"`
 	InputValues map[string]string `json:"inputValues,omitempty"`
 	DurationMs  *int64            `json:"durationMs,omitempty" doc:"finishedAt − startedAt in milliseconds, populated only when both ends exist"`
 	// Terminal report from the daemon; absent when it was not reported.
-	IsFailure       *bool  `json:"isFailure,omitempty" doc:"the task's failures verdict; false on an err run means the policy excluded it"`
+	IsFailure       *bool  `json:"isFailure,omitempty" doc:"the task's failures verdict, which decides ok or err: an ok run with a non-zero exit code means the policy excluded it"`
 	PeakMemoryBytes *int64 `json:"peakMemoryBytes,omitempty" doc:"highest resident memory of the run's process group, in bytes"`
 	CPUTimeMs       *int64 `json:"cpuTimeMs,omitempty" doc:"user plus system CPU time of the run's processes, in milliseconds"`
 	// DispatchAttempts counts dispatch_after pushes (offline-backoff + queue
@@ -329,7 +329,8 @@ type LogDownloadOutput struct {
 // order; concatenated (each gunzipped) they are the log.
 type LogPartsOutput struct {
 	Body struct {
-		Parts []string `json:"parts" doc:"Signed, short-lived GET URLs of the gzip-compressed log parts, in order: the archive alone, or the chunks a streamed run uploaded before its runner went away."`
+		Parts     []string `json:"parts" doc:"Signed, short-lived GET URLs of the gzip-compressed log parts, in order: the archive alone, or the chunks a streamed run uploaded before its runner went away."`
+		FirstLine int64    `json:"firstLine" doc:"Absolute line number of the log's first line; the runner rotated the lines before it away."`
 	}
 }
 

@@ -151,7 +151,8 @@ WITH ended AS (
         cpu_time_ms  = $9,
         ack_deadline = NULL,
         updated_at   = $10,
-        signal       = $13
+        signal       = $13,
+        log_first_line = COALESCE($14, log_first_line)
     WHERE executions.org_id = $12 AND executions.id = $11 AND status IN ('pending', 'dispatched', 'running', 'stopping')
     RETURNING executions.org_id, executions.id, executions.log_path
 ), marked AS (
@@ -182,7 +183,8 @@ WITH corrected AS (
         peak_memory_bytes = $8,
         cpu_time_ms  = $9,
         updated_at   = $10,
-        signal       = $13
+        signal       = $13,
+        log_first_line = COALESCE($14, log_first_line)
     WHERE executions.org_id = $12 AND executions.id = $11
       AND ((status = 'crashed' AND end_reason = 'connection-lost')
         OR (status = 'stopped' AND end_reason = 'abandoned'))
@@ -242,7 +244,8 @@ WITH attached AS (
         peak_memory_bytes = COALESCE(peak_memory_bytes, $4),
         cpu_time_ms = COALESCE(cpu_time_ms, $5),
         updated_at = $6,
-        signal = COALESCE(signal, $9)
+        signal = COALESCE(signal, $9),
+        log_first_line = $10
     WHERE executions.org_id = $8 AND executions.id = $7
       AND status IN ('ok', 'err', 'timeout', 'crashed', 'stopped', 'skip')
       AND (log_path IS NULL OR log_path LIKE '%/')

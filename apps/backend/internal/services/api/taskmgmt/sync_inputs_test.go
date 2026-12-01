@@ -301,6 +301,33 @@ func TestTasksHashKnownAfterSync(t *testing.T) {
 	}
 }
 
+// A catalog with a task left out is not recorded, so the daemon keeps sending
+// it and the task arrives once the station can take it. A hash recorded by an
+// older ingest version is not known either.
+func TestTasksHashNotKnownWhenTasksLeftOutOrIngestChanged(t *testing.T) {
+	svc, repo, _ := newService()
+	seedRunner(t, repo, "org-1", "runner-a")
+	ctx := context.Background()
+
+	if _, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", SyncRunnerTasksInput{
+		SyncID: "h1", Tasks: []SyncTaskInput{{Name: "a"}, {Name: "b", Kind: "from-the-future"}},
+	}); err != nil {
+		t.Fatalf("SyncRunnerTasks: %v", err)
+	}
+	if known, err := svc.TasksHashKnown(ctx, "org-1", "runner-a", "h1"); err != nil || known {
+		t.Fatalf("known=%v err=%v, want false with a task left out", known, err)
+	}
+
+	r, closeRepo, _ := repo.Open(ctx, "org-1")
+	defer closeRepo()
+	if err := r.SetRunnerTasksHash(ctx, "runner-a", "h1"); err != nil { // pre-version form
+		t.Fatal(err)
+	}
+	if known, _ := svc.TasksHashKnown(ctx, "org-1", "runner-a", "h1"); known {
+		t.Fatal("a hash recorded without the ingest version must not be known")
+	}
+}
+
 // A daemon's sync can't fill the shared database: its id (stamped on every
 // task it writes) is bounded, and so are a runner's task rows, trashed ones
 // included, which fresh names each sync would otherwise pile up.

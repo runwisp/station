@@ -36,8 +36,8 @@ var (
 
 // UploadTargets signs the upload targets of req's purpose. An archive gets one
 // target (a fresh key in the current month), any time after dispatch unless
-// the run's log stays on the runner or it finished with its archive stored. Chunks get targets from req.FromSeq on,
-// at most req.Count (logobject.ChunkURLBatch when 0 or more), never past
+// the run's log stays on the runner or it finished with its archive stored. Chunks get targets from req.FromChunk on,
+// at most req.Count (logobject.ChunkURLBatch when absent or more), never past
 // logobject.MaxChunks (fewer than asked tells the runner to stop streaming),
 // and only while the run is active and still streaming (log_path holds its
 // chunk prefix; a service run in stream mode gets it on its first request).
@@ -97,21 +97,21 @@ func (s *Service) UploadTargets(ctx context.Context, req msg.LogUploadRequest) (
 		}
 		return []msg.LogUploadTarget{{URL: url, Key: key}}, nil
 	}
-	from := max(req.FromSeq, 0)
+	from := max(req.FromChunk, 0)
 	count := req.Count
 	if count <= 0 || count > logobject.ChunkURLBatch {
 		count = logobject.ChunkURLBatch
 	}
 	targets := []msg.LogUploadTarget{}
-	for seq := from; seq < min(from+count, logobject.MaxChunks); seq++ {
+	for chunk := from; chunk < min(from+count, logobject.MaxChunks); chunk++ {
 		// A chunk target lives as long as the archive's pad: a quiet run may
 		// hold unused targets for hours before its next output.
-		key := logobject.ChunkKey(req.OrgID, req.ExecutionID, seq)
+		key := logobject.ChunkKey(req.OrgID, req.ExecutionID, chunk)
 		url, err := s.urlIssuer.PresignPutByKey(ctx, key, logobject.PutURLPad)
 		if err != nil {
 			return nil, fmt.Errorf("dispatchmgmt: presign chunk: %w", err)
 		}
-		targets = append(targets, msg.LogUploadTarget{Seq: seq, URL: url, Key: key})
+		targets = append(targets, msg.LogUploadTarget{Chunk: new(chunk), URL: url, Key: key})
 	}
 	return targets, nil
 }
@@ -192,32 +192,33 @@ func uploadRefusalCode(err error) string {
 // LogParts returns signed GET URLs for the stored parts of a terminal
 // execution's log, in order: the archive alone, or a streamed run's chunks
 // when its archive never arrived (the runner died mid-run). Concatenated they
-// are the log. ErrLogNotAvailable when nothing is stored (the log stayed on
-// the runner, or nothing was uploaded).
-func (s *Service) LogParts(ctx context.Context, in LogDownloadInput) ([]string, error) {
+// are the log, starting at the absolute line also returned.
+// ErrLogNotAvailable when nothing is stored (the log stayed on the runner, or
+// nothing was uploaded).
+func (s *Service) LogParts(ctx context.Context, in LogDownloadInput) ([]string, int64, error) {
 	if s.urlIssuer == nil {
-		return nil, ErrLogNotAvailable
+		return nil, 0, ErrLogNotAvailable
 	}
-	key, err := s.terminalLogPath(ctx, in)
+	key, firstLine, err := s.terminalLogPath(ctx, in)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	keys := []string{key}
 	if logobject.IsChunkPrefix(key) {
 		if keys, err = s.urlIssuer.ListKeys(ctx, key); err != nil {
-			return nil, fmt.Errorf("dispatchmgmt: list chunks: %w", err)
+			return nil, 0, fmt.Errorf("dispatchmgmt: list chunks: %w", err)
 		}
 		if len(keys) == 0 {
-			return nil, ErrLogNotAvailable
+			return nil, 0, ErrLogNotAvailable
 		}
 	}
 	urls := make([]string, 0, len(keys))
 	for _, k := range keys {
 		url, err := s.urlIssuer.PresignGetByKey(ctx, k, LogDownloadGetTTL)
 		if err != nil {
-			return nil, fmt.Errorf("dispatchmgmt: presign get: %w", err)
+			return nil, 0, fmt.Errorf("dispatchmgmt: presign get: %w", err)
 		}
 		urls = append(urls, url)
 	}
-	return urls, nil
+	return urls, firstLine, nil
 }
