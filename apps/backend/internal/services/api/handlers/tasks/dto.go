@@ -33,7 +33,7 @@ type TaskDTO struct {
 	LogMaxSize          *int64                 `json:"logMaxSize,omitempty" doc:"per-run log cap in bytes"`
 	LogOnFull           string                 `json:"logOnFull,omitempty" enum:"drop_new,drop_old,kill" doc:"log overflow policy"`
 	LogStorage          string                 `json:"logStorage" enum:"inherit,archive,stream,runner" doc:"where this task's run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand), or inherit (the org setting)"`
-	Failures            []string               `json:"failures" doc:"failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply"`
+	Failures            []string               `json:"failures" nullable:"true" doc:"failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). null uses the built-in default; an empty list means no end counts as failed. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply"` // Nullable, unlike other DTO slices (never []T{} here): null is the default policy, [] means nothing fails.
 	CatchUp             string                 `json:"catchUp,omitempty" enum:"latest,all,skip" doc:"missed-cron-tick policy"`
 	MaxCatchUpRuns      *int                   `json:"maxCatchUpRuns,omitempty" doc:"cap on catch-up runs when catchUp=all"`
 	Jitter              *int                   `json:"jitter,omitempty" doc:"cap on how far a scheduled fire may slip, in milliseconds, to spread tasks sharing a fire time"`
@@ -148,10 +148,6 @@ func toTaskDTO(t domain.Task) TaskDTO {
 	if overridden == nil {
 		overridden = []string{}
 	}
-	failures := t.Failures
-	if failures == nil {
-		failures = []string{}
-	}
 	return TaskDTO{
 		Kind:                string(t.Kind),
 		Instances:           t.Instances,
@@ -180,7 +176,7 @@ func toTaskDTO(t domain.Task) TaskDTO {
 		LogMaxSize:          t.LogMaxSize,
 		LogOnFull:           t.LogOnFull,
 		LogStorage:          t.LogStorage.API(),
-		Failures:            failures,
+		Failures:            t.Failures,
 		CatchUp:             string(t.CatchUp),
 		MaxCatchUpRuns:      t.MaxCatchUpRuns,
 		Jitter:              t.Jitter,

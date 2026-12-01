@@ -263,6 +263,7 @@ func appendTaskHits(out *TaskLogSearchOutput, e domain.Execution, hits []msg.Log
 			Ts:          ln.Ts,
 			Stream:      ln.Stream,
 			Text:        ln.Text,
+			Truncated:   ln.Truncated,
 		})
 	}
 }

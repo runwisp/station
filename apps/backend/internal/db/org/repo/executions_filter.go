@@ -239,6 +239,7 @@ func scanExecutionRow(rows *sql.Rows) (i orgsqlc.Execution, taskName, taskDispla
 		&i.TriggeredByUserID,
 		&i.StoppedByUserID,
 		&i.ServiceInstance,
+		&i.Signal,
 		&name,
 		&displayName,
 	)

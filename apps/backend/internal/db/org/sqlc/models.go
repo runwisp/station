@@ -64,6 +64,7 @@ type Execution struct {
 	TriggeredByUserID           *string
 	StoppedByUserID             *string
 	ServiceInstance             *int64
+	Signal                      *int64
 }
 
 type ExecutionEvent struct {

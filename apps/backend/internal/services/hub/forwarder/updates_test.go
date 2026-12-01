@@ -264,7 +264,11 @@ func TestExecutionUpdate_SignalKilledHasNoExitCode(t *testing.T) {
 	if err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up)); !errors.Is(err, wsserver.ErrAwaitApply) {
 		t.Fatalf("err = %v, want ErrAwaitApply", err)
 	}
-	if ev := onlyEvent(t, pub); ev.ExitCode != nil {
+	ev := onlyEvent(t, pub)
+	if ev.ExitCode != nil {
 		t.Fatalf("exit code = %d, want none for a signal", *ev.ExitCode)
+	}
+	if ev.Signal == nil || *ev.Signal != 9 {
+		t.Fatalf("signal = %v, want 9", ev.Signal)
 	}
 }

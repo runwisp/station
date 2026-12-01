@@ -162,7 +162,8 @@ func runOptions(env map[string]string, gracefulStop *int, logMaxSize *int64, log
 		LogOnFull:      daemon.LogOnFull(logOnFull),
 		Failures:       failures,
 	}
-	if o.Env == nil && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" && len(o.Failures) == 0 {
+	// Failures nil is the default policy, [] means nothing fails: only nil is unset.
+	if o.Env == nil && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" && o.Failures == nil {
 		return nil
 	}
 	return o

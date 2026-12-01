@@ -1948,8 +1948,8 @@ export interface components {
             env?: {
                 [key: string]: string;
             };
-            /** @description failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply */
-            failures?: string[];
+            /** @description failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Omitted or null uses the built-in default; an empty list means no end counts as failed. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply */
+            failures?: string[] | null;
             /**
              * Format: int64
              * @description SIGTERM→SIGKILL window in milliseconds
@@ -3217,6 +3217,11 @@ export interface components {
             runnerId: string;
             /** @description Pending-only: whether the runner currently has a live connection */
             runnerOnline?: boolean;
+            /**
+             * Format: int64
+             * @description the signal number that killed the run's process (exitCode is then absent)
+             */
+            signal?: number;
             /** Format: date-time */
             startedAt?: string;
             /** @enum {string} */
@@ -3650,8 +3655,8 @@ export interface components {
             env?: {
                 [key: string]: string;
             };
-            /** @description failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply */
-            failures: string[];
+            /** @description failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). null uses the built-in default; an empty list means no end counts as failed. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply */
+            failures: string[] | null;
             /**
              * Format: int64
              * @description SIGTERM→SIGKILL window in milliseconds
@@ -3842,6 +3847,8 @@ export interface components {
              */
             taskCounter: number;
             text: string;
+            /** @description Set when text was cut off at 4 KiB */
+            truncated?: boolean;
             /**
              * Format: int64
              * @description Unix milliseconds; 0 if unavailable
@@ -4035,7 +4042,7 @@ export interface components {
              */
             catchUp?: "latest" | "all" | "skip";
             /** @description optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field */
-            clear?: ("concurrencyLimit" | "maxQueueSize" | "retryDelay" | "retryBackoff" | "maxRetries" | "timeout" | "gracefulStop" | "logMaxSize" | "maxCatchUpRuns" | "jitter" | "instances" | "restartDelay" | "restartBackoff" | "backoffResetAfter" | "retentionRuns" | "retentionInterval")[];
+            clear?: ("concurrencyLimit" | "maxQueueSize" | "retryDelay" | "retryBackoff" | "maxRetries" | "timeout" | "gracefulStop" | "logMaxSize" | "maxCatchUpRuns" | "jitter" | "instances" | "restartDelay" | "restartBackoff" | "backoffResetAfter" | "retentionRuns" | "retentionInterval" | "failures")[];
             /** @enum {string} */
             concurrencyBehavior?: "queue" | "skip" | "terminate";
             /** Format: int64 */
@@ -4047,7 +4054,7 @@ export interface components {
             env?: {
                 [key: string]: string;
             };
-            /** @description failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply */
+            /** @description failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Omitted leaves it unchanged; an empty list means no end counts as failed; clear: [failures] resets it to the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply */
             failures?: string[];
             /**
              * Format: int64

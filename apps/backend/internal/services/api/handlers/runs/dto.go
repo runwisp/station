@@ -154,6 +154,7 @@ type RunDTO struct {
 	// the dashboard banner). Empty until set.
 	EndReason   string            `json:"endReason,omitempty"`
 	ExitCode    *int              `json:"exitCode,omitempty"`
+	Signal      *int              `json:"signal,omitempty" doc:"the signal number that killed the run's process (exitCode is then absent)"`
 	InputValues map[string]string `json:"inputValues,omitempty"`
 	DurationMs  *int64            `json:"durationMs,omitempty" doc:"finishedAt − startedAt in milliseconds, populated only when both ends exist"`
 	// Terminal report from the daemon; absent when it was not reported.
@@ -208,6 +209,7 @@ func ToRunDTO(e domain.Execution, runnerOnline *bool) RunDTO {
 		Trigger:            string(e.TriggeredBy.Decode()),
 		Instance:           e.ServiceInstance,
 		ExitCode:           e.ExitCode,
+		Signal:             e.Signal,
 		InputValues:        e.InputValues,
 		IsFailure:          e.IsFailure,
 		PeakMemoryBytes:    e.PeakMemoryBytes,
@@ -444,6 +446,7 @@ type TaskLogSearchHitDTO struct {
 	Ts          int64  `json:"ts,omitempty" doc:"Unix milliseconds; 0 if unavailable"`
 	Stream      string `json:"stream" enum:"stdout,stderr,system"`
 	Text        string `json:"text"`
+	Truncated   bool   `json:"truncated,omitempty" doc:"Set when text was cut off at 4 KiB"`
 }
 
 // TaskLogSearchOutput aggregates hits newest-execution-first. nextCursor is

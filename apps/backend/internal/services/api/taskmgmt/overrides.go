@@ -85,7 +85,8 @@ var overrideFields = map[string]func(domain.Task) any{
 	overrideCatchUp:             func(t domain.Task) any { return t.CatchUp },
 	overrideMaxCatchUpRuns:      func(t domain.Task) any { return t.MaxCatchUpRuns },
 	overrideJitter:              func(t domain.Task) any { return t.Jitter },
-	overrideFailures:            func(t domain.Task) any { return emptySliceNil(t.Failures) },
+	// Not folded like env: [] (nothing fails) differs from nil (default).
+	overrideFailures: func(t domain.Task) any { return t.Failures },
 }
 
 // differingFields lists the override keys whose field differs between a and b.
@@ -185,14 +186,6 @@ func emptyMapNil[M ~map[string]V, V any](m M) M {
 		return nil
 	}
 	return m
-}
-
-// emptySliceNil folds an empty slice onto nil, like emptyMapNil.
-func emptySliceNil[S ~[]E, E any](s S) S {
-	if len(s) == 0 {
-		return nil
-	}
-	return s
 }
 
 // jsonValue decodes raw JSON for a key-order- and whitespace-blind compare.

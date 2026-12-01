@@ -63,6 +63,15 @@ func TestServiceApply_EmptyEnvSent(t *testing.T) {
 	}
 }
 
+// An empty failures list is sent, as []: no instance exit counts as failed.
+func TestServiceApply_EmptyFailuresSent(t *testing.T) {
+	a := serviceApply(msg.ServiceApplyCmd{Service: domain.ServiceRef{TaskName: "web"}, Instances: 1, Failures: []string{}}).Data.(daemon.ServiceApply)
+	raw, _ := json.Marshal(a.Options)
+	if string(raw) != `{"failures":[]}` {
+		t.Fatalf("options = %s", raw)
+	}
+}
+
 func TestServiceControl_TargetsAndActions(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1", "c-2"}})
 	sender.answer = func(c sentCommand) (json.RawMessage, error) { return okResult(nil), nil }

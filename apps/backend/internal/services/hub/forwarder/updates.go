@@ -54,7 +54,7 @@ func (f *Forwarder) handleExecutionUpdate(frame wsserver.InboundFrame) error {
 		ev.Status = string(domain.ExecutionStatusRunning)
 	case daemon.ExecutionStatusFinished:
 		ev.Status = string(finishedStatus(up.Reason, up.IsFailure))
-		ev.TerminalReport = domain.TerminalReport{IsFailure: up.IsFailure}
+		ev.TerminalReport = domain.TerminalReport{IsFailure: up.IsFailure, Signal: up.Signal}
 		if r, ok := reasonEndReason[up.Reason]; ok {
 			ev.EndReason = string(r)
 		}

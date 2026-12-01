@@ -37,7 +37,7 @@ type ServiceApplyCmd struct {
 	GracefulStop      *int              `json:"gracefulStop,omitempty"`
 	LogMaxSize        *int64            `json:"logMaxSize,omitempty"`
 	LogOnFull         string            `json:"logOnFull,omitempty"`
-	Failures          []string          `json:"failures,omitempty"`
+	Failures          []string          `json:"failures,omitzero"` // as ExecutionDispatchCmd.Failures: [] must survive
 }
 
 // ServiceStatusEvent is Hub's live broadcast of a service's latest supervisor

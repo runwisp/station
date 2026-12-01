@@ -134,6 +134,8 @@ var ClearableFields = map[string]func(*domain.Task){
 	"backoffResetAfter": func(t *domain.Task) { t.BackoffResetAfter = nil },
 	"retentionRuns":     func(t *domain.Task) { t.RetentionRuns = nil },
 	"retentionInterval": func(t *domain.Task) { t.RetentionInterval = nil },
+	// Back to the default policy; failures: [] means nothing fails instead.
+	"failures": func(t *domain.Task) { t.Failures = nil },
 }
 
 // applyTaskPatch produces a new domain.Task with only the supplied fields

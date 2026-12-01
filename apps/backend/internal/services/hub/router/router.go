@@ -363,7 +363,8 @@ func buildOptions(cmd msg.ExecutionDispatchCmd) *daemon.RunOptions {
 	if onFull := daemon.LogOnFull(cmd.LogOnFull); slices.Contains(daemon.LogOnFullValues, onFull) {
 		o.LogOnFull = onFull
 	}
-	if o.Env == nil && len(o.Failures) == 0 && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" {
+	// Failures nil is the default policy, [] means nothing fails: only nil is unset.
+	if o.Env == nil && o.Failures == nil && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" {
 		return nil
 	}
 	return o

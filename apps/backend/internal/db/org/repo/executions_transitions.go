@@ -134,6 +134,7 @@ func (r *Repo) MarkExecutionTerminalIfActive(
 		IsFailure:       nullableBoolToInt64(report.IsFailure),
 		PeakMemoryBytes: report.PeakMemoryBytes,
 		CpuTimeMs:       report.CPUTimeMs,
+		Signal:          nullableIntToInt64(report.Signal),
 		UpdatedAt:       timeToEpochMS(updatedAt),
 		ID:              id,
 	})
@@ -184,6 +185,7 @@ func (r *Repo) CorrectLostExecution(
 		IsFailure:       nullableBoolToInt64(report.IsFailure),
 		PeakMemoryBytes: report.PeakMemoryBytes,
 		CpuTimeMs:       report.CPUTimeMs,
+		Signal:          nullableIntToInt64(report.Signal),
 		UpdatedAt:       timeToEpochMS(updatedAt),
 		ID:              id,
 	})
@@ -202,6 +204,7 @@ func (r *Repo) AttachExecutionLogArchive(ctx context.Context, id, logPath string
 		IsFailure:       nullableBoolToInt64(report.IsFailure),
 		PeakMemoryBytes: report.PeakMemoryBytes,
 		CpuTimeMs:       report.CPUTimeMs,
+		Signal:          nullableIntToInt64(report.Signal),
 		UpdatedAt:       timeToEpochMS(updatedAt),
 		ID:              id,
 	})

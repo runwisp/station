@@ -10,8 +10,9 @@ var defaultFailureReasons = []string{
 
 // FailsOn reports whether the task's `failures` list counts a run that ended
 // for the given daemon end reason (e.g. "timeout") as a failure. It resolves
-// only the reason tokens the way the daemon does: no list = the built-in
-// default, a bare list replaces it, a +/- list adjusts it. Exit-code and
+// only the reason tokens the way the daemon does: no list (nil) = the
+// built-in default, a bare list replaces it (an empty one: nothing fails), a
+// +/- list adjusts it. Exit-code and
 // output: tokens only refine `failed` runs, which the Station cannot evaluate,
 // so they are skipped.
 //
@@ -20,11 +21,12 @@ var defaultFailureReasons = []string{
 // if that ever matters.
 func (t Task) FailsOn(reason string) bool {
 	set := map[string]bool{}
-	first := ""
+	delta := false
 	if len(t.Failures) > 0 {
-		first = strings.TrimSpace(t.Failures[0])
+		first := strings.TrimSpace(t.Failures[0])
+		delta = first != "" && (first[0] == '+' || first[0] == '-')
 	}
-	if first == "" || first[0] == '+' || first[0] == '-' {
+	if t.Failures == nil || delta {
 		for _, r := range defaultFailureReasons {
 			set[r] = true
 		}

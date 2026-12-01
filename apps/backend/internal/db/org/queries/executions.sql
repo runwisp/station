@@ -150,7 +150,8 @@ WITH ended AS (
         peak_memory_bytes = $8,
         cpu_time_ms  = $9,
         ack_deadline = NULL,
-        updated_at   = $10
+        updated_at   = $10,
+        signal       = $13
     WHERE executions.org_id = $12 AND executions.id = $11 AND status IN ('pending', 'dispatched', 'running', 'stopping')
     RETURNING executions.org_id, executions.id, executions.log_path
 ), marked AS (
@@ -180,7 +181,8 @@ WITH corrected AS (
         is_failure   = $7,
         peak_memory_bytes = $8,
         cpu_time_ms  = $9,
-        updated_at   = $10
+        updated_at   = $10,
+        signal       = $13
     WHERE executions.org_id = $12 AND executions.id = $11
       AND ((status = 'crashed' AND end_reason = 'connection-lost')
         OR (status = 'stopped' AND end_reason = 'abandoned'))
@@ -212,6 +214,7 @@ SET status               = 'running',
     end_reason           = NULL,
     finished_at          = NULL,
     exit_code            = NULL,
+    signal               = NULL,
     is_failure           = NULL,
     runner_connection_id = sqlc.arg(runner_connection_id),
     updated_at           = sqlc.arg(updated_at)
@@ -238,7 +241,8 @@ WITH attached AS (
         is_failure = COALESCE(is_failure, $3),
         peak_memory_bytes = COALESCE(peak_memory_bytes, $4),
         cpu_time_ms = COALESCE(cpu_time_ms, $5),
-        updated_at = $6
+        updated_at = $6,
+        signal = COALESCE(signal, $9)
     WHERE executions.org_id = $8 AND executions.id = $7
       AND status IN ('ok', 'err', 'timeout', 'crashed', 'stopped', 'skip')
       AND (log_path IS NULL OR log_path LIKE '%/')

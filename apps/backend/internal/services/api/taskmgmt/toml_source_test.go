@@ -249,3 +249,26 @@ func TestTOMLValues(t *testing.T) {
 		t.Error("failures has no TOML value on the station and must not be listed")
 	}
 }
+
+// failures: [] (nothing fails) is a value of its own, not the default: on a
+// TOML task it pins an override the dispatch sends, and clear drops it again.
+func TestFailuresEmptyPinsAndClearResets(t *testing.T) {
+	svc, repo, _ := newService()
+	seedRunner(t, repo, "org-1", "runner-a")
+	synced := syncOne(t, svc, "org-1", "runner-a", "v1", SyncTaskInput{Name: "job"})
+	none := []string{}
+	got, err := svc.UpdateTask(context.Background(), "org-1", synced.ID, UpdateTaskInput{Failures: &none})
+	if err != nil {
+		t.Fatalf("UpdateTask: %v", err)
+	}
+	if !hasOverride(got.Task, overrideFailures) || got.Task.Failures == nil || got.Task.DaemonKnobs().Failures == nil {
+		t.Fatalf("after []: overrides %v failures %#v, want a pinned, sent []", got.Task.OverriddenFields, got.Task.Failures)
+	}
+	got, err = svc.UpdateTask(context.Background(), "org-1", synced.ID, UpdateTaskInput{Clear: []string{"failures"}})
+	if err != nil {
+		t.Fatalf("UpdateTask clear: %v", err)
+	}
+	if hasOverride(got.Task, overrideFailures) || got.Task.Failures != nil {
+		t.Fatalf("after clear: overrides %v failures %#v, want the default", got.Task.OverriddenFields, got.Task.Failures)
+	}
+}

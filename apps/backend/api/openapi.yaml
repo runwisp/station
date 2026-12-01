@@ -526,11 +526,13 @@ components:
             type: string
           type: object
         failures:
-          description: failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply
+          description: failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Omitted or null uses the built-in default; an empty list means no end counts as failed. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply
           items:
             type: string
           maxItems: 64
-          type: array
+          type:
+            - array
+            - "null"
         gracefulStop:
           description: SIGTERM→SIGKILL window in milliseconds
           format: int64
@@ -2648,6 +2650,10 @@ components:
         runnerOnline:
           description: "Pending-only: whether the runner currently has a live connection"
           type: boolean
+        signal:
+          description: the signal number that killed the run's process (exitCode is then absent)
+          format: int64
+          type: integer
         startedAt:
           format: date-time
           type: string
@@ -3397,10 +3403,12 @@ components:
           description: per-run env overlaid on the run's process env
           type: object
         failures:
-          description: failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply
+          description: failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). null uses the built-in default; an empty list means no end counts as failed. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply
           items:
             type: string
-          type: array
+          type:
+            - array
+            - "null"
         gracefulStop:
           description: SIGTERM→SIGKILL window in milliseconds
           format: int64
@@ -3664,6 +3672,9 @@ components:
           type: integer
         text:
           type: string
+        truncated:
+          description: Set when text was cut off at 4 KiB
+          type: boolean
         ts:
           description: Unix milliseconds; 0 if unavailable
           format: int64
@@ -4048,6 +4059,7 @@ components:
               - backoffResetAfter
               - retentionRuns
               - retentionInterval
+              - failures
             type: string
           type: array
         concurrencyBehavior:
@@ -4073,7 +4085,7 @@ components:
             type: string
           type: object
         failures:
-          description: failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply
+          description: "failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Omitted leaves it unchanged; an empty list means no end counts as failed; clear: [failures] resets it to the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply"
           items:
             type: string
           maxItems: 64

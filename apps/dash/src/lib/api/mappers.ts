@@ -150,6 +150,7 @@ export function toTaskRun(e: RunDTO): TaskRun {
         retryAttempt: e.retryAttempt ?? null,
         retryOfRunId: e.retryOfRunId ?? null,
         exitCode: e.exitCode ?? null,
+        signal: e.signal ?? null,
         isFailure: e.isFailure ?? null,
         peakMemoryBytes: e.peakMemoryBytes ?? null,
         cpuTimeMs: e.cpuTimeMs ?? null,
@@ -221,7 +222,7 @@ export function toTask(t: TaskDTO, pretty = false): Task {
         logMaxSize: t.logMaxSize ?? null,
         logOnFull: (t.logOnFull ?? undefined) as Task["logOnFull"],
         logStorage: t.logStorage as Task["logStorage"],
-        failures: t.failures ?? [],
+        failures: t.failures ?? null,
         catchUp: (t.catchUp ?? undefined) as Task["catchUp"],
         maxCatchUpRuns: t.maxCatchUpRuns ?? null,
         jitter: t.jitter ?? null,
@@ -310,6 +311,7 @@ export const CLEARABLE = [
     "backoffResetAfter",
     "retentionRuns",
     "retentionInterval",
+    "failures",
 ] as const satisfies readonly (keyof Task)[];
 
 // serializeTaskPayload builds the task body fields shared by create (POST) and
@@ -372,7 +374,8 @@ export function serializeTaskPayload(
         logMaxSize: task.logMaxSize ?? undefined,
         logOnFull: task.logOnFull ?? undefined,
         logStorage: task.logStorage ?? undefined,
-        failures: task.failures ?? [],
+        // null (default) is omitted here, and an edit resets it through CLEARABLE.
+        failures: task.failures ?? undefined,
         catchUp: task.catchUp ?? undefined,
         maxCatchUpRuns: task.maxCatchUpRuns ?? undefined,
         jitter: task.jitter ?? undefined,

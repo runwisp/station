@@ -73,7 +73,7 @@ type CreateTaskInput struct {
 		LogMaxSize          *int64                 `json:"logMaxSize,omitempty" minimum:"0" doc:"per-run log cap in bytes"`
 		LogOnFull           string                 `json:"logOnFull,omitempty" enum:"drop_new,drop_old,kill"`
 		LogStorage          string                 `json:"logStorage,omitempty" enum:"inherit,archive,stream,runner" doc:"where this task's run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand), or inherit (the org setting); omitted means inherit"`
-		Failures            []string               `json:"failures,omitempty" maxItems:"64" doc:"failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply"`
+		Failures            []string               `json:"failures,omitempty" maxItems:"64" nullable:"true" doc:"failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Omitted or null uses the built-in default; an empty list means no end counts as failed. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply"`
 		CatchUp             string                 `json:"catchUp,omitempty" enum:"latest,all,skip" doc:"missed-cron-tick policy"`
 		MaxCatchUpRuns      *int                   `json:"maxCatchUpRuns,omitempty" minimum:"1" doc:"cap on catch-up runs when catchUp=all"`
 		Jitter              *int                   `json:"jitter,omitempty" minimum:"0" doc:"cap on how far a scheduled fire may slip, in milliseconds, to spread tasks sharing a fire time"`
@@ -138,7 +138,7 @@ type UpdateTaskInput struct {
 		LogMaxSize          *int64                  `json:"logMaxSize,omitempty" minimum:"0" doc:"per-run log cap in bytes"`
 		LogOnFull           *string                 `json:"logOnFull,omitempty" enum:"drop_new,drop_old,kill"`
 		LogStorage          *string                 `json:"logStorage,omitempty" enum:"inherit,archive,stream,runner" doc:"where this task's run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand), or inherit (the org setting)"`
-		Failures            *[]string               `json:"failures,omitempty" maxItems:"64" doc:"failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Empty uses the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply"`
+		Failures            *[]string               `json:"failures,omitempty" maxItems:"64" doc:"failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Omitted leaves it unchanged; an empty list means no end counts as failed; clear: [failures] resets it to the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply"`
 		CatchUp             *string                 `json:"catchUp,omitempty" enum:"latest,all,skip" doc:"missed-cron-tick policy"`
 		MaxCatchUpRuns      *int                    `json:"maxCatchUpRuns,omitempty" minimum:"1" doc:"cap on catch-up runs when catchUp=all"`
 		Jitter              *int                    `json:"jitter,omitempty" minimum:"0" doc:"cap on how far a scheduled fire may slip, in milliseconds, to spread tasks sharing a fire time"`
@@ -157,7 +157,7 @@ type UpdateTaskInput struct {
 		RetentionInterval   *int64                  `json:"retentionInterval,omitempty" minimum:"1" doc:"retention age clamp in milliseconds"`
 		Schedules           *[]ScheduleInputDTO     `json:"schedules,omitempty"`
 		Triggers            *[]TriggerInputDTO      `json:"triggers,omitempty"`
-		Clear               []string                `json:"clear,omitempty" enum:"concurrencyLimit,maxQueueSize,retryDelay,retryBackoff,maxRetries,timeout,gracefulStop,logMaxSize,maxCatchUpRuns,jitter,instances,restartDelay,restartBackoff,backoffResetAfter,retentionRuns,retentionInterval" doc:"optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field"`
+		Clear               []string                `json:"clear,omitempty" enum:"concurrencyLimit,maxQueueSize,retryDelay,retryBackoff,maxRetries,timeout,gracefulStop,logMaxSize,maxCatchUpRuns,jitter,instances,restartDelay,restartBackoff,backoffResetAfter,retentionRuns,retentionInterval,failures" doc:"optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field"`
 	}
 }
 

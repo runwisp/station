@@ -56,7 +56,9 @@ type ExecutionDispatchCmd struct {
 	GracefulStop *int              `json:"gracefulStop,omitempty"`
 	LogMaxSize   *int64            `json:"logMaxSize,omitempty"`
 	LogOnFull    string            `json:"logOnFull,omitempty"`
-	Failures     []string          `json:"failures,omitempty"`
+	// nil = the default policy; empty = no end counts as failed. omitzero,
+	// not omitempty: omitempty would drop [] and turn it back into nil.
+	Failures []string `json:"failures,omitzero"`
 	// LogStorage is where the run's log ends up, resolved at dispatch; it
 	// tells the daemon what to upload.
 	LogStorage domain.LogStorage `json:"logStorage,omitempty"`

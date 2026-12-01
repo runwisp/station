@@ -279,6 +279,9 @@ type TerminalReport struct {
 	PeakMemoryBytes *int64 `json:"peakMemoryBytes,omitempty"`
 	// CPUTimeMs is user + system CPU time of the run's processes.
 	CPUTimeMs *int64 `json:"cpuTimeMs,omitempty"`
+	// Signal is the signal number that killed the run's process; ExitCode
+	// is then nil.
+	Signal *int `json:"signal,omitempty"`
 }
 
 // ExecutionListFilter carries the optional filters, dynamic sort, and

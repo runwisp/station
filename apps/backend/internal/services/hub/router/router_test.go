@@ -135,6 +135,31 @@ func TestDispatch_Command(t *testing.T) {
 	}
 }
 
+// failures: [] (nothing fails) survives the bus and reaches the daemon as [],
+// while nil (the default policy) sends no options at all.
+func TestDispatch_FailuresEmptyVersusDefault(t *testing.T) {
+	for _, tc := range []struct {
+		failures []string
+		want     string
+	}{
+		{nil, `null`},
+		{[]string{}, `{"failures":[]}`},
+	} {
+		sender := newFakeSender()
+		sender.addRunner("org-1", "rnr-1", "c-1")
+		r, _ := newRouterForTest(sender)
+		cmd := dispatchCmd()
+		cmd.GracefulStop, cmd.LogOnFull, cmd.Failures = nil, "", tc.failures
+		if err := r.dispatchBytes(encode(t, cmd)); err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(sender.only(t).cmd.Data.(daemon.ExecutionDispatch).Options)
+		if string(raw) != tc.want {
+			t.Errorf("failures %#v: options = %s, want %s", tc.failures, raw, tc.want)
+		}
+	}
+}
+
 func TestDispatch_ResultOutcomes(t *testing.T) {
 	sender := newFakeSender()
 	sender.addRunner("org-1", "rnr-1", "c-1")

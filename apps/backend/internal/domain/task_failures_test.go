@@ -10,6 +10,8 @@ func TestTaskFailsOn(t *testing.T) {
 	}{
 		{nil, "timeout", true},
 		{nil, "stopped", false},
+		{[]string{}, "timeout", false}, // empty, not nil: nothing fails
+		{[]string{}, "failed", false},
 		{[]string{"-timeout"}, "timeout", false},
 		{[]string{"-timeout"}, "failed", true},
 		{[]string{"+stopped"}, "stopped", true},

@@ -321,6 +321,7 @@ func toDomainExecution(row orgsqlc.Execution) (domain.Execution, error) {
 			IsFailure:       nullableInt64ToBool(row.IsFailure),
 			PeakMemoryBytes: row.PeakMemoryBytes,
 			CPUTimeMs:       row.CpuTimeMs,
+			Signal:          nullableInt64ToInt(row.Signal),
 		},
 		Script:                 rawStringToJSON(row.Script),
 		InputValues:            inputValues,

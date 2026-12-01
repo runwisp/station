@@ -338,8 +338,10 @@ type Task struct {
 	// Failures is the task's `failures` classification (runwisp.toml grammar:
 	// reason names, exit codes/ranges, output:<regex>, bare or +/- deltas),
 	// carried in the dispatch taskConfig. Station-created tasks only: a
-	// runner-synced task is classified by its runwisp.toml. Empty = the
-	// daemon's built-in default; deltas adjust that built-in default too. A
+	// runner-synced task is classified by its runwisp.toml. Nil = the
+	// daemon's built-in default; deltas adjust that built-in default too; a
+	// non-nil empty list means no end counts as failed (runwisp.toml
+	// `failures = []`), so keep the two apart when copying or encoding. A
 	// runner's [defaults] never reaches a Station task (no other knob inherits it
 	// either), so one task classifies runs the same on every runner.
 	Failures []string

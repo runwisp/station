@@ -45,3 +45,32 @@ func TestCorrectLostExecution(t *testing.T) {
 		t.Errorf("corrected row = %s/%v exit %v, want ok, no end reason, exit 0", e.Status, e.EndReason, e.ExitCode)
 	}
 }
+
+// A signal kill is stored and read back on every terminal path.
+func TestExecutionSignalPersisted(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	dbtest.InsertExecution(t, r.db, map[string]any{"id": "killed", "status": "running"})
+	dbtest.InsertExecution(t, r.db, map[string]any{"id": "lost", "status": "crashed", "end_reason": "connection-lost", "finished_at": int64(10)})
+	dbtest.InsertExecution(t, r.db, map[string]any{"id": "late", "status": "timeout", "end_reason": "timeout", "finished_at": int64(10)})
+	now := time.UnixMilli(1_000)
+	sig := domain.TerminalReport{Signal: new(9)}
+	if rows, err := r.MarkExecutionTerminalIfActive(ctx, "killed", domain.ExecutionStatusErr, &now, nil, nil, nil, nil, sig, now); err != nil || rows != 1 {
+		t.Fatalf("terminal: rows=%d err=%v", rows, err)
+	}
+	if rows, err := r.CorrectLostExecution(ctx, "lost", domain.ExecutionStatusErr, &now, nil, nil, nil, nil, sig, now); err != nil || rows != 1 {
+		t.Fatalf("correct: rows=%d err=%v", rows, err)
+	}
+	if rows, err := r.AttachExecutionLogArchive(ctx, "late", "org/late/run.log", 1, sig, now); err != nil || rows != 1 {
+		t.Fatalf("attach: rows=%d err=%v", rows, err)
+	}
+	for _, id := range []string{"killed", "lost", "late"} {
+		e, err := r.GetExecutionByID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.Signal == nil || *e.Signal != 9 || e.ExitCode != nil {
+			t.Errorf("%s: signal %v exit %v, want 9 and no exit code", id, e.Signal, e.ExitCode)
+		}
+	}
+}
