@@ -32,7 +32,7 @@
     import { formatRelativeTime } from "@runwisp/ui";
     import type { SelectOption } from "@runwisp/ui/components/Select.svelte";
     import type { TaskRow } from "./types.js";
-    import { getStatusDisplay } from "./status-display.js";
+    import { getStatusDisplay, MANUAL_TRIGGER_OFF } from "./status-display.js";
     import TaskScheduleCell from "./TaskScheduleCell.svelte";
     import TaskNameCell from "./TaskNameCell.svelte";
 
@@ -287,7 +287,11 @@
                       {
                           label: "Run now",
                           icon: Play,
-                          disabled: row.deletedAt != null || startingId != null,
+                          disabled:
+                              row.deletedAt != null ||
+                              startingId != null ||
+                              row.manualTrigger === false,
+                          title: row.manualTrigger === false ? MANUAL_TRIGGER_OFF : undefined,
                           onClick: () => handleRunNow(row),
                       },
                   ]),

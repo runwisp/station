@@ -250,6 +250,7 @@ type Task struct {
 	DeletedAt           *int64
 	TomlSnapshot        *string
 	ComposeService      *string
+	ManualTrigger       int64
 }
 
 type TaskTrigger struct {

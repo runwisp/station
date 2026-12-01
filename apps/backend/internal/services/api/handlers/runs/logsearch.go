@@ -165,7 +165,8 @@ func runTaskLogSearch(ctx context.Context, deps Deps, in *TaskLogSearchInput) (*
 		}
 		fromLine := int64(0)
 		if e.ID == cur.ExecID {
-			fromLine = cur.FromLine
+			// The cursor comes from the client; the protocol takes no negative.
+			fromLine = max(cur.FromLine, 0)
 		}
 		q := logsearch.Input{
 			OrgID:         in.OrgID,

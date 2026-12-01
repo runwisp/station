@@ -10,6 +10,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/pgdb"
 	"github.com/runwisp/station-backend/internal/platform/wire"
 )
 
@@ -128,15 +129,19 @@ func (s *Service) SubscribeRunnerSync(ctx context.Context, bus core.Replier, que
 
 // syncRefusalCode is the protocol error code a refused sync reaches the
 // daemon with. A malformed catalog is final (the daemon must not resend it
-// unchanged); anything else may pass on a retry.
+// unchanged). Only a transient failure is the retryable unavailable: the
+// daemon holds its run reports until the sync settles, so retrying one that
+// fails every time would stall them for good.
 func syncRefusalCode(err error) string {
 	switch {
 	case errors.Is(err, ErrInvalid):
 		return "invalid"
 	case errors.Is(err, ErrUnknownRunner):
 		return "not_found"
+	case pgdb.Transient(err):
+		return "unavailable"
 	}
-	return "unavailable"
+	return "internal"
 }
 
 // toSyncTaskInput maps one catalog task onto the sync input. The daemon's
@@ -161,6 +166,7 @@ func toSyncTaskInput(t msg.RunnerTask) SyncTaskInput {
 		ConcurrencyBehavior: domain.ConcurrencyBehavior(t.OnOverlap),
 		RestartPolicy:       mapRestartPolicy(t.RestartPolicy),
 		MaxRetries:          t.MaxRetries,
+		ManualTrigger:       t.ManualTrigger,
 		RetryDelay:          t.RetryDelay,
 		RetryBackoff:        mapRetryBackoff(t.RetryBackoff),
 		Jitter:              t.Jitter,

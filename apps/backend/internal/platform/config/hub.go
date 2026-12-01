@@ -48,8 +48,16 @@ func LoadHub() (HubConfig, error) {
 	if err := env.Parse(&cfg); err != nil {
 		return HubConfig{}, fmt.Errorf("config: load hub: %w", err)
 	}
+	if cfg.Hub.MaxFrameBytes < minMaxFrameBytes {
+		return HubConfig{}, fmt.Errorf("config: RUNWISP_HUB_MAX_FRAME_BYTES must be at least %d (the protocol minimum), got %d",
+			minMaxFrameBytes, cfg.Hub.MaxFrameBytes)
+	}
 	return cfg, nil
 }
+
+// minMaxFrameBytes is the least welcome.maxFrameBytes the protocol allows:
+// daemons size their log:lines frames to fit half of it.
+const minMaxFrameBytes = 1 << 20
 
 // RegistryTTL is the live connection record's TTL: ConnectionTTL, raised to
 // twice HeartbeatTimeout so a daemon pinging on schedule never outlives its

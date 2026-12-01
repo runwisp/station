@@ -15,7 +15,8 @@
 // re-targets it at a live connection. A command that names none goes to the
 // runner's newest connection. When the runner isn't connected, an unnamed
 // dispatch and every stop NAK so the queue redelivers (the runner may be
-// mid-reconnect, and a daemon keeps its runs across one); a stop whose daemon
+// mid-reconnect, and a daemon keeps its runs across one); so does a stop
+// whose install (fingerprint) has no live connection. A stop whose daemon
 // never comes back is ended by the stop deadline. Both also NAK when the
 // connection's send buffer is full.
 //
@@ -195,16 +196,17 @@ func (r *Router) dispatchResult(cmd msg.ExecutionDispatchCmd, connID string, err
 	}
 }
 
-// stopResult publishes a daemon's refusal of a stop. not_found is final (the
-// daemon has no such run, so it is gone); anything else is only recorded and
-// the stop deadline reconciles the row.
-func (r *Router) stopResult(cmd msg.ExecutionStopCmd, connID string, err error) {
+// stopResult publishes a daemon's refusal of a stop. not_found from the
+// install that ran it is final (it has no such run, so it is gone); anything
+// else, or a guessed connection's not_found, is only recorded and the stop
+// deadline reconciles the row.
+func (r *Router) stopResult(cmd msg.ExecutionStopCmd, connID string, owner bool, err error) {
 	refusal, ok := errors.AsType[*daemon.ErrorInfo](err)
 	if !ok {
 		return
 	}
 	r.diagnose(cmd.OrgID, cmd.RunnerID, connID, cmd.ExecutionID, string(refusal.Code), refusal.Message,
-		refusal.Code == daemon.ErrorCodeNotFound)
+		owner && refusal.Code == daemon.ErrorCodeNotFound)
 }
 
 // maxDiagnosticBytes caps a daemon's refusal code and message: they land in
@@ -272,8 +274,15 @@ func (r *Router) stopBytes(data []byte) error {
 			"orgId", cmd.OrgID, "runnerId", cmd.RunnerID, "executionId", cmd.ExecutionID)
 		return fmt.Errorf("router: runner %s/%s not connected", cmd.OrgID, cmd.RunnerID)
 	}
-	connID, ok := stopTarget(cmd, conns)
-	if !ok {
+	connID, owner := r.stopTarget(cmd, conns)
+	if connID == "" && cmd.Fingerprint != "" {
+		// The install that ran it may be reconnecting; another install would
+		// only answer not_found.
+		r.logger.Info("router: stop deferred (install not connected)",
+			"orgId", cmd.OrgID, "runnerId", cmd.RunnerID, "executionId", cmd.ExecutionID)
+		return fmt.Errorf("router: install of %s/%s not connected", cmd.OrgID, cmd.RunnerID)
+	}
+	if connID == "" {
 		r.logger.Info("router: stop drop (connection gone)",
 			"orgId", cmd.OrgID, "runnerId", cmd.RunnerID, "connId", cmd.ConnectionID,
 			"executionId", cmd.ExecutionID)
@@ -283,7 +292,7 @@ func (r *Router) stopBytes(data []byte) error {
 	if _, err := r.sender.Command(connID, wsserver.Command{
 		Type:     daemon.TypeExecutionStop,
 		Data:     daemon.ExecutionStop{ExecutionID: cmd.ExecutionID},
-		OnResult: func(_ json.RawMessage, err error) { r.stopResult(cmd, connID, err) },
+		OnResult: func(_ json.RawMessage, err error) { r.stopResult(cmd, connID, owner, err) },
 	}); err != nil {
 		r.logger.Warn("router: stop send failed",
 			"connId", connID, "executionId", cmd.ExecutionID, "err", err)
@@ -298,19 +307,21 @@ func (r *Router) stopBytes(data []byte) error {
 }
 
 // stopTarget picks the connection a stop goes to among the runner's live
-// connections (newest first): the one the command names, or the newest when it
-// names none. A named connection that is gone still gets the stop through the
-// runner's only connection, if it has exactly one: a daemon keeps its runs
-// across a reconnect, so a lone connection is almost always the same daemon
-// and dropping the stop would leave the run going. With several, a guess could
-// reach a daemon that never had the execution, so the stop is dropped and the
-// stop deadline reconciles the row.
-func stopTarget(cmd msg.ExecutionStopCmd, conns []string) (string, bool) {
+// connections (newest first), and whether it is the install that ran the
+// execution (owner), whose not_found is final. That is the connection the
+// command names, else the newest one of its install (a daemon keeps its runs
+// across a reconnect), else none while that install is away. With no install
+// known it guesses: the newest connection when none is named, or the
+// runner's only one; with several, a guess could reach a daemon that never had
+// the execution, so it gives up ("") and the stop deadline reconciles the row.
+func (r *Router) stopTarget(cmd msg.ExecutionStopCmd, conns []string) (connID string, owner bool) {
 	switch {
 	case cmd.ConnectionID != "" && slices.Contains(conns, cmd.ConnectionID):
 		return cmd.ConnectionID, true
+	case cmd.Fingerprint != "":
+		return r.sender.FingerprintConn(cmd.OrgID, cmd.RunnerID, cmd.Fingerprint)
 	case cmd.ConnectionID == "" && len(conns) > 0, len(conns) == 1:
-		return conns[0], true
+		return conns[0], false
 	default:
 		return "", false
 	}

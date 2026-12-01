@@ -254,6 +254,8 @@ func canStart(task domain.Task) error {
 		return ErrCannotDispatchService
 	case task.Trashed():
 		return ErrTaskOutOfSync
+	case task.NoManualTrigger:
+		return core.ErrManualTriggerOff
 	}
 	return nil
 }

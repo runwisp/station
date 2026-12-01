@@ -2786,7 +2786,7 @@ export interface components {
             /** @enum {string} */
             stream: "stdout" | "stderr" | "system";
             text: string;
-            /** @description Set on a search hit whose text was cut off at 4 KiB */
+            /** @description The text was cut off: a search hit's at 4 KiB, a live line's to fit the runner's message size */
             truncated?: boolean;
             /**
              * Format: int64
@@ -3721,6 +3721,8 @@ export interface components {
              * @enum {string}
              */
             logStorage: "inherit" | "archive" | "stream" | "runner";
+            /** @description false when runwisp.toml sets manual_trigger = false: Station can't start runs of it or control the service */
+            manualTrigger: boolean;
             /**
              * Format: int64
              * @description cap on catch-up runs when catchUp=all
@@ -3820,6 +3822,8 @@ export interface components {
             lastRunId?: string;
             /** @description status of the task's newest run */
             lastRunStatus?: string;
+            /** @description false when runwisp.toml sets manual_trigger = false: Station can't start runs of it or control the service */
+            manualTrigger: boolean;
             name: string;
             /**
              * Format: date-time

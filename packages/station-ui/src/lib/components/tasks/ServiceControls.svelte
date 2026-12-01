@@ -25,6 +25,8 @@
         serviceName?: string;
         /** Set when Start and Restart can't apply, e.g. a disabled service. */
         disabledReason?: string;
+        /** Set when no action can apply, Stop included. */
+        lockedReason?: string;
         /** The action in flight, until the snapshot shows it landed. */
         inFlight?: ServiceControlAction | null;
         /** "Stop service" rather than "Stop", where the page is about a run. */
@@ -40,6 +42,7 @@
         onRefresh,
         serviceName,
         disabledReason,
+        lockedReason,
         inFlight = $bindable(null),
         noun,
         size = "md",
@@ -140,14 +143,15 @@
 
 {#each actions as action (action)}
     {@const b = BUTTONS[action]}
-    {@const blocked = action !== "stop" && !!disabledReason}
+    {@const reason = lockedReason ?? (action !== "stop" ? disabledReason : undefined)}
+    {@const blocked = !!reason}
     <Button
         variant={b.variant}
         {size}
         onclick={() => (action === "start" ? control("start") : ask(action))}
         loading={inFlight === action}
         disabled={!!inFlight || blocked}
-        title={blocked ? disabledReason : undefined}
+        title={reason}
     >
         {#snippet icon()}
             <b.icon size={size === "sm" ? 14 : 16} strokeWidth={2} />

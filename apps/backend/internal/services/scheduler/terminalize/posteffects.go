@@ -88,7 +88,7 @@ func (t *Terminalizer) RunPostEffects(ctx context.Context, deps PostEffectsDeps,
 	}
 }
 
-// maybeRetry inserts a retry child when the task's restart policy calls for
+// maybeRetry inserts a retry child when the task's retry settings call for
 // one at this attempt, and reports whether it inserted one. Best-effort: an
 // insert failure is logged, never propagated: a missed retry must not fail
 // (or roll back) the already committed terminal transition; it counts as no
@@ -98,7 +98,14 @@ func (t *Terminalizer) maybeRetry(ctx context.Context, deps PostEffectsDeps, par
 	if task.MaxRetries != nil {
 		maxRetries = *task.MaxRetries
 	}
-	if !retry.ShouldRetry(task.RestartPolicy, term.Status, retry.Failed(task, term.Status, term.EndReason, term.Report.IsFailure), parent.RetryAttempt, maxRetries) {
+	// A runner's restartPolicy is for its services: its plain tasks retry
+	// failed runs up to maxRetries. A Station task's policy, or an
+	// operator's override of it, stands.
+	policy := task.RestartPolicy
+	if task.Sync != nil && !task.Kind.IsService() && !task.HasOverride(domain.OverrideRestartPolicy) {
+		policy = domain.RestartOnFailure
+	}
+	if !retry.ShouldRetry(policy, term.Status, retry.Failed(task, term.Status, term.EndReason, term.Report.IsFailure), parent.RetryAttempt, maxRetries) {
 		return false
 	}
 	// A task dropped from its runner's config, or a runner disabled, while this

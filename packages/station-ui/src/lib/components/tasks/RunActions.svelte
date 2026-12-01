@@ -3,7 +3,7 @@
     import { Button, Dropdown } from "@runwisp/ui";
     import ServiceControls from "./ServiceControls.svelte";
     import type { RunStory } from "./run-story.js";
-    import { serviceActions } from "./status-display.js";
+    import { MANUAL_TRIGGER_OFF, serviceActions } from "./status-display.js";
     import type { ServiceControlAction, ServiceDesiredState, ServiceStatus } from "./types.js";
 
     // A run page's header buttons: the service's controls on an instance run,
@@ -26,6 +26,7 @@
             status: ServiceStatus | null;
             desiredState?: ServiceDesiredState;
             enabled: boolean;
+            manualTrigger?: boolean;
             onControl?: (action: ServiceControlAction) => Promise<boolean>;
             allowed?: ServiceControlAction[];
             onRefresh?: () => void;
@@ -65,6 +66,7 @@
         noun="service"
         size="sm"
         disabledReason={service.enabled ? undefined : "Enable the service to start it"}
+        lockedReason={service.manualTrigger === false ? MANUAL_TRIGGER_OFF : undefined}
     />
 {/if}
 <!-- A waiting run's panel offers Cancel itself. -->

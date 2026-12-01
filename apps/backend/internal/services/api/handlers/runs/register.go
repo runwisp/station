@@ -295,6 +295,7 @@ func registerLogRange(api huma.API, deps Deps) {
 				Stream:    ln.Stream,
 				Text:      ln.Text,
 				Continued: ln.Continued,
+				Truncated: ln.Truncated,
 			})
 		}
 		out.Body.Final = page.Final
@@ -321,6 +322,8 @@ func mapErr(err error) error {
 		return huma.Error409Conflict("This runner is disabled. Enable it to run tasks.")
 	case errors.Is(err, dispatchmgmt.ErrCannotDispatchService):
 		return huma.Error409Conflict("This is a service, not a one-off task. Start, stop or restart it from the Service tab instead.")
+	case errors.Is(err, core.ErrManualTriggerOff):
+		return huma.Error409Conflict("manual_trigger is off in this task's runwisp.toml, so it only runs on its own schedule.")
 	case errors.Is(err, dispatchmgmt.ErrInvalidInputValues):
 		return huma.Error400BadRequest(err.Error())
 	case errors.Is(err, core.ErrRunnerOffline):

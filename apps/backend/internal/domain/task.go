@@ -398,6 +398,11 @@ type Task struct {
 	// authored in Station.
 	Sync    *string
 	Enabled bool
+	// NoManualTrigger is set for a runner task whose runwisp.toml has
+	// manual_trigger = false: its daemon refuses runs and service control
+	// the station starts, so it only runs on its own schedule or restart
+	// policy. The zero value (Station tasks too) allows them.
+	NoManualTrigger bool
 	// DeletedAt is when a TOML task dropped out of its runner's runwisp.toml:
 	// trashed, hidden from the task list, never fired or dispatched, revived
 	// if the TOML declares it again, purged after the trash grace.
@@ -415,16 +420,17 @@ type Task struct {
 // Trashed reports whether the task dropped out of its runner's runwisp.toml.
 func (t Task) Trashed() bool { return t.DeletedAt != nil }
 
-// Override keys (OverriddenFields) that dispatch reads; taskmgmt declares the
-// rest of the set.
+// Override keys (OverriddenFields) that dispatch and retries read; taskmgmt
+// declares the rest of the set.
 const (
-	OverrideScript       = "script"
-	OverrideTimeout      = "timeout"
-	OverrideEnv          = "env"
-	OverrideGracefulStop = "gracefulStop"
-	OverrideLogMaxSize   = "logMaxSize"
-	OverrideLogOnFull    = "logOnFull"
-	OverrideFailures     = "failures"
+	OverrideScript        = "script"
+	OverrideTimeout       = "timeout"
+	OverrideEnv           = "env"
+	OverrideGracefulStop  = "gracefulStop"
+	OverrideLogMaxSize    = "logMaxSize"
+	OverrideLogOnFull     = "logOnFull"
+	OverrideFailures      = "failures"
+	OverrideRestartPolicy = "restartPolicy"
 )
 
 // HasOverride reports whether key is in the task's override set.

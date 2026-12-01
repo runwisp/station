@@ -384,7 +384,7 @@ type LogLineDTO struct {
 	Stream    string `json:"stream" enum:"stdout,stderr,system"`
 	Text      string `json:"text"`
 	Continued bool   `json:"continued,omitempty" doc:"True if this segment continues an oversized split line"`
-	Truncated bool   `json:"truncated,omitempty" doc:"Set on a search hit whose text was cut off at 4 KiB"`
+	Truncated bool   `json:"truncated,omitempty" doc:"The text was cut off: a search hit's at 4 KiB, a live line's to fit the runner's message size"`
 }
 
 // LogRangeOutput is one page of lines. Final is only true when the page

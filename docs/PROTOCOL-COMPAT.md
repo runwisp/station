@@ -19,8 +19,10 @@ generated from the spec; never hand-edit them.
   v2 would be offered next to v1, never instead of it. There is no version
   field in messages.
 - **Everything else is a feature.** The daemon lists its features in `hello`
-  (`exec.shell`, `exec.container`, `agent.restart`, ...), each with
-  `{available, reason}`, and updates them with `agent:update`. A feature names
+  as a map from name (`exec.shell`, `exec.container`, `agent.restart`, ...)
+  to `{state, reason}`, and updates them with `agent:update`. `state` is
+  `available`, `disabled` or `unavailable`; anything but `available` means
+  the feature can't be used now. A feature names
   a capability (messages and fields), not a message type.
 - **Every command gets exactly one `result`**, or a stream that ends in one.
   That includes commands the receiver doesn't know: they get
@@ -43,12 +45,14 @@ generated from the spec; never hand-edit them.
 3. **Never remove, rename, retype or repurpose a field, a feature or an error
    code.** Deprecate by no longer sending it; keep accepting it. Mark it
    deprecated in the AsyncAPI spec and say so in the changelog.
-4. **Enums are open unless documented as closed.** The closed ones are
-   `status`, `isFailure`, `retry` and `retryable`; they never grow.
-   An unknown value of an open enum falls back to the closed field next to
-   it: an unknown `reason` on a finished `execution:update` maps by
-   `isFailure` (`forwarder.finishedStatus`), and an unknown error `code` is
-   handled by its `retryable`.
+4. **Enums are open unless the spec marks them CLOSED.** The only closed one
+   is an execution's `status` (`accepted`, `running`, `finished`); it never
+   grows. An unknown value of an open enum is handled as the spec describes
+   it: by the field next to it (an unknown `reason` on a finished
+   `execution:update` maps by `isFailure` (`forwarder.finishedStatus`), an
+   unknown error `code` by its `retryable`, an unknown goodbye `code` by its
+   `retry`), as a named fallback value, or by refusing the command as
+   `unsupported`.
 5. **Station drops support for a daemon version only with a new subprotocol
    major.**
 
@@ -74,15 +78,23 @@ and writes.
   way. Updates are applied idempotently, so a resend after a reconnect is
   harmless.
 - A connection stops reading while 1024 of its updates (or 4096 of its
-  org's) wait to be applied. If nothing applies for 5 minutes, Station
-  closes it (`apply-stalled`) and the daemon resends after reconnecting.
+  org's) wait to be applied, and sends an unprompted `pong` every heartbeat
+  interval meanwhile so the daemon doesn't time it out. If nothing applies
+  for 5 minutes, Station closes it (`apply-stalled`) and the daemon resends
+  after reconnecting.
 - Station sets the session's pace in `welcome`: heartbeat interval and
   timeout, stats interval and the frame size limit
   (`RUNWISP_HUB_HEARTBEAT_INTERVAL`, `RUNWISP_HUB_HEARTBEAT_TIMEOUT`,
   `RUNWISP_HUB_STATS_INTERVAL`, `RUNWISP_HUB_MAX_FRAME_BYTES`), so they can be
   tuned without touching daemons.
-- After `welcome` the daemon resends its unacked updates, its services'
-  status, and its task catalog when `welcome.tasksSync` is not `none`.
+- After `welcome` the daemon sends `agent:update` if its features changed
+  since `hello`, then `tasks:sync` when Station lacks its catalog
+  (`welcome.tasksSync` is not `none`). Its unacked execution updates and its
+  services' status wait until that sync settles (succeeds, or fails with a
+  non-retryable error), so Station knows every task before it hears of
+  their runs; pending archive uploads follow. A sync refusal is retryable
+  (`unavailable`, `busy`) only when a retry may pass, or the wait would
+  stall the daemon's run reports.
 
 ## Where this lives in code
 

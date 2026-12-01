@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
@@ -360,5 +361,40 @@ func TestSyncRunnerTasksBoundsStorage(t *testing.T) {
 	// Re-sending what the runner already has still works.
 	if _, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", SyncRunnerTasksInput{SyncID: "1", Tasks: batch(1, half)}); err != nil {
 		t.Fatalf("unchanged catalog: %v", err)
+	}
+}
+
+// manual_trigger = false is stored from the sync and locks the service:
+// Station refuses to control it, since its daemon would. A later sync that
+// drops the flag unlocks it.
+func TestSyncRunnerTasksManualTrigger(t *testing.T) {
+	svc, repo, _ := newService()
+	seedRunner(t, repo, "org-1", "runner-a")
+	ctx := context.Background()
+	sync := func(id string, manual *bool) domain.Task {
+		t.Helper()
+		if _, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", SyncRunnerTasksInput{
+			SyncID: id,
+			Tasks:  []SyncTaskInput{{Name: "web", Kind: domain.KindService, ManualTrigger: manual}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		store, _, _ := repo.Open(ctx, "org-1")
+		got, err := store.(*fakeRepo).GetTaskByRunnerName(ctx, "runner-a", "web")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	off := false
+	task := sync("v1", &off)
+	if !task.NoManualTrigger {
+		t.Fatal("manualTrigger false not stored")
+	}
+	if _, err := svc.ControlService(ctx, "org-1", task.ID, "start"); !errors.Is(err, core.ErrManualTriggerOff) {
+		t.Fatalf("ControlService err = %v, want ErrManualTriggerOff", err)
+	}
+	if task = sync("v2", nil); task.NoManualTrigger {
+		t.Fatal("absent manualTrigger kept the task locked")
 	}
 }

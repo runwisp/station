@@ -92,7 +92,9 @@ const maxUnappliedPerOrg = 4096
 // updates waiting to be applied. The daemon's pings sit unread meanwhile, so
 // each wait refreshes lastReceivedMs: the silence is the station's own doing,
 // and the watchdog must not close (and so make every daemon of a backed-up
-// org reconnect and resend its whole backlog) a connection for it.
+// org reconnect and resend its whole backlog) a connection for it. For the
+// same reason it sends an unprompted pong every heartbeat interval, or the
+// daemon's own heartbeat timeout drops the connection.
 //
 // It reports false once maxApplyStall passes with nothing applied: done
 // reports went missing (a lost one keeps conn's oldest update waiting for
@@ -100,6 +102,7 @@ const maxUnappliedPerOrg = 4096
 // watchdog leaves it open while it waits.
 func (s *Server) awaitApplied(ctx context.Context, conn *WSConn) bool {
 	stalledSince, least := s.clock.Now(), -1
+	lastPong := stalledSince
 	for {
 		held, org := conn.acks.pending(), s.orgUnapplied(conn.OrgID)
 		if held < maxUnapplied && org < maxUnappliedPerOrg {
@@ -112,6 +115,13 @@ func (s *Server) awaitApplied(ctx context.Context, conn *WSConn) bool {
 			return false
 		}
 		conn.lastReceivedMs.Store(now.UnixMilli())
+		if now.Sub(lastPong) >= s.session.HeartbeatInterval {
+			lastPong = now
+			select {
+			case conn.send <- pongFrame:
+			default:
+			}
+		}
 		t := s.clock.NewTimer(50 * time.Millisecond)
 		select {
 		case <-ctx.Done():

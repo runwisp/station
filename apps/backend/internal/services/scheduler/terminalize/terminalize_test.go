@@ -322,3 +322,29 @@ func TestRunPostEffects_RetryInheritsParentRunAndChain(t *testing.T) {
 		t.Fatalf("retry at the hop limit expanded triggers: %d rows inserted", len(repo.inserted))
 	}
 }
+
+// A runner's plain task retries failed runs from maxRetries alone (its
+// restartPolicy is for services); a Station task's policy, or an operator's
+// override of it, still decides.
+func TestRunPostEffects_RunnerTaskRetriesFromMaxRetries(t *testing.T) {
+	maxRetries, sync := 1, "sync-1"
+	for _, tc := range []struct {
+		name  string
+		task  domain.Task
+		retry bool
+	}{
+		{"runner task", domain.Task{Sync: &sync, RestartPolicy: domain.RestartNever}, true},
+		{"runner task, policy overridden", domain.Task{Sync: &sync, RestartPolicy: domain.RestartNever, OverriddenFields: []string{domain.OverrideRestartPolicy}}, false},
+		{"station task", domain.Task{RestartPolicy: domain.RestartNever}, false},
+	} {
+		task := tc.task
+		task.ID, task.RunnerID, task.Enabled, task.MaxRetries = "t1", "r1", true, &maxRetries
+		repo := &chainRepo{execs: map[string]domain.Execution{"e0": {ID: "e0", TaskID: "t1"}}, task: task}
+		term := newTerminalizer(memstate.NewConcurrencyChecker(nil), &fakePublisher{}, nil)
+		deps := PostEffectsDeps{Tasks: repo, Triggers: repo, Execs: repo, Inserter: repo}
+		term.RunPostEffects(context.Background(), deps, "org1", repo.execs["e0"], task, Terminal{Status: domain.ExecutionStatusErr})
+		if got := len(repo.inserted) == 1; got != tc.retry {
+			t.Errorf("%s: retried = %v, want %v", tc.name, got, tc.retry)
+		}
+	}
+}

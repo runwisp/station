@@ -51,19 +51,22 @@ type RunnerTask struct {
 	Group string `json:"group,omitempty"`
 	// ComposeService is the compose service the daemon imported the task
 	// from, when it came from a [compose.<alias>] block.
-	ComposeService string               `json:"composeService,omitempty"`
-	Description    string               `json:"description,omitempty"`
-	Enabled        bool                 `json:"enabled"`
-	Script         json.RawMessage      `json:"script"`
-	Timeout        *int                 `json:"timeout,omitempty"`
-	Env            map[string]string    `json:"env,omitempty"`
-	GracefulStop   *int                 `json:"gracefulStop,omitempty"`
-	LogMaxSize     *int64               `json:"logMaxSize,omitempty"`
-	LogOnFull      string               `json:"logOnFull,omitempty"`
-	MaxConcurrent  *int                 `json:"maxConcurrent,omitempty"`
-	OnOverlap      string               `json:"onOverlap,omitempty"`
-	RestartPolicy  string               `json:"restartPolicy,omitempty"`
-	MaxRetries     *int                 `json:"maxRetries,omitempty"`
+	ComposeService string            `json:"composeService,omitempty"`
+	Description    string            `json:"description,omitempty"`
+	Enabled        bool              `json:"enabled"`
+	Script         json.RawMessage   `json:"script"`
+	Timeout        *int              `json:"timeout,omitempty"`
+	Env            map[string]string `json:"env,omitempty"`
+	GracefulStop   *int              `json:"gracefulStop,omitempty"`
+	LogMaxSize     *int64            `json:"logMaxSize,omitempty"`
+	LogOnFull      string            `json:"logOnFull,omitempty"`
+	MaxConcurrent  *int              `json:"maxConcurrent,omitempty"`
+	OnOverlap      string            `json:"onOverlap,omitempty"`
+	RestartPolicy  string            `json:"restartPolicy,omitempty"`
+	MaxRetries     *int              `json:"maxRetries,omitempty"`
+	// ManualTrigger false: the daemon refuses station-started runs and
+	// service control for the task. nil = true.
+	ManualTrigger  *bool                `json:"manualTrigger,omitempty"`
 	RetryDelay     *int                 `json:"retryDelay,omitempty"`
 	RetryBackoff   string               `json:"retryBackoff,omitempty"`
 	Schedules      []RunnerTaskSchedule `json:"schedules,omitempty"`

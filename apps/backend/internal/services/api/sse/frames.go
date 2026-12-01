@@ -25,6 +25,7 @@ type sseLine struct {
 	Stream    string `json:"stream"`
 	Text      string `json:"text"`
 	Continued bool   `json:"continued,omitempty"`
+	Truncated bool   `json:"truncated,omitempty"`
 }
 
 // statusFrame is the JSON payload of a named `event: status` SSE frame. It
@@ -59,7 +60,7 @@ func writeStatus(w http.ResponseWriter, flusher http.Flusher, executionID, state
 func toSSELines(lines []msg.LogLine) []sseLine {
 	out := make([]sseLine, len(lines))
 	for i, l := range lines {
-		out[i] = sseLine{N: l.N, Ts: l.Ts, Stream: l.Stream, Text: l.Text, Continued: l.Continued}
+		out[i] = sseLine{N: l.N, Ts: l.Ts, Stream: l.Stream, Text: l.Text, Continued: l.Continued, Truncated: l.Truncated}
 	}
 	return out
 }

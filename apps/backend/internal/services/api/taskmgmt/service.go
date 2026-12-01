@@ -128,6 +128,8 @@ type Service struct {
 	logger   *slog.Logger
 	audit    core.AuditRecorder // nil: changes are not audited (see SetAudit)
 	archives logobject.ArchiveDeleter
+	// defaultLogStorage is the deployment default log storage mode.
+	defaultLogStorage domain.LogStorage
 }
 
 // New constructs a Service.

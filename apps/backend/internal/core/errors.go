@@ -24,6 +24,11 @@ var ErrOrgDeleted = errors.New("core: organization deleted")
 // or search over its local log) found none of its daemons connected.
 var ErrRunnerOffline = errors.New("core: runner offline")
 
+// ErrManualTriggerOff refuses a run or service control Station would start
+// for a task whose runwisp.toml sets manual_trigger = false: its daemon
+// refuses them (domain.Task.NoManualTrigger).
+var ErrManualTriggerOff = errors.New("core: manual_trigger is off for this task")
+
 // ErrRunDaemonOffline: the runner is connected, but not through the daemon
 // that ran the run, which is the one holding its local log.
 var ErrRunDaemonOffline = errors.New("core: the daemon that ran this run is offline")

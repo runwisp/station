@@ -28,11 +28,10 @@ const (
 	TypeCancel  = "cancel"
 
 	// agent
-	TypeAgentUpdate      = "agent:update"
-	TypeAgentStats       = "agent:stats"
-	TypeAgentRestart     = "agent:restart"
-	TypeAgentUpgrade     = "agent:upgrade"
-	TypeAgentCredentials = "agent:credentials"
+	TypeAgentUpdate  = "agent:update"
+	TypeAgentStats   = "agent:stats"
+	TypeAgentRestart = "agent:restart"
+	TypeAgentUpgrade = "agent:upgrade"
 
 	// tasks
 	TypeTasksSync = "tasks:sync"

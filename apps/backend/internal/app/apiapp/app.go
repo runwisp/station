@@ -204,6 +204,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	archives := logobject.Archives{Deleter: in.Storage.Deleter, Lister: in.Storage.Store, Logger: logger}
 	runnerService.SetArchives(archives)
 	taskService.SetArchives(archives)
+	taskService.SetDefaultLogStorage(cfg.LogStorage.Default)
 	notifyService.SetAudit(audit)
 	notifyService.SetAllowPrivate(cfg.Notify.AllowPrivate)
 	notifyService.SetTestLimiter(rateLimiter)

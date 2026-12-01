@@ -8,6 +8,9 @@ import type {
     ServiceStatus,
 } from "./types.js";
 
+/** Why Station can't start runs of a task or control its service. */
+export const MANUAL_TRIGGER_OFF = "manual_trigger is off in runwisp.toml";
+
 export interface StatusDisplay {
     label: string;
     statusVariant:

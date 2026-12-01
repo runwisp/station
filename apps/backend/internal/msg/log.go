@@ -9,7 +9,8 @@ type LogLine struct {
 	// Continued: this segment continues the previous line, which the daemon
 	// split at its maximum line size.
 	Continued bool `json:"continued,omitempty"`
-	// Truncated: a search hit whose text was cut off at 4 KiB.
+	// Truncated: the text was cut off: a search hit's at 4 KiB, a live line's
+	// to fit the daemon's frame.
 	Truncated bool `json:"truncated,omitempty"`
 }
 
@@ -50,9 +51,9 @@ type LogUploadTarget struct {
 	Key     string            `json:"key"`
 }
 
-// LogUploadReply carries the targets; fewer chunk targets than asked for
-// (none at all, once the per-execution cap is reached) tell the daemon to stop
-// streaming. Code (a daemon protocol error code) and Error are set when the
+// LogUploadReply carries the targets. Fewer chunk targets than asked for
+// is fine (the daemon asks again once they run out); none at all, once the
+// per-execution cap is reached, tells it to stop streaming. Code (a daemon protocol error code) and Error are set when the
 // request was refused.
 type LogUploadReply struct {
 	Targets []LogUploadTarget `json:"targets"`

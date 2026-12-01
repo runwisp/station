@@ -50,6 +50,9 @@ func (t *Terminalizer) RequestStop(ctx context.Context, repo StopRepo, orgID str
 	if exec.RunnerConnectionID != nil {
 		cmd.ConnectionID = *exec.RunnerConnectionID
 	}
+	if exec.RunnerConnectionFingerprint != nil {
+		cmd.Fingerprint = *exec.RunnerConnectionFingerprint
+	}
 	if t.stops == nil {
 		t.logger.Warn("terminalize: no stop publisher; stop deadline will reconcile",
 			"orgId", orgID, "executionId", exec.ID)
@@ -77,6 +80,9 @@ func (t *Terminalizer) ResendStop(ctx context.Context, repo EventRepo, orgID str
 		ExecutionID:  exec.ID,
 		ConnectionID: connectionID,
 		Reason:       string(domain.EndReasonManualStop),
+	}
+	if exec.RunnerConnectionFingerprint != nil {
+		cmd.Fingerprint = *exec.RunnerConnectionFingerprint
 	}
 	if err := t.stops.Publish(ctx, msg.TopicExecutionStop, cmd); err != nil {
 		t.logger.Warn("terminalize: resend stop", "orgId", orgID, "executionId", exec.ID, "err", err)

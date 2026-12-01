@@ -8,6 +8,8 @@ import type { LogFindResult, RunEvent, TaskRun } from "@runwisp/station-ui";
 export interface RunTaskInfo {
     kind?: string;
     enabled: boolean;
+    /** false: runwisp.toml's manual_trigger is off. */
+    manualTrigger?: boolean;
     desiredState?: "running" | "stopped";
     trashed: boolean;
     timeoutMs: number | null;
@@ -18,6 +20,7 @@ export interface RunTaskInfo {
 export function toRunTaskInfo(t: {
     kind?: string;
     enabled: boolean;
+    manualTrigger?: boolean;
     desiredState?: string;
     deletedAt?: string;
     timeout?: number;
@@ -26,6 +29,7 @@ export function toRunTaskInfo(t: {
     return {
         kind: t.kind,
         enabled: t.enabled,
+        manualTrigger: t.manualTrigger,
         desiredState: (t.desiredState || undefined) as RunTaskInfo["desiredState"],
         trashed: !!t.deletedAt,
         timeoutMs: t.timeout ?? null,

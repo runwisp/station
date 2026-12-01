@@ -126,7 +126,7 @@ proxy's idle timeout you can't raise.
 | `RUNWISP_HUB_COMMAND_TIMEOUT` | `30s` | How long the station waits for a daemon to answer a command. |
 | `RUNWISP_HUB_CMD_ACK_WAIT` | `30s` | Delay before an undelivered run or stop command is sent again. |
 | `RUNWISP_HUB_SEND_BUFFER_SIZE` | `64` | Messages queued per connection. |
-| `RUNWISP_HUB_MAX_FRAME_BYTES` | `4194304` | Largest message either side may send. |
+| `RUNWISP_HUB_MAX_FRAME_BYTES` | `4194304` | Largest message either side may send. At least `1048576`. |
 | `RUNWISP_HUB_WATCHDOG_INTERVAL` | `2s` | How often idle connections are checked. |
 
 ## Scheduler

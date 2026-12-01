@@ -139,10 +139,9 @@ func (w *Writer) stopLost(ctx context.Context, execs ExecutionRepo, orgID string
 	if err := w.terminalizer.SupersedeRetry(ctx, execs, orgID, exec.ID, now); err != nil {
 		w.logger.Warn("statewriter: skip retry of a stopped lost run", "orgId", orgID, "executionId", exec.ID, "err", err)
 	}
-	// The row's connection is gone; the router still delivers through the
-	// runner's only connection. ponytail: with several daemons on the runner
-	// the stop waits for the owner's next reconnect (inventory), since nothing
-	// here knows which of them has the run.
+	// The row's connection is gone; the router delivers to the install that
+	// ran it (its fingerprint) once it reconnects, and its inventory resends
+	// the stop if the queue gave up first.
 	conn := ""
 	if exec.RunnerConnectionID != nil {
 		conn = *exec.RunnerConnectionID

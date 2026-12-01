@@ -2,10 +2,13 @@ package taskmgmt
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
@@ -159,6 +162,24 @@ func TestRunnerSyncConcurrencyCapped(t *testing.T) {
 		repo.release <- struct{}{}
 		if rep := <-replies; rep.Code != "not_found" {
 			t.Fatalf("sync reply = %+v, want it to have run", rep)
+		}
+	}
+}
+
+// Only a failure a retry may clear is the retryable unavailable: the daemon
+// holds its run reports until the sync settles.
+func TestSyncRefusalCode(t *testing.T) {
+	for err, want := range map[error]string{
+		fmt.Errorf("x: %w", ErrInvalid):                      "invalid",
+		ErrUnknownRunner:                                     "not_found",
+		fmt.Errorf("sync: %w", context.DeadlineExceeded):     "unavailable",
+		&pgconn.PgError{Code: "40001"}:                       "unavailable",
+		fmt.Errorf("tx: %w", &pgconn.PgError{Code: "08006"}): "unavailable",
+		&pgconn.PgError{Code: "23505"}:                       "internal",
+		errors.New("nil pointer somewhere"):                  "internal",
+	} {
+		if got := syncRefusalCode(err); got != want {
+			t.Errorf("syncRefusalCode(%v) = %q, want %q", err, got, want)
 		}
 	}
 }

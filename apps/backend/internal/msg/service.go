@@ -38,6 +38,9 @@ type ServiceApplyCmd struct {
 	LogMaxSize        *int64            `json:"logMaxSize,omitempty"`
 	LogOnFull         string            `json:"logOnFull,omitempty"`
 	Failures          []string          `json:"failures,omitzero"` // as ExecutionDispatchCmd.Failures: [] must survive
+	// LogStorage is the service's resolved log storage mode: stream makes
+	// its runs stream their logs to the station.
+	LogStorage domain.LogStorage `json:"logStorage,omitempty"`
 }
 
 // ServiceStatusEvent is Hub's live broadcast of a service's latest supervisor

@@ -72,6 +72,7 @@ export type TaskRow = Pick<
     | "distribution"
     | "source"
     | "enabled"
+    | "manualTrigger"
     | "deletedAt"
     | "desiredState"
     | "serviceStatus"
@@ -101,6 +102,11 @@ export interface Task {
     runnerId: string;
     /** Disabled: no scheduled or triggered runs. Run now still works. */
     enabled: boolean;
+    /**
+     * false: runwisp.toml sets manual_trigger = false, so Station can't start
+     * runs of it or control the service. Absent means true.
+     */
+    manualTrigger?: boolean;
     /**
      * "toml": declared in the runner's runwisp.toml. It can't be deleted while
      * the TOML has it, its name and kind follow the TOML, and any other field

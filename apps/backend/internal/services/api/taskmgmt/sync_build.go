@@ -49,6 +49,8 @@ func buildSyncedTask(in SyncTaskInput, prev domain.Task, runnerID string, syncID
 	t.Name = in.Name
 	// Not overridable: it is a fact about where the TOML task came from.
 	t.ComposeService = in.ComposeService
+	// Not overridable: the daemon enforces it whatever the station says.
+	t.NoManualTrigger = in.ManualTrigger != nil && !*in.ManualTrigger
 	if !keep(overrideGroup) {
 		t.Group = in.Group
 	}

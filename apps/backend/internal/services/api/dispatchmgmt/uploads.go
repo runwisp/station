@@ -38,8 +38,8 @@ var (
 // target (a fresh key in the current month), any time after dispatch unless
 // the run's log stays on the runner or it finished with its archive stored. Chunks get targets from req.FromChunk on,
 // at most req.Count (logobject.ChunkURLBatch when absent or more), never past
-// logobject.MaxChunks (fewer than asked tells the runner to stop streaming),
-// and only while the run is active and still streaming (log_path holds its
+// logobject.MaxChunks (the runner asks again once a batch runs out, and an
+// empty list past the cap stops its streaming), and only while the run is active and still streaming (log_path holds its
 // chunk prefix; a service run in stream mode gets it on its first request).
 // Only the runner the execution was dispatched to gets them.
 func (s *Service) UploadTargets(ctx context.Context, req msg.LogUploadRequest) ([]msg.LogUploadTarget, error) {
@@ -178,7 +178,8 @@ func (s *Service) SubscribeUploads(ctx context.Context, bus core.Replier, queue 
 }
 
 // uploadRefusalCode is the protocol error code a refusal reaches the runner
-// with.
+// with. not_found and forbidden are non-retryable, so the runner stops
+// uploading for the run, as it does on an empty list.
 func uploadRefusalCode(err error) string {
 	switch {
 	case errors.Is(err, ErrExecutionNotFound), errors.Is(err, ErrExecutionRunnerMismatch), errors.Is(err, ErrRunnerNotFound):

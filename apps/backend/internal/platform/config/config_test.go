@@ -170,3 +170,16 @@ func TestTrustedProxyPrefixes(t *testing.T) {
 		t.Fatal("junk entry must error, not silently mistrust the ingress")
 	}
 }
+
+// welcome.maxFrameBytes may not go below the protocol's 1 MiB minimum.
+func TestLoadHubRefusesSmallFrames(t *testing.T) {
+	clearRunwispEnv(t)
+	t.Setenv("RUNWISP_HUB_MAX_FRAME_BYTES", "1048575")
+	if _, err := LoadHub(); err == nil || !strings.Contains(err.Error(), "RUNWISP_HUB_MAX_FRAME_BYTES") {
+		t.Fatalf("LoadHub below 1 MiB: err=%v, want RUNWISP_HUB_MAX_FRAME_BYTES error", err)
+	}
+	t.Setenv("RUNWISP_HUB_MAX_FRAME_BYTES", "1048576")
+	if _, err := LoadHub(); err != nil {
+		t.Fatalf("LoadHub at 1 MiB: %v", err)
+	}
+}

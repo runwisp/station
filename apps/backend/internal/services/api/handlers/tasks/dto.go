@@ -52,6 +52,7 @@ type TaskDTO struct {
 	OverriddenFields    []string               `json:"overriddenFields" doc:"for a runwisp.toml task: the fields set Station-side to something other than the TOML value; they keep that value across syncs until reset. Always empty for Station tasks."`
 	TOMLValues          map[string]any         `json:"tomlValues,omitempty" doc:"for a runwisp.toml task: the TOML value of each overridden field (the value a reset returns to), keyed and shaped like the task's own fields; schedules is a list of {cron, timezone, enabled}. failures and script are not listed."`
 	Enabled             bool                   `json:"enabled"`
+	ManualTrigger       bool                   `json:"manualTrigger" doc:"false when runwisp.toml sets manual_trigger = false: Station can't start runs of it or control the service"`
 	DeletedAt           *time.Time             `json:"deletedAt,omitempty" doc:"when the runner's runwisp.toml stopped declaring this task. It sits in the trash: never scheduled or run, revived if the TOML declares it again, deleted for good after the trash grace"`
 	InputDefinition     domain.InputDefinition `json:"inputDefinition,omitempty"`
 	InputValues         domain.InputValues     `json:"inputValues,omitempty"`
@@ -100,17 +101,18 @@ func toRunSummary(nr *domain.TaskNextRun, lr *domain.TaskLatestRun) RunSummary {
 // TaskListItemDTO is a task as the task list shows it: no script, env,
 // description or settings (get the task for those).
 type TaskListItemDTO struct {
-	ID           string     `json:"id"`
-	RunnerID     string     `json:"runnerId"`
-	Name         string     `json:"name"`
-	DisplayName  string     `json:"displayName" doc:"the name to show: the compose service of a task imported from a compose file, unless another task on its runner has that service or name; else the name"`
-	Group        string     `json:"group,omitempty"`
-	Kind         string     `json:"kind" enum:"task,service"`
-	Distribution string     `json:"distribution"`
-	Source       string     `json:"source" enum:"toml,station"`
-	Enabled      bool       `json:"enabled"`
-	DeletedAt    *time.Time `json:"deletedAt,omitempty"`
-	DesiredState string     `json:"desiredState,omitempty" enum:"running,stopped" doc:"for services: the Station's desired running/stopped state"`
+	ID            string     `json:"id"`
+	RunnerID      string     `json:"runnerId"`
+	Name          string     `json:"name"`
+	DisplayName   string     `json:"displayName" doc:"the name to show: the compose service of a task imported from a compose file, unless another task on its runner has that service or name; else the name"`
+	Group         string     `json:"group,omitempty"`
+	Kind          string     `json:"kind" enum:"task,service"`
+	Distribution  string     `json:"distribution"`
+	Source        string     `json:"source" enum:"toml,station"`
+	Enabled       bool       `json:"enabled"`
+	ManualTrigger bool       `json:"manualTrigger" doc:"false when runwisp.toml sets manual_trigger = false: Station can't start runs of it or control the service"`
+	DeletedAt     *time.Time `json:"deletedAt,omitempty"`
+	DesiredState  string     `json:"desiredState,omitempty" enum:"running,stopped" doc:"for services: the Station's desired running/stopped state"`
 	RunSummary
 	ServiceStatus *ServiceStatusDTO `json:"serviceStatus,omitempty" doc:"a service's live supervisor snapshot; absent when the runner is offline or the service hasn't reported"`
 	RunnerOnline  *bool             `json:"runnerOnline,omitempty" doc:"whether the task's runner has a live connection; absent when unknown"`
@@ -121,7 +123,7 @@ func toTaskListItemDTO(t domain.Task, nr *domain.TaskNextRun, lr *domain.TaskLat
 	return TaskListItemDTO{
 		ID: t.ID, RunnerID: t.RunnerID, Name: t.Name, DisplayName: full.DisplayName, Group: t.Group,
 		Kind: full.Kind, Distribution: full.Distribution, Source: full.Source,
-		Enabled: t.Enabled, DeletedAt: full.DeletedAt, DesiredState: full.DesiredState,
+		Enabled: t.Enabled, ManualTrigger: full.ManualTrigger, DeletedAt: full.DeletedAt, DesiredState: full.DesiredState,
 		RunSummary: toRunSummary(nr, lr),
 	}
 }
@@ -187,6 +189,7 @@ func toTaskDTO(t domain.Task) TaskDTO {
 		OverriddenFields:    overridden,
 		TOMLValues:          taskmgmt.TOMLValues(t),
 		Enabled:             t.Enabled,
+		ManualTrigger:       !t.NoManualTrigger,
 		Source:              taskSource(t),
 		DeletedAt:           t.DeletedAt,
 		InputDefinition:     t.InputDefinition,

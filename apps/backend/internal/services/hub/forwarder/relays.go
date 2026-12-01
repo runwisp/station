@@ -163,7 +163,8 @@ func (f *Forwarder) ask(topic string, req, reply any) *daemon.ErrorInfo {
 // final; anything else may pass.
 func refusal(code, message string) *daemon.ErrorInfo {
 	c := daemon.ErrorCode(code)
-	retryable := c != daemon.ErrorCodeInvalid && c != daemon.ErrorCodeNotFound && c != daemon.ErrorCodeForbidden
+	retryable := c != daemon.ErrorCodeInvalid && c != daemon.ErrorCodeNotFound && c != daemon.ErrorCodeForbidden &&
+		c != daemon.ErrorCodeInternal
 	return wsserver.Refusal(c, message, retryable)
 }
 
@@ -199,6 +200,7 @@ func runnerTask(t daemon.TaskDefinition) msg.RunnerTask {
 		OnOverlap:      known(t.OnOverlap, daemon.OverlapPolicyValues, daemon.OverlapPolicySkip),
 		RestartPolicy:  known(t.RestartPolicy, daemon.RestartPolicyValues, daemon.RestartPolicyNever),
 		MaxRetries:     positive(t.MaxRetries),
+		ManualTrigger:  t.ManualTrigger,
 		RetryDelay:     t.RetryDelayMs,
 		RetryBackoff:   known(t.RetryBackoff, daemon.BackoffValues, daemon.BackoffExponential),
 		Jitter:         t.JitterMs,

@@ -40,7 +40,10 @@ type SyncTaskInput struct {
 	InputDefinition     domain.InputDefinition
 	InputValues         domain.InputValues
 	Enabled             *bool
-	Schedules           []ScheduleInput
+	// ManualTrigger false: runwisp.toml's manual_trigger = false; no run
+	// started by hand and no service control. nil = true.
+	ManualTrigger *bool
+	Schedules     []ScheduleInput
 	// Service-only fields. Kind=="service" marks a daemon-supervised service the
 	// daemon syncs up from its TOML [services.*]/[compose.*]. The rest are its
 	// restart/instance knobs (milliseconds for the durations). Nil/empty means
@@ -74,7 +77,7 @@ const (
 // it used to drop): every runner's recorded hash then stops matching, so each
 // daemon sends one full sync after the upgrade and its catalog lands with
 // what this station now understands.
-const syncIngestVersion = 1
+const syncIngestVersion = 2
 
 // knownTasksHash is the form a daemon's catalog hash is recorded in.
 func knownTasksHash(hash string) string {

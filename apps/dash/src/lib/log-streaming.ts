@@ -21,6 +21,7 @@ interface SseLine {
     stream: string;
     text: string;
     continued?: boolean;
+    truncated?: boolean;
 }
 
 interface SseFrame {
@@ -56,6 +57,13 @@ export function formatLine(stream: string, text: string): string {
     if (stream === "stdout") return text;
     if (stream === "stderr") return `[ERR] ${text}`;
     return `[${stream.toUpperCase()}] ${text}`;
+}
+
+// liveLine is formatLine for a line the runner sent, marking one it cut off
+// to fit its message size (the stored log keeps all of it).
+function liveLine(line: { stream: string; text: string; truncated?: boolean }): string {
+    const text = formatLine(line.stream, line.text);
+    return line.truncated ? `${text} [cut off]` : text;
 }
 
 interface LogStreamCallbacks {
@@ -182,7 +190,7 @@ class LogStreamManager {
 
             const slice: LogSlice = {};
             for (const line of frame.lines) {
-                const formatted = formatLine(line.stream, line.text);
+                const formatted = liveLine(line);
                 this.state.add(line.n, formatted);
                 slice[line.n] = formatted;
             }
@@ -312,7 +320,7 @@ export function createRunLogStreaming(callbacks: LogStreamCallbacks) {
 
         const lines = res.data.lines ?? [];
         for (const line of lines) {
-            state.add(line.n, formatLine(line.stream, line.text));
+            state.add(line.n, liveLine(line));
         }
         // Rotated-away guard: when the daemon no longer has the start of the
         // requested range, raise firstAvailableLine so the LogCache treats
@@ -393,7 +401,7 @@ export function createRunLogStreaming(callbacks: LogStreamCallbacks) {
         const lines = res.data.lines ?? [];
         const slice: LogSlice = {};
         for (const line of lines) {
-            const formatted = formatLine(line.stream, line.text);
+            const formatted = liveLine(line);
             state.add(line.n, formatted);
             slice[line.n] = formatted;
         }

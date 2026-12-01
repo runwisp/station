@@ -61,6 +61,30 @@ func TestAwaitAppliedHoldsReadLoop(t *testing.T) {
 	}
 }
 
+// A held read loop leaves the daemon's pings unread, so it pongs unprompted
+// every heartbeat interval, or the daemon drops the connection.
+func TestAwaitAppliedPongsWhileHolding(t *testing.T) {
+	clk := timex.NewFake()
+	srv := New(Config{Registry: newRecordingRegistry().ConnectionRegistry, Logger: discardLogger(), Clock: clk})
+	conn := &WSConn{ID: "c1", send: make(chan []byte, 8)}
+	for seq := int64(1); seq <= maxUnapplied; seq++ {
+		conn.acks.received(seq, false)
+	}
+	go srv.awaitApplied(t.Context(), conn)
+	start := clk.Now()
+	for len(conn.send) < 2 {
+		if clk.Now().Sub(start) > 3*DefaultHeartbeatInterval {
+			t.Fatalf("pongs after three heartbeat intervals = %d, want 2", len(conn.send))
+		}
+		clk.Advance(50 * time.Millisecond)
+		time.Sleep(time.Millisecond)
+	}
+	if got := string(<-conn.send); got != string(pongFrame) {
+		t.Fatalf("frame = %s, want a pong", got)
+	}
+	conn.acks.done(1)
+}
+
 // A read loop held while nothing applies (a done report was lost, so the
 // oldest update waits for good) is given up on after maxApplyStall, so the
 // connection can be closed and resent instead of wedging forever. Progress

@@ -72,6 +72,20 @@ func TestServiceApply_EmptyFailuresSent(t *testing.T) {
 	}
 }
 
+// A stream-mode service streams its runs' logs; any other mode uploads none.
+func TestServiceApply_LogUploadFollowsLogStorage(t *testing.T) {
+	for mode, want := range map[domain.LogStorage]daemon.LogUpload{
+		domain.LogStorageStream:  daemon.LogUploadStream,
+		domain.LogStorageArchive: daemon.LogUploadNone,
+		domain.LogStorageRunner:  daemon.LogUploadNone,
+	} {
+		a := serviceApply(msg.ServiceApplyCmd{Service: domain.ServiceRef{TaskName: "web"}, Instances: 1, LogStorage: mode}).Data.(daemon.ServiceApply)
+		if a.LogUpload != want {
+			t.Errorf("%s: logUpload = %s, want %s", mode, a.LogUpload, want)
+		}
+	}
+}
+
 func TestServiceControl_TargetsAndActions(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1", "c-2"}})
 	sender.answer = func(c sentCommand) (json.RawMessage, error) { return okResult(nil), nil }

@@ -216,6 +216,25 @@ func TestDispatch_ServiceTaskRejected(t *testing.T) {
 	}
 }
 
+// A task whose runwisp.toml turns manual_trigger off is refused here, not by
+// its daemon.
+func TestDispatch_ManualTriggerOffRejected(t *testing.T) {
+	repo := &fakeRepo{
+		runner: domain.Runner{ID: "r1", Enabled: true},
+		task:   domain.Task{ID: "task1", RunnerID: "r1", Enabled: true, NoManualTrigger: true},
+	}
+	pub := &countingPublisher{}
+	svc := New(Deps{
+		Repo:      fakeRepoFor{repo: repo},
+		Publisher: pub,
+		Clock:     timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+	})
+	_, err := svc.Dispatch(context.Background(), DispatchInput{OrgID: "org1", RunnerID: "r1", TaskID: "task1"})
+	if !errors.Is(err, core.ErrManualTriggerOff) || pub.enqueues != 0 {
+		t.Fatalf("Dispatch err = %v, %d enqueued; want ErrManualTriggerOff and none", err, pub.enqueues)
+	}
+}
+
 func TestDispatch_InSyncTaskEnqueues(t *testing.T) {
 	repo := &fakeRepo{
 		runner: domain.Runner{ID: "r1", Enabled: true},

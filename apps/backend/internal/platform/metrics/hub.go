@@ -34,7 +34,6 @@ var knownInboundFrameTypes = map[string]struct{}{
 	"agent:stats":        {},
 	"agent:restart":      {},
 	"agent:upgrade":      {},
-	"agent:credentials":  {},
 	"tasks:sync":         {},
 	"execution:dispatch": {},
 	"execution:stop":     {},

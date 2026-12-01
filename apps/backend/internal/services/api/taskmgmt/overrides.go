@@ -28,7 +28,7 @@ const (
 	overrideConcurrencyLimit    = "concurrencyLimit"
 	overrideConcurrencyBehavior = "concurrencyBehavior"
 	overrideMaxQueueSize        = "maxQueueSize"
-	overrideRestartPolicy       = "restartPolicy"
+	overrideRestartPolicy       = domain.OverrideRestartPolicy
 	overrideRetryDelay          = "retryDelay"
 	overrideRetryBackoff        = "retryBackoff"
 	overrideMaxRetries          = "maxRetries"

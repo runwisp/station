@@ -15,7 +15,7 @@
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
     import TrashedTaskBanner from "./TrashedTaskBanner.svelte";
     import ServiceControls from "./ServiceControls.svelte";
-    import type { serviceListState } from "./status-display.js";
+    import { MANUAL_TRIGGER_OFF, type serviceListState } from "./status-display.js";
     import type { ServiceControlAction, ServiceStatus, Task, TaskRunner } from "./types.js";
 
     let {
@@ -137,12 +137,14 @@
               icon: Play,
               onClick: onRunNow,
               loading: runningNow,
-              disabled: trashed,
+              disabled: trashed || task.manualTrigger === false,
               title: trashed
                   ? "This task was removed from the runner's runwisp.toml"
-                  : task.enabled
-                    ? undefined
-                    : "Disabled: only manual runs start it",
+                  : task.manualTrigger === false
+                    ? MANUAL_TRIGGER_OFF
+                    : task.enabled
+                      ? undefined
+                      : "Disabled: only manual runs start it",
           }}
     dropdownActions={onSetEnabled && !trashed
         ? [
@@ -179,6 +181,7 @@
                 onRefresh={onRefreshServiceStatus}
                 serviceName={task.displayName}
                 disabledReason={task.enabled ? undefined : "Enable the service to start it"}
+                lockedReason={task.manualTrigger === false ? MANUAL_TRIGGER_OFF : undefined}
                 bind:inFlight={serviceInFlight}
             />
         {/if}

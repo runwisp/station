@@ -29,6 +29,7 @@ type fakeSender struct {
 	sent     []sent
 	byRunner map[string][]string // "{orgID}|{runnerID}" -> connection IDs, newest first
 	features map[string]bool     // granted to every connection
+	installs map[string]string   // fingerprint -> its newest connection
 	sendErr  error
 }
 
@@ -63,8 +64,11 @@ func (s *fakeSender) RunnerConns(orgID, runnerID string) []string {
 	defer s.mu.Unlock()
 	return s.byRunner[orgID+"|"+runnerID]
 }
-func (s *fakeSender) FingerprintConn(_, _, _ string) (string, bool) { return "", false }
-func (s *fakeSender) AbsoluteURL(_, u string) string                { return u }
+func (s *fakeSender) FingerprintConn(_, _, fingerprint string) (string, bool) {
+	id, ok := s.installs[fingerprint]
+	return id, ok
+}
+func (s *fakeSender) AbsoluteURL(_, u string) string { return u }
 
 func (s *fakeSender) only(t *testing.T) sent {
 	t.Helper()
@@ -267,7 +271,7 @@ func TestStop_CommandAndResult(t *testing.T) {
 	sender := newFakeSender()
 	sender.addRunner("org-1", "rnr-1", "c-1")
 	r, pub := newRouterForTest(sender)
-	stop := msg.ExecutionStopCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-1", Reason: "user"}
+	stop := msg.ExecutionStopCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-1", Reason: "user", ConnectionID: "c-1"}
 	if err := r.stopBytes(encode(t, stop)); err != nil {
 		t.Fatal(err)
 	}
@@ -298,22 +302,47 @@ func TestStop_NotConnectedOrBufferFullNAKs(t *testing.T) {
 }
 
 func TestStopTarget(t *testing.T) {
+	sender := newFakeSender()
+	sender.installs = map[string]string{"fp-a": "c-a2"}
+	r, _ := newRouterForTest(sender)
 	cases := []struct {
-		named string
-		conns []string
-		want  string
-		ok    bool
+		named, fingerprint string
+		conns              []string
+		want               string
+		owner              bool
 	}{
-		{"c-old", []string{"c-new", "c-old"}, "c-old", true},
-		{"", []string{"c-new", "c-old"}, "c-new", true},
-		{"c-gone", []string{"c-only"}, "c-only", true},
-		{"c-gone", []string{"c-a", "c-b"}, "", false},
+		{"c-old", "", []string{"c-new", "c-old"}, "c-old", true},
+		{"", "", []string{"c-new", "c-old"}, "c-new", false},
+		{"c-gone", "", []string{"c-only"}, "c-only", false},
+		{"c-gone", "", []string{"c-a", "c-b"}, "", false},
+		{"c-gone", "fp-a", []string{"c-a2", "c-b"}, "c-a2", true},
+		{"c-gone", "fp-gone", []string{"c-only"}, "", false},
 	}
 	for _, tc := range cases {
-		got, ok := stopTarget(msg.ExecutionStopCmd{ConnectionID: tc.named}, tc.conns)
-		if got != tc.want || ok != tc.ok {
-			t.Errorf("%q in %v: %q %v", tc.named, tc.conns, got, ok)
+		got, owner := r.stopTarget(msg.ExecutionStopCmd{ConnectionID: tc.named, Fingerprint: tc.fingerprint}, tc.conns)
+		if got != tc.want || owner != tc.owner {
+			t.Errorf("%q/%q in %v: %q %v", tc.named, tc.fingerprint, tc.conns, got, owner)
 		}
+	}
+}
+
+// A stop for a run whose install is away waits for it rather than going to
+// another install of the runner; a guessed connection's not_found isn't final.
+func TestStop_OtherInstallNotFinal(t *testing.T) {
+	sender := newFakeSender()
+	sender.addRunner("org-1", "rnr-1", "c-other")
+	r, pub := newRouterForTest(sender)
+	stop := msg.ExecutionStopCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-1", ConnectionID: "c-gone", Fingerprint: "fp-a"}
+	if err := r.stopBytes(encode(t, stop)); err == nil || len(sender.sent) != 0 {
+		t.Fatalf("stop for an absent install: err %v, sent %d; want a NAK and nothing sent", err, len(sender.sent))
+	}
+	stop.Fingerprint = ""
+	if err := r.stopBytes(encode(t, stop)); err != nil {
+		t.Fatal(err)
+	}
+	sender.only(t).cmd.OnResult(nil, &daemon.ErrorInfo{Code: daemon.ErrorCodeNotFound})
+	if len(pub.events) != 1 || pub.events[0].(msg.ExecutionDiagnosticEvent).Fatal {
+		t.Fatalf("published %+v, want one non-fatal diagnostic", pub.events)
 	}
 }
 

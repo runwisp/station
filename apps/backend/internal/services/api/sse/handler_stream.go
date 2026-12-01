@@ -148,6 +148,7 @@ func (h *Handler) streamLive(r *http.Request, w http.ResponseWriter, flusher htt
 				Stream:    l.Stream,
 				Text:      l.Text,
 				Continued: l.Continued,
+				Truncated: l.Truncated,
 			})
 		}
 		if len(lines) == 0 {

@@ -75,6 +75,10 @@ type ExecutionStopCmd struct {
 	// ConnectionID (optional) is the connection the execution was dispatched
 	// on. Empty: unknown; the hub picks any live connection of the runner.
 	ConnectionID string `json:"connectionId,omitempty"`
+	// Fingerprint (optional) is the daemon install that ran it. When the
+	// named connection is gone, the stop goes to that install's newest
+	// connection, and waits while it has none.
+	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
 // ExecutionUpdateEvent is the Hub-published terminal/intermediate state

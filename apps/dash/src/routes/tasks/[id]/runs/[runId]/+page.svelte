@@ -23,6 +23,7 @@
         streamFailureText,
     } from "#lib/log-streaming.js";
     import {
+        MANUAL_TRIGGER_OFF,
         RunDetailPage,
         runNeverStarted,
         runTitleMark,
@@ -220,11 +221,13 @@
     const rerunBlocked = $derived(
         taskInfo?.trashed
             ? "The task is in the trash"
-            : taskInfo && !taskInfo.enabled
-              ? "The task is disabled"
-              : chosenInputs && !canChooseInputs
-                ? "This run used input values you can't choose"
-                : null,
+            : taskInfo?.manualTrigger === false
+              ? MANUAL_TRIGGER_OFF
+              : taskInfo && !taskInfo.enabled
+                ? "The task is disabled"
+                : chosenInputs && !canChooseInputs
+                  ? "This run used input values you can't choose"
+                  : null,
     );
 
     // Promote a not-yet-running row the moment the daemon proves the run is
@@ -364,6 +367,7 @@
                   status: serviceStatus,
                   desiredState: taskInfo.desiredState,
                   enabled: taskInfo.enabled,
+                  manualTrigger: taskInfo.manualTrigger,
                   onControl: handleServiceControl,
                   allowed: allowedServiceActions(allowed),
                   onRefresh: refreshServiceStatus,

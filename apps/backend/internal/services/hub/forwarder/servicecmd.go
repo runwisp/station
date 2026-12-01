@@ -137,8 +137,12 @@ func serviceApply(cmd msg.ServiceApplyCmd) wsserver.Command {
 		},
 		Options: runOptions(cmd.Env, cmd.GracefulStop, cmd.LogMaxSize, cmd.LogOnFull, cmd.Failures),
 		State:   daemon.DesiredStateStopped,
-		// Service runs never upload their logs: the station refuses them.
+		// Only a stream-mode service uploads its runs' logs (chunks, then the
+		// archive); the station refuses any other service run's upload.
 		LogUpload: daemon.LogUploadNone,
+	}
+	if cmd.LogStorage == domain.LogStorageStream {
+		apply.LogUpload = daemon.LogUploadStream
 	}
 	if cmd.Running {
 		apply.State = daemon.DesiredStateRunning

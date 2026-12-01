@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 )
@@ -46,6 +47,9 @@ func (s *Service) ControlService(ctx context.Context, orgID, taskID, action stri
 	}
 	if !t.Kind.IsService() {
 		return msg.ServiceControlCmd{}, fmt.Errorf("%w: task %q is not a service", ErrInvalidService, taskID)
+	}
+	if t.NoManualTrigger {
+		return msg.ServiceControlCmd{}, core.ErrManualTriggerOff
 	}
 	if !t.Enabled && action != "stop" {
 		return msg.ServiceControlCmd{}, fmt.Errorf("%w: this service is disabled; enable it to start it", ErrInvalidService)
@@ -143,7 +147,9 @@ func (s *Service) publishServiceApply(ctx context.Context, orgID string, t domai
 // publishServiceApplyTo is publishServiceApply limited to one of the runner's
 // daemons (connID; empty means all of them).
 func (s *Service) publishServiceApplyTo(ctx context.Context, orgID, connID string, t domain.Task) {
-	if s.publisher == nil || !t.Kind.IsService() || t.RunnerID == "" {
+	// manual_trigger = false locks a service to its runwisp.toml: its daemon
+	// refuses every apply.
+	if s.publisher == nil || !t.Kind.IsService() || t.RunnerID == "" || t.NoManualTrigger {
 		return
 	}
 	knobs := t.DaemonKnobs()
@@ -160,6 +166,7 @@ func (s *Service) publishServiceApplyTo(ctx context.Context, orgID, connID strin
 		LogMaxSize:   knobs.LogMaxSize,
 		LogOnFull:    knobs.LogOnFull,
 		Failures:     knobs.Failures,
+		LogStorage:   s.logStorage(ctx, orgID, t),
 	}
 	// Send the script only when the station owns a runnable def: a station-declared
 	// service (Sync == nil; the daemon has no TOML command to keep) or a

@@ -23,7 +23,6 @@ var payloads = map[string]func() any{
 	TypeAgentStats:        func() any { return new(AgentStats) },
 	TypeAgentRestart:      func() any { return new(Empty) },
 	TypeAgentUpgrade:      func() any { return new(AgentUpgrade) },
-	TypeAgentCredentials:  func() any { return new(AgentCredentials) },
 	TypeTasksSync:         func() any { return new(TasksSync) },
 	TypeExecutionDispatch: func() any { return new(ExecutionDispatch) },
 	TypeExecutionStop:     func() any { return new(ExecutionStop) },

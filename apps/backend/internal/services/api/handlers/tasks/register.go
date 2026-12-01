@@ -452,6 +452,8 @@ func mapErr(err error) error {
 		return huma.Error409Conflict("This task is defined in its runner's runwisp.toml. Disable it, or remove it from the TOML and delete it from the trash.")
 	case errors.Is(err, taskmgmt.ErrNameInTrash):
 		return huma.Error409Conflict("A task removed from this runner's runwisp.toml still holds this name in the trash. Delete it permanently first.")
+	case errors.Is(err, core.ErrManualTriggerOff):
+		return huma.Error409Conflict("manual_trigger is off in this service's runwisp.toml, so Station can't start, stop or restart it.")
 	case errors.Is(err, taskmgmt.ErrTaskTrashed):
 		return huma.Error409Conflict("This task was removed from its runner's runwisp.toml and is in the trash, so it can't be edited.")
 	default:

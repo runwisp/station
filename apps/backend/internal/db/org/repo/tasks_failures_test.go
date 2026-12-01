@@ -41,3 +41,22 @@ func TestTaskFailuresNilVersusEmpty(t *testing.T) {
 		t.Errorf("update to nil read back as %#v", got.Failures)
 	}
 }
+
+// manual_trigger survives insert, update and read, and defaults to allowed.
+func TestTaskManualTrigger(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	dbtest.EnsureTask(t, r.db, "seed", "r1") // creates runner r1
+	if got, err := r.GetTaskByID(ctx, "seed"); err != nil || got.NoManualTrigger {
+		t.Fatalf("seed: NoManualTrigger=%v err=%v, want the default (allowed)", got.NoManualTrigger, err)
+	}
+	task := domain.Task{ID: "locked", RunnerID: "r1", Name: "locked", Script: json.RawMessage(`"true"`), UpdatedAt: time.UnixMilli(1000), NoManualTrigger: true}
+	got, err := r.InsertTask(ctx, task)
+	if err != nil || !got.NoManualTrigger {
+		t.Fatalf("insert: NoManualTrigger=%v err=%v", got.NoManualTrigger, err)
+	}
+	got.NoManualTrigger = false
+	if got, err = r.UpdateTask(ctx, got); err != nil || got.NoManualTrigger {
+		t.Fatalf("update: NoManualTrigger=%v err=%v", got.NoManualTrigger, err)
+	}
+}

@@ -1855,7 +1855,7 @@ components:
         text:
           type: string
         truncated:
-          description: Set on a search hit whose text was cut off at 4 KiB
+          description: "The text was cut off: a search hit's at 4 KiB, a live line's to fit the runner's message size"
           type: boolean
         ts:
           description: Unix milliseconds; 0 if unavailable
@@ -3480,6 +3480,9 @@ components:
             - stream
             - runner
           type: string
+        manualTrigger:
+          description: "false when runwisp.toml sets manual_trigger = false: Station can't start runs of it or control the service"
+          type: boolean
         maxCatchUpRuns:
           description: cap on catch-up runs when catchUp=all
           format: int64
@@ -3578,6 +3581,7 @@ components:
         - source
         - overriddenFields
         - enabled
+        - manualTrigger
         - updatedAt
       type: object
     TaskListItemDTO:
@@ -3622,6 +3626,9 @@ components:
         lastRunStatus:
           description: status of the task's newest run
           type: string
+        manualTrigger:
+          description: "false when runwisp.toml sets manual_trigger = false: Station can't start runs of it or control the service"
+          type: boolean
         name:
           type: string
         nextRunAt:
@@ -3656,6 +3663,7 @@ components:
         - distribution
         - source
         - enabled
+        - manualTrigger
       type: object
     TaskLogSearchHitDTO:
       additionalProperties: false

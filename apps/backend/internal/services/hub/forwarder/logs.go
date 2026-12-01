@@ -14,8 +14,9 @@ import (
 
 // publishLines forwards one log:lines frame of a live subscription as a
 // single event: one bus publish (and one SSE fanout) per burst. A gap is lines
-// the daemon lost under backpressure: they are gone from the daemon too, so no
-// replay can fetch them again, and it is only logged. (Lines the station
+// that rotated out of the daemon's log before it could read them: they are
+// gone from the daemon too, so no replay can fetch them again, and it is only
+// logged. (Lines the station
 // itself drops, past spendLiveLog, are different: the daemon still has them.)
 func (f *Forwarder) publishLines(orgID, executionID string, data json.RawMessage) {
 	var batch daemon.LogLines
@@ -24,7 +25,7 @@ func (f *Forwarder) publishLines(orgID, executionID string, data json.RawMessage
 		return
 	}
 	if batch.Gap != nil {
-		f.logger.Debug("forwarder: log lines dropped by the daemon", "executionId", executionID,
+		f.logger.Debug("forwarder: log lines rotated away on the daemon", "executionId", executionID,
 			"from", batch.Gap.From, "to", batch.Gap.To)
 	}
 	if len(batch.Lines) == 0 {
