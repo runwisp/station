@@ -3,8 +3,9 @@
 // layers:
 //
 //   - a best-effort fan-out / named-group / request-reply layer; and
-//   - an in-memory at-least-once work queue for the two queued topic sets
-//     (the dispatch queue and the notification queue).
+//   - an in-memory at-least-once work queue for the queued topic sets (the
+//     dispatch queue, the notification queue, runner events and service
+//     commands).
 //
 // Both layers are pure in-memory and lossy on crash by design: the whole station
 // runs in one process, so a crash takes down every module at once, and the
@@ -52,11 +53,15 @@ func Open(logger *slog.Logger) *Bus {
 		core:   newCoreBus(),
 		logger: logger,
 		done:   make(chan struct{}),
-		// The two queued topic sets: any publish matching these is enqueued
+		// The queued topic sets: any publish matching these is enqueued
 		// at-least-once (the queue-capture rule).
 		lanes: []lane{
 			{tokens(msg.TopicFilterCmdExecutionAll), newWorkQueue(logger)}, // cmd.execution.>
 			{tokens(msg.TopicNotificationRaisedAll), newWorkQueue(logger)}, // events.notification.*.raised
+			// A reconnect re-declares the daemon's services off these two: a
+			// fleet reconnecting at once must not drop any.
+			{tokens(msg.TopicFilterEventsRunner), newWorkQueue(logger)},  // events.runner.>
+			{tokens(msg.TopicFilterCmdServiceAll), newWorkQueue(logger)}, // cmd.service.>
 		},
 	}
 	// Each org raises notifications on a topic of its own: one org's flood
@@ -68,6 +73,9 @@ func Open(logger *slog.Logger) *Bus {
 	// one notify consumer loop, never all of them (and its own
 	// notifications still go out in order).
 	b.lanes[1].q.maxLeasedPerTopic = 1
+	// One runner's service commands go out in order: a start must not land
+	// after a later stop.
+	b.lanes[3].q.maxLeasedPerTopic = 1
 	go b.reapLoop()
 	return b
 }

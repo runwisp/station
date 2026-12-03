@@ -112,10 +112,10 @@ func TestExecutionActorColumns(t *testing.T) {
 	}
 }
 
-// A connection records one active run per service instance: a fresh
-// execution ID for a busy instance inserts nothing, so a daemon can't mint
-// rows. Another connection, or the same instance once its run ended, can.
-func TestInsertServiceExecution_OneActiveRunPerInstance(t *testing.T) {
+// A service run is recorded once, by its ID, even while the instance's
+// previous run still looks active: the station may apply a newer run's
+// report before an older run's end (one parked after a failed write).
+func TestInsertServiceExecution_NewerRunWhileOldOneActive(t *testing.T) {
 	r := openOrgSchemaRepo(t)
 	ctx := context.Background()
 	dbtest.EnsureTask(t, r.db, "svc", "r1")
@@ -130,18 +130,12 @@ func TestInsertServiceExecution_OneActiveRunPerInstance(t *testing.T) {
 	}{
 		{run("e1", "c1"), true},
 		{run("e1", "c1"), false}, // the same run's later update
-		{run("e2", "c1"), false}, // a second run of a busy instance
+		{run("e2", "c1"), true},  // the next run, reported before e1's end applied
 		{run("e3", "c2"), true},  // another connection
 	} {
 		got, err := r.InsertServiceExecution(ctx, c.exec)
 		if err != nil || got != c.want {
 			t.Fatalf("insert %s on %s = %v, %v; want %v", c.exec.ID, *c.exec.RunnerConnectionID, got, err, c.want)
 		}
-	}
-	if _, err := r.db.ExecContext(ctx, "UPDATE executions SET status = 'ok' WHERE id = 'e1'"); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := r.InsertServiceExecution(ctx, run("e4", "c1")); err != nil || !got {
-		t.Fatalf("next run after the last ended = %v, %v; want inserted", got, err)
 	}
 }

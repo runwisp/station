@@ -184,7 +184,14 @@ func (s *Service) publishServiceApplyTo(ctx context.Context, orgID, connID strin
 	if t.RestartBackoff != nil {
 		cmd.RestartBackoff = string(*t.RestartBackoff)
 	}
-	s.publishCmd(ctx, msg.TopicServiceApply(orgID, t.RunnerID), cmd)
+	// Absent, the daemon keeps a TOML service's own policy and restarts a
+	// declared one always. A declared service's never is not sent: an unset
+	// policy is stored as never too (CreateTask's default), and the two look
+	// the same, so sending it would stop every declared service restarting.
+	if hasOverride(t, overrideRestartPolicy) || t.Sync == nil && t.RestartPolicy != domain.RestartNever {
+		cmd.RestartPolicy = string(t.RestartPolicy)
+	}
+	s.publishCmd(ctx, orgID, t.RunnerID, msg.ServiceCmd{Apply: &cmd})
 }
 
 // ReapplyServices re-declares every enabled service task owned by a runner on
@@ -252,9 +259,12 @@ func (s *Service) RemoveDroppedServices(ctx context.Context, orgID, runnerID, co
 	}); err != nil {
 		return err
 	}
+	// Only a service the station still declares by ID is held by ID: one a
+	// runwisp.toml service of the same name adopted is the daemon's by name
+	// now, and its old declaration must go.
 	known := make(map[string]bool, len(tasks))
 	for _, t := range tasks {
-		if t.Kind.IsService() {
+		if t.Kind.IsService() && t.ServiceRef().TaskID == t.ID {
 			known[t.ID] = true
 		}
 	}
@@ -284,20 +294,24 @@ func (s *Service) publishServiceControlTo(ctx context.Context, orgID, runnerID, 
 	if runnerID == "" {
 		return
 	}
-	s.publishCmd(ctx, msg.TopicServiceControl(orgID, runnerID), msg.ServiceControlCmd{
+	s.publishCmd(ctx, orgID, runnerID, msg.ServiceCmd{Control: &msg.ServiceControlCmd{
 		OrgID:        orgID,
 		RunnerID:     runnerID,
 		ConnectionID: connID,
 		Service:      svc,
 		Action:       action,
-	})
+	}})
 }
 
 // publishCmd publishes a runner-pinned command. Failures are logged but
 // non-fatal: the data plane is committed already, and the service is
 // re-asserted on the runner's next reconnect.
-func (s *Service) publishCmd(ctx context.Context, topic string, payload any) {
-	if err := s.publisher.Publish(ctx, topic, payload); err != nil && s.logger != nil {
+func (s *Service) publishCmd(ctx context.Context, orgID, runnerID string, cmd msg.ServiceCmd) {
+	if s.publisher == nil {
+		return
+	}
+	topic := msg.TopicServiceCmd(orgID, runnerID)
+	if err := s.publisher.Publish(ctx, topic, cmd); err != nil && s.logger != nil {
 		s.logger.Warn("taskmgmt: publish service command failed", "err", err, "topic", topic)
 	}
 }

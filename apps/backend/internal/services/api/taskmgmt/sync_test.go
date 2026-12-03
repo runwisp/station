@@ -435,3 +435,45 @@ func TestSyncRunnerTasksLeavesOutUnusableTasks(t *testing.T) {
 		t.Fatalf("tasks = %+v, summary = %+v", tasks, sum)
 	}
 }
+
+// A synced task a later catalog sends in a form this station can't take
+// (or the hub left out) keeps its row as it was: it is still in the daemon's
+// catalog, so it is neither trashed nor read as renamed.
+func TestSyncRunnerTasksLeftOutKeepsExistingRow(t *testing.T) {
+	ctx := context.Background()
+	svc, repo, _ := newService()
+	seedRunner(t, repo, "org-1", "runner-a")
+	if _, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", SyncRunnerTasksInput{
+		SyncID: "s1", Tasks: []SyncTaskInput{{Name: "a"}, {Name: "b"}, {Name: "c"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sum, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", SyncRunnerTasksInput{
+		SyncID: "s2", Tasks: []SyncTaskInput{{Name: "a", Kind: "hook"}, {Name: "c"}}, LeftOut: []string{"b"},
+	})
+	if err != nil || sum.MarkedOutOfSync != 0 {
+		t.Fatalf("sync = %+v, %v; want nothing trashed", sum, err)
+	}
+	store, _, _ := repo.Open(ctx, "org-1")
+	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(ctx, "runner-a")
+	for _, task := range tasks {
+		if task.Trashed() {
+			t.Errorf("task %q trashed", task.Name)
+		}
+	}
+	if len(tasks) != 3 {
+		t.Fatalf("tasks = %+v", tasks)
+	}
+	if known, _ := svc.TasksHashKnown(ctx, "org-1", "runner-a", "s2"); known {
+		t.Fatal("a catalog with tasks left out must not be recorded")
+	}
+}
+
+// The hub measures a synced spec on the wire; its stored form may run past
+// the bound and must still be taken.
+func TestNormalizeSyncTaskStoredScriptUnbounded(t *testing.T) {
+	big := json.RawMessage(`{"type":"shell","script":"` + string(make([]byte, maxTaskScript)) + `"}`)
+	if err := normalizeSyncTask(&SyncTaskInput{Name: "big", Script: big}); err != nil {
+		t.Fatal(err)
+	}
+}

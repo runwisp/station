@@ -137,3 +137,31 @@ func TestGrepMsgDecodesBothPayloads(t *testing.T) {
 		t.Fatalf("cancel decoded as %+v (%v)", m, err)
 	}
 }
+
+// A daemon sending past the search's hit cap gets the rest dropped and its
+// search cancelled; the Done event says which cap ended it.
+func TestGrep_CapsHits(t *testing.T) {
+	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
+	pub := &recPublisher{}
+	f := newForwarder(sender, pub)
+	cmd := grepCmd()
+	cmd.MaxHits = 2
+	f.onGrep(cmd)
+	sc := sender.sent(daemon.TypeLogSearch)[0]
+	hit := daemon.LogSearchHit{ExecutionID: "exe-1", Line: &daemon.LogLine{N: 1, Text: "boom"}}
+	sc.cmd.OnFrame(daemon.TypeLogSearchHits, mustRaw(daemon.LogSearchHits{Hits: []daemon.LogSearchHit{hit, hit, hit}}))
+	sc.cmd.OnFrame(daemon.TypeLogSearchHits, mustRaw(daemon.LogSearchHits{Hits: []daemon.LogSearchHit{hit}}))
+	sc.cmd.OnResult(okResult(daemon.LogSearchResult{Stopped: daemon.LogSearchStopCancelled}), nil)
+
+	total := 0
+	evs := grepEvents(t, pub)
+	for _, ev := range evs {
+		total += len(ev.Hits)
+	}
+	if total != 2 || evs[len(evs)-1].Stopped != string(daemon.LogSearchStopMaxHits) {
+		t.Fatalf("forwarded %d hits, events %+v", total, evs)
+	}
+	if frames := sender.framesOf(daemon.TypeCancel); len(frames) != 1 || frames[0].data.(daemon.Cancel).Command != sc.id {
+		t.Fatalf("cancels = %+v", frames)
+	}
+}

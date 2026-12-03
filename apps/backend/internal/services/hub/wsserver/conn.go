@@ -161,6 +161,17 @@ func (w *WSConn) feature(name string) (bool, string) {
 	return w.snapshot().Feature(name)
 }
 
+// featureRefusal is the code a command needing a feature the daemon can't
+// use is refused with: forbidden when it reports the feature disabled.
+func (w *WSConn) featureRefusal(name string) daemon.ErrorCode {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if f := w.features[name]; f != nil && f.State == daemon.FeatureStateDisabled {
+		return daemon.ErrorCodeForbidden
+	}
+	return daemon.ErrorCodeUnsupported
+}
+
 func (w *WSConn) snapshot() domain.RunnerConnection {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -244,17 +255,23 @@ func (s *Server) AbsoluteURL(connectionID, u string) string {
 	return conn.origin + u
 }
 
-// Send enqueues a frame of type typ carrying data on the connection.
+// Send enqueues a frame of type typ carrying data on the connection. A
+// cancel bounds the wait for its command's result (armCancel).
 func (s *Server) Send(connectionID, typ string, data any) error {
 	frame, err := encodeFrame(daemon.Envelope{Type: typ}, data)
 	if err != nil {
 		return err
+	}
+	if c, ok := data.(daemon.Cancel); ok {
+		s.armCancel(connectionID, c.Command)
 	}
 	return s.enqueue(connectionID, frame)
 }
 
 // Reply enqueues the result answering the daemon's command replyTo: data is
 // the command's own result (nil for none), or failure says why it failed.
+// Every command gets exactly one result, so with no room for it the
+// connection is closed: the daemon reconnects and asks again.
 func (s *Server) Reply(connectionID, replyTo string, data any, failure *daemon.ErrorInfo) error {
 	if failure != nil {
 		data = nil
@@ -263,7 +280,11 @@ func (s *Server) Reply(connectionID, replyTo string, data any, failure *daemon.E
 	if err != nil {
 		return err
 	}
-	return s.enqueue(connectionID, frame)
+	err = s.enqueue(connectionID, frame)
+	if conn := s.lookup(connectionID); conn != nil && errors.Is(err, ErrSendBufferFull) {
+		go s.closeWith(conn, overloaded("the station couldn't answer a command; send it again"), "reply-dropped")
+	}
+	return err
 }
 
 // enqueue puts frame on the connection's send channel. It fails when the

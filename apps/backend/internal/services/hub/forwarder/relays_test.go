@@ -3,6 +3,7 @@ package forwarder
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,6 +83,68 @@ func TestTasksSync_Relayed(t *testing.T) {
 	if svc.Kind != "service" || *svc.Instances != 2 || *svc.RestartDelay != 500 || svc.Autostart == nil || *svc.Autostart ||
 		svc.ComposeService != "web" || task.ComposeService != "" {
 		t.Fatalf("service = %+v", svc)
+	}
+}
+
+// A task with a spec type this station doesn't know is left out by name;
+// the rest of the catalog still syncs.
+func TestTasksSync_UnknownSpecTypeLeftOut(t *testing.T) {
+	sender := newSender(nil)
+	var got msg.RunnerTasksSyncRequest
+	f := relayForwarder(sender, fakeAPI{answer: func(_ string, data []byte) (any, error) {
+		_ = wire.Decode(data, &got)
+		return msg.RunnerTasksSyncReply{Total: 1}, nil
+	}})
+	_ = f.OnInbound(frame(daemon.TypeTasksSync, "c-1", daemon.TasksSync{Hash: "h1", Tasks: []daemon.TaskDefinition{
+		{Name: "new", Kind: daemon.TaskKindTask, Spec: json.RawMessage(`{"type":"wasm"}`)},
+		{Name: "old", Kind: daemon.TaskKindTask, Spec: json.RawMessage(`{"type":"shell","script":"true"}`)},
+	}}))
+	if res := decodeResult(t, sender.waitReply(t), nil); res != nil {
+		t.Fatalf("sync refused: %+v", res)
+	}
+	if len(got.Tasks) != 1 || got.Tasks[0].Name != "old" || len(got.LeftOut) != 1 || got.LeftOut[0] != "new" {
+		t.Fatalf("request = %+v", got)
+	}
+}
+
+// A task past one of the spec's bounds is left out by name, like an unknown
+// spec type; one at the bound syncs.
+func TestTasksSync_PastBoundLeftOut(t *testing.T) {
+	sender := newSender(nil)
+	var got msg.RunnerTasksSyncRequest
+	f := relayForwarder(sender, fakeAPI{answer: func(_ string, data []byte) (any, error) {
+		got = msg.RunnerTasksSyncRequest{}
+		_ = wire.Decode(data, &got)
+		return msg.RunnerTasksSyncReply{Total: 2}, nil
+	}})
+	spec := json.RawMessage(`{"type":"shell","script":"true"}`)
+	ok := daemon.TaskDefinition{Name: "ok", Kind: daemon.TaskKindTask, Spec: spec}
+	at := daemon.TaskDefinition{Name: "at", Kind: daemon.TaskKindService, Spec: spec,
+		Description: strings.Repeat("d", 16<<10), Service: &daemon.ServiceSettings{Instances: 64},
+		Options:   &daemon.RunOptions{Env: map[string]string{"A": strings.Repeat("v", 64<<10-1)}},
+		Schedules: make([]daemon.TaskSchedule, 100)}
+	_ = f.OnInbound(frame(daemon.TypeTasksSync, "c-1", daemon.TasksSync{Hash: "h", Tasks: []daemon.TaskDefinition{ok, at}}))
+	if res := decodeResult(t, sender.waitReply(t), nil); res != nil || len(got.Tasks) != 2 || len(got.LeftOut) != 0 {
+		t.Fatalf("at the bounds: %+v, request %+v", res, got)
+	}
+	for _, past := range []func(*daemon.TaskDefinition){
+		func(d *daemon.TaskDefinition) { d.Description += "d" },
+		func(d *daemon.TaskDefinition) { d.Service = &daemon.ServiceSettings{Instances: 65} },
+		func(d *daemon.TaskDefinition) {
+			d.Options = &daemon.RunOptions{Env: map[string]string{"AB": strings.Repeat("v", 64<<10-1)}}
+		},
+		func(d *daemon.TaskDefinition) { d.Schedules = append(d.Schedules, daemon.TaskSchedule{}) },
+		func(d *daemon.TaskDefinition) {
+			d.Spec = json.RawMessage(`{"type":"shell","script":"` + strings.Repeat("x", 256<<10) + `"}`)
+		},
+	} {
+		bad := at
+		past(&bad)
+		_ = f.OnInbound(frame(daemon.TypeTasksSync, "c-1", daemon.TasksSync{Hash: "h", Tasks: []daemon.TaskDefinition{ok, bad}}))
+		if res := decodeResult(t, sender.waitReply(t), nil); res != nil ||
+			len(got.Tasks) != 1 || got.Tasks[0].Name != "ok" || len(got.LeftOut) != 1 || got.LeftOut[0] != "at" {
+			t.Fatalf("past a bound: %+v, request %+v", res, got)
+		}
 	}
 }
 

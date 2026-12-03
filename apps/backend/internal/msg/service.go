@@ -6,6 +6,12 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
+// ServiceCmd is one command on TopicServiceCmd: Apply or Control.
+type ServiceCmd struct {
+	Apply   *ServiceApplyCmd   `json:"apply,omitempty"`
+	Control *ServiceControlCmd `json:"control,omitempty"`
+}
+
 // ServiceApplyCmd is the API → Hub request to declare (or update) an always-on
 // service on a runner's daemon. Hub sends it as a service:apply command to
 // the runner's daemons if the runner is connected and logs a refusal. There is
@@ -29,9 +35,12 @@ type ServiceApplyCmd struct {
 	Script    json.RawMessage   `json:"script"`
 	Instances int               `json:"instances"`
 	// Running is the desired state: true starts the instances, false stops them.
-	Running           bool              `json:"running,omitempty"`
-	RestartDelay      *int              `json:"restartDelay,omitempty"`
-	RestartBackoff    string            `json:"restartBackoff,omitempty"`
+	Running        bool   `json:"running,omitempty"`
+	RestartDelay   *int   `json:"restartDelay,omitempty"`
+	RestartBackoff string `json:"restartBackoff,omitempty"`
+	// RestartPolicy is domain.RestartPolicy; empty keeps the daemon's
+	// default (the TOML's policy, else always).
+	RestartPolicy     string            `json:"restartPolicy,omitempty"`
 	BackoffResetAfter *int              `json:"backoffResetAfter,omitempty"`
 	Env               map[string]string `json:"env"` // nil = the task's own; empty clears it
 	GracefulStop      *int              `json:"gracefulStop,omitempty"`
@@ -119,7 +128,7 @@ func NewServiceStatusEvent(orgID, runnerID string, st domain.ServiceStatus) Serv
 // ServiceControlCmd is the API → Hub request to start, stop, restart or remove
 // an already-applied service. Action is "start" | "stop" | "restart" |
 // "remove"; "remove" (the service was deleted) becomes service:remove, the
-// rest service:control. Published on TopicServiceControl it is sent the way
+// rest service:control. Published on TopicServiceCmd it is sent the way
 // ServiceApplyCmd is; as a TopicReqServiceControl request Hub answers with a
 // DaemonResultsReply, one result per daemon addressed.
 type ServiceControlCmd struct {

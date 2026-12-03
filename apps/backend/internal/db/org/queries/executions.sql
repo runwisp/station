@@ -32,21 +32,15 @@ RETURNING *;
 -- and the pending scheduler never sees it. Every later update of the run
 -- lands here too: the NOT EXISTS keeps those from bumping the counter, and
 -- ON CONFLICT covers two first updates racing (the loser leaves a gap in the
--- run numbers, nothing else). A connection runs one copy of each instance: a
--- new run while that instance's last one is still active records nothing,
--- so a daemon can't mint rows by sending fresh execution IDs. The daemon
--- reports the old run's end before starting the next one.
+-- run numbers, nothing else). A run goes in even while the instance's last
+-- one still looks active: the daemon ends a run before it starts the next,
+-- but the station may apply the reports out of order (one parked after a
+-- failed write), and the old run's own report ends it.
 WITH counter AS (
     UPDATE tasks SET execution_counter = execution_counter + 1
     WHERE tasks.org_id = sqlc.arg(org_id) AND tasks.id = sqlc.arg(task_id)
       AND NOT EXISTS (SELECT 1 FROM executions e
                       WHERE e.org_id = sqlc.arg(org_id) AND e.id = sqlc.arg(id))
-      AND NOT EXISTS (SELECT 1 FROM executions e
-                      WHERE e.org_id = sqlc.arg(org_id) AND e.runner_id = sqlc.arg(runner_id)
-                        AND e.status IN ('dispatched', 'running', 'stopping')
-                        AND e.runner_connection_id = sqlc.arg(connection_id)
-                        AND e.task_id = sqlc.arg(task_id)
-                        AND e.service_instance = sqlc.arg(service_instance))
     RETURNING execution_counter
 )
 INSERT INTO executions (

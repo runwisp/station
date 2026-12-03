@@ -60,11 +60,14 @@ and only the hub imports them; see [PROTOCOL-COMPAT.md](PROTOCOL-COMPAT.md).
 (`internal/platform/wire`), so no mutable value crosses a module boundary.
 
 Best-effort events (fan-out, named groups, request-reply) carry execution
-updates, live log lines, runner connects and disconnects, schedule changes
-and log commands. Losing one is harmless: deadlines and the seeder reconcile.
-The work queue delivers at least once, with acks and delayed redelivery, for
-what must not be dropped: `cmd.execution.{enqueue,dispatch,stop,report}` and
-`events.notification.*.raised`.
+updates, live log lines, schedule changes and log commands. Losing one is
+harmless: deadlines and the seeder reconcile. The work queue delivers at
+least once, with acks and delayed redelivery, for what must not be dropped:
+`cmd.execution.{enqueue,dispatch,stop,report}`,
+`events.notification.*.raised`, and the runner events (`events.runner.>`)
+and service commands (`cmd.service.>`) that re-declare a reconnecting
+daemon's services. A queued topic still reaches its best-effort
+subscribers too.
 
 The queue is not persisted. After a crash the scheduler re-derives in-flight
 work from the database: pending runs are still `pending`, and running ones

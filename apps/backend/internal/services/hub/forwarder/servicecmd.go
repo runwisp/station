@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
@@ -18,21 +19,26 @@ import (
 	"github.com/runwisp/station-backend/internal/services/hub/wsserver"
 )
 
-// SubscribeServiceCommands wires the cmd.service.* subscribers (apply and
-// control, sent to every daemon of the runner, refusals logged) and the
+// SubscribeServiceCommands starts the cmd.service.* queue consumers (apply
+// and control, sent to every daemon of the runner, refusals logged) and the
 // req.service.control responder (control with each daemon's result). An
 // offline runner is a no-op; services are re-applied on reconnect by the
-// API's reconcile-on-connect path, so a dropped apply heals itself.
-func (f *Forwarder) SubscribeServiceCommands(ctx context.Context, replier core.Replier) error {
-	if err := subscribeCmd(ctx, f, msg.TopicFilterCmdServiceApply, "service.apply", f.handleServiceApply); err != nil {
-		return err
-	}
-	if err := subscribeCmd(ctx, f, msg.TopicFilterCmdServiceControl, "service.control", func(cmd msg.ServiceControlCmd) {
-		if c, ok := f.serviceControl(cmd); ok {
-			f.sendToConns(cmd.OrgID, cmd.RunnerID, cmd.ConnectionID, c)
+// API's reconcile-on-connect path. The commands are queued, so a fleet
+// reconnecting at once drops none; one runner's share a topic and go out in
+// order (the lane leases one per topic), serviceConsumers runners' at once.
+func (f *Forwarder) SubscribeServiceCommands(ctx context.Context, consumers core.QueueConsumerFactory, replier core.Replier) error {
+	for range serviceConsumers {
+		q, err := consumers.NewQueueConsumer(ctx, core.QueueConsumerConfig{
+			Consumer: msg.ConsumerHubService, FilterTopic: msg.TopicFilterCmdServiceAll, Batch: 1, MaxDeliver: 1,
+		})
+		if err != nil {
+			return fmt.Errorf("forwarder: consume service commands: %w", err)
 		}
-	}); err != nil {
-		return err
+		go func() {
+			if err := q.Run(ctx, func(_ context.Context, m core.InboundMessage) error { f.handleServiceCmd(m); return nil }); err != nil && ctx.Err() == nil {
+				f.logger.Error("forwarder: service command consumer exited", "err", err)
+			}
+		}()
 	}
 	if err := replier.SubscribeReply(ctx, msg.TopicReqServiceControl, "hub", func(m core.InboundMessage) ([]byte, error) {
 		var cmd msg.ServiceControlCmd
@@ -48,6 +54,27 @@ func (f *Forwarder) SubscribeServiceCommands(ctx context.Context, replier core.R
 		return fmt.Errorf("forwarder: subscribe service.control requests: %w", err)
 	}
 	return nil
+}
+
+// serviceConsumers is how many runners' service commands are sent at once:
+// one waiting out a full send buffer holds its consumer.
+const serviceConsumers = 8
+
+// handleServiceCmd sends one queued service command.
+func (f *Forwarder) handleServiceCmd(m core.InboundMessage) {
+	var cmd msg.ServiceCmd
+	if err := wire.Decode(m.Data, &cmd); err != nil {
+		f.logger.Warn("forwarder: bad service command", "topic", m.Topic, "err", err)
+		return
+	}
+	switch {
+	case cmd.Apply != nil:
+		f.handleServiceApply(*cmd.Apply)
+	case cmd.Control != nil:
+		if c, ok := f.serviceControl(*cmd.Control); ok {
+			f.sendToConns(cmd.Control.OrgID, cmd.Control.RunnerID, cmd.Control.ConnectionID, c)
+		}
+	}
 }
 
 // handleServiceApply sends service:apply to the runner's daemons, or only
@@ -104,9 +131,12 @@ func (f *Forwarder) sendToConns(orgID, runnerID, only string, c wsserver.Command
 
 // commandWhenRoom sends c, waiting out a full send buffer for up to
 // sendRetries*sendRetryDelay. A reconnect re-declares every service of the
-// daemon at once, past the buffer's 64 frames, and nothing re-sends a dropped
-// one until the next reconnect. Waiting here, not in a goroutine, keeps the
-// commands in order: a retried start must not land after a later stop.
+// daemon at once, past the buffer's 64 frames (queued before welcome, they
+// wait for the write loop), and nothing re-sends a dropped one until the
+// next reconnect. A connection whose writes stall closes within the write
+// timeout, so the wait ends well before the cap. Waiting here, not in a
+// goroutine, keeps the commands in order: a retried start must not land
+// after a later stop.
 func (f *Forwarder) commandWhenRoom(connID string, c wsserver.Command) error {
 	for attempt := 0; ; attempt++ {
 		_, err := f.sender.Command(connID, c)
@@ -118,7 +148,7 @@ func (f *Forwarder) commandWhenRoom(connID string, c wsserver.Command) error {
 }
 
 const (
-	sendRetries    = 40
+	sendRetries    = 600
 	sendRetryDelay = 50 * time.Millisecond
 )
 
@@ -149,6 +179,10 @@ func serviceApply(cmd msg.ServiceApplyCmd) wsserver.Command {
 	}
 	if rb := daemon.Backoff(cmd.RestartBackoff); slices.Contains(daemon.BackoffValues, rb) {
 		apply.Settings.RestartBackoff = rb
+	}
+	// The station spells it on-failure; the wire on_failure.
+	if rp := daemon.RestartPolicy(strings.ReplaceAll(cmd.RestartPolicy, "-", "_")); slices.Contains(daemon.RestartPolicyValues, rp) {
+		apply.RestartPolicy = rp
 	}
 	c := wsserver.Command{Type: daemon.TypeServiceApply, Data: apply}
 	if feature := daemon.SpecFeature(apply.Spec); feature != "" {
@@ -200,7 +234,7 @@ func (f *Forwarder) handleServiceAlert(frame wsserver.InboundFrame) {
 	// fatal one, or for a degraded service one that is restarting.
 	for _, in := range st.Instances {
 		if in.State != daemon.ServiceInstanceStateRunning && (in.LastExitCode != nil || in.LastSignal != "") {
-			ev.LastExitCode, ev.LastSignal = in.LastExitCode, in.LastSignal
+			ev.LastExitCode, ev.LastSignal = in.LastExitCode, wsserver.Signal(in.LastSignal)
 			break
 		}
 	}

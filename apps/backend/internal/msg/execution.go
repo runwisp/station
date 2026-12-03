@@ -79,6 +79,12 @@ type ExecutionStopCmd struct {
 	// named connection is gone, the stop goes to that install's newest
 	// connection, and waits while it has none.
 	Fingerprint string `json:"fingerprint,omitempty"`
+	// Deadline is when the scheduler gives up on the stop (the row's stop
+	// deadline). The hub retries a stop the daemon refused as retryable
+	// until then; zero means no retries.
+	Deadline time.Time `json:"deadline"`
+	// Attempt counts the hub's retries of this stop.
+	Attempt int `json:"attempt,omitempty"`
 }
 
 // ExecutionUpdateEvent is the Hub-published terminal/intermediate state

@@ -243,7 +243,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	// Re-declare an org's always-on services whenever their runner reconnects
 	// (the daemon may have restarted and lost its in-memory task registry).
 	// Services are API-declared; the scheduler never touches them.
-	serviceReconciler := servicereconcile.New(bus, taskService, logger)
+	serviceReconciler := servicereconcile.New(in.MQ.Consumers, taskService, logger)
 	go func() {
 		if err := serviceReconciler.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			logger.Error("service-reconcile consumer exited", "err", err)

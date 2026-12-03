@@ -51,6 +51,10 @@ func TestWireSpecFromEditor(t *testing.T) {
 			`{"type":"container","script":"x","dockerfile":"FROM b"}`,
 		},
 		{`{"type":"shell","script":"x"}`, `{"type":"shell","script":"x"}`},
+		{ // a body kind this station doesn't know is shown and sent as is
+			`{"type":"http","method":"POST","url":"https://x","body":{"kind":"multipart","fields":[{"key":"a","value":"1"}]}}`,
+			`{"type":"http","method":"POST","url":"https://x","body":{"kind":"multipart","fields":[{"key":"a","value":"1"}]}}`,
+		},
 	} {
 		if got := WireSpec(json.RawMessage(c.stored)); !jsonEqual(got, json.RawMessage(c.want)) {
 			t.Errorf("WireSpec(%s)\n got %s\nwant %s", c.stored, got, c.want)
@@ -66,4 +70,12 @@ func jsonEqual(a, b json.RawMessage) bool {
 	ja, _ := json.Marshal(x)
 	jb, _ := json.Marshal(y)
 	return string(ja) == string(jb)
+}
+
+// A body kind this station doesn't know keeps its fields once stored.
+func TestStoredScriptUnknownBodyKind(t *testing.T) {
+	spec := json.RawMessage(`{"type":"http","method":"POST","url":"https://x","body":{"kind":"multipart","fields":[{"key":"a","value":"1"}]}}`)
+	if got := WireSpec(StoredScript(spec)); !jsonEqual(got, spec) {
+		t.Fatalf("round trip\n got %s\nwant %s", got, spec)
+	}
 }

@@ -2,11 +2,13 @@ package forwarder
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/eventbus"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 )
@@ -155,6 +157,92 @@ func TestServiceApply_WaitsOutFullBuffer(t *testing.T) {
 			return
 		case <-time.After(time.Millisecond):
 			clock.Advance(sendRetryDelay)
+		}
+	}
+}
+
+// A burst of service commands (a fleet's reconnect re-declaring everything)
+// all reach the daemon, in order, however slowly it takes them.
+func TestServiceCommands_QueuedInOrder(t *testing.T) {
+	bus := eventbus.Open(discardLogger())
+	defer bus.Close()
+	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
+	sender.onCommand = func() { time.Sleep(100 * time.Microsecond) }
+	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: discardLogger()})
+	if err := f.SubscribeServiceCommands(t.Context(), bus, bus); err != nil {
+		t.Fatal(err)
+	}
+	const n = 1000
+	for i := range n {
+		cmd := msg.ServiceApplyCmd{OrgID: "org-1", RunnerID: "rnr-1", Service: domain.ServiceRef{TaskName: fmt.Sprint("svc-", i)}, Instances: 1}
+		if err := bus.Publisher().Publish(t.Context(), msg.TopicServiceCmd("org-1", "rnr-1"), msg.ServiceCmd{Apply: &cmd}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(sender.sent(daemon.TypeServiceApply)) < n && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	sent := sender.sent(daemon.TypeServiceApply)
+	if len(sent) != n {
+		t.Fatalf("sent %d of %d applies", len(sent), n)
+	}
+	for i, c := range sent {
+		if name := c.cmd.Data.(daemon.ServiceApply).TaskName; name != fmt.Sprint("svc-", i) {
+			t.Fatalf("apply %d is %s: out of order", i, name)
+		}
+	}
+}
+
+// A stopped apply and the start after it reach the daemon in that order:
+// the other way round, the service would end up stopped.
+func TestServiceCommands_ApplyThenControlInOrder(t *testing.T) {
+	bus := eventbus.Open(discardLogger())
+	defer bus.Close()
+	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
+	sender.onCommand = func() { time.Sleep(100 * time.Microsecond) }
+	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: discardLogger()})
+	if err := f.SubscribeServiceCommands(t.Context(), bus, bus); err != nil {
+		t.Fatal(err)
+	}
+	const n = 200
+	topic := msg.TopicServiceCmd("org-1", "rnr-1")
+	for i := range n {
+		svc := domain.ServiceRef{TaskName: fmt.Sprint("svc-", i)}
+		apply := msg.ServiceApplyCmd{OrgID: "org-1", RunnerID: "rnr-1", Service: svc, Instances: 1}
+		start := msg.ServiceControlCmd{OrgID: "org-1", RunnerID: "rnr-1", Service: svc, Action: "start"}
+		if bus.Publisher().Publish(t.Context(), topic, msg.ServiceCmd{Apply: &apply}) != nil ||
+			bus.Publisher().Publish(t.Context(), topic, msg.ServiceCmd{Control: &start}) != nil {
+			t.Fatal("publish failed")
+		}
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(sender.sent("")) < 2*n && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	sent := sender.sent("")
+	if len(sent) != 2*n {
+		t.Fatalf("sent %d of %d commands", len(sent), 2*n)
+	}
+	for i := range n {
+		a, ok := sent[2*i].cmd.Data.(daemon.ServiceApply)
+		c, ok2 := sent[2*i+1].cmd.Data.(daemon.ServiceControl)
+		if !ok || !ok2 || a.TaskName != fmt.Sprint("svc-", i) || c.TaskName != a.TaskName || c.Action != daemon.ServiceActionStart {
+			t.Fatalf("commands %d-%d out of order: %+v, %+v", 2*i, 2*i+1, sent[2*i].cmd, sent[2*i+1].cmd)
+		}
+	}
+}
+
+// The station's restart policy goes out in the wire's spelling; an unknown
+// or empty one is left out, keeping the daemon's default.
+func TestServiceApply_RestartPolicy(t *testing.T) {
+	for policy, want := range map[string]daemon.RestartPolicy{
+		"on-failure": daemon.RestartPolicyOnFailure, "always": daemon.RestartPolicyAlways,
+		"never": daemon.RestartPolicyNever, "": "", "sometimes": "",
+	} {
+		c := serviceApply(msg.ServiceApplyCmd{Service: domain.ServiceRef{TaskName: "web"}, RestartPolicy: policy})
+		if got := c.Data.(daemon.ServiceApply).RestartPolicy; got != want {
+			t.Errorf("%q sent as %q, want %q", policy, got, want)
 		}
 	}
 }

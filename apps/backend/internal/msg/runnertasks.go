@@ -11,6 +11,9 @@ type RunnerTasksSyncRequest struct {
 	RunnerID string       `json:"runnerId"`
 	Hash     string       `json:"hash"`
 	Tasks    []RunnerTask `json:"tasks"`
+	// LeftOut names the catalog's tasks the hub couldn't read (a spec type
+	// this station doesn't know): not synced, and not removed either.
+	LeftOut []string `json:"leftOut,omitempty"`
 }
 
 // RunnerTasksSyncReply is the sync's outcome. Removed counts the tasks the

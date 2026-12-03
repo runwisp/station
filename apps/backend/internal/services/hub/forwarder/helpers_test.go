@@ -103,7 +103,7 @@ func (s *fakeSender) Command(connID string, c wsserver.Command) (string, error) 
 	for _, f := range c.Requires {
 		if !s.features[connID][f] {
 			s.mu.Unlock()
-			return "", &wsserver.FeatureError{Feature: f, Reason: "not advertised"}
+			return "", &wsserver.FeatureError{Feature: f, Reason: "not advertised", Code: daemon.ErrorCodeUnsupported}
 		}
 	}
 	s.nextID++

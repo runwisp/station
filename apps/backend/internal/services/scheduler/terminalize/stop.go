@@ -46,6 +46,7 @@ func (t *Terminalizer) RequestStop(ctx context.Context, repo StopRepo, orgID str
 		RunnerID:    exec.RunnerID,
 		ExecutionID: exec.ID,
 		Reason:      reason,
+		Deadline:    deadline,
 	}
 	if exec.RunnerConnectionID != nil {
 		cmd.ConnectionID = *exec.RunnerConnectionID
@@ -80,6 +81,7 @@ func (t *Terminalizer) ResendStop(ctx context.Context, repo EventRepo, orgID str
 		ExecutionID:  exec.ID,
 		ConnectionID: connectionID,
 		Reason:       string(domain.EndReasonManualStop),
+		Deadline:     timeouts.StopDeadline(t.clock.Now(), nil),
 	}
 	if exec.RunnerConnectionFingerprint != nil {
 		cmd.Fingerprint = *exec.RunnerConnectionFingerprint

@@ -54,7 +54,7 @@ func (f *Forwarder) handleExecutionUpdate(frame wsserver.InboundFrame) error {
 		ev.Status = string(domain.ExecutionStatusRunning)
 	case daemon.ExecutionStatusFinished:
 		ev.Status = string(finishedStatus(up.Reason, up.IsFailure))
-		ev.TerminalReport = domain.TerminalReport{IsFailure: up.IsFailure, Signal: up.Signal}
+		ev.TerminalReport = domain.TerminalReport{IsFailure: up.IsFailure, Signal: wsserver.Signal(up.Signal)}
 		if r, ok := reasonEndReason[up.Reason]; ok {
 			ev.EndReason = string(r)
 		}
@@ -73,6 +73,9 @@ func (f *Forwarder) handleExecutionUpdate(frame wsserver.InboundFrame) error {
 	} else {
 		f.noteOwner(frame.OrgID, frame.RunnerID, frame.ConnectionID, up.ExecutionID)
 	}
+	// Both copies carry the connection: the state writer ignores a running
+	// report from the connection it gave up on (zombieCancelIfResurrected).
+	ev.ConnectionID = frame.ConnectionID
 
 	// Best-effort publish: the fast path statewriter and live viewers converge
 	// off. Every org's updates share the state writer's one mailbox, each
@@ -90,7 +93,7 @@ func (f *Forwarder) handleExecutionUpdate(frame wsserver.InboundFrame) error {
 	// Updates also ride the dispatch work queue: that publish is what the ack
 	// waits for, so a dropped best-effort event (a full subscriber mailbox, or
 	// past the budget) or a busy scheduler never loses one.
-	ev.ConnectionID, ev.Seq = frame.ConnectionID, up.Seq
+	ev.Seq = up.Seq
 	qctx, qcancel := f.pubCtx()
 	defer qcancel()
 	if err := f.reportQueue.Publish(qctx, msg.TopicExecutionReport(frame.OrgID), ev); err != nil {
@@ -100,15 +103,16 @@ func (f *Forwarder) handleExecutionUpdate(frame wsserver.InboundFrame) error {
 }
 
 // applyLog copies the archive coordinates of a finished update onto ev. The
-// key is a trust boundary: only this execution's own archive or chunk prefix
-// may be recorded, or a compromised runner could point later downloads and
-// retention deletes at another organization's objects. A rejected key is
-// dropped with its size and chunk count; the execution still finishes.
+// key is a trust boundary: only a key upload:request issues for this
+// execution's archive may be recorded, or a compromised runner could point
+// later downloads and retention deletes at another organization's objects.
+// A rejected key is dropped with its size and chunk count; the execution
+// still finishes.
 func (f *Forwarder) applyLog(frame wsserver.InboundFrame, up daemon.ExecutionUpdate, ev *msg.ExecutionUpdateEvent) {
 	if up.Log == nil || up.Log.Key == "" {
 		return
 	}
-	if !logobject.OwnsExecutionKey(frame.OrgID, up.ExecutionID, up.Log.Key) {
+	if !logobject.ValidArchiveKey(frame.OrgID, up.ExecutionID, up.Log.Key) {
 		f.logger.Warn("forwarder: rejecting log key outside the execution's object key",
 			"connId", frame.ConnectionID, "orgId", frame.OrgID, "executionId", up.ExecutionID)
 		return

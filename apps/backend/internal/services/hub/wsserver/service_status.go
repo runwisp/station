@@ -3,6 +3,7 @@ package wsserver
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"time"
 
@@ -101,7 +102,7 @@ func (s *Server) recordServiceStatus(ctx context.Context, conn *WSConn, data []b
 			RestartCount: in.RestartCount,
 			StartFails:   new(in.StartFails),
 			LastExitCode: in.LastExitCode,
-			LastSignal:   in.LastSignal,
+			LastSignal:   Signal(in.LastSignal),
 			ExecutionID:  in.ExecutionID,
 		}
 	}
@@ -207,3 +208,15 @@ func serviceAlertEdge(prev, cur domain.ServiceState) bool {
 	}
 	return false
 }
+
+// Signal is sig when it is a signal name as the spec allows it
+// (^SIG[A-Z0-9+-]+$, at most 32 bytes), else "": a daemon's text is stored
+// and shown, and an invalid one is dropped rather than refusing its frame.
+func Signal(sig string) string {
+	if len(sig) > 32 || !signalName.MatchString(sig) {
+		return ""
+	}
+	return sig
+}
+
+var signalName = regexp.MustCompile(`^SIG[A-Z0-9+-]+$`)

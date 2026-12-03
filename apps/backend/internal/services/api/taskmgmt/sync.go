@@ -108,6 +108,9 @@ func (s *Service) TasksHashKnown(ctx context.Context, orgID, runnerID, hash stri
 type SyncRunnerTasksInput struct {
 	Tasks  []SyncTaskInput
 	SyncID string
+	// LeftOut names catalog tasks the caller couldn't read; like a task
+	// this sync can't take, each keeps its existing row as it is.
+	LeftOut []string
 }
 
 // SyncSummary is the response payload, in the summary shape the runner-side
@@ -145,6 +148,10 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 
 	seenNames := make(map[string]struct{}, len(in.Tasks))
 	tasks := make([]SyncTaskInput, 0, len(in.Tasks))
+	leftOutNames := make(map[string]bool, len(in.LeftOut))
+	for _, name := range in.LeftOut {
+		leftOutNames[name] = true
+	}
 	for i := range in.Tasks {
 		t := &in.Tasks[i]
 		if t.Name == "" {
@@ -161,11 +168,12 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 			if s.logger != nil {
 				s.logger.Warn("taskmgmt: leaving a synced task out", "orgId", orgID, "runnerId", runnerID, "task", t.Name, "err", err)
 			}
+			leftOutNames[t.Name] = true
 			continue
 		}
 		tasks = append(tasks, *t)
 	}
-	leftOut := len(tasks) < len(in.Tasks)
+	leftOut := len(leftOutNames) > 0
 	in.Tasks = tasks
 
 	now := s.clock.Now().UTC()
@@ -175,11 +183,12 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 		summary    SyncSummary
 		scheduleEv []scheduleEvent
 		renamed    []renameEvent
+		adopted    []string
 	)
 
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		return repo.RunInTx(ctx, func(tx Repo) error {
-			summary, renamed = SyncSummary{}, nil // reset on a retried attempt
+			summary, renamed, adopted = SyncSummary{}, nil, nil // reset on a retried attempt
 			runner, err := tx.GetRunnerByID(ctx, runnerID)
 			if err != nil {
 				if errors.Is(err, core.ErrNotFound) {
@@ -192,9 +201,13 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 			if err != nil {
 				return fmt.Errorf("list runner tasks: %w", err)
 			}
+			// A task left out is still in the daemon's catalog: its row is
+			// neither trashed nor taken as the old name of a rename.
 			byName := make(map[string]domain.Task, len(existing))
 			for _, t := range existing {
-				byName[t.Name] = t
+				if !leftOutNames[t.Name] {
+					byName[t.Name] = t
+				}
 			}
 
 			matchRenames(in.Tasks, byName)
@@ -224,6 +237,11 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 				task := buildSyncedTask(item, prev, runnerID, syncIDPtr, now, found)
 
 				if found {
+					// A station-declared service a runwisp.toml one of its name
+					// adopts is the daemon's by name from now on.
+					if prev.Sync == nil && prev.Kind.IsService() {
+						adopted = append(adopted, prev.ID)
+					}
 					if prev.Name != item.Name {
 						renamed = append(renamed, renameEvent{task: task, from: prev.Name})
 					}
@@ -336,6 +354,11 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 	for _, r := range renamed {
 		s.recordTask(ctx, orgID, "task.rename", r.task, map[string]any{"from": r.from, "source": "toml"})
 	}
+	// Its daemons still run the old declaration (station-<id>) next to the
+	// adopted service: remove it.
+	for _, id := range adopted {
+		s.publishServiceControl(ctx, orgID, runnerID, domain.ServiceRef{TaskID: id}, "remove")
+	}
 
 	return summary, nil
 }
@@ -375,7 +398,10 @@ func nullableString(s string) *string {
 
 // normalizeSyncTask fills t's defaults and validates it.
 func normalizeSyncTask(t *SyncTaskInput) error {
-	if err := validateTaskSize(&t.Description, &t.Script, &t.Env); err != nil {
+	// The hub refuses a sync past the spec's size bounds. The script is
+	// measured there on the wire: its stored form (a container's env as a
+	// list) may run a little larger, and must not be refused for it.
+	if err := validateTaskSize(&t.Description, nil, &t.Env); err != nil {
 		return err
 	}
 	// An empty kind is a plain task.

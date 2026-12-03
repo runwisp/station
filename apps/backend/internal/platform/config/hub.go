@@ -52,6 +52,18 @@ func LoadHub() (HubConfig, error) {
 		return HubConfig{}, fmt.Errorf("config: RUNWISP_HUB_MAX_FRAME_BYTES must be at least %d (the protocol minimum), got %d",
 			minMaxFrameBytes, cfg.Hub.MaxFrameBytes)
 	}
+	// The protocol's minimum interval, and a timeout that leaves room for a
+	// ping to arrive.
+	if cfg.Hub.HeartbeatInterval < time.Second {
+		return HubConfig{}, fmt.Errorf("config: RUNWISP_HUB_HEARTBEAT_INTERVAL must be at least 1s, got %s", cfg.Hub.HeartbeatInterval)
+	}
+	if cfg.Hub.StatsInterval != 0 && cfg.Hub.StatsInterval < time.Second {
+		return HubConfig{}, fmt.Errorf("config: RUNWISP_HUB_STATS_INTERVAL must be 0 (off) or at least 1s, got %s", cfg.Hub.StatsInterval)
+	}
+	if cfg.Hub.HeartbeatTimeout <= cfg.Hub.HeartbeatInterval {
+		return HubConfig{}, fmt.Errorf("config: RUNWISP_HUB_HEARTBEAT_TIMEOUT (%s) must be longer than RUNWISP_HUB_HEARTBEAT_INTERVAL (%s)",
+			cfg.Hub.HeartbeatTimeout, cfg.Hub.HeartbeatInterval)
+	}
 	return cfg, nil
 }
 

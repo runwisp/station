@@ -2,11 +2,13 @@ package msg
 
 import "fmt"
 
-// Queue consumers. Two topic sets are queued at-least-once: the dispatch
-// queue (cmd.execution.>: enqueue/dispatch/stop/report) and the notification
+// Queue consumers. Four topic sets are queued at-least-once: the dispatch
+// queue (cmd.execution.>: enqueue/dispatch/stop/report), the notification
 // queue (events.notification.*.raised, retried while the delivery consumer is
-// busy or failing; in memory, so a station restart loses pending deliveries).
-// Every other topic in this package is best-effort fan-out.
+// busy or failing; in memory, so a station restart loses pending deliveries),
+// the runner events (events.runner.>, which re-declare a reconnecting
+// daemon's services) and the service commands (cmd.service.>). Every other
+// topic in this package is best-effort fan-out.
 const (
 	ConsumerScheduler = "scheduler"
 	// ConsumerSchedulerReport drains the queued terminal-report copy
@@ -18,6 +20,10 @@ const (
 	ConsumerHubStop     = "hub-stop"
 	// ConsumerNotifyDelivery drains the notification queue.
 	ConsumerNotifyDelivery = "notify-delivery"
+	// ConsumerServiceReconcile drains the runner events (the API re-declares
+	// services on connect), ConsumerHubService the service commands.
+	ConsumerServiceReconcile = "api-service-reconcile"
+	ConsumerHubService       = "hub-service"
 )
 
 // Topic filters ('*' matches one token, '>' the rest; not Go fmt).
@@ -130,22 +136,14 @@ func TopicRunnerDisconnect(orgID, runnerID string) string {
 	return fmt.Sprintf("cmd.runner.disconnect.%s.%s", orgID, runnerID)
 }
 
-// TopicServiceApply is published by API when a service task is created/updated
-// (or re-asserted on runner reconnect); Hub subscribes and sends service:apply
-// over the runner's WS. Same {orgID}.{runnerID} routing convention as the
-// cmd.log.* commands.
+// TopicServiceCmd carries a runner's ServiceCmds: API publishes a service's
+// apply (created, updated, re-asserted on reconnect) and the actions nobody
+// waits on (reconcile, removal); Hub sends them over the runner's WS. One
+// topic per runner keeps an apply and a later control in order.
 //
-//	cmd.service.apply.{orgID}.{runnerID}
-func TopicServiceApply(orgID, runnerID string) string {
-	return fmt.Sprintf("cmd.service.apply.%s.%s", orgID, runnerID)
-}
-
-// TopicServiceControl is published by API for a service action nobody waits
-// on (reconcile, removal); Hub sends it over the runner's WS.
-//
-//	cmd.service.control.{orgID}.{runnerID}
-func TopicServiceControl(orgID, runnerID string) string {
-	return fmt.Sprintf("cmd.service.control.%s.%s", orgID, runnerID)
+//	cmd.service.{orgID}.{runnerID}
+func TopicServiceCmd(orgID, runnerID string) string {
+	return fmt.Sprintf("cmd.service.%s.%s", orgID, runnerID)
 }
 
 // Filter patterns for the hub's cmd.* subscriptions.
@@ -156,8 +154,7 @@ const (
 	TopicFilterCmdLogSearch        = "cmd.log.search.>"
 	TopicFilterCmdLogGrep          = "cmd.log.grep.>"
 	TopicFilterCmdRunnerDisconnect = "cmd.runner.disconnect.>"
-	TopicFilterCmdServiceApply     = "cmd.service.apply.>"
-	TopicFilterCmdServiceControl   = "cmd.service.control.>"
+	TopicFilterCmdServiceAll       = "cmd.service.>"
 )
 
 // TopicExecutionUpdate is published by Hub on every execution state

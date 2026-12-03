@@ -13,6 +13,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/platform/wire"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 	"github.com/runwisp/station-backend/internal/services/hub/wsserver"
@@ -47,7 +48,7 @@ func (s *fakeSender) Command(connID string, c wsserver.Command) (string, error) 
 	defer s.mu.Unlock()
 	for _, f := range c.Requires {
 		if !s.features[f] {
-			return "", &wsserver.FeatureError{Feature: f, Reason: "docker missing"}
+			return "", &wsserver.FeatureError{Feature: f, Reason: "docker missing", Code: daemon.ErrorCodeUnsupported}
 		}
 	}
 	if s.sendErr != nil {
@@ -284,6 +285,51 @@ func TestStop_CommandAndResult(t *testing.T) {
 	s.cmd.OnResult(nil, &daemon.ErrorInfo{Code: daemon.ErrorCodeNotFound})
 	if len(pub.events) != 2 || pub.events[0].(msg.ExecutionDiagnosticEvent).Fatal || !pub.events[1].(msg.ExecutionDiagnosticEvent).Fatal {
 		t.Fatalf("published %+v", pub.events)
+	}
+}
+
+// A stop the daemon refused as retryable (it raced the dispatch) goes back
+// on the queue after a backoff, until the stop deadline; one with no
+// deadline, or none left, is not retried.
+func TestStop_RetryableRefusalRetried(t *testing.T) {
+	sender := newFakeSender()
+	sender.addRunner("org-1", "rnr-1", "c-1")
+	r, pub := newRouterForTest(sender)
+	clk := timex.NewFake()
+	r.clock = clk
+	stops := func() (out []msg.ExecutionStopCmd) {
+		pub.mu.Lock()
+		defer pub.mu.Unlock()
+		for i, topic := range pub.topics {
+			if topic == msg.TopicExecutionStop {
+				out = append(out, pub.events[i].(msg.ExecutionStopCmd))
+			}
+		}
+		return out
+	}
+	stop := msg.ExecutionStopCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-1", ConnectionID: "c-1",
+		Deadline: clk.Now().Add(time.Minute)}
+	r.stopResult(stop, "c-1", true, &daemon.ErrorInfo{Code: daemon.ErrorCodeUnavailable, Retryable: true})
+	for _, cmd := range []msg.ExecutionStopCmd{
+		{OrgID: "org-1", ExecutionID: "exe-2"},                                           // no deadline
+		{OrgID: "org-1", ExecutionID: "exe-3", Deadline: clk.Now().Add(time.Second / 2)}, // none left
+	} {
+		r.stopResult(cmd, "c-1", true, &daemon.ErrorInfo{Code: daemon.ErrorCodeBusy})
+	}
+	r.stopResult(stop, "c-1", true, &daemon.ErrorInfo{Code: daemon.ErrorCodeInvalid}) // final
+	time.Sleep(10 * time.Millisecond)
+	if got := stops(); len(got) != 0 {
+		t.Fatalf("retried before the backoff: %+v", got)
+	}
+
+	clk.Advance(time.Second)
+	deadline := time.Now().Add(time.Second)
+	for len(stops()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(10 * time.Millisecond)
+	if got := stops(); len(got) != 1 || got[0].Attempt != 1 || got[0].ExecutionID != "exe-1" {
+		t.Fatalf("retried %+v, want the first stop once with attempt 1", got)
 	}
 }
 

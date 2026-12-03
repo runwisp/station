@@ -247,7 +247,7 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	// frame queued before the write loop starts goes out after welcome.
 	// remove is deferred first, so it runs after Unregister (LIFO).
 	if !s.add(conn) {
-		s.refuse(ctx, c, overloaded("this runner or its organization has too many live connections"))
+		s.refuse(ctx, c, limitReached("this runner or its organization has too many live connections"))
 		return
 	}
 	defer s.remove(conn)

@@ -82,17 +82,21 @@ func TestServer_RequiresGating(t *testing.T) {
 	h := newHarness(t, admitAll(), nil)
 	hello := testHello("inst-1")
 	hello.Features["exec.container"] = &daemon.FeatureStatus{State: daemon.FeatureStateUnavailable, Reason: "docker missing"}
+	hello.Features["exec.http"] = &daemon.FeatureStatus{State: daemon.FeatureStateDisabled, Reason: "RUNWISP_ALLOW"}
 	c, _ := h.connect(t, hello)
 	connID := h.onlyConn(t)
 
-	for feature, reason := range map[string]string{
-		"exec.container": "docker missing",
-		"exec.compose":   "this daemon version doesn't support it; upgrade runwisp on its host",
+	// Unavailable or unknown is unsupported; disabled by local policy is
+	// forbidden.
+	for feature, want := range map[string]FeatureError{
+		"exec.container": {Reason: "docker missing", Code: daemon.ErrorCodeUnsupported},
+		"exec.compose":   {Reason: "this daemon version doesn't support it; upgrade runwisp on its host", Code: daemon.ErrorCodeUnsupported},
+		"exec.http":      {Reason: "RUNWISP_ALLOW", Code: daemon.ErrorCodeForbidden},
 	} {
 		_, err := h.srv.Command(connID, Command{Type: daemon.TypeExecutionDispatch, Requires: []string{feature}})
 		var fe *FeatureError
-		if !errors.As(err, &fe) || fe.Feature != feature || fe.Reason != reason {
-			t.Fatalf("%s: err = %v", feature, err)
+		if !errors.As(err, &fe) || fe.Feature != feature || fe.Reason != want.Reason || fe.Code != want.Code {
+			t.Fatalf("%s: err = %v (%+v)", feature, err, fe)
 		}
 	}
 	if _, err := h.srv.Command(connID, Command{Type: daemon.TypeExecutionDispatch, Requires: []string{"exec.shell"}}); err != nil {

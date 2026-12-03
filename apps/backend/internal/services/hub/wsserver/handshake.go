@@ -32,6 +32,7 @@ const typeHello = daemon.TypeHello
 const (
 	overloadedRetryAfter = 5_000
 	drainRetryAfter      = 2_000
+	longRetryAfter       = 300_000
 )
 
 // handshake reads the daemon's hello, authenticates it and builds its
@@ -67,8 +68,13 @@ func (s *Server) handshake(ctx context.Context, c *websocket.Conn, r *http.Reque
 	if err != nil {
 		s.logger.Info("wsserver: no usable hello", "err", err)
 		gb := daemon.Goodbye{Code: daemon.GoodbyeCodeProtocolError, Message: err.Error(), Retry: true, RetryAfterMs: overloadedRetryAfter}
-		if errors.Is(err, errReadBudget) {
+		switch {
+		case errors.Is(err, errReadBudget):
 			gb = overloaded(errReadBudget.Error())
+		case errors.As(err, new(badHello)):
+			// The same hello is likely refused again, but a feature's
+			// reason may shrink: the daemon comes back rarely, and spread.
+			gb.RetryAfterMs, gb.RetrySpread = longRetryAfter, true
 		}
 		s.refuse(ctx, c, gb)
 		return nil, false, false
@@ -94,20 +100,28 @@ func (s *Server) readHello(ctx context.Context, c *websocket.Conn) (daemon.Hello
 	defer s.readBudget.Release(held)
 	var env daemon.Envelope
 	if typ != websocket.MessageText || json.Unmarshal(data, &env) != nil || env.Type != daemon.TypeHello {
-		return daemon.Hello{}, nil, errors.New("the first frame must be a hello")
+		return daemon.Hello{}, nil, badHello("the first frame must be a hello")
 	}
 	var hello daemon.Hello
 	if err := json.Unmarshal(env.Data, &hello); err != nil {
-		return daemon.Hello{}, nil, fmt.Errorf("decode hello: %w", err)
+		return daemon.Hello{}, nil, badHello("decode hello: " + err.Error())
 	}
 	if hello.InstallID == "" || len(hello.InstallID) > maxInstallIDLen {
-		return daemon.Hello{}, nil, errors.New("hello has no usable installId")
+		return daemon.Hello{}, nil, badHello("hello has no usable installId")
+	}
+	if len(hello.TasksHash) > maxInstallIDLen {
+		return daemon.Hello{}, nil, badHello("hello's tasksHash is longer than 128 bytes")
 	}
 	if identitySize(hello.Agent, hello.Features) > maxIdentityBytes {
-		return daemon.Hello{}, nil, errors.New("hello's agent info and features are too large")
+		return daemon.Hello{}, nil, badHello("hello's agent info and features are too large")
 	}
 	return hello, env.Data, nil
 }
+
+// badHello is a hello refused for what it says, not for a failed read.
+type badHello string
+
+func (e badHello) Error() string { return string(e) }
 
 func (s *Server) authenticate(ctx context.Context, token string, r *http.Request) (msg.RunnerAuthReply, error) {
 	req := msg.RunnerAuthRequest{Token: token, IP: s.clientIP(r)}
@@ -159,6 +173,12 @@ func authGoodbye(reply msg.RunnerAuthReply, err error) (gb daemon.Goodbye, refus
 		return daemon.Goodbye{Code: daemon.GoodbyeCodeUnauthorized, Message: "runner token rejected: " + reply.Reason}, true
 	}
 	return daemon.Goodbye{}, false
+}
+
+// limitReached refuses a connection past a cap. A cap frees up only as other
+// connections leave, so the daemon comes back rarely, and spread out.
+func limitReached(message string) daemon.Goodbye {
+	return daemon.Goodbye{Code: daemon.GoodbyeCodeLimitReached, Message: message, Retry: true, RetryAfterMs: longRetryAfter, RetrySpread: true}
 }
 
 func overloaded(message string) daemon.Goodbye {

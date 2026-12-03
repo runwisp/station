@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -128,7 +129,7 @@ func TestServer_FirstFrameMustBeHello(t *testing.T) {
 	h := newHarness(t, admitAll(), nil)
 	c := h.dial(t)
 	writeEnv(t, c, daemon.Envelope{Type: daemon.TypePing})
-	if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeProtocolError {
+	if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeProtocolError || !gb.Retry || gb.RetryAfterMs != longRetryAfter {
 		t.Fatalf("goodbye = %+v", gb)
 	}
 
@@ -140,20 +141,38 @@ func TestServer_FirstFrameMustBeHello(t *testing.T) {
 	}
 }
 
-// A hello with an oversized install id, or more agent info and features
+// A hello with an oversized install id or catalog hash, or more agent info and features
 // than a connection keeps, is refused before it is authenticated.
 func TestServer_OversizedHelloRefused(t *testing.T) {
 	h := newHarness(t, admitAll(), nil)
 	long := testHello(strings.Repeat("i", maxInstallIDLen+1))
 	padded := testHello("inst-1")
 	padded.Features["pad"] = &daemon.FeatureStatus{Reason: strings.Repeat("x", maxIdentityBytes)}
-	for _, hello := range []daemon.Hello{long, padded} {
+	hashed := testHello("inst-2")
+	hashed.TasksHash = strings.Repeat("h", maxInstallIDLen+1)
+	for _, hello := range []daemon.Hello{long, padded, hashed} {
 		c := h.dial(t)
 		data, _ := json.Marshal(hello)
 		writeEnv(t, c, daemon.Envelope{Type: daemon.TypeHello, Data: data})
-		if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeProtocolError {
+		// Refused for what it says: the same hello would be refused again.
+		if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeProtocolError || !gb.Retry || gb.RetryAfterMs != longRetryAfter {
 			t.Fatalf("goodbye = %+v", gb)
 		}
+	}
+}
+
+// A runner at its connection cap is told limit_reached, to come back only
+// after a long, spread-out wait.
+func TestServer_ConnectionCapLimitReached(t *testing.T) {
+	h := newHarness(t, admitAll(), nil)
+	for i := range maxConnsPerRunner {
+		inst := fmt.Sprint("i-", i)
+		h.srv.add(&WSConn{ID: fmt.Sprint("c-", i), OrgID: "org-1", RunnerID: "rnr-1", Fingerprint: &inst, send: make(chan []byte, 1)})
+	}
+	c := h.dial(t)
+	writeEnv(t, c, daemon.Envelope{Type: daemon.TypeHello, Data: mustJSON(t, testHello("inst-new"))})
+	if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeLimitReached || !gb.Retry || !gb.RetrySpread || gb.RetryAfterMs != longRetryAfter {
+		t.Fatalf("goodbye = %+v", gb)
 	}
 }
 

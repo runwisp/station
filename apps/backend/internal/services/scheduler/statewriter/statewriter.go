@@ -223,11 +223,10 @@ func (w *Writer) HandleReport(ctx context.Context, data []byte) error {
 }
 
 // handleEvent applies a best-effort update, except a service run's: only its
-// queued copy (HandleReport) applies, because the queue keeps a connection's
-// updates in order and this path may skip or overtake some. A connection runs
-// one copy of each service instance (InsertServiceExecution), so an
-// instance's later run recorded first would make the earlier one record
-// nothing, and its end then names an unknown execution: the run is lost.
+// queued copy (HandleReport) applies. A service run is recorded from its
+// first update (InsertServiceExecution), so applied from both copies that
+// update would race itself and leave a gap in the run numbers, and this
+// path, which may overtake, would number a later run before an earlier one.
 func (w *Writer) handleEvent(ctx context.Context, ev msg.ExecutionUpdateEvent) error {
 	if ev.Service != nil {
 		return nil

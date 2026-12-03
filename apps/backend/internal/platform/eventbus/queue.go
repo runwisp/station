@@ -9,12 +9,12 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 )
 
-// workQueue is the in-memory at-least-once queue for the two queued topic
-// sets (the dispatch queue and the notification queue). Every queued message
+// workQueue is the in-memory at-least-once queue for one queued topic set
+// (each lane in Bus has its own). Every queued message
 // is one entry; a consumer claims the oldest visible entry matching its
-// FilterTopic, and ack removes it (work-queue semantics). Because the two
-// consumer filters never overlap, a single shared slice needs no partitioning:
-// the FilterTopic match alone routes each message.
+// FilterTopic, and ack removes it (work-queue semantics). Each entry goes to
+// one consumer: copies of a consumer share the work, and consumers that each
+// need every entry must not have overlapping filters.
 //
 // It is deliberately NOT persisted. The whole station runs in one process,
 // so a crash takes down every module at once. On restart the scheduler's
@@ -247,7 +247,7 @@ func (q *workQueue) reapOlderThan(maxAge time.Duration) {
 	q.msgs = kept
 }
 
-// queueMaxAge is the 24h max age applied to both queued topic sets.
+// queueMaxAge is the 24h max age applied to every queued topic set.
 const queueMaxAge = 24 * time.Hour
 
 // queueConsumer is a single Run-loop draining entries matching its filter.

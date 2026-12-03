@@ -108,7 +108,8 @@ const DaemonCommandTimeout = 20 * time.Second
 // Hub-side DaemonResult codes, next to the daemon's own error codes.
 const (
 	// DaemonResultUnsupported: the daemon can't do it (too old, or the
-	// feature is unavailable on its host); Message says why. Not sent.
+	// feature is unavailable on its host); Message says why. Not sent. A
+	// feature its local policy turned off is `forbidden` instead.
 	DaemonResultUnsupported = "unsupported"
 	// DaemonResultNoAnswer: sent, but no result came back in time (or the
 	// connection closed first).

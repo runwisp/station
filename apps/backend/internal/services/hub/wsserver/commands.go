@@ -45,10 +45,13 @@ var (
 )
 
 // FeatureError refuses a command the daemon can't act on: it doesn't
-// understand Feature, or says it is unavailable (Reason).
+// understand Feature, or says it is unavailable (Reason). Code is how the
+// daemon would refuse it: forbidden when its local policy turned the feature
+// off (`disabled`), else unsupported.
 type FeatureError struct {
 	Feature string
 	Reason  string
+	Code    daemon.ErrorCode
 }
 
 func (e *FeatureError) Error() string {
@@ -70,7 +73,7 @@ func (s *Server) Command(connectionID string, c Command) (string, error) {
 	}
 	for _, f := range c.Requires {
 		if ok, reason := conn.feature(f); !ok {
-			return "", &FeatureError{Feature: f, Reason: reason}
+			return "", &FeatureError{Feature: f, Reason: reason, Code: conn.featureRefusal(f)}
 		}
 	}
 	id := ulid.Make().String()
@@ -92,13 +95,17 @@ func (s *Server) Command(connectionID string, c Command) (string, error) {
 	}
 	conn.pending[id] = p
 	conn.mu.Unlock()
-	select {
-	case conn.send <- frame:
-		return id, nil
-	default:
-		conn.takePending(id)
-		return "", ErrSendBufferFull
+	// The last quarter of the buffer is the results': a reconnect's reapply
+	// keeps it full, and a result with no room closes the connection.
+	if len(conn.send) < cap(conn.send)-cap(conn.send)/4 {
+		select {
+		case conn.send <- frame:
+			return id, nil
+		default:
+		}
 	}
+	conn.takePending(id)
+	return "", ErrSendBufferFull
 }
 
 // takePending removes and returns the command id, nil when unknown.
@@ -114,6 +121,21 @@ func (w *WSConn) peekPending(id string) *pending {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.pending[id]
+}
+
+// armCancel gives a cancelled command with no timeout (a stream) one: its
+// result should follow the cancel, and a daemon that never sends it must not
+// leave the command waiting for the connection's life.
+func (s *Server) armCancel(connectionID, id string) {
+	conn := s.lookup(connectionID)
+	if conn == nil {
+		return
+	}
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+	if p := conn.pending[id]; p != nil && p.deadline.IsZero() {
+		p.deadline = s.clock.Now().Add(s.commandTimeout)
+	}
 }
 
 // expirePending fails the commands whose deadline passed.

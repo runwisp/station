@@ -727,12 +727,6 @@ WITH counter AS (
     WHERE tasks.org_id = $1 AND tasks.id = $3
       AND NOT EXISTS (SELECT 1 FROM executions e
                       WHERE e.org_id = $1 AND e.id = $2)
-      AND NOT EXISTS (SELECT 1 FROM executions e
-                      WHERE e.org_id = $1 AND e.runner_id = $4
-                        AND e.status IN ('dispatched', 'running', 'stopping')
-                        AND e.runner_connection_id = $5
-                        AND e.task_id = $3
-                        AND e.service_instance = $8)
     RETURNING execution_counter
 )
 INSERT INTO executions (
@@ -767,10 +761,10 @@ type InsertServiceExecutionParams struct {
 // and the pending scheduler never sees it. Every later update of the run
 // lands here too: the NOT EXISTS keeps those from bumping the counter, and
 // ON CONFLICT covers two first updates racing (the loser leaves a gap in the
-// run numbers, nothing else). A connection runs one copy of each instance: a
-// new run while that instance's last one is still active records nothing,
-// so a daemon can't mint rows by sending fresh execution IDs. The daemon
-// reports the old run's end before starting the next one.
+// run numbers, nothing else). A run goes in even while the instance's last
+// one still looks active: the daemon ends a run before it starts the next,
+// but the station may apply the reports out of order (one parked after a
+// failed write), and the old run's own report ends it.
 func (q *Queries) InsertServiceExecution(ctx context.Context, arg InsertServiceExecutionParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, insertServiceExecution,
 		arg.OrgID,

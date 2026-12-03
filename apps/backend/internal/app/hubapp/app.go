@@ -108,7 +108,7 @@ func Start(ctx context.Context, logger *slog.Logger, cfg config.HubConfig, in In
 	if err := fwd.SubscribeRunnerCommands(ctx, in.MQ.Replier); err != nil {
 		return nil, fmt.Errorf("forwarder subscribe runner cmds: %w", err)
 	}
-	if err := fwd.SubscribeServiceCommands(ctx, in.MQ.Replier); err != nil {
+	if err := fwd.SubscribeServiceCommands(ctx, in.MQ.Consumers, in.MQ.Replier); err != nil {
 		return nil, fmt.Errorf("forwarder subscribe service cmds: %w", err)
 	}
 	// Lease-expiry sweep for live-log viewers: drops viewers whose SSE stream

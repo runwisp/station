@@ -43,6 +43,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/metrics"
+	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/platform/wire"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 	"github.com/runwisp/station-backend/internal/services/hub/wsserver"
@@ -54,8 +55,11 @@ type Router struct {
 	sender    wsserver.Sender
 	publisher core.EventPublisher
 	ackWait   time.Duration
-	logger    *slog.Logger
-	metrics   *metrics.Registry
+	// stopRetryBase is the first wait before a refused stop is retried.
+	stopRetryBase time.Duration
+	clock         timex.Clock
+	logger        *slog.Logger
+	metrics       *metrics.Registry
 }
 
 // New builds a Router. consumers is the queue-consumer factory backing the
@@ -66,7 +70,7 @@ func New(consumers core.QueueConsumerFactory, sender wsserver.Sender, publisher 
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Router{consumers: consumers, sender: sender, publisher: publisher, ackWait: ackWait, logger: logger, metrics: mx}
+	return &Router{consumers: consumers, sender: sender, publisher: publisher, ackWait: ackWait, stopRetryBase: time.Second, clock: timex.System(), logger: logger, metrics: mx}
 }
 
 // Run blocks until ctx is cancelled. It maintains the queue consumers
@@ -156,7 +160,7 @@ func (r *Router) dispatchBytes(data []byte) error {
 		if errors.As(err, &fe) {
 			// This daemon can't run the task at all: a redelivery would be
 			// refused the same way.
-			r.diagnose(cmd.OrgID, cmd.RunnerID, connID, cmd.ExecutionID, string(daemon.ErrorCodeUnsupported),
+			r.diagnose(cmd.OrgID, cmd.RunnerID, connID, cmd.ExecutionID, string(fe.Code),
 				"the runner can't run it: "+fe.Feature+": "+fe.Reason, true)
 			return nil
 		}
@@ -199,7 +203,9 @@ func (r *Router) dispatchResult(cmd msg.ExecutionDispatchCmd, connID string, err
 // stopResult publishes a daemon's refusal of a stop. not_found from the
 // install that ran it is final (it has no such run, so it is gone); anything
 // else, or a guessed connection's not_found, is only recorded and the stop
-// deadline reconciles the row.
+// deadline reconciles the row. A refusal a retry may pass (a stop racing its
+// dispatch) is sent again until the deadline: given up on, the run would
+// keep going with its slot freed.
 func (r *Router) stopResult(cmd msg.ExecutionStopCmd, connID string, owner bool, err error) {
 	refusal, ok := errors.AsType[*daemon.ErrorInfo](err)
 	if !ok {
@@ -207,7 +213,29 @@ func (r *Router) stopResult(cmd msg.ExecutionStopCmd, connID string, owner bool,
 	}
 	r.diagnose(cmd.OrgID, cmd.RunnerID, connID, cmd.ExecutionID, string(refusal.Code), refusal.Message,
 		owner && refusal.Code == daemon.ErrorCodeNotFound)
+	if refusal.Retryable || refusal.Code == daemon.ErrorCodeBusy {
+		r.retryStop(cmd)
+	}
 }
+
+// retryStop puts cmd back on the stop queue after a backoff (doubling from
+// stopRetryBase, at most maxStopRetryDelay), unless that lands past its
+// deadline.
+func (r *Router) retryStop(cmd msg.ExecutionStopCmd) {
+	delay := min(r.stopRetryBase<<min(cmd.Attempt, 10), maxStopRetryDelay)
+	if cmd.Deadline.IsZero() || r.clock.Now().Add(delay).After(cmd.Deadline) {
+		return
+	}
+	cmd.Attempt++
+	due := r.clock.After(delay)
+	go func() {
+		<-due
+		r.publish(msg.TopicExecutionStop, cmd)
+	}()
+}
+
+// maxStopRetryDelay caps the wait between a stop's retries.
+const maxStopRetryDelay = 8 * time.Second
 
 // maxDiagnosticBytes caps a daemon's refusal code and message: they land in
 // a log line and an execution_events row, again on every retry, and a frame
@@ -226,7 +254,7 @@ func (r *Router) diagnose(orgID, runnerID, connID, executionID, code, message st
 		Code:         code,
 		Message:      message,
 		Fatal:        fatal,
-		At:           time.Now().UTC(),
+		At:           r.clock.Now().UTC(),
 	})
 }
 

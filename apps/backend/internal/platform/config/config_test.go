@@ -183,3 +183,29 @@ func TestLoadHubRefusesSmallFrames(t *testing.T) {
 		t.Fatalf("LoadHub at 1 MiB: %v", err)
 	}
 }
+
+// The heartbeat and stats intervals may not go below the protocol's 1 s
+// minimum, and the heartbeat timeout must outlast its interval.
+func TestLoadHubValidatesHeartbeat(t *testing.T) {
+	for _, tc := range []struct{ interval, timeout, wantErr string }{
+		{"999ms", "45s", "RUNWISP_HUB_HEARTBEAT_INTERVAL"},
+		{"15s", "15s", "RUNWISP_HUB_HEARTBEAT_TIMEOUT"},
+		{"1s", "2s", ""},
+	} {
+		clearRunwispEnv(t)
+		t.Setenv("RUNWISP_HUB_HEARTBEAT_INTERVAL", tc.interval)
+		t.Setenv("RUNWISP_HUB_HEARTBEAT_TIMEOUT", tc.timeout)
+		_, err := LoadHub()
+		if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+			t.Errorf("interval %s timeout %s: err=%v, want %q", tc.interval, tc.timeout, err, tc.wantErr)
+		}
+	}
+	// Stats: off, or the protocol's 1 s minimum.
+	for interval, ok := range map[string]bool{"0s": true, "999ms": false, "1s": true} {
+		clearRunwispEnv(t)
+		t.Setenv("RUNWISP_HUB_STATS_INTERVAL", interval)
+		if _, err := LoadHub(); (err == nil) != ok {
+			t.Errorf("stats interval %s: err=%v", interval, err)
+		}
+	}
+}

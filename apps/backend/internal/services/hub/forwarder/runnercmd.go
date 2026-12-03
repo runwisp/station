@@ -93,7 +93,7 @@ func daemonResult(connID string, err error) msg.DaemonResult {
 	case err == nil:
 		r.OK = true
 	case errors.As(err, &fe):
-		r.Code, r.Message = msg.DaemonResultUnsupported, fe.Reason
+		r.Code, r.Message = string(fe.Code), fe.Reason
 	case errors.As(err, &refusal):
 		r.Code, r.Message = string(refusal.Code), refusal.Message
 	default:

@@ -2,6 +2,7 @@ package forwarder
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -280,5 +281,59 @@ func TestExecutionUpdate_SignalKilledHasNoExitCode(t *testing.T) {
 	}
 	if ev.Signal != "SIGKILL" {
 		t.Fatalf("signal = %q, want SIGKILL", ev.Signal)
+	}
+}
+
+// The best-effort copy names its connection too, so the state writer can
+// tell a late running report from a connection it gave up on.
+func TestExecutionUpdate_BestEffortCopyNamesConnection(t *testing.T) {
+	pub := &recPublisher{}
+	f := newForwarder(newSender(nil), pub)
+	up := daemon.ExecutionUpdate{Seq: 3, ExecutionID: "exe-1", Status: daemon.ExecutionStatusRunning}
+	_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up))
+	if ev := onlyEvent(t, pub); ev.ConnectionID != "c-1" {
+		t.Fatalf("best-effort copy connection = %q, want c-1", ev.ConnectionID)
+	}
+}
+
+// A signal outside the spec's pattern or length is dropped; the update still
+// applies.
+func TestExecutionUpdate_SignalValidated(t *testing.T) {
+	for sig, want := range map[string]string{
+		"SIGKILL": "SIGKILL", "SIGRTMIN+3": "SIGRTMIN+3", "kill": "", "SIG": "",
+		"SIG\nKILL": "", "SIG" + strings.Repeat("A", 30): "",
+	} {
+		pub := &recPublisher{}
+		f := newForwarder(newSender(nil), pub)
+		up := finished("failed", new(true))
+		up.Signal = sig
+		if err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up)); !errors.Is(err, wsserver.ErrAwaitApply) {
+			t.Fatalf("%q: %v", sig, err)
+		}
+		if got := onlyEvent(t, pub).Signal; got != want {
+			t.Errorf("signal %q stored as %q, want %q", sig, got, want)
+		}
+	}
+}
+
+// Only a key of the kind upload:request issues for this execution's archive
+// is recorded: its chunk prefix, or another execution's or org's archive,
+// drops the update's log.
+func TestExecutionUpdate_LogKeyMustBeTheArchive(t *testing.T) {
+	at := time.Unix(100, 0).UTC()
+	for key, want := range map[string]bool{
+		logobject.LogObjectKey("org-1", "exe-1", at): true,
+		logobject.ChunkPrefix("org-1", "exe-1"):      false,
+		logobject.LogObjectKey("org-1", "exe-2", at): false,
+		logobject.LogObjectKey("org-2", "exe-1", at): false,
+	} {
+		pub := &recPublisher{}
+		f := newForwarder(newSender(nil), pub)
+		up := finished("succeeded", new(false))
+		up.Log = &daemon.LogArchive{Key: key, Bytes: 10}
+		_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up))
+		if got := onlyEvent(t, pub).LogPath != ""; got != want {
+			t.Errorf("key %q recorded = %v, want %v", key, got, want)
+		}
 	}
 }

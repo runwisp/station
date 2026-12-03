@@ -67,10 +67,16 @@ func (f *Forwarder) relayTasksSync(frame wsserver.InboundFrame) {
 		OrgID:    frame.OrgID,
 		RunnerID: frame.RunnerID,
 		Hash:     sync.Hash,
-		Tasks:    make([]msg.RunnerTask, len(sync.Tasks)),
+		Tasks:    make([]msg.RunnerTask, 0, len(sync.Tasks)),
 	}
-	for i, t := range sync.Tasks {
-		req.Tasks[i] = runnerTask(t)
+	for _, t := range sync.Tasks {
+		// A spec type a newer daemon added, or a task past a bound, leaves
+		// that task out, not the sync (an unknown kind is left out by the API).
+		if !slices.Contains(specTypes, specType(t.Spec)) || pastSyncBound(t) {
+			req.LeftOut = append(req.LeftOut, t.Name)
+			continue
+		}
+		req.Tasks = append(req.Tasks, runnerTask(t))
 	}
 	f.goRelay(frame, func() {
 		var reply msg.RunnerTasksSyncReply
@@ -238,6 +244,38 @@ func runnerTask(t daemon.TaskDefinition) msg.RunnerTask {
 		rt.BackoffResetAfter = s.BackoffResetAfterMs
 	}
 	return rt
+}
+
+// The spec's bounds on one task of a tasks:sync, measured on the wire.
+const (
+	maxSyncDescription = 16 << 10
+	maxSyncSpec        = 256 << 10
+	maxSyncEnv         = 64 << 10 // keys and values together
+	maxSyncSchedules   = 100
+	maxSyncInstances   = 64
+)
+
+// pastSyncBound reports whether t is past one of the spec's bounds.
+func pastSyncBound(t daemon.TaskDefinition) bool {
+	env := 0
+	if t.Options != nil {
+		for k, v := range t.Options.Env {
+			env += len(k) + len(v)
+		}
+	}
+	return len(t.Description) > maxSyncDescription || len(t.Spec) > maxSyncSpec || env > maxSyncEnv ||
+		len(t.Schedules) > maxSyncSchedules || t.Service != nil && t.Service.Instances > maxSyncInstances
+}
+
+// specTypes are the ExecutionSpec types runwisp.v1 defines.
+var specTypes = []string{"shell", "container", "compose", "http", "config"}
+
+func specType(spec daemon.ExecutionSpec) string {
+	var head struct {
+		Type string `json:"type"`
+	}
+	_ = json.Unmarshal(spec, &head)
+	return head.Type
 }
 
 // known is v, or fallback when v is a value this station doesn't know.

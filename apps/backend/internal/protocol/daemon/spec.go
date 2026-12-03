@@ -167,13 +167,14 @@ func (h storedHTTP) wire() HTTPSpec {
 	if b := h.Body; b != nil {
 		switch b.Kind {
 		case storedBodyNone, "":
-		case storedBodyForm:
-			s.Body = &HTTPBody{Kind: HTTPBodyKindForm}
+		default: // json, and anything newer goes as is for the daemon to judge
+			s.Body = &HTTPBody{Kind: HTTPBodyKind(b.Kind), Json: b.JSON}
+			if b.Kind == storedBodyForm {
+				s.Body.Kind = HTTPBodyKindForm
+			}
 			for _, kv := range b.Fields {
 				s.Body.Fields = append(s.Body.Fields, KeyValue(kv))
 			}
-		default: // json, and anything newer goes as is for the daemon to judge
-			s.Body = &HTTPBody{Kind: HTTPBodyKind(b.Kind), Json: b.JSON}
 		}
 	}
 	return s
@@ -188,9 +189,9 @@ func storedHTTPOf(s HTTPSpec) any {
 		h.Body = &storedHTTPBody{Kind: string(b.Kind), JSON: b.Json}
 		if b.Kind == HTTPBodyKindForm {
 			h.Body.Kind = storedBodyForm
-			for _, kv := range b.Fields {
-				h.Body.Fields = append(h.Body.Fields, storedKeyValue(kv))
-			}
+		}
+		for _, kv := range b.Fields {
+			h.Body.Fields = append(h.Body.Fields, storedKeyValue(kv))
 		}
 	}
 	return struct {

@@ -34,7 +34,7 @@ generated from the spec; never hand-edit them.
    field the receiver **must** honour belongs to a feature, and the sender
    sets `requires: [feature]` on the command whenever the field is set; a
    receiver missing a required feature answers `unsupported` instead of
-   half-doing it.
+   half-doing it, or `forbidden` when it has the feature but it is disabled.
 2. **Adding a message type is safe.** An unknown event is ignored; an unknown
    command is answered `unsupported`. A command Station depends on belongs to
    a feature: check the connection's feature set first
@@ -51,8 +51,12 @@ generated from the spec; never hand-edit them.
    it: by the field next to it (an unknown `reason` on a finished
    `execution:update` maps by `isFailure` (`forwarder.finishedStatus`), an
    unknown error `code` by its `retryable`, an unknown goodbye `code` by its
-   `retry`), as a named fallback value, or by refusing the command as
-   `unsupported`.
+   `retry`), as a named fallback value, shown as is (`EnvBase`,
+   `ComposeMode`, `ComposePull`, `PortProtocol`, `HTTPBodyKind`, a
+   `failures` entry's `EndReason`), or by refusing the command as
+   `unsupported`. A `tasks:sync` never fails over one: a task of an unknown
+   kind or spec type is left out (its stored row is kept), and every other
+   unknown value takes its fallback.
 5. **Station drops support for a daemon version only with a new subprotocol
    major.**
 
@@ -86,7 +90,15 @@ and writes.
   timeout, stats interval and the frame size limit
   (`RUNWISP_HUB_HEARTBEAT_INTERVAL`, `RUNWISP_HUB_HEARTBEAT_TIMEOUT`,
   `RUNWISP_HUB_STATS_INTERVAL`, `RUNWISP_HUB_MAX_FRAME_BYTES`), so they can be
-  tuned without touching daemons.
+  tuned without touching daemons. The timeout must exceed the interval, the
+  interval be at least 1s, and the stats interval be off or at least 1s.
+- Station enforces the spec's bounds as the spec says: an oversized `hello`
+  gets goodbye `protocol_error`, an oversized `agent:update` or
+  `service:status` is dropped (a status's instance list is cut), a task of
+  a `tasks:sync` past a bound (description, spec, `options.env`, schedules,
+  instances) is left out like one of an unknown kind, and a sync of more
+  than 10000 tasks is refused `invalid` as a whole. A station at its
+  connection cap answers goodbye `limit_reached`.
 - After `welcome` the daemon sends `agent:update` if its features changed
   since `hello`, then `tasks:sync` when Station lacks its catalog
   (`welcome.tasksSync` is not `none`). Its unacked execution updates and its
@@ -100,7 +112,11 @@ and writes.
   (`service:apply`) are per install and reported in `hello.services`: on
   every connect Station re-applies the runner's services to that connection
   and sends it `service:remove` for any it lists that Station no longer has.
-  Applying or removing one never triggers a `tasks:sync`.
+  Applying or removing one never triggers a `tasks:sync`. The reapply and
+  every `service:*` command go through the work queue, one ordered stream
+  per runner, so a busy connection delays them instead of losing them.
+- A stop refused `busy` or retryable is sent again with backoff until the
+  run's stop deadline.
 
 ## Where this lives in code
 

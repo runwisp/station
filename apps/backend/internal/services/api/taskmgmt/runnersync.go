@@ -99,7 +99,7 @@ func (s *Service) SubscribeRunnerSync(ctx context.Context, bus core.Replier, que
 			return wire.Encode(msg.RunnerTasksSyncReply{Code: "busy", Error: "too many task syncs waiting; try again shortly"})
 		}
 		defer leave()
-		in := SyncRunnerTasksInput{SyncID: req.Hash, Tasks: make([]SyncTaskInput, len(req.Tasks))}
+		in := SyncRunnerTasksInput{SyncID: req.Hash, Tasks: make([]SyncTaskInput, len(req.Tasks)), LeftOut: req.LeftOut}
 		for i, t := range req.Tasks {
 			in.Tasks[i] = toSyncTaskInput(t)
 		}
