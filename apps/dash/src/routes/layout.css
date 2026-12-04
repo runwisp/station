@@ -30,8 +30,16 @@
     position: absolute;
     inset: 0 auto 0 0;
     width: 40%;
-    background: var(--rw-primary);
+    background: linear-gradient(90deg, transparent, var(--rw-primary) 40%, var(--rw-primary));
+    box-shadow: 0 0 8px var(--rw-primary);
     animation: nav-progress-slide 1s ease-in-out infinite;
+}
+/* The page being left dims while the next one loads. Only a load slower
+   than 300ms dims it, and the new page shows at full opacity at once.
+   Opacity alone keeps it on the compositor, so big pages don't repaint. */
+main[aria-busy="true"] {
+    opacity: 0.5;
+    transition: opacity 150ms ease 300ms;
 }
 @keyframes nav-progress-in {
     from {
@@ -47,6 +55,9 @@
     }
 }
 @media (prefers-reduced-motion: reduce) {
+    main[aria-busy="true"] {
+        transition: none;
+    }
     .nav-progress::before {
         width: 100%;
         animation: none;

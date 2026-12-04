@@ -329,6 +329,8 @@
                  or the gutter shows as a strip beside it. -->
             <main
                 bind:this={mainEl}
+                aria-busy={!!navigating.to &&
+                    navigating.to.url.pathname !== navigating.from?.url.pathname}
                 class="flex-1 [scrollbar-gutter:stable] overflow-y-auto has-[.page-fill]:[scrollbar-gutter:auto]"
             >
                 {#if can(user?.permissions ?? [], "org.manage.settings")}
