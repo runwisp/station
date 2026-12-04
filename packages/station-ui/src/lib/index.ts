@@ -70,7 +70,6 @@ export type {
     RunQuery,
     RunEvent,
     RunBulkOp,
-    LogFindResult,
     ServiceControlAction,
     ServiceStatus,
     TaskTrigger,

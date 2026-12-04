@@ -18,10 +18,10 @@
 
 <div class="flex min-h-full items-center justify-center p-8">
     <div
-        class="flex max-w-md flex-col items-center gap-4 rounded-md border border-outline bg-surface-raised p-8 text-center shadow-sm"
+        class="flex max-w-md flex-col items-center gap-4 rounded-[3px] border border-outline bg-surface-raised p-8 text-center shadow-sm"
     >
         <div
-            class="flex h-12 w-12 items-center justify-center rounded-full bg-warning-soft text-warning-soft-text"
+            class="flex h-12 w-12 items-center justify-center rounded-full text-warning-soft-text bevel-warning-soft-text"
         >
             <ShieldOff size={24} />
         </div>

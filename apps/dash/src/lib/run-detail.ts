@@ -1,7 +1,8 @@
 import { apiClient } from "#lib/api/client.js";
 import { toTaskRun } from "#lib/api/mappers.js";
 import { unwrap } from "#lib/api/errors.js";
-import type { LogFindResult, RunEvent, TaskRun } from "@runwisp/station-ui";
+import type { RunEvent, TaskRun } from "@runwisp/station-ui";
+import type { FindPage, FindQuery } from "@runwisp/ui";
 
 // What the run page needs from the run's task: a service run's controls,
 // the time limit, and whether a rerun can start.
@@ -128,20 +129,32 @@ export async function loadRunNeighbours(
 }
 
 // findInRunLog greps one run's log on the station (its stored copy, else the
-// runner's) for the find box.
+// runner's) for the console's find bar, one page at a time.
 export async function findInRunLog(
     orgId: string,
     runnerId: string,
     runId: string,
-    q: string,
-): Promise<LogFindResult> {
+    query: FindQuery,
+): Promise<FindPage> {
     const res = await apiClient.GET(
         "/api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/logs/search",
-        { params: { path: { orgId, runnerId, runId }, query: { q, limit: 1000 } } },
+        {
+            params: {
+                path: { orgId, runnerId, runId },
+                query: {
+                    q: query.q,
+                    regex: query.regex,
+                    case: query.case,
+                    limit: query.limit,
+                    fromLine: query.cursor === undefined ? undefined : Number(query.cursor),
+                },
+            },
+        },
     );
     if (!res.data) throw new Error(`log search failed: ${res.response.status}`);
+    const { hits, exhausted, nextLine } = res.data;
     return {
-        lines: (res.data.hits ?? []).map((h) => h.n),
-        more: !res.data.exhausted,
+        items: (hits ?? []).map((h) => ({ n: h.n })),
+        nextCursor: exhausted || nextLine == null ? undefined : String(nextLine),
     };
 }

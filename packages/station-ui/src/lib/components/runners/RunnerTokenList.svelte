@@ -111,7 +111,7 @@
 
 {#snippet revokeAction(token: RunnerToken)}
     <button
-        class="text-on-surface-faint hover:bg-danger-soft hover:text-danger-soft-text rounded-md p-1.5 transition-colors"
+        class="text-on-surface-faint hover:bevel-danger-soft-text hover:text-danger-soft-text rounded-[3px] p-1.5"
         title="Revoke token"
         onclick={() => (revokeTarget = token)}
     >
@@ -161,7 +161,7 @@
             <p class="text-on-surface-muted text-sm">Tokens this runner uses to authenticate.</p>
             {#if tokens.length === 0}
                 <div
-                    class="border-outline flex flex-col items-center justify-center rounded-md border px-4 py-12 text-center"
+                    class="border-outline flex flex-col items-center justify-center rounded-[3px] border px-4 py-12 text-center"
                 >
                     <div
                         class="bg-surface text-on-surface-faint ring-outline mb-4 flex h-12 w-12 items-center justify-center rounded-full ring-1"
@@ -250,12 +250,12 @@
     <div class="text-on-surface-muted space-y-3">
         <p>
             Are you sure you want to revoke the token
-            <span class="bg-surface-sunken text-on-surface rounded px-1 font-mono font-medium"
+            <span class="bg-surface-sunken text-on-surface rounded-[3px] px-1 font-mono font-medium"
                 >{revokeTarget?.hint}</span
             >?
         </p>
         <div
-            class="border-danger-soft-border bg-danger-soft text-danger-soft-text flex items-start gap-3 rounded-md border p-3 text-sm"
+            class="text-danger-soft-text bevel-danger-soft-text flex items-start gap-3 rounded-[3px] border border-transparent p-3 text-sm"
         >
             <AlertTriangle size={18} class="mt-0.5 shrink-0" />
             <p>Any daemon currently using this token will be disconnected immediately.</p>

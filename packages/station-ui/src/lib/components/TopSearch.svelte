@@ -126,7 +126,7 @@
 <button
     type="button"
     onclick={focusField}
-    class="text-on-surface-muted hover:bg-surface-sunken hover:text-primary rounded-sm p-2 md:hidden"
+    class="text-on-surface-muted hover:bevel-neutral hover:text-primary rounded-[3px] p-2 md:hidden"
     aria-label="Search"
 >
     <Search size={18} />
@@ -139,12 +139,12 @@
     {onfocusout}
 >
     <div
-        class="border-outline bg-surface focus-within:border-primary flex h-9 w-full items-center gap-2 rounded-md border px-2.5"
+        class="border-outline bg-surface focus-within:border-primary flex h-9 w-full items-center gap-2 rounded-[3px] border px-2.5"
     >
         <Search size={15} class="text-on-surface-faint shrink-0" />
         {#if scope}
             <span
-                class="bg-surface-sunken text-on-surface-muted border-outline-faint flex max-w-[45%] shrink-0 items-center gap-1 rounded-sm border py-0.5 pr-0.5 pl-1.5 text-xs"
+                class="bg-surface-sunken text-on-surface-muted border-outline-faint flex max-w-[45%] shrink-0 items-center gap-1 rounded-[3px] border py-0.5 pr-0.5 pl-1.5 text-xs"
             >
                 <span class="text-on-surface-faint"
                     >{scope.kind === "task" ? "Task" : "Runner"}:</span
@@ -156,7 +156,7 @@
                         onClearScope?.();
                         input?.focus();
                     }}
-                    class="hover:bg-surface-raised hover:text-on-surface rounded-sm p-0.5"
+                    class="hover:bg-surface-raised hover:text-on-surface rounded-[3px] p-0.5"
                     aria-label="Search everywhere instead"
                 >
                     <X size={12} />
@@ -188,7 +188,7 @@
         <div
             id="top-search-list"
             role="listbox"
-            class="border-outline bg-surface-overlay absolute inset-x-3 top-full z-50 mt-1 max-h-[70vh] overflow-y-auto rounded-md border py-1 shadow-lg md:inset-x-0"
+            class="frost absolute inset-x-3 top-full z-50 mt-1 max-h-[70vh] overflow-y-auto rounded-[3px] border py-1 shadow-lg md:inset-x-0"
         >
             {#each groups as group (group.label)}
                 <div

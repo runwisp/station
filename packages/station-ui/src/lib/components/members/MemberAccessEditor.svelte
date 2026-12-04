@@ -103,7 +103,7 @@
         {/if}
 
         <div
-            class="border-outline bg-surface/50 flex min-h-25 flex-wrap content-start gap-2 rounded-md border p-4"
+            class="border-outline bg-surface/50 flex min-h-25 flex-wrap content-start gap-2 rounded-[3px] border p-4"
         >
             {#if effectivePermissions.length === 0}
                 <div class="text-on-surface-faint w-full py-4 text-center text-sm italic">

@@ -115,7 +115,7 @@
         ].filter((c) => c.rows.length),
     );
 
-    const card = "border-outline bg-surface-raised overflow-hidden rounded-md border shadow-sm";
+    const card = "border-outline bg-surface-raised overflow-hidden rounded-[3px] border shadow-sm";
     const cardTitle =
         "text-on-surface-muted border-outline border-b px-4 py-2.5 text-xs font-semibold tracking-wide uppercase";
 </script>

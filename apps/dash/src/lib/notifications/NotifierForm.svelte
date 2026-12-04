@@ -284,7 +284,7 @@
                         />
                         <button
                             type="button"
-                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-on-surface-faint hover:bg-danger-soft hover:text-danger-soft-text"
+                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] text-on-surface-faint hover:text-danger-soft-text hover:bevel-danger-soft-text"
                             onclick={() => removeHeader(i)}
                             aria-label="Remove header"
                         >

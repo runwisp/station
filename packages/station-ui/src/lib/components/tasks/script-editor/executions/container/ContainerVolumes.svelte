@@ -40,7 +40,7 @@
 
     {#if volumes.length === 0}
         <div
-            class="border-outline-hover bg-surface text-on-surface-muted rounded-md border border-dashed px-4 py-3 text-sm"
+            class="border-outline-hover bg-surface text-on-surface-muted rounded-[3px] border border-dashed px-4 py-3 text-sm"
         >
             No volumes configured. Most tasks don't need volume mounts.
         </div>
@@ -82,7 +82,7 @@
                     />
                     <button
                         type="button"
-                        class="border-outline bg-surface-raised text-on-surface-muted hover:bg-surface-sunken hover:text-danger inline-flex h-10 w-10 items-center justify-center rounded-md border shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
+                        class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px] disabled:cursor-not-allowed disabled:opacity-50"
                         title="Remove"
                         disabled={readonly}
                         onclick={() => removeVolume(i)}

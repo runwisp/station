@@ -38,7 +38,7 @@
     const shell = $derived(execution?.type === "shell" && execution.script ? execution : null);
 </script>
 
-<div class="border-outline bg-surface-raised space-y-4 rounded-md border p-4 shadow-sm">
+<div class="border-outline bg-surface-raised space-y-4 rounded-[3px] border p-4 shadow-sm">
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex items-start gap-3">
             <FileCode size={18} class="text-on-surface-faint mt-0.5 shrink-0" />
@@ -88,7 +88,7 @@
         />
     {:else}
         <div
-            class="border-outline bg-surface text-on-surface-muted rounded-md border px-3 py-2 text-sm"
+            class="border-outline bg-surface text-on-surface-muted rounded-[3px] border px-3 py-2 text-sm"
         >
             The runner hasn't reported this command yet.
         </div>

@@ -101,8 +101,8 @@
         </div>
         <div
             class="flex h-12 w-12 items-center justify-center rounded-full {tone === 'primary'
-                ? 'bg-primary-soft text-primary-soft-text'
-                : 'bg-warning-soft text-warning-soft-text'}"
+                ? 'text-primary-soft-text bevel-primary'
+                : 'text-warning-soft-text bevel-warning-soft-text'}"
         >
             <Icon size={24} />
         </div>
@@ -120,7 +120,7 @@
 {/snippet}
 
 {#snippet details(rows: [string, string][])}
-    <dl class="space-y-2 rounded-md bg-surface p-4 text-sm">
+    <dl class="space-y-2 rounded-[3px] bg-surface p-4 text-sm">
         {#each rows as [label, value] (label)}
             <div class="flex justify-between gap-4">
                 <dt class="shrink-0 text-on-surface-muted">{label}</dt>

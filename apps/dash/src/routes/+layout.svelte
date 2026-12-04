@@ -26,6 +26,9 @@
     let user = $derived(data.user);
 
     let sidebarOpen = $state(false);
+    // Height of the header floating over the page scroller, which pads its
+    // top by it so the page starts below the header and scrolls up under it.
+    let chromeHeight = $state(0);
     let busy = $state(false);
     let loginRedirecting = $state(false);
     let selectedOrgId = $state<string>("");
@@ -313,16 +316,24 @@
     >
         <AppSidebar user={user!} {navigation} bind:open={sidebarOpen} bind:selectedOrgId />
 
-        <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
-            <AppHeader
-                user={user!}
-                {busy}
-                {searchScope}
-                {canSeeNotifications}
-                onClearScope={() => (scopeCleared = true)}
-                onMenuToggle={() => (sidebarOpen = !sidebarOpen)}
-                onSignOut={handleSignOut}
-            />
+        <!-- The page is cards on the page tone. The header floats over the
+             page scroller (DESIGN.md "App shell"): the scroller runs the full
+             height and pads its top by the header's height, so the page
+             scrolls up under the frosted glass. -->
+        <div
+            class="grid min-w-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden md:mr-2"
+        >
+            <div bind:clientHeight={chromeHeight} class="z-20 col-start-1 row-start-1 md:pt-2">
+                <AppHeader
+                    user={user!}
+                    {busy}
+                    {searchScope}
+                    {canSeeNotifications}
+                    onClearScope={() => (scopeCleared = true)}
+                    onMenuToggle={() => (sidebarOpen = !sidebarOpen)}
+                    onSignOut={handleSignOut}
+                />
+            </div>
 
             <!-- stable gutter: content mustn't shift sideways when a page starts or
                  stops needing a scrollbar. A full-bleed page (.page-fill) opts out,
@@ -331,7 +342,10 @@
                 bind:this={mainEl}
                 aria-busy={!!navigating.to &&
                     navigating.to.url.pathname !== navigating.from?.url.pathname}
-                class="flex-1 [scrollbar-gutter:stable] overflow-y-auto has-[.page-fill]:[scrollbar-gutter:auto]"
+                class="col-start-1 row-span-2 row-start-1 [scrollbar-gutter:stable] overflow-y-auto has-[.page-fill]:[scrollbar-gutter:auto]"
+                style:padding-top="{chromeHeight}px"
+                style:scroll-padding-top="{chromeHeight}px"
+                style:--rw-chrome-h="{chromeHeight}px"
             >
                 {#if can(user?.permissions ?? [], "org.manage.settings")}
                     <LicenseBanner latestVersion={user?.instance.latestVersion} />

@@ -359,14 +359,6 @@ export interface RunQuery {
 /** The run page's views. */
 export type RunView = "output" | "timeline" | "details";
 
-/** Find-in-log matches in one run's log. */
-export interface LogFindResult {
-    /** Absolute line numbers of the matches, ascending. */
-    lines: number[];
-    /** The search stopped at its limit: there are more matches. */
-    more: boolean;
-}
-
 export type TaskTriggerCondition = "success" | "failure" | "always";
 
 /** Runs targetTaskId when this task finishes with condition. */

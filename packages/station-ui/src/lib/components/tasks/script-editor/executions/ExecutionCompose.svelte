@@ -29,7 +29,7 @@
 
 <div class="space-y-6">
     <div
-        class="border-info-soft-border bg-info-soft text-info-soft-text flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+        class="text-info-soft-text bevel-info-soft-text flex items-center gap-2 rounded-[3px] border border-transparent px-3 py-2 text-sm"
     >
         <Layers size={16} class="shrink-0" />
         <span>

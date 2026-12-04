@@ -240,7 +240,7 @@
 {#snippet upcomingRow(row: UpcomingRow)}
     <a
         href={`/tasks/${row.taskId}`}
-        class="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-sunken/60"
+        class="flex items-center gap-3 px-4 py-2.5 hover:bevel-neutral"
     >
         <TaskRef runnerId={row.runnerId} name={row.name} class="flex-1 text-sm text-on-surface" />
         <span
@@ -257,10 +257,7 @@
         {#if meta}
             <span class="font-mono text-xs text-on-surface-faint tabular-nums">{meta}</span>
         {/if}
-        <a
-            {href}
-            class="flex items-center gap-1 text-xs text-on-surface-muted transition-colors hover:text-primary"
-        >
+        <a {href} class="flex items-center gap-1 text-xs text-on-surface-muted hover:text-primary">
             View all <ArrowRight size={12} />
         </a>
     </div>
@@ -345,7 +342,7 @@
 
                 {#if loadedAt !== null && canReadTasks && !needsSetup}
                     <section
-                        class="overflow-hidden rounded-md border border-outline bg-surface-raised"
+                        class="overflow-hidden rounded-[3px] border border-outline bg-surface-raised"
                     >
                         {@render panelHead("Up next", "/tasks")}
                         {#if upcomingLive.length === 0}

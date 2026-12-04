@@ -92,7 +92,7 @@
 </script>
 
 <svelte:window
-    onclick={handleOutsideClick}
+    onclickcapture={handleOutsideClick}
     onkeydown={handleKeyDown}
     onresize={updateMenuPosition}
     onscroll={updateMenuPosition}
@@ -105,11 +105,11 @@
         aria-haspopup={canSwitch ? "menu" : undefined}
         aria-expanded={canSwitch ? open : undefined}
         class="
-            flex w-full items-center justify-between rounded-sm p-2 text-left
+            flex w-full items-center justify-between rounded-[3px] p-2 text-left
             {canSwitch
-            ? 'hover:bg-surface-sunken focus-visible:ring-ring focus:outline-none focus-visible:ring-2'
+            ? 'hover:bevel-neutral focus-visible:ring-ring focus:outline-none focus-visible:ring-2'
             : 'cursor-default'}
-            {open ? 'bg-surface-sunken' : ''}
+            {open ? 'bevel-neutral' : ''}
         "
     >
         <div class="flex min-w-0 items-center gap-3">
@@ -117,11 +117,11 @@
                 <img
                     src={selectedOrganization.logoUrl}
                     alt={selectedOrganization.name}
-                    class="h-8 w-8 rounded-sm object-cover"
+                    class="h-8 w-8 rounded-[3px] object-cover"
                 />
             {:else}
                 <div
-                    class="bg-surface-sunken text-on-surface-muted flex h-8 w-8 items-center justify-center rounded-sm"
+                    class="bg-surface-sunken text-on-surface-muted flex h-8 w-8 items-center justify-center rounded-[3px]"
                 >
                     <BuildingComplex size={16} />
                 </div>
@@ -143,11 +143,11 @@
     {#if open && canSwitch}
         <div
             bind:this={menuEl}
-            class="border-outline bg-surface-overlay fixed z-50 flex flex-col overflow-hidden rounded-md border shadow-lg focus:outline-none"
+            class="frost fixed z-50 flex flex-col overflow-hidden rounded-[3px] border shadow-lg focus:outline-none"
             style={menuStyle}
         >
             <div
-                class="text-2xs text-on-surface-faint p-2 font-mono font-medium tracking-[0.16em] uppercase"
+                class="text-2xs text-on-surface-faint px-3 pt-2.5 pb-1.5 font-mono font-medium tracking-[0.16em] uppercase"
             >
                 Organizations
             </div>
@@ -162,36 +162,35 @@
                         placeholder="Search organizations"
                         aria-label="Search organizations"
                         autofocus
-                        class="border-outline bg-surface text-on-surface w-full rounded-sm border px-2 py-1 text-sm focus:outline-none"
+                        class="border-outline bg-surface text-on-surface w-full rounded-[3px] border px-2 py-1 text-sm focus:outline-none"
                     />
                 </div>
             {/if}
-            <div class="max-h-60 overflow-y-auto">
+            <div class="max-h-60 overflow-y-auto px-1 pb-1">
                 {#each organizations as org (org.id)}
                     {@const isSelected = org.id === selectedId}
                     <button
                         onclick={() => select(org.id)}
                         class="
-                            hover:bg-surface-sunken focus:bg-surface-sunken relative flex w-full items-center gap-3 px-3
-                            py-2 text-left focus:outline-none
-                            {isSelected ? 'bg-surface-sunken' : ''}
+                            hover:bevel-neutral focus-visible:bevel-neutral flex w-full items-center gap-3
+                            rounded-[3px] px-2 py-1.5 text-left focus:outline-none
                         "
                     >
                         {#if org.logoUrl}
                             <img
                                 src={org.logoUrl}
                                 alt={org.name}
-                                class="h-6 w-6 rounded-sm object-cover"
+                                class="h-6 w-6 rounded-[3px] object-cover"
                             />
                         {:else}
                             <div
-                                class="bg-surface-sunken text-on-surface-muted flex h-6 w-6 items-center justify-center rounded-sm"
+                                class="bg-surface-sunken text-on-surface-muted flex h-6 w-6 items-center justify-center rounded-[3px]"
                             >
                                 <BuildingComplex size={14} />
                             </div>
                         {/if}
                         <span
-                            class="flex-1 truncate text-sm font-medium {isSelected
+                            class="flex-1 truncate font-mono text-sm {isSelected
                                 ? 'text-on-surface'
                                 : 'text-on-surface-muted'}"
                         >
@@ -212,9 +211,11 @@
                             open = false;
                             onCreate();
                         }}
-                        class="text-on-surface-muted hover:bg-surface-sunken hover:text-on-surface flex w-full items-center gap-2 rounded-sm px-3 py-2 text-sm"
+                        class="text-on-surface-muted hover:bevel-neutral hover:text-on-surface flex w-full items-center gap-3 rounded-[3px] px-2 py-1.5 font-mono text-sm"
                     >
-                        <Plus size={14} />
+                        <span class="flex h-6 w-6 items-center justify-center"
+                            ><Plus size={14} /></span
+                        >
                         <span>Create organization</span>
                     </button>
                 </div>

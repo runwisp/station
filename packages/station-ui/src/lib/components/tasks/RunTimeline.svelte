@@ -120,10 +120,10 @@
 
     const TONE_DOT: Record<KindDisplay["tone"], string> = {
         neutral: "bg-outline-hover text-on-surface-muted",
-        info: "bg-info-soft text-info-soft-text ring-1 ring-info-soft-border",
-        success: "bg-success-soft text-success-soft-text ring-1 ring-success-soft-border",
-        warning: "bg-warning-soft text-warning-soft-text ring-1 ring-warning-soft-border",
-        danger: "bg-danger-soft text-danger-soft-text ring-1 ring-danger-soft-border",
+        info: "text-info-soft-text bevel-info-soft-text",
+        success: "text-success-soft-text bevel-success-soft-text",
+        warning: "text-warning-soft-text bevel-warning-soft-text",
+        danger: "text-danger-soft-text bevel-danger-soft-text",
     };
 
     // `detail` is a compact-JSON object from the backend timeline writers

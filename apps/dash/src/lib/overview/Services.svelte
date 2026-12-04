@@ -60,13 +60,13 @@
     }
 </script>
 
-<section class="overflow-hidden rounded-md border border-outline bg-surface-raised">
+<section class="overflow-hidden rounded-[3px] border border-outline bg-surface-raised">
     <div class="flex items-center gap-2 border-b border-outline-faint px-4 py-3">
         <h2 class="flex-1 text-sm text-on-surface">Services</h2>
         <span class="font-mono text-xs text-on-surface-faint tabular-nums">{total} up</span>
         <a
             href="/runs?trigger=service&status=running"
-            class="flex items-center gap-1 text-xs text-on-surface-muted transition-colors hover:text-primary"
+            class="flex items-center gap-1 text-xs text-on-surface-muted hover:text-primary"
         >
             View all <ArrowRight size={12} />
         </a>
@@ -76,7 +76,7 @@
             <div class="px-2.5 pt-2 pb-2.5">
                 <a
                     href={`/runners/${runnerId}`}
-                    class="mb-1 block truncate px-1.5 font-mono text-xs text-on-surface-faint transition-colors hover:text-primary"
+                    class="mb-1 block truncate px-1.5 font-mono text-xs text-on-surface-faint hover:text-primary"
                     >{runnerId} · {g.total}</a
                 >
                 <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
@@ -86,10 +86,10 @@
                             href={`/tasks/${row.taskId}/runs/${row.id}`}
                             title={`Started ${row.startedAt.toLocaleString()} · run ${row.number}`}
                             class={[
-                                "flex min-w-0 items-center gap-2 rounded px-1.5 py-1 text-sm transition-colors",
+                                "flex min-w-0 items-center gap-2 rounded-[3px] px-1.5 py-1 text-sm",
                                 fresh
-                                    ? "bg-info-soft text-info-soft-text"
-                                    : "text-on-surface hover:bg-surface-sunken/60",
+                                    ? "text-info-soft-text bevel-info-soft-text"
+                                    : "text-on-surface hover:bevel-neutral",
                             ]}
                         >
                             <StatusDot tone="primary" />
@@ -110,7 +110,7 @@
         <button
             type="button"
             onclick={toggle}
-            class="w-full border-t border-outline-faint px-4 py-2 text-xs text-on-surface-muted transition-colors hover:bg-surface-sunken/60 hover:text-primary"
+            class="w-full border-t border-outline-faint px-4 py-2 text-xs text-on-surface-muted hover:text-primary hover:bevel-neutral"
         >
             {expanded ? "Show less" : `Show all ${services.length} · ${hidden} more`}
         </button>

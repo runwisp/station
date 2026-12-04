@@ -86,7 +86,7 @@
             <div class="mb-4 flex items-center justify-between">
                 <div class="text-on-surface flex items-center gap-2">
                     <div
-                        class="group-hover/section:text-on-surface border-outline-faint bg-surface-raised text-on-surface-muted group-hover/section:border-outline-hover flex h-8 w-8 items-center justify-center rounded-md border shadow-sm transition-colors"
+                        class="group-hover/section:text-on-surface border-outline-faint bg-surface-raised text-on-surface-muted group-hover/section:border-outline-hover flex h-8 w-8 items-center justify-center rounded-[3px] border shadow-sm"
                     >
                         <GroupIcon size={16} strokeWidth={2} />
                     </div>
@@ -95,7 +95,7 @@
                 {#if !readOnly}
                     <!-- Hover-revealed only where there is hover; touch and keyboard always see it. -->
                     <button
-                        class="hover:text-on-surface text-on-surface-muted text-xs font-medium transition-opacity focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/section:opacity-100"
+                        class="hover:text-on-surface text-on-surface-muted text-xs font-medium focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/section:opacity-100"
                         aria-label={`${perms.every((p) => selectedPermissions.includes(p.id)) ? "Clear" : "Select all"} ${group} permissions`}
                         onclick={() => toggleGroup(group)}
                     >
@@ -114,15 +114,15 @@
                         onclick={() => togglePermission(perm.id)}
                         disabled={readOnly || implied}
                         title={implied ? "Included by a wildcard permission" : undefined}
-                        class="group relative flex items-start gap-3 rounded-md border p-3 text-left transition-all duration-200
+                        class="group relative flex items-start gap-3 rounded-[3px] border p-3 text-left
                                     {isSelected
-                            ? 'border-primary bg-primary-soft shadow-sm'
+                            ? 'bevel-primary border-transparent'
                             : 'border-outline bg-surface-raised hover:border-outline-hover hover:shadow-sm'}
                                     {readOnly ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}"
                     >
                         <!-- Check Integration -->
                         <div
-                            class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors
+                            class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border
                                         {isSelected
                                 ? 'border-primary bg-primary-soft'
                                 : 'border-outline-hover bg-surface group-hover:bg-surface-raised'}"

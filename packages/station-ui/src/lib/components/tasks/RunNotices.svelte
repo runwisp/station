@@ -32,7 +32,7 @@
 </script>
 
 {#if run.deletedAt}
-    <div class="{strip} bg-surface-sunken">
+    <div class="{strip} bg-surface-sunken/60">
         <Trash2 size={13} class="text-on-surface-muted shrink-0" aria-hidden="true" />
         <span class="text-on-surface"
             >Moved to the trash {formatRelativeTime(run.deletedAt, now)}.</span

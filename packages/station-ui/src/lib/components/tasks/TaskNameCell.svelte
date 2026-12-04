@@ -29,11 +29,11 @@
     <!-- A real link, so middle-click and "open in new tab" work. -->
     <a
         href="/tasks/{row.id}"
-        class="flex w-0 min-w-full cursor-pointer items-center gap-3 text-left transition-opacity hover:opacity-75"
+        class="flex w-0 min-w-full cursor-pointer items-center gap-3 text-left hover:opacity-75"
         title={taskRef(row.runnerId, row.name)}
     >
         <div
-            class="border-outline bg-surface text-on-surface-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-md border"
+            class="border-outline bg-surface text-on-surface-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border"
             class:opacity-60={row.deletedAt || !row.enabled}
         >
             {#if row.kind === "service"}

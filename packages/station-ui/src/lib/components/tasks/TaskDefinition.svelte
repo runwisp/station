@@ -202,7 +202,7 @@
     {#if fromToml}
         <!-- Said once here instead of on every locked field. -->
         <p
-            class="border-outline bg-surface-sunken text-on-surface-muted rounded-md border px-4 py-3 text-sm"
+            class="border-outline bg-surface-sunken text-on-surface-muted rounded-[3px] border px-4 py-3 text-sm"
         >
             Defined in the runner's <code class="font-mono">runwisp.toml</code>. Name and type come
             from the file. Anything else you change here, the script included, overrides it, and you
@@ -224,9 +224,9 @@
                     <button
                         type="button"
                         class={[
-                            "relative flex flex-col gap-2 rounded-md border p-4 text-left transition-all",
+                            "relative flex flex-col gap-2 rounded-[3px] border p-4 text-left",
                             active
-                                ? "border-primary bg-primary-soft ring-primary ring-1"
+                                ? "bevel-primary border-transparent"
                                 : "border-outline bg-surface-raised",
                             fromToml ? "cursor-not-allowed" : "hover:border-primary",
                             fromToml && !active && "opacity-50",
@@ -321,7 +321,7 @@
                                 <p class="text-on-surface-muted py-2 text-sm">No runners match.</p>
                             {/if}
                             <div
-                                class="border-outline divide-outline-faint max-h-64 divide-y overflow-y-auto rounded-md border"
+                                class="border-outline divide-outline-faint max-h-64 divide-y overflow-y-auto rounded-[3px] border"
                             >
                                 {#each runnerOptions as option (option.value)}
                                     <Checkbox
@@ -376,9 +376,9 @@
                                         <button
                                             type="button"
                                             class={[
-                                                "hover:border-primary relative flex flex-col gap-2 rounded-md border p-4 text-left transition-all",
+                                                "hover:border-primary relative flex flex-col gap-2 rounded-[3px] border p-4 text-left",
                                                 active
-                                                    ? "border-primary bg-primary-soft ring-primary ring-1"
+                                                    ? "bevel-primary border-transparent"
                                                     : "border-outline bg-surface-raised",
                                             ]}
                                             onclick={() => (distribution = option.value)}
@@ -430,7 +430,7 @@
         {:else}
             {#if fromToml}
                 <div
-                    class="border-warning-soft-border bg-warning-soft text-warning-soft-text flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-2.5 text-sm"
+                    class="text-warning-soft-text bevel-warning-soft-text flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-transparent px-4 py-2.5 text-sm"
                 >
                     <span class="flex items-center gap-2">
                         <Pin size={14} class="shrink-0" />

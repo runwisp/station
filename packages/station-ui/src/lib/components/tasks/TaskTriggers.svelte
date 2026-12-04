@@ -90,7 +90,7 @@
         {/snippet}
         <div class="space-y-4">
             {#if triggers.length}
-                <ul class="divide-outline-faint border-outline-faint divide-y rounded-md border">
+                <ul class="divide-outline-faint border-outline-faint divide-y rounded-[3px] border">
                     {#each triggers as t (t.targetTaskId + t.condition)}
                         <li class="flex items-center gap-3 px-4 py-2.5 text-sm">
                             <span class="text-on-surface-muted"
@@ -104,7 +104,7 @@
                             >
                             <button
                                 type="button"
-                                class="text-on-surface-faint hover:text-danger rounded-sm p-1"
+                                class="text-on-surface-faint hover:text-danger rounded-[3px] p-1"
                                 aria-label="Remove trigger for {targetName(t.targetTaskId)}"
                                 disabled={busy}
                                 onclick={() => save(triggers.filter((x) => x !== t))}

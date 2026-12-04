@@ -389,7 +389,7 @@
             {/if}
             {#if storedLocked}
                 <div
-                    class="border-outline-faint bg-surface-sunken text-on-surface-muted flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                    class="border-outline-faint bg-surface-sunken text-on-surface-muted flex items-center gap-2 rounded-[3px] border px-3 py-2 text-sm"
                 >
                     <Lock size={14} class="shrink-0" />
                     Search of stored logs isn't enabled for this organization.

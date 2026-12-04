@@ -196,7 +196,7 @@
 
     <!-- Identity (read-only) -->
     <section
-        class="border-outline bg-surface-raised flex items-center gap-4 rounded-md border p-6 shadow-sm"
+        class="border-outline bg-surface-raised flex items-center gap-4 rounded-[3px] border p-6 shadow-sm"
     >
         <Avatar name={pageState.form.name} src={member.avatarUrl} size="lg" />
         <div class="min-w-0 flex-1">
@@ -212,7 +212,7 @@
     </section>
 
     <!-- Access & Roles (editable) -->
-    <section class="border-outline bg-surface-raised rounded-md border p-6 shadow-sm">
+    <section class="border-outline bg-surface-raised rounded-[3px] border p-6 shadow-sm">
         {#if lockedReason}
             <p class="text-on-surface-muted mb-4 text-sm">{lockedReason}</p>
         {/if}

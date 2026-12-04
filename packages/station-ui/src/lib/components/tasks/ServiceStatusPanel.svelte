@@ -92,7 +92,7 @@
         {#if crashing}
             <div
                 transition:slide={{ duration: 200 }}
-                class="border-warning-soft-border bg-warning-soft flex items-start gap-3 rounded-md border px-4 py-3"
+                class="bevel-warning-soft-text flex items-start gap-3 rounded-[3px] border border-transparent px-4 py-3"
             >
                 <TriangleAlert size={20} class="text-warning-soft-text mt-0.5 shrink-0" />
                 <div class="min-w-0">
@@ -122,7 +122,7 @@
                 Instances
             </h3>
             <div
-                class="border-outline bg-surface-raised divide-outline-faint divide-y overflow-hidden rounded-md border"
+                class="border-outline bg-surface-raised divide-outline-faint divide-y overflow-hidden rounded-[3px] border"
             >
                 <!-- Keyed by position: two daemons can share a label (same
                      host or NAT address), and a duplicate key crashes the page. -->
@@ -135,27 +135,17 @@
                         {href}
                         class={[
                             "flex items-center gap-3 px-4 py-3",
-                            href && "hover:bg-surface-sunken/60 group transition-colors",
+                            href && "hover:bevel-neutral group",
                         ]}
                     >
-                        <span
-                            class={[
-                                "h-2.5 w-2.5 shrink-0 rounded-full transition-colors duration-300",
-                                style.dot,
-                            ]}
-                        ></span>
+                        <span class={["h-2.5 w-2.5 shrink-0 rounded-full", style.dot]}></span>
                         <div class="min-w-0 flex-1">
                             <p class="text-sm">
                                 <span class="text-on-surface font-medium"
                                     >Instance {inst.index + 1}</span
                                 >
                                 <span class="text-on-surface-faint" aria-hidden="true">·</span>
-                                <span
-                                    class={[
-                                        "capitalize transition-colors duration-300",
-                                        style.text,
-                                    ]}>{inst.state}</span
-                                >
+                                <span class={["capitalize", style.text]}>{inst.state}</span>
                             </p>
                             {#if facts.length}
                                 <p

@@ -20,11 +20,11 @@
 <div
     title={tooltip}
     class="
-    inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm font-medium
+    inline-flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-sm font-medium
     {isCustom
-        ? 'border-warning-soft-border bg-warning-soft text-warning-soft-text'
+        ? 'text-warning-soft-text bevel-warning-soft-text border-transparent'
         : isWildcard
-          ? 'border-primary-soft-border bg-primary-soft text-primary-soft-text'
+          ? 'text-primary-soft-text bevel-primary-soft-text border-transparent'
           : 'border-outline bg-surface-raised text-on-surface shadow-sm'}
 "
 >

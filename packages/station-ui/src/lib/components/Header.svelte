@@ -40,15 +40,18 @@
     const resolvedUserMenuItems = $derived(userMenuItems ?? defaultUserMenuItems);
 </script>
 
+<!-- A frosted card (DESIGN.md "App shell"): the layout floats it over the
+     page scroller, so the page scrolls up under the glass. Flush with a
+     bottom hairline on phones, a card inset from the window edges from md. -->
 <header
-    class="border-outline bg-surface-raised flex h-[52px] shrink-0 items-center justify-between gap-4 border-b px-4 lg:px-6 {className}"
+    class="frost frost-raised flex h-[52px] shrink-0 items-center justify-between gap-4 border-b px-4 md:rounded-[3px] md:border lg:px-6 {className}"
 >
     <!-- Left: mobile menu + section -->
     <div class="flex min-w-0 items-center gap-3">
         {#if onMenuToggle}
             <button
                 onclick={onMenuToggle}
-                class="text-on-surface-muted hover:bg-surface-sunken hover:text-primary -ml-2 rounded-sm p-2 md:hidden"
+                class="text-on-surface-muted hover:text-on-surface hover:bevel-neutral -ml-2 rounded-[3px] p-2 md:hidden"
                 aria-label="Toggle menu"
             >
                 <Menu size={20} />

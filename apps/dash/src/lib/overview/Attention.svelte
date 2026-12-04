@@ -67,14 +67,14 @@
      new org, otherwise offline runners (work blocked) then recent failures.
      Renders nothing when there is nothing to act on. -->
 {#if needsSetup}
-    <section class="overflow-hidden rounded-md border border-outline bg-surface-raised">
+    <section class="overflow-hidden rounded-[3px] border border-outline bg-surface-raised">
         <h2 class="border-b border-outline-faint px-4 py-3 text-sm text-on-surface">Get started</h2>
         <ol class="divide-y divide-outline-faint">
             {#each setupSteps as step, i (step.label)}
                 <li>
                     <a
                         href={step.href}
-                        class="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-sunken/60"
+                        class="group flex items-center gap-3 px-4 py-3 hover:bevel-neutral"
                     >
                         {#if step.done}
                             <CircleCheck size={18} class="shrink-0 text-success-surface" />
@@ -105,13 +105,13 @@
         </ol>
     </section>
 {:else if count > 0}
-    <section class="overflow-hidden rounded-md border border-outline bg-surface-raised">
+    <section class="overflow-hidden rounded-[3px] border border-outline bg-surface-raised">
         <h2
             class="flex items-center gap-2 border-b border-outline-faint px-4 py-3 text-sm text-on-surface"
         >
             Needs attention
             <span
-                class="rounded-full bg-danger-soft px-1.5 font-mono text-xs text-danger-soft-text tabular-nums"
+                class="rounded-[3px] px-1.5 font-mono text-xs text-danger-soft-text tabular-nums bevel-danger-soft-text"
                 >{count}</span
             >
         </h2>
@@ -165,16 +165,13 @@
     when: string,
 )}
     <li>
-        <a
-            {href}
-            class="group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-sunken/60"
-        >
+        <a {href} class="group flex items-center gap-3 px-4 py-2.5 hover:bevel-neutral">
             <span
-                class="grid h-7 w-7 shrink-0 place-items-center rounded-md {tone === 'crit'
-                    ? 'bg-danger-soft text-danger-soft-text'
+                class="grid h-7 w-7 shrink-0 place-items-center rounded-[3px] {tone === 'crit'
+                    ? 'text-danger-soft-text bevel-danger-soft-text'
                     : tone === 'setup'
-                      ? 'bg-surface-sunken text-on-surface-muted'
-                      : 'bg-warning-soft text-warning-soft-text'}"
+                      ? 'text-on-surface-muted bevel-neutral'
+                      : 'text-warning-soft-text bevel-warning-soft-text'}"
                 aria-hidden="true"
             >
                 {#if tone === "crit"}<WifiOff size={14} />{:else if tone === "setup"}<Server

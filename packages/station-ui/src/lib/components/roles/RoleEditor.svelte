@@ -165,7 +165,9 @@
         <div class="space-y-6">
             <div class="sticky top-28 space-y-6">
                 <!-- Info Card -->
-                <section class="border-outline bg-surface-raised rounded-md border p-6 shadow-sm">
+                <section
+                    class="border-outline bg-surface-raised rounded-[3px] border p-6 shadow-sm"
+                >
                     <div class="border-outline-faint mb-4 flex items-center gap-2 border-b pb-2">
                         <LayoutGrid size={18} class="text-on-surface-muted" />
                         <h2 class="text-on-surface font-semibold">Role details</h2>
@@ -175,7 +177,7 @@
                         <div class="focus-within:text-primary space-y-1.5">
                             <label
                                 for="name"
-                                class="text-on-surface-muted text-xs font-bold tracking-wider uppercase transition-colors"
+                                class="text-on-surface-muted text-xs font-bold tracking-wider uppercase"
                             >
                                 Role name
                             </label>
@@ -210,7 +212,7 @@
 
                 {#if readOnly}
                     <div
-                        class="text-warning-soft-text border-warning-soft-border bg-warning-soft rounded-md border p-4 shadow-sm"
+                        class="text-warning-soft-text bevel-warning-soft-text rounded-[3px] border border-transparent p-4 shadow-sm"
                     >
                         <div class="flex gap-3">
                             <LockKeyhole size={20} class="mt-0.5 shrink-0" />
@@ -229,14 +231,14 @@
         <!-- Right Column: Permissions -->
         <div class="min-w-0">
             <section
-                class="border-outline bg-surface-raised overflow-hidden rounded-md border shadow-sm"
+                class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border shadow-sm"
             >
                 <div
                     class="border-outline-faint bg-surface-sunken flex items-center justify-between border-b px-6 py-4"
                 >
                     <div class="flex items-center gap-2">
                         <div
-                            class="border-outline-faint bg-surface-raised text-on-surface-muted flex h-8 w-8 items-center justify-center rounded-md border shadow-sm"
+                            class="border-outline-faint bg-surface-raised text-on-surface-muted flex h-8 w-8 items-center justify-center rounded-[3px] border shadow-sm"
                         >
                             <LockKeyhole size={16} />
                         </div>
@@ -266,7 +268,7 @@
                                         selectedPermissions = [...preset.permissions];
                                     }}
                                     title={preset.description}
-                                    class="border-outline bg-surface-raised text-on-surface hover:border-primary-soft-border hover:bg-primary-soft hover:text-primary-soft-text rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+                                    class="border-outline bg-surface-raised text-on-surface hover:bevel-primary hover:text-primary-soft-text rounded-full border px-3 py-1 text-xs font-medium hover:border-transparent"
                                 >
                                     {preset.name}
                                 </button>

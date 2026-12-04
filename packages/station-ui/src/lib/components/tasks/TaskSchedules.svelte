@@ -143,7 +143,7 @@
 
         {#if schedules.length === 0}
             <div
-                class="border-outline-hover flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed px-4 py-3"
+                class="border-outline-hover flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-dashed px-4 py-3"
             >
                 <p class="text-on-surface-muted text-sm">
                     No schedule: runs only when started by hand, through the API or by another task.

@@ -7,7 +7,7 @@
 </script>
 
 <div
-    class="border-warning-400 bg-warning-soft text-warning-soft-text flex items-start gap-3 rounded-md border px-4 py-3"
+    class="text-warning-soft-text bevel-warning-soft-text flex items-start gap-3 rounded-[3px] px-4 py-3"
 >
     <Trash2 size={18} class="mt-0.5 shrink-0" />
     <div class="space-y-1 text-sm">

@@ -63,85 +63,93 @@
 <aside
     aria-label="Primary"
     inert={!open && !desktop.current}
-    class="border-outline bg-surface-raised fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r transition-transform duration-150 ease-out md:static md:translate-x-0 {open
+    class="bg-surface-raised fixed inset-y-0 left-0 z-40 flex w-64 flex-col transition-transform duration-150 ease-out md:static md:translate-x-0 md:bg-transparent {open
         ? 'translate-x-0'
         : '-translate-x-full'} {className}"
 >
-    <!-- Brand lockup: teal mark + wordmark in body sans (the deliberate sans
-         exception in an otherwise mono chrome). -->
-    <div
-        class="border-outline hover:bg-surface-sunken/50 flex h-[52px] items-center gap-[9px] border-b px-5"
-    >
-        <a href="/" class="flex flex-1 items-center gap-[9px]">
-            <Logo size="md" />
-            <Wordmark class="text-[18px]" />
-        </a>
-        <button
-            type="button"
-            aria-label="Close navigation"
-            class="text-on-surface-muted hover:bg-surface-sunken hover:text-primary rounded-sm p-1 md:hidden"
-            onclick={onclose}
-        >
-            <X size={18} />
-        </button>
-    </div>
-
-    {#if header}
-        <div class="border-outline border-b px-3 py-3">
-            {@render header()}
-        </div>
-    {/if}
-
-    <!-- Navigation -->
-    <div class="flex-1 overflow-y-auto px-3 py-5">
-        {#each navigation as group, groupIndex (groupIndex)}
-            {#if group.label}
-                <div
-                    class="text-2xs text-on-surface-faint mt-5 mb-2 px-3 font-mono font-medium tracking-[0.16em] uppercase first:mt-0"
+    <!-- The page is cards on the page tone (DESIGN.md "App shell"): no rule
+         beside the sidebar. The brand is a frost card level with the page
+         header, sticky at the top of the nav scroller so the nav scrolls
+         under it; the scrollbar stays hidden, as a lone track would read as a
+         grey stripe with no border beside it. -->
+    <div class="flex flex-1 [scrollbar-width:none] flex-col overflow-y-auto">
+        <div class="sticky top-0 z-10 md:px-2 md:pt-2">
+            <!-- Brand lockup: teal mark + wordmark in body sans (the deliberate
+                 sans exception in an otherwise mono chrome). -->
+            <div
+                class="frost flex h-[52px] items-center gap-[9px] border-b px-5 md:rounded-[3px] md:border md:px-3"
+            >
+                <a href="/" class="flex flex-1 items-center gap-[9px]">
+                    <Logo size="md" />
+                    <Wordmark class="text-[18px]" />
+                </a>
+                <button
+                    type="button"
+                    aria-label="Close navigation"
+                    class="text-on-surface-muted hover:text-on-surface hover:bevel-neutral rounded-[3px] p-1 md:hidden"
+                    onclick={onclose}
                 >
-                    {group.label}
-                </div>
-            {/if}
-            <nav class="mb-2 space-y-0.5">
-                {#each group.items as item (item.label)}
-                    {@const Icon = item.icon}
-                    {@const external = /^https?:/.test(item.href)}
-                    <a
-                        href={item.href}
-                        aria-current={item.active ? "page" : undefined}
-                        target={external ? "_blank" : undefined}
-                        rel={external ? "noopener noreferrer" : undefined}
-                        class="group flex items-center gap-3 rounded-sm px-3 py-2 font-mono text-sm font-medium {item.active
-                            ? 'bg-primary-soft text-primary-soft-text'
-                            : 'text-on-surface-muted hover:bg-surface-sunken hover:text-primary'}"
-                    >
-                        {#if Icon}
-                            <Icon
-                                size={18}
-                                class={item.active
-                                    ? "text-primary"
-                                    : "text-on-surface-faint group-hover:text-on-surface-muted"}
-                            />
-                        {/if}
-                        <span class="flex-1 truncate">{item.label}</span>
-                        {#if item.badge}
-                            <span
-                                class="text-2xs rounded-full px-2 py-0.5 font-mono {item.active
-                                    ? 'bg-primary-soft text-primary-soft-text'
-                                    : 'bg-surface-sunken text-on-surface-muted'}"
-                            >
-                                {item.badge}
-                            </span>
-                        {/if}
-                    </a>
-                {/each}
-            </nav>
-        {/each}
-    </div>
-
-    {#if footer}
-        <div class="border-outline border-t px-4 py-3">
-            {@render footer()}
+                    <X size={18} />
+                </button>
+            </div>
         </div>
-    {/if}
+
+        {#if header}
+            <div class="px-3 pt-4">
+                {@render header()}
+            </div>
+        {/if}
+
+        <div class="px-3 pt-4 pb-6">
+            {#each navigation as group, groupIndex (groupIndex)}
+                {#if group.label}
+                    <div
+                        class="text-2xs text-on-surface-faint mt-5 mb-2 px-3 font-mono font-medium tracking-[0.16em] uppercase first:mt-0"
+                    >
+                        {group.label}
+                    </div>
+                {/if}
+                <nav class="mb-2 space-y-0.5">
+                    {#each group.items as item (item.label)}
+                        {@const Icon = item.icon}
+                        {@const external = /^https?:/.test(item.href)}
+                        <a
+                            href={item.href}
+                            aria-current={item.active ? "page" : undefined}
+                            target={external ? "_blank" : undefined}
+                            rel={external ? "noopener noreferrer" : undefined}
+                            class="group flex items-center gap-3 rounded-[3px] px-3 py-2 font-mono text-sm font-medium {item.active
+                                ? 'text-primary-soft-text bevel-primary'
+                                : 'text-on-surface-muted hover:text-primary hover:bevel-neutral'}"
+                        >
+                            {#if Icon}
+                                <Icon
+                                    size={18}
+                                    class={item.active
+                                        ? "text-primary"
+                                        : "text-on-surface-faint group-hover:text-on-surface-muted"}
+                                />
+                            {/if}
+                            <span class="flex-1 truncate">{item.label}</span>
+                            {#if item.badge}
+                                <span
+                                    class="text-2xs rounded-[3px] px-2 py-0.5 font-mono {item.active
+                                        ? 'text-primary-soft-text bevel-primary'
+                                        : 'text-on-surface-muted bevel-neutral'}"
+                                >
+                                    {item.badge}
+                                </span>
+                            {/if}
+                        </a>
+                    {/each}
+                </nav>
+            {/each}
+        </div>
+
+        {#if footer}
+            <div class="mt-auto px-5 pt-3 pb-4">
+                {@render footer()}
+            </div>
+        {/if}
+    </div>
 </aside>

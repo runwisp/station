@@ -62,7 +62,7 @@
     <a
         href={`/tasks/${row.taskId}/runs/${row.id}`}
         class={[
-            "flex items-center gap-3 py-2.5 pr-4 transition-colors hover:bg-surface-sunken/60",
+            "flex items-center gap-3 py-2.5 pr-4 hover:bevel-neutral",
             nested ? "bg-surface-sunken/30 pl-10" : "pl-4",
         ]}
     >
@@ -114,7 +114,7 @@
         type="button"
         onclick={() => toggle(head.id)}
         aria-expanded={expanded}
-        class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-sunken/60"
+        class="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bevel-neutral"
     >
         <StatusDot size="md" tone="success" />
         <div class="min-w-0 flex-1">
@@ -148,7 +148,7 @@
 
 <section
     class={[
-        "flex flex-col overflow-hidden rounded-md border border-outline bg-surface-raised",
+        "flex flex-col overflow-hidden rounded-[3px] border border-outline bg-surface-raised",
         runs.length > 0 && "lg:flex-1",
     ]}
 >
@@ -156,7 +156,7 @@
         <h2 class="flex-1 text-sm text-on-surface">Recent runs</h2>
         <a
             href="/runs"
-            class="flex items-center gap-1 text-xs text-on-surface-muted transition-colors hover:text-primary"
+            class="flex items-center gap-1 text-xs text-on-surface-muted hover:text-primary"
         >
             View all <ArrowRight size={12} />
         </a>

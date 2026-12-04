@@ -15,7 +15,7 @@
     import { untrack } from "svelte";
     import { watchServiceStatus } from "#lib/service-status.js";
     import { toastError } from "#lib/api/errors.js";
-    import { ErrorState, LinkButton } from "@runwisp/ui";
+    import { ErrorState, LinkButton, type FindQuery } from "@runwisp/ui";
     import { isTerminalExecStatus, taskRef } from "@runwisp/station-common";
     import {
         createRunLogStreaming,
@@ -397,7 +397,7 @@
         await loadRun();
     }
 
-    function handleFind(q: string) {
+    function handleFind(q: FindQuery) {
         if (!user?.activeOrgId || !run) return Promise.reject(new Error("no run"));
         return findInRunLog(user.activeOrgId, run.runnerId, run.id, q);
     }

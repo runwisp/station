@@ -123,7 +123,7 @@
                 {/if}
             {/if}
             <button
-                class="text-on-surface-faint hover:bg-surface-sunken hover:text-on-surface rounded-md p-1 transition-colors"
+                class="text-on-surface-faint hover:bevel-neutral hover:text-on-surface rounded-[3px] p-1"
                 title="Clear selection"
                 onclick={() => (selectedRows = [])}
             >

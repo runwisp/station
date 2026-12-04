@@ -190,10 +190,10 @@
     <!-- A real link, so middle-click and "open in new tab" work. -->
     <a
         href="/runners/{row.id}"
-        class="flex cursor-pointer items-center gap-3 text-left transition-opacity hover:opacity-75"
+        class="flex cursor-pointer items-center gap-3 text-left hover:opacity-75"
     >
         <div
-            class="border-outline bg-surface text-on-surface-muted flex h-9 w-9 items-center justify-center rounded-md border"
+            class="border-outline bg-surface text-on-surface-muted flex h-9 w-9 items-center justify-center rounded-[3px] border"
         >
             <Server size={18} />
         </div>

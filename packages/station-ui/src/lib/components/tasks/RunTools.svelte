@@ -20,7 +20,7 @@
     }: Props = $props();
 
     const tool = (on: boolean) =>
-        `hover:bg-surface-sunken hover:text-primary cursor-pointer rounded-[3px] p-1.5 ${on ? "text-on-surface bg-surface-sunken" : "text-on-surface-muted"}`;
+        `cursor-pointer rounded-[3px] p-1.5 active:translate-y-px ${on ? "bevel-primary text-primary" : "text-on-surface-muted hover:bevel-neutral hover:text-on-surface"}`;
 </script>
 
 {#if showing}

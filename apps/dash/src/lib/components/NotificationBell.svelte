@@ -36,7 +36,7 @@
         {#if inbox.unreadCount > 0}
             <button
                 type="button"
-                class="flex items-center gap-1 text-xs text-on-surface-muted transition-colors hover:text-on-surface"
+                class="flex items-center gap-1 text-xs text-on-surface-muted hover:text-on-surface"
                 onclick={() => inbox.markAllRead()}
             >
                 <CheckCheck size={13} /> Mark all read
@@ -52,7 +52,7 @@
                 <li>
                     <button
                         type="button"
-                        class="flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-surface-sunken"
+                        class="flex w-full items-start gap-2.5 rounded-[3px] px-2 py-2 text-left hover:bevel-neutral"
                         onclick={() => handleItemClick(n)}
                     >
                         <span
@@ -76,7 +76,7 @@
                                 <span class="truncate">{n.body}</span>
                                 {#if n.count > 1}
                                     <span
-                                        class="rounded bg-surface-sunken px-1 text-[10px] text-on-surface-muted"
+                                        class="rounded-[3px] bg-surface-sunken px-1 text-[10px] text-on-surface-muted"
                                         >×{n.count}</span
                                     >
                                 {/if}
@@ -94,7 +94,7 @@
     <div class="mt-2 border-t border-outline-faint pt-2">
         <a
             href="/notifications"
-            class="block rounded-md px-2 py-1.5 text-center text-sm text-on-surface-muted transition-colors hover:bg-surface-sunken hover:text-on-surface"
+            class="block rounded-[3px] px-2 py-1.5 text-center text-sm text-on-surface-muted hover:text-on-surface hover:bevel-neutral"
             onclick={() => (open = false)}
         >
             View all notifications

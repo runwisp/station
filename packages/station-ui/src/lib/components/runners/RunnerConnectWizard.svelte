@@ -106,7 +106,7 @@
     }
 </script>
 
-<div class="border-outline bg-surface-raised rounded-md border shadow-sm">
+<div class="border-outline bg-surface-raised rounded-[3px] border shadow-sm">
     <!-- Header / Stepper -->
     <div class="border-outline-faint border-b p-6">
         <!-- Stepper -->
@@ -114,9 +114,9 @@
             {#each [1, 2] as s (s)}
                 <div class="flex items-center gap-2">
                     <div
-                        class="flex h-8 w-8 items-center justify-center rounded-full border-2 text-sm font-semibold transition-colors
+                        class="flex h-8 w-8 items-center justify-center rounded-full border-2 text-sm font-semibold
                         {step === s
-                            ? 'border-primary bg-primary-soft text-primary'
+                            ? 'bevel-primary text-primary border-transparent'
                             : step > s
                               ? 'border-primary bg-primary text-on-primary'
                               : 'border-outline text-on-surface-faint'}"
@@ -130,9 +130,7 @@
                     >
                     {#if s < 2}
                         <div
-                            class="bg-surface-sunken mx-2 h-0.5 w-12 transition-colors {step > s
-                                ? 'bg-primary'
-                                : ''}"
+                            class="bg-surface-sunken mx-2 h-0.5 w-12 {step > s ? 'bg-primary' : ''}"
                         ></div>
                     {/if}
                 </div>
@@ -194,7 +192,7 @@
 
                 {#if error}
                     <div
-                        class="bg-danger-soft text-danger-soft-text rounded-md p-3 text-sm"
+                        class="bevel-danger-soft-text text-danger-soft-text rounded-[3px] p-3 text-sm"
                         transition:slide
                     >
                         {error}
@@ -216,7 +214,7 @@
         {:else if step === 2 && result}
             <div in:fade={{ duration: 200 }} class="mx-auto max-w-2xl text-center">
                 <div
-                    class="bg-success-soft text-success-soft-text mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full shadow-sm"
+                    class="bevel-success-soft-text text-success-soft-text mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full"
                 >
                     <Check size={28} strokeWidth={3} />
                 </div>

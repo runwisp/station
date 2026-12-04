@@ -172,7 +172,7 @@
             <span class="mt-1 flex flex-wrap items-center gap-2 text-xs text-on-surface-faint">
                 <span>{formatTime(n.lastOccurredAt)}</span>
                 {#if n.count > 1}
-                    <span class="rounded bg-surface-sunken px-1 text-on-surface-muted"
+                    <span class="rounded-[3px] bg-surface-sunken px-1 text-on-surface-muted"
                         >×{n.count}</span
                     >
                 {/if}

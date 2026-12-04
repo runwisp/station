@@ -276,11 +276,11 @@
         </Alert>
     {/if}
 
-    <div class="border-outline bg-surface-raised rounded-md border p-4 shadow-sm">
+    <div class="border-outline bg-surface-raised rounded-[3px] border p-4 shadow-sm">
         <!-- Not the shared Tabs: a greyed-out type here stays hoverable and
              clickable, so it can say why it's off (tooltip, then a dialog). -->
         <div
-            class="border-outline bg-surface-sunken flex flex-wrap gap-1 rounded-[4px] border p-1"
+            class="border-outline bg-surface-sunken flex flex-wrap gap-1 rounded-[3px] border p-1"
             role="radiogroup"
             aria-label="Execution type"
         >
@@ -297,7 +297,7 @@
                         class={[
                             "inline-flex items-center justify-center gap-2 rounded-[3px] px-4 py-2.5 font-mono text-sm",
                             active
-                                ? "bg-primary-soft text-primary-soft-text"
+                                ? "text-primary-soft-text bevel-primary"
                                 : "text-on-surface-muted",
                             reason ? "cursor-help opacity-50" : !active && "hover:text-primary",
                         ]}
@@ -317,7 +317,7 @@
 
         {#if disabledReason}
             <div
-                class="border-warning-soft-border bg-warning-soft text-warning-soft-text mt-3 rounded-md border px-3 py-2 text-sm"
+                class="text-warning-soft-text bevel-warning-soft-text mt-3 rounded-[3px] border border-transparent px-3 py-2 text-sm"
             >
                 {disabledReason}
             </div>
@@ -346,7 +346,7 @@
                 <div class="text-on-surface text-sm font-medium">Output JSON</div>
                 <button
                     type="button"
-                    class="border-outline bg-surface-raised text-on-surface hover:bg-surface-sunken rounded-md border px-2 py-1 text-xs font-medium shadow-sm"
+                    class="bevel-neutral text-on-surface hover:bevel-primary hover:text-primary rounded-[3px] px-2 py-1 text-xs font-medium"
                     onclick={() => (jsonPreviewOpen = false)}
                 >
                     Hide

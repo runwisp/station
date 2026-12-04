@@ -167,7 +167,7 @@
 
 <div class="space-y-5">
     <!-- Base image selection -->
-    <div class="border-outline bg-surface-raised rounded-md border p-4 shadow-sm">
+    <div class="border-outline bg-surface-raised rounded-[3px] border p-4 shadow-sm">
         <div class="text-on-surface text-sm font-semibold">Base image</div>
         <div class="text-on-surface-muted mt-0.5 text-sm">
             The foundation for your container environment.
@@ -186,7 +186,7 @@
         {#if imageSuggestionLabel}
             <button
                 type="button"
-                class="border-warning-soft-border bg-warning-soft text-warning-soft-text hover:bg-warning-soft mt-2 flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-sm transition-colors"
+                class="text-warning-soft-text bevel-warning-soft-text hover:bevel-stronger mt-2 flex w-full items-center gap-2 rounded-[3px] border border-transparent px-3 py-2 text-left text-sm"
                 onclick={acceptSuggestedImage}
                 disabled={readonly}
             >
@@ -228,7 +228,7 @@
         </div>
 
         {#if showAddPackage}
-            <div class="border-outline bg-surface rounded-md border p-3">
+            <div class="border-outline bg-surface rounded-[3px] border p-3">
                 <Select
                     label="Add a package"
                     placeholder="Search packages…"
@@ -240,7 +240,7 @@
         {/if}
 
         {#if showAddCustom}
-            <div class="border-outline bg-surface space-y-3 rounded-md border p-3">
+            <div class="border-outline bg-surface space-y-3 rounded-[3px] border p-3">
                 <div class="text-on-surface text-sm font-medium">Add custom Dockerfile block</div>
                 <Input
                     placeholder="Label (e.g. Set up work directory)"
@@ -269,7 +269,7 @@
 
         {#if blocks.length === 0}
             <div
-                class="border-outline-hover bg-surface text-on-surface-muted rounded-md border border-dashed px-4 py-6 text-center text-sm"
+                class="border-outline-hover bg-surface text-on-surface-muted rounded-[3px] border border-dashed px-4 py-6 text-center text-sm"
             >
                 No packages detected yet. Start writing your script; tools you use will appear here
                 automatically.
@@ -278,10 +278,10 @@
             <div class="space-y-2">
                 {#each blocks as block, i (block.id)}
                     <div
-                        class="relative flex items-start gap-1 transition-opacity {draggingIdx === i
+                        class="relative flex items-start gap-1 {draggingIdx === i
                             ? 'opacity-40'
                             : ''} {dragOverIdx === i && draggingIdx !== i
-                            ? 'ring-ring rounded-md ring-2'
+                            ? 'ring-ring rounded-[3px] ring-2'
                             : ''}"
                         draggable={!readonly}
                         ondragstart={() => handleDragStart(i)}

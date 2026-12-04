@@ -33,10 +33,10 @@
 
 <div class="space-y-3">
     <!-- Env Vars section -->
-    <div class="border-outline bg-surface-raised overflow-hidden rounded-md border shadow-sm">
+    <div class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border shadow-sm">
         <button
             type="button"
-            class="hover:bg-surface-sunken flex w-full items-center justify-between px-4 py-3 text-left transition-colors"
+            class="hover:bevel-neutral flex w-full items-center justify-between px-4 py-3 text-left"
             onclick={() => (envExpanded = !envExpanded)}
         >
             <div class="flex items-center gap-2">
@@ -72,10 +72,10 @@
     </div>
 
     <!-- Volumes section -->
-    <div class="border-outline bg-surface-raised overflow-hidden rounded-md border shadow-sm">
+    <div class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border shadow-sm">
         <button
             type="button"
-            class="hover:bg-surface-sunken flex w-full items-center justify-between px-4 py-3 text-left transition-colors"
+            class="hover:bevel-neutral flex w-full items-center justify-between px-4 py-3 text-left"
             onclick={() => (volumesExpanded = !volumesExpanded)}
         >
             <div class="flex items-center gap-2">
@@ -104,10 +104,10 @@
     </div>
 
     <!-- Ports section -->
-    <div class="border-outline bg-surface-raised overflow-hidden rounded-md border shadow-sm">
+    <div class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border shadow-sm">
         <button
             type="button"
-            class="hover:bg-surface-sunken flex w-full items-center justify-between px-4 py-3 text-left transition-colors"
+            class="hover:bevel-neutral flex w-full items-center justify-between px-4 py-3 text-left"
             onclick={() => (portsExpanded = !portsExpanded)}
         >
             <div class="flex items-center gap-2">

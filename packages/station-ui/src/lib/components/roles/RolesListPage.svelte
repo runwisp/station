@@ -149,11 +149,11 @@
 {#snippet roleNameCell(row: Role)}
     <button
         type="button"
-        class="flex cursor-pointer items-center gap-3 text-left transition-opacity hover:opacity-75"
+        class="flex cursor-pointer items-center gap-3 text-left hover:opacity-75"
         onclick={() => onEdit(row)}
     >
         <div
-            class="border-outline bg-surface text-on-surface-muted flex h-9 w-9 items-center justify-center rounded-md border"
+            class="border-outline bg-surface text-on-surface-muted flex h-9 w-9 items-center justify-center rounded-[3px] border"
         >
             <Shield size={18} />
         </div>

@@ -73,7 +73,7 @@
                         "&": {
                             height: "100%",
                             fontSize: "0.875rem",
-                            // Corners are clipped by the container's rounded-md +
+                            // Corners are clipped by the container's rounded-[3px] +
                             // overflow-hidden; the editor body must not round itself.
                             borderRadius: "0",
                             overflow: "hidden",
@@ -192,7 +192,7 @@
                 {#if language === "json"}
                     <button
                         type="button"
-                        class="border-outline bg-surface-raised text-on-surface hover:bg-surface-sunken inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium shadow-sm disabled:opacity-50"
+                        class="bevel-neutral text-on-surface hover:bevel-primary hover:text-primary inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium disabled:opacity-50"
                         disabled={readonly}
                         onclick={formatJson}
                         title="Format JSON"
@@ -203,7 +203,7 @@
                 {/if}
                 <button
                     type="button"
-                    class="border-outline bg-surface-raised text-on-surface hover:bg-surface-sunken inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium shadow-sm"
+                    class="bevel-neutral text-on-surface hover:bevel-primary hover:text-primary inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium"
                     onclick={copyToClipboard}
                     title="Copy"
                 >
@@ -215,7 +215,7 @@
     {/if}
 
     <div
-        class="border-outline flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border bg-mist-950 shadow-sm"
+        class="border-outline flex min-h-0 flex-1 flex-col overflow-hidden rounded-[3px] border bg-mist-950 shadow-sm"
         data-language={language}
     >
         <div
@@ -232,7 +232,7 @@
             </div>
             {#if readonly}
                 <span
-                    class="text-on-surface-faint rounded-md border border-mist-800 bg-mist-900 px-2 py-0.5 text-xs"
+                    class="text-on-surface-faint rounded-[3px] border border-mist-800 bg-mist-900 px-2 py-0.5 text-xs"
                 >
                     Read-only
                 </span>

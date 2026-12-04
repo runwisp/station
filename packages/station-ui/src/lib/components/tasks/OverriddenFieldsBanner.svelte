@@ -45,7 +45,7 @@
 
 {#if sorted.length > 0}
     <div
-        class="border-outline bg-surface text-on-surface-muted flex flex-col gap-3 rounded-md border px-4 py-3 text-sm"
+        class="border-outline bg-surface text-on-surface-muted flex flex-col gap-3 rounded-[3px] border px-4 py-3 text-sm"
     >
         <div class="flex items-start gap-3">
             <Pin size={18} class="text-on-surface-faint mt-0.5 shrink-0" />
@@ -67,7 +67,7 @@
                     {overrideLabel(key)}
                     <button
                         type="button"
-                        class="text-on-surface-faint hover:bg-surface-sunken hover:text-on-surface inline-flex h-4 w-4 items-center justify-center rounded-full transition disabled:opacity-50"
+                        class="text-on-surface-faint hover:bevel-neutral hover:text-on-surface inline-flex h-4 w-4 items-center justify-center rounded-full transition disabled:opacity-50"
                         title="Reset to runwisp.toml"
                         aria-label={`Reset ${overrideLabel(key)} to runwisp.toml`}
                         disabled={busy !== null}

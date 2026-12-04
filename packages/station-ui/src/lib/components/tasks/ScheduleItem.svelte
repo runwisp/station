@@ -28,19 +28,19 @@
 </script>
 
 <div
-    class="group relative rounded-md border transition-all duration-200 {schedule.enabled
+    class="group relative rounded-[3px] border {schedule.enabled
         ? 'border-outline bg-surface-raised hover:border-outline-hover'
         : 'border-outline bg-surface/50 hover:border-outline'}"
 >
     <div class="flex w-full items-center justify-between p-4">
         <button
-            class="focus-visible:ring-ring flex flex-1 items-center gap-4 rounded-sm text-left focus:outline-none focus-visible:ring-2"
+            class="focus-visible:ring-ring flex flex-1 items-center gap-4 rounded-[3px] text-left focus:outline-none focus-visible:ring-2"
             onclick={onToggle}
         >
             <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md transition-colors {schedule.enabled
-                    ? 'bg-success-soft text-success-soft-text group-hover:bg-success-soft'
-                    : 'bg-surface-sunken text-on-surface-faint group-hover:bg-surface-sunken'}"
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[3px] {schedule.enabled
+                    ? 'bevel-success-soft-text text-success-soft-text'
+                    : 'bevel-neutral text-on-surface-faint'}"
             >
                 <Clock size={20} />
             </div>
@@ -78,9 +78,9 @@
             {/if}
 
             <div
-                class="flex items-center gap-2 rounded-full px-2 py-1 {schedule.enabled
-                    ? 'bg-success-soft'
-                    : 'bg-surface-sunken'}"
+                class="flex items-center gap-2 rounded-[3px] px-2 py-1 {schedule.enabled
+                    ? 'bevel-success-soft-text'
+                    : 'bevel-neutral'}"
                 onclick={(e) => e.stopPropagation()}
                 onkeydown={(e) => e.stopPropagation()}
                 role="presentation"
@@ -107,7 +107,7 @@
 
             <button
                 type="button"
-                class="focus-visible:ring-ring text-on-surface-faint rounded transition-transform duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 {isOpen
+                class="focus-visible:ring-ring text-on-surface-faint rounded-[3px] transition-transform duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 {isOpen
                     ? 'rotate-180'
                     : ''}"
                 aria-label={isOpen ? "Collapse schedule" : "Expand schedule"}
@@ -139,7 +139,7 @@
                 <Button
                     variant="ghost"
                     size="sm"
-                    class="text-danger hover:bg-danger-soft hover:text-danger-soft-text"
+                    class="text-danger hover:bevel-danger-soft-text hover:text-danger-soft-text"
                     onclick={onRemove}
                 >
                     {#snippet icon()}<Trash size={16} />{/snippet} Remove schedule

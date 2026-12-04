@@ -58,7 +58,7 @@
     }
 </script>
 
-<section class="overflow-hidden rounded-md border border-outline bg-surface-raised">
+<section class="overflow-hidden rounded-[3px] border border-outline bg-surface-raised">
     <div class="flex items-center gap-2 border-b border-outline-faint px-4 py-3">
         <h2 class="flex-1 text-sm text-on-surface">Runners</h2>
         <span class="font-mono text-xs text-on-surface-faint tabular-nums"
@@ -66,7 +66,7 @@
         >
         <a
             href="/runners"
-            class="flex items-center gap-1 text-xs text-on-surface-muted transition-colors hover:text-primary"
+            class="flex items-center gap-1 text-xs text-on-surface-muted hover:text-primary"
         >
             View all <ArrowRight size={12} />
         </a>
@@ -98,13 +98,13 @@
                             <a
                                 href={`/runners/${r.id}`}
                                 title={detail(r)}
-                                class="flex min-w-0 items-center gap-2 rounded px-1.5 py-1 text-sm text-on-surface transition-colors hover:bg-surface-sunken/60"
+                                class="flex min-w-0 items-center gap-2 rounded-[3px] px-1.5 py-1 text-sm text-on-surface hover:bevel-neutral"
                             >
                                 <StatusDot tone={r.tone} />
                                 <span class="min-w-0 flex-1 truncate font-mono">{r.id}</span>
                                 {#if r.queued > 0}
                                     <span
-                                        class="shrink-0 rounded-full bg-warning-soft px-1.5 font-mono text-xs text-warning-soft-text tabular-nums"
+                                        class="shrink-0 rounded-[3px] px-1.5 font-mono text-xs text-warning-soft-text tabular-nums bevel-warning-soft-text"
                                         >{r.queued}</span
                                     >
                                 {/if}
@@ -117,7 +117,7 @@
         {#if more > 0}
             <a
                 href="/runners"
-                class="block border-t border-outline-faint px-4 py-2 text-center text-xs text-on-surface-muted transition-colors hover:bg-surface-sunken/60 hover:text-primary"
+                class="block border-t border-outline-faint px-4 py-2 text-center text-xs text-on-surface-muted hover:text-primary hover:bevel-neutral"
                 >{more} more {more === 1 ? "runner" : "runners"}</a
             >
         {/if}

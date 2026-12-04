@@ -173,7 +173,7 @@
 <div in:fly={{ y: 10, duration: 300, delay: 100 }} class="space-y-8">
     {#if !readOnly}
         <!-- 1. Add New Granular Permission -->
-        <div class="border-outline bg-surface-raised rounded-md border p-6 shadow-sm">
+        <div class="border-outline bg-surface-raised rounded-[3px] border p-6 shadow-sm">
             <h3 class="text-on-surface mb-4 flex items-center gap-2 text-sm font-semibold">
                 <Plus size={16} />
                 Add granular permission
@@ -234,12 +234,12 @@
 
                     {#each blocks.entries() as [resourceId, actions] (resourceId)}
                         <div
-                            class="group border-outline bg-surface-raised hover:border-outline-hover relative flex items-center justify-between rounded-md border p-4 shadow-sm transition-all hover:shadow-md"
+                            class="group border-outline bg-surface-raised hover:border-outline-hover relative flex items-center justify-between rounded-[3px] border p-4 shadow-sm hover:shadow-md"
                         >
                             <div class="flex flex-1 flex-col gap-1.5">
                                 <div class="flex items-center gap-2">
                                     <div
-                                        class="bg-surface-sunken text-on-surface-muted flex h-6 w-6 items-center justify-center rounded-md"
+                                        class="bg-surface-sunken text-on-surface-muted flex h-6 w-6 items-center justify-center rounded-[3px]"
                                     >
                                         <Server size={14} />
                                     </div>
@@ -278,7 +278,7 @@
                             {#if !readOnly}
                                 <button
                                     onclick={() => removeBlock(preset, resourceId)}
-                                    class="hover:bg-danger-soft hover:text-danger-soft-text mr-2 rounded-md p-2 transition-all focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100"
+                                    class="hover:bevel-danger-soft-text hover:text-danger-soft-text mr-2 rounded-[3px] p-2 focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100"
                                     title="Remove all permissions for this resource"
                                     aria-label="Remove all permissions for this resource"
                                 >
@@ -327,7 +327,7 @@
             <div class="flex flex-wrap gap-3">
                 {#each rawCustomPermissions as perm (perm)}
                     <div
-                        class="group border-outline bg-surface-raised hover:border-outline-hover relative flex items-center overflow-hidden rounded-md border shadow-sm transition-all hover:shadow-md"
+                        class="group border-outline bg-surface-raised hover:border-outline-hover relative flex items-center overflow-hidden rounded-[3px] border shadow-sm hover:shadow-md"
                     >
                         <div class="text-on-surface px-3 py-2 font-mono text-sm font-medium">
                             {perm}
@@ -338,7 +338,7 @@
                                 type="button"
                                 aria-label={`Remove ${perm}`}
                                 onclick={() => removeCustomPermission(perm)}
-                                class="hover:bg-danger-soft hover:text-danger-soft-text border-outline-faint bg-surface-raised text-on-surface-faint flex h-full items-center justify-center border-l px-2 transition-colors"
+                                class="hover:bevel-danger-soft-text hover:text-danger-soft-text border-outline-faint bg-surface-raised text-on-surface-faint flex h-full items-center justify-center border-l px-2"
                             >
                                 <X size={14} />
                             </button>

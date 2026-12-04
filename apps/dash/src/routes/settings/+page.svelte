@@ -317,7 +317,7 @@
 
             <section
                 aria-labelledby="danger-zone"
-                class="space-y-4 rounded-md border border-danger/40 p-5"
+                class="space-y-4 rounded-[3px] border border-danger/40 p-5"
             >
                 <h2
                     id="danger-zone"

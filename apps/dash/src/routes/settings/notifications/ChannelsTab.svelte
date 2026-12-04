@@ -157,7 +157,7 @@
 {#snippet channelCell(n: NotifierDTO)}
     <div class="flex items-center gap-3">
         <div
-            class="flex h-9 w-9 items-center justify-center rounded-md border border-outline bg-surface text-on-surface-muted"
+            class="flex h-9 w-9 items-center justify-center rounded-[3px] border border-outline bg-surface text-on-surface-muted"
         >
             <Radio size={18} />
         </div>

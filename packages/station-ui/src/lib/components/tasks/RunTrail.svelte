@@ -53,7 +53,7 @@
     }
 
     const navClass =
-        "text-on-surface-muted hover:bg-surface-sunken hover:text-on-surface flex items-center gap-0.5 rounded-[3px] px-1.5 py-1 font-mono text-xs tabular-nums";
+        "text-on-surface-muted hover:bevel-neutral hover:text-on-surface flex items-center gap-0.5 rounded-[3px] px-1.5 py-1 font-mono text-xs tabular-nums";
 </script>
 
 <svelte:window {onkeydown} />

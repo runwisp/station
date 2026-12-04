@@ -45,19 +45,6 @@
     // A run still going has no duration yet.
     const ACTIVE = new Set(["running", "dispatched", "stopping", "pending"]);
 
-    // A failing row gets a red edge. A service's row is its supervisor state
-    // ("Running 1/1", "Crashing"), not a last run: its instances never finish
-    // like a task run does.
-    function failing(task: RunnerTask): boolean {
-        if (task.kind !== "service")
-            return (
-                !!task.lastRunStatus &&
-                getStatusDisplay(task.lastRunStatus).statusVariant === "failed"
-            );
-        const label = serviceListState(task.serviceStatus).label;
-        return label === "Fatal" || label === "Crashing";
-    }
-
     async function runTask(task: RunnerTask) {
         if (!onRunTask) return;
         runningId = task.id;
@@ -166,7 +153,7 @@
         <!-- Persistent drill-in: the whole row navigates, and this chevron makes
              that obvious. Kept a real button for keyboard access. -->
         <button
-            class="text-on-surface-faint group-hover:text-on-surface hover:bg-surface-sunken rounded-md p-1 transition-colors"
+            class="text-on-surface-faint group-hover:text-on-surface hover:bevel-neutral rounded-[3px] p-1"
             title="Open task"
             aria-label="Open {task.displayName}"
             onclick={(e: MouseEvent) => {
@@ -208,7 +195,6 @@
             rowKey="id"
             data={tasks}
             onRowClick={(task) => onOpenTask?.(task)}
-            rowClass={(task) => (failing(task) ? "shadow-[inset_3px_0_0_var(--color-danger)]" : "")}
             columns={[
                 { key: "name", label: "Task", render: taskCell },
                 { key: "latest", label: "Latest run", width: "150px", render: latestCell },

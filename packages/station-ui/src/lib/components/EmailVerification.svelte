@@ -49,7 +49,7 @@
                             <div
                                 class="bg-success absolute inset-0 animate-ping rounded-full opacity-20"
                             ></div>
-                            <div class="bg-success-soft relative rounded-full p-4">
+                            <div class="bevel-success-soft-text relative rounded-full p-4">
                                 <CircleCheck size={48} class="text-success-soft-text" />
                             </div>
                         </div>
@@ -59,7 +59,7 @@
                         </div>
                     {:else if status === "error"}
                         <div class="relative">
-                            <div class="bg-danger-soft rounded-full p-4">
+                            <div class="bevel-danger-soft-text rounded-full p-4">
                                 <CircleX size={48} class="text-danger-soft-text" />
                             </div>
                         </div>

@@ -43,7 +43,7 @@
                         <div
                             class="bg-primary absolute inset-0 animate-ping rounded-full opacity-20"
                         ></div>
-                        <div class="bg-primary-soft relative rounded-full p-4">
+                        <div class="bevel-primary relative rounded-full p-4">
                             <Mail size={48} class="text-primary" />
                         </div>
                     </div>
@@ -59,7 +59,7 @@
                     </div>
                 </div>
 
-                <div class="bg-surface rounded-md p-4">
+                <div class="bg-surface rounded-[3px] p-4">
                     <p class="text-on-surface-muted text-sm">
                         Click the link in the email to verify your account and get started. The link
                         expires in 48 hours.

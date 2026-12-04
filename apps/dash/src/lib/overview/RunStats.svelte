@@ -68,7 +68,7 @@
 
 <!-- Two clocks, two halves: what the window added up to, and what is live
      right now. Five equal tiles flattened that into one row of numbers. -->
-<section class="rounded-md border border-outline bg-surface-raised">
+<section class="rounded-[3px] border border-outline bg-surface-raised">
     <div class="grid lg:grid-cols-[minmax(0,1fr)_auto]">
         <div class="min-w-0 p-4 lg:px-5">
             <p class="text-xs text-on-surface-muted">Last {summary.windowHours}h</p>
@@ -186,9 +186,10 @@
                         href={`/tasks/${run.taskId}/runs/${run.id}`}
                         tabindex="-1"
                         aria-label="{run.name} {run.number}, {run.statusLabel}"
-                        class="min-w-px flex-1 rounded-[2px] transition-opacity {barClass(
-                            run.status,
-                        )} {hovered && hovered !== run ? 'opacity-50' : ''}"
+                        class="min-w-px flex-1 rounded-[2px] {barClass(run.status)} {hovered &&
+                        hovered !== run
+                            ? 'opacity-50'
+                            : ''}"
                         onmouseenter={() => (hovered = run)}
                     ></a>
                 {/each}

@@ -27,7 +27,7 @@
 
 <Dropdown items={[]} align="right" class={className}>
     {#snippet trigger()}
-        <div class="flex items-center gap-2 rounded-sm">
+        <div class="flex items-center gap-2 rounded-[3px]">
             <Avatar name={user.name} src={user.avatarUrl} size="sm" />
             <span class="text-on-surface hidden text-sm font-medium lg:block">{user.name}</span>
         </div>
@@ -51,9 +51,9 @@
 							flex items-center gap-3 px-4 py-2 text-sm
 							{item.danger
                             ? 'text-danger-soft-text hover:bg-danger-soft'
-                            : 'text-on-surface-muted hover:bg-surface-sunken'}
+                            : 'text-on-surface-muted hover:text-on-surface hover:bevel-neutral'}
 							{item.disabled ? 'cursor-not-allowed opacity-50' : ''}
-							transition-colors
+						
 						"
                     >
                         {#if item.icon}
@@ -70,8 +70,8 @@
 							flex w-full items-center gap-3 px-4 py-2 text-left text-sm
 							{item.danger
                             ? 'text-danger-soft-text hover:bg-danger-soft'
-                            : 'text-on-surface-muted hover:bg-surface-sunken'}
-							transition-colors disabled:cursor-not-allowed
+                            : 'text-on-surface-muted hover:text-on-surface hover:bevel-neutral'}
+						 disabled:cursor-not-allowed
 							disabled:opacity-50
 						"
                     >

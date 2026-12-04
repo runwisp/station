@@ -65,7 +65,7 @@
         </div>
     </div>
 
-    <div class="border-outline bg-surface-raised rounded-md border p-4">
+    <div class="border-outline bg-surface-raised rounded-[3px] border p-4">
         <KeyValueCollection
             label="Headers"
             bind:value={execution.headers}
@@ -77,7 +77,7 @@
         />
     </div>
 
-    <div class="border-outline bg-surface rounded-md border p-4">
+    <div class="border-outline bg-surface rounded-[3px] border p-4">
         <div class="flex items-center justify-between gap-3">
             <div>
                 <div class="text-on-surface text-sm font-semibold">Request body</div>
@@ -120,7 +120,7 @@
                 />
             {:else}
                 <div
-                    class="border-outline-hover bg-surface-raised text-on-surface-muted rounded-md border border-dashed px-4 py-3 text-sm"
+                    class="border-outline-hover bg-surface-raised text-on-surface-muted rounded-[3px] border border-dashed px-4 py-3 text-sm"
                 >
                     No request body.
                 </div>

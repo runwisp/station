@@ -1,12 +1,15 @@
 <script lang="ts">
+    import { tick, untrack } from "svelte";
     import { AlertDialog, PageContainer, LogConsole, TickingNow } from "@runwisp/ui";
+    import type { FindPage, FindQuery } from "@runwisp/ui";
+    import { LogFind } from "@runwisp/ui/log-console/log-find.svelte.js";
+    import LogFindBar from "@runwisp/ui/log-console/LogFindBar.svelte";
     import { isTypingTarget } from "@runwisp/ui/utils/typing-target.js";
     import { alreadyReported, isTerminalExecStatus, runNumber } from "@runwisp/station-common";
     import type {
         TaskRun,
         RunEvent,
         RunView,
-        LogFindResult,
         ServiceStatus,
         ServiceControlAction,
         ServiceDesiredState,
@@ -24,7 +27,6 @@
     import RunNotices from "./RunNotices.svelte";
     import RunStatusBanner from "./RunStatusBanner.svelte";
     import RunStatePanel from "./RunStatePanel.svelte";
-    import RunLogFind from "./RunLogFind.svelte";
     import { RunTail } from "./run-tail.js";
     import RunDetails from "./RunDetails.svelte";
     import RunActions from "./RunActions.svelte";
@@ -61,7 +63,7 @@
         /** Saves the archived log; offered once the run is terminal. */
         onDownloadLogs?: () => Promise<void>;
         /** Finds matching lines in this run's log. */
-        onFindInLog?: (query: string) => Promise<LogFindResult>;
+        onFindInLog?: (query: FindQuery) => Promise<FindPage>;
         /** Takes a trashed run out of the trash. */
         onRestore?: () => Promise<void>;
         /** The task's time limit in ms. */
@@ -121,6 +123,10 @@
         runHref,
         runnerHref,
     }: Props = $props();
+
+    // Height of the frosted header card over the console, so the log, the
+    // state panels and Details start below it (--rw-console-top).
+    let chromeHeight = $state(0);
 
     let logConsole: { onStream: (event: LogEvent) => void; reset: () => void } | null =
         $state(null);
@@ -240,22 +246,43 @@
         { id: "details", label: "Details" },
     ]);
 
-    // Find in log, over the console. findLine steers the console's highlight.
-    // Search reads the stored log, which an unreachable one isn't.
+    // Find in log: the daemon's find bar and state over the console, searching
+    // through the station. Search reads the stored log, which an unreachable
+    // one isn't.
     const canFind = $derived(!!onFindInLog && story.body === "console" && !streamFailed);
-    let findOpen = $state(false);
-    let findLine = $state<number | null>(null);
-    function closeFind() {
-        findOpen = false;
-        findLine = null;
+    const find = new LogFind((_, query) =>
+        onFindInLog ? onFindInLog(query) : Promise.resolve({ items: [] }),
+    );
+    let findInput = $state<HTMLInputElement | null>(null);
+    async function openFind() {
+        find.open = true;
+        await tick();
+        findInput?.focus();
+        findInput?.select();
     }
+    function closeFind() {
+        find.close();
+    }
+    $effect(() => {
+        if (!canFind && untrack(() => find.open)) closeFind();
+    });
+    // Search as the query, its options or the run change (debounced).
+    $effect(() => {
+        const id = run.id;
+        void find.query;
+        void find.regex;
+        void find.caseSensitive;
+        if (!find.open) return;
+        const timer = setTimeout(() => untrack(() => void find.search(id)), 150);
+        return () => clearTimeout(timer);
+    });
 
     function onWindowKey(e: KeyboardEvent) {
         if (e.defaultPrevented || e.altKey || isTypingTarget(e.target)) return;
         const mod = e.ctrlKey || e.metaKey;
         if (canFind && activeView === "output" && (e.key === "/" || (mod && e.key === "f"))) {
             e.preventDefault();
-            findOpen = true;
+            void openFind();
         }
     }
 
@@ -278,6 +305,7 @@
     export function onStream(event: LogEvent) {
         noteTail(event);
         logConsole?.onStream(event);
+        find.ingest(event.lines);
     }
 
     export function reset() {
@@ -290,154 +318,181 @@
 
 <svelte:window onkeydown={onWindowKey} />
 
-<!-- page-fill: the console reaches the window's right edge, so <main>
-     drops its reserved scrollbar gutter here. -->
-<PageContainer variant="flush" class="page-fill">
-    <RunLine
-        {run}
-        {story}
-        {clockMs}
-        now={clock.now}
-        {timeoutMs}
-        usualMs={context.usualMs}
-        {retryHref}
-        {retryOf}
-        {views}
-        bind:activeView
-        {runnerHref}
-        {pid}
+<!-- page-fill: the page fills the scroller, so <main> drops its reserved
+     scrollbar gutter here. From md the run is one card inset 8px from the
+     header and the window's bottom edge (DESIGN.md "App shell"). -->
+<div class="page-fill h-full md:py-2">
+    <PageContainer
+        variant="flush"
+        class="border-outline relative overflow-hidden bg-[var(--rw-con-bg)] md:rounded-[3px] md:border"
     >
-        {#snippet nav()}
-            <RunTrail
-                {run}
-                {taskName}
-                {tasksHref}
-                {taskHref}
-                {from}
-                prev={context.prev}
-                next={context.next}
-                {runHref}
-            />
-        {/snippet}
-        {#snippet tools()}
-            <RunTools
-                console={activeView === "output" && story.body === "console"}
-                onToggleFind={canFind
-                    ? () => (findOpen ? closeFind() : (findOpen = true))
-                    : undefined}
-                {findOpen}
-                bind:wrap={consoleWrap}
-                onDownload={canDownload ? handleDownloadSafe : undefined}
-            />
-        {/snippet}
-        {#snippet actions()}
-            <RunActions
-                {story}
-                {isServiceRun}
-                {service}
-                {taskName}
-                canStop={!!story.stop && !!onStop}
-                {canRerun}
-                {rerunning}
-                {rerunBlocked}
-                onStop={askStop}
-                onRerun={handleRerunSafe}
-            />
-        {/snippet}
-    </RunLine>
+        <!-- The run's header floats over the log as a frosted card, the
+         daemon's run panel: the log scrolls up under it. -->
+        <div
+            bind:clientHeight={chromeHeight}
+            class="pointer-events-none absolute inset-x-0 top-0 z-30 p-2 pb-0 *:pointer-events-auto"
+        >
+            <!-- Only a run that needs a look washes the glass in its outcome colour. -->
+            <div
+                class="frost overflow-hidden rounded-[3px] border [&>:last-child]:border-b-0"
+                style:--rw-frost-wash={story.tone === "danger"
+                    ? "var(--color-danger-surface)"
+                    : story.tone === "warn"
+                      ? "var(--color-warning-surface)"
+                      : undefined}
+            >
+                <RunLine
+                    {run}
+                    {story}
+                    {clockMs}
+                    now={clock.now}
+                    {timeoutMs}
+                    usualMs={context.usualMs}
+                    {retryHref}
+                    {retryOf}
+                    {views}
+                    bind:activeView
+                    {runnerHref}
+                    {pid}
+                >
+                    {#snippet nav()}
+                        <RunTrail
+                            {run}
+                            {taskName}
+                            {tasksHref}
+                            {taskHref}
+                            {from}
+                            prev={context.prev}
+                            next={context.next}
+                            {runHref}
+                        />
+                    {/snippet}
+                    {#snippet tools()}
+                        <RunTools
+                            console={activeView === "output" && story.body === "console"}
+                            onToggleFind={canFind
+                                ? () => (find.open ? closeFind() : void openFind())
+                                : undefined}
+                            findOpen={find.open}
+                            bind:wrap={consoleWrap}
+                            onDownload={canDownload ? handleDownloadSafe : undefined}
+                        />
+                    {/snippet}
+                    {#snippet actions()}
+                        <RunActions
+                            {story}
+                            {isServiceRun}
+                            {service}
+                            {taskName}
+                            canStop={!!story.stop && !!onStop}
+                            {canRerun}
+                            {rerunning}
+                            {rerunBlocked}
+                            onStop={askStop}
+                            onRerun={handleRerunSafe}
+                        />
+                    {/snippet}
+                </RunLine>
 
-    <RunNotices
-        {run}
-        now={clock.now}
-        onRestore={onRestore ? handleRestore : undefined}
-        {restoring}
-        currentHref={currentRunId && runHref ? runHref(currentRunId) : null}
-        crashRestarts={crashLoop?.restarts}
-    />
-    <!-- A state panel says it all itself; the strip would repeat it. -->
-    {#if story.body === "console" && !(currentRunId && runHref)}
-        <RunStatusBanner
-            {run}
-            {story}
-            {streamState}
-            {streamDetail}
-            {streamFailed}
-            {streamFailedReason}
-            {stopOutcome}
-            {onRetryStream}
-            {lastLine}
-            streak={context.streak}
-            newer={context.newer && runHref
-                ? { label: context.newer.label, href: runHref(context.newer.run.id) }
-                : null}
-        />
-    {/if}
+                <RunNotices
+                    {run}
+                    now={clock.now}
+                    onRestore={onRestore ? handleRestore : undefined}
+                    {restoring}
+                    currentHref={currentRunId && runHref ? runHref(currentRunId) : null}
+                    crashRestarts={crashLoop?.restarts}
+                />
+                <!-- A state panel says it all itself; the strip would repeat it. -->
+                {#if story.body === "console" && !(currentRunId && runHref)}
+                    <RunStatusBanner
+                        {run}
+                        {story}
+                        {streamState}
+                        {streamDetail}
+                        {streamFailed}
+                        {streamFailedReason}
+                        {stopOutcome}
+                        {onRetryStream}
+                        {lastLine}
+                        streak={context.streak}
+                        newer={context.newer && runHref
+                            ? { label: context.newer.label, href: runHref(context.newer.run.id) }
+                            : null}
+                    />
+                {/if}
+            </div>
+        </div>
 
-    <!-- Output: the console, or the state panel of a run with no log. The
+        <!-- Output: the console, or the state panel of a run with no log. The
          console stays mounted (hidden) behind the other views and under a
          waiting run's panel: it holds the live stream and its scroll. -->
-    <div
-        class={[
-            "bg-term relative flex min-h-[20rem] flex-1 flex-col",
-            story.body === "console" && "pt-2",
-            activeView !== "output" && "hidden",
-        ]}
-    >
-        {#if story.body !== "never-ran"}
-            {#key run.id}
-                <LogConsole
-                    bind:this={logConsole}
-                    bind:wrap={consoleWrap}
-                    startAtTop={isTerminal}
-                    fetchLogs={tailedFetchLogs}
-                    highlightLine={findLine ?? highlightLine}
-                    unavailable={streamFailed}
-                    class="min-h-0 flex-1"
-                />
-            {/key}
-        {/if}
-        {#if story.body !== "console"}
-            <div class={story.body === "waiting" ? "absolute inset-0 flex" : "flex flex-1"}>
-                <RunStatePanel
-                    {story}
-                    runnerId={run.runnerId}
+        <div
+            class={[
+                "relative flex min-h-[20rem] flex-1 flex-col bg-[var(--rw-con-bg)]",
+                activeView !== "output" && "hidden",
+            ]}
+            style:--rw-console-top="{chromeHeight}px"
+        >
+            {#if story.body !== "never-ran"}
+                {#key run.id}
+                    <LogConsole
+                        {find}
+                        bind:this={logConsole}
+                        bind:wrap={consoleWrap}
+                        startAtTop={isTerminal}
+                        fetchLogs={tailedFetchLogs}
+                        {highlightLine}
+                        unavailable={streamFailed}
+                        class="min-h-0 flex-1"
+                    />
+                {/key}
+            {/if}
+            {#if story.body !== "console"}
+                <div
+                    class="bg-surface pt-[var(--rw-console-top)] {story.body === 'waiting'
+                        ? 'absolute inset-0 flex'
+                        : 'flex flex-1'}"
+                >
+                    <RunStatePanel
+                        {story}
+                        runnerId={run.runnerId}
+                        {runnerHref}
+                        onCancel={canStopRun ? askStop : undefined}
+                        onRerun={canRerun ? handleRerunSafe : undefined}
+                        {rerunning}
+                        {rerunBlocked}
+                        onTimeline={() => (activeView = "details")}
+                        note={context.streak}
+                    />
+                </div>
+            {/if}
+            {#if find.open}
+                <LogFindBar {find} bind:input={findInput} onClose={closeFind} />
+            {/if}
+        </div>
+
+        <!-- Details scrolls in its own pane: a page scrollbar would shift the
+         header (and its tabs) sideways on switching views. -->
+        {#if activeView === "details"}
+            <div
+                class="bg-surface-raised min-h-0 flex-1 overflow-y-auto"
+                style:padding-top="{chromeHeight}px"
+            >
+                <RunDetails
+                    {run}
+                    {taskName}
+                    {taskHref}
                     {runnerHref}
-                    onCancel={canStopRun ? askStop : undefined}
-                    onRerun={canRerun ? handleRerunSafe : undefined}
-                    {rerunning}
-                    {rerunBlocked}
-                    onTimeline={() => (activeView = "details")}
-                    note={context.streak}
+                    {retryHref}
+                    {retryOf}
+                    {inputs}
+                    {events}
+                    {eventsLoading}
                 />
             </div>
         {/if}
-        {#if findOpen && canFind && onFindInLog}
-            <RunLogFind
-                search={onFindInLog}
-                onJump={(line) => (findLine = line)}
-                onClose={closeFind}
-            />
-        {/if}
-    </div>
-
-    <!-- Details scrolls in its own pane: a page scrollbar would shift the
-         header (and its tabs) sideways on switching views. -->
-    {#if activeView === "details"}
-        <div class="min-h-0 flex-1 overflow-y-auto">
-            <RunDetails
-                {run}
-                {taskName}
-                {taskHref}
-                {runnerHref}
-                {retryHref}
-                {retryOf}
-                {inputs}
-                {events}
-                {eventsLoading}
-            />
-        </div>
-    {/if}
-</PageContainer>
+    </PageContainer>
+</div>
 
 <AlertDialog
     bind:open={stopConfirmOpen}

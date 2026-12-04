@@ -72,7 +72,9 @@
     </div>
 
     {#if connections.length === 0}
-        <div class="border-outline bg-surface/50 rounded-md border border-dashed py-12 text-center">
+        <div
+            class="border-outline bg-surface/50 rounded-[3px] border border-dashed py-12 text-center"
+        >
             <Server size={32} class="text-on-surface-faint mx-auto mb-3" />
             <h4 class="text-on-surface text-sm font-medium">No daemon connected</h4>
             <p class="text-on-surface-muted mt-1 text-xs">
@@ -99,13 +101,13 @@
             {#each connections as conn (conn.id)}
                 {@const live = presenceFor(conn.id, liveByConnId, clock.now)}
                 {@const stats = statsByConnId.get(conn.id)}
-                <Card class="group hover:border-primary-soft-border relative transition-colors">
+                <Card class="group hover:border-outline-hover relative">
                     <div class="flex h-full flex-col">
                         <div class="mb-4 flex items-center gap-3">
                             <div
-                                class="flex h-10 w-10 items-center justify-center rounded-md {live.online
-                                    ? 'bg-success-soft text-success-soft-text ring-success-soft-border ring-1'
-                                    : 'bg-surface text-on-surface-faint ring-outline ring-1'}"
+                                class="flex h-10 w-10 items-center justify-center rounded-[3px] {live.online
+                                    ? 'text-success-soft-text bevel-success-soft-text'
+                                    : 'bevel-neutral text-on-surface-faint'}"
                             >
                                 <Server size={20} />
                             </div>
@@ -202,7 +204,7 @@
                                     Fingerprint
                                 </div>
                                 <div
-                                    class="bg-surface text-on-surface-muted truncate rounded px-1.5 py-1 font-mono text-xs"
+                                    class="bg-surface text-on-surface-muted truncate rounded-[3px] px-1.5 py-1 font-mono text-xs"
                                     title={conn.fingerprint}
                                 >
                                     {conn.fingerprint || "No fingerprint"}
@@ -220,9 +222,9 @@
                                             {@const cap = conn.capabilities[key]}
                                             {#if cap}
                                                 <span
-                                                    class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium {cap.available
-                                                        ? 'bg-success-soft text-success-soft-text'
-                                                        : 'bg-surface text-on-surface-faint'}"
+                                                    class="inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 text-[10px] font-medium {cap.available
+                                                        ? 'bevel-success-soft-text text-success-soft-text'
+                                                        : 'bevel-neutral text-on-surface-faint'}"
                                                     title={cap.available
                                                         ? `${label} available`
                                                         : (cap.reason ?? `${label} unavailable`)}

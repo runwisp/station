@@ -192,7 +192,7 @@
 {:else}
     <ul class="space-y-3">
         {#each routes as r (r.id)}
-            <li class="rounded-md border border-outline bg-surface-raised px-4 py-3">
+            <li class="rounded-[3px] border border-outline bg-surface-raised px-4 py-3">
                 <div class="flex items-start gap-3">
                     <p class="min-w-0 flex-1 text-sm text-on-surface-muted">
                         {@render rule(r)}
@@ -201,7 +201,7 @@
                         <div class="flex shrink-0 items-center gap-1">
                             <button
                                 type="button"
-                                class="flex h-8 w-8 items-center justify-center rounded-md text-on-surface-faint hover:bg-surface-sunken hover:text-on-surface"
+                                class="flex h-8 w-8 items-center justify-center rounded-[3px] text-on-surface-faint hover:text-on-surface hover:bevel-neutral"
                                 aria-label="Edit rule"
                                 onclick={() => editRoute(r)}
                             >
@@ -209,7 +209,7 @@
                             </button>
                             <button
                                 type="button"
-                                class="flex h-8 w-8 items-center justify-center rounded-md text-on-surface-faint hover:bg-danger-soft hover:text-danger-soft-text"
+                                class="flex h-8 w-8 items-center justify-center rounded-[3px] text-on-surface-faint hover:text-danger-soft-text hover:bevel-danger-soft-text"
                                 aria-label="Delete rule"
                                 onclick={() => removeRoute(r)}
                             >

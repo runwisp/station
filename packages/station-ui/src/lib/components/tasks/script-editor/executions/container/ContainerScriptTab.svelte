@@ -42,7 +42,7 @@
                 <span>Detected:</span>
                 {#each featureLabels as label (label)}
                     <span
-                        class="border-warning-soft-border bg-warning-soft text-warning-soft-text rounded-md border px-1.5 py-0.5"
+                        class="text-warning-soft-text bevel-warning-soft-text rounded-[3px] border border-transparent px-1.5 py-0.5"
                     >
                         {label}
                     </span>

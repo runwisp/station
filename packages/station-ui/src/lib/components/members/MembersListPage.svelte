@@ -189,7 +189,7 @@
 {#snippet memberNameCell(row: MemberRow)}
     <button
         type="button"
-        class="flex cursor-pointer items-center gap-3 text-left transition-opacity hover:opacity-75"
+        class="flex cursor-pointer items-center gap-3 text-left hover:opacity-75"
         onclick={() => onEdit(row)}
     >
         <Avatar

@@ -64,14 +64,14 @@
 
             <Overridable field="concurrencyBehavior" class="space-y-3">
                 <div class="text-on-surface text-sm font-medium">When the limit is reached</div>
-                <div class="bg-surface-sunken flex rounded-md p-1">
+                <div class="bg-surface-sunken flex rounded-[3px] p-1">
                     {#each behaviors as b (b.value)}
                         {@const Icon = b.icon}
                         {@const active = concurrencyBehavior === b.value}
                         <button
                             type="button"
                             class={[
-                                "flex flex-1 items-center justify-center gap-2 rounded-md py-2 text-sm font-medium transition-all",
+                                "flex flex-1 items-center justify-center gap-2 rounded-[3px] py-2 text-sm font-medium",
                                 active
                                     ? `bg-surface-raised ${b.activeText} shadow-sm`
                                     : "text-on-surface-muted hover:text-on-surface",

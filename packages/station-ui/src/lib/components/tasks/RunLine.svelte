@@ -62,16 +62,15 @@
         actions,
     }: Props = $props();
 
-    const TONE: Record<RunStory["tone"], { icon: string; text: string; wash: string }> = {
-        calm: { icon: "text-success", text: "text-on-surface", wash: "" },
-        info: { icon: "text-primary", text: "text-on-surface", wash: "" },
-        muted: { icon: "text-on-surface-muted", text: "text-on-surface", wash: "" },
+    const TONE: Record<RunStory["tone"], { icon: string; text: string }> = {
+        calm: { icon: "text-success", text: "text-on-surface" },
+        info: { icon: "text-primary", text: "text-on-surface" },
+        muted: { icon: "text-on-surface-muted", text: "text-on-surface" },
         warn: {
             icon: "text-warning",
             text: "text-warning-soft-text",
-            wash: "var(--color-warning-surface)",
         },
-        danger: { icon: "text-danger", text: "text-danger", wash: "var(--color-danger-surface)" },
+        danger: { icon: "text-danger", text: "text-danger" },
     };
     const tone = $derived(TONE[story.tone]);
     const Icon = $derived(story.icon);
@@ -167,10 +166,7 @@
     );
 </script>
 
-<div
-    class="run-line border-outline-faint shrink-0 space-y-3 border-b px-4 pt-3 pb-2.5 md:px-6"
-    style={tone.wash ? `--rw-oc: ${tone.wash}` : undefined}
->
+<div class="border-outline-faint shrink-0 space-y-3 border-b px-4 pt-3 pb-2.5 md:px-6">
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1
             class="flex min-w-0 flex-1 basis-full flex-wrap items-baseline gap-x-2 font-sans text-[17px] leading-tight sm:basis-auto"
@@ -252,11 +248,3 @@
         {/if}
     </div>
 </div>
-
-<style>
-    /* Only a run that needs a look is washed in its outcome colour. */
-    .run-line {
-        --rw-oc: var(--color-surface-raised);
-        background: color-mix(in srgb, var(--rw-oc) 7%, var(--color-surface-raised));
-    }
-</style>

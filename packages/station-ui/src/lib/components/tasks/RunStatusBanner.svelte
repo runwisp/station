@@ -67,9 +67,9 @@
     const stopNote = $derived(stopOutcome === "noop" ? "It had already finished." : null);
 
     const STRIP: Record<RunStory["tone"], string> = {
-        calm: "bg-surface-raised",
+        calm: "",
         info: "bg-info-soft/60",
-        muted: "bg-surface-raised",
+        muted: "",
         warn: "bg-warning-soft/60",
         danger: "bg-danger-soft/60",
     };

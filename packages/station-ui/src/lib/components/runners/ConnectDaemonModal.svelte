@@ -79,13 +79,13 @@
             {#if generatedToken}
                 <TokenField token={generatedToken} />
                 <div
-                    class="border-warning-soft-border bg-warning-soft text-warning-soft-text mt-2 flex items-start gap-3 rounded-md border p-3 text-sm"
+                    class="text-warning-soft-text bevel-warning-soft-text mt-2 flex items-start gap-3 rounded-[3px] border border-transparent p-3 text-sm"
                 >
                     <AlertTriangle size={16} class="text-warning mt-0.5 shrink-0" />
                     <p>This token is only shown once. Copy it before closing.</p>
                 </div>
                 <button
-                    class="text-on-surface-muted hover:text-on-surface mt-2 inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
+                    class="text-on-surface-muted hover:text-on-surface mt-2 inline-flex items-center gap-1.5 text-xs font-medium"
                     onclick={() => (generatedToken = "")}
                 >
                     <RotateCw size={13} /> Generate a different token

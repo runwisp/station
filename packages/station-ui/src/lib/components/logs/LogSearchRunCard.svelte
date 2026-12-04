@@ -35,7 +35,7 @@
     }
 </script>
 
-<li class="border-outline-faint bg-surface-raised overflow-hidden rounded-md border">
+<li class="border-outline-faint bg-surface-raised overflow-hidden rounded-[3px] border">
     <div class="border-outline-faint bg-surface-sunken flex items-center gap-3 border-b px-3 py-2">
         <TaskRef
             runnerId={run.runnerId}

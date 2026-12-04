@@ -130,7 +130,7 @@
                 {/if}
             </dl>
 
-            <div class="border-outline-faint bg-surface/50 rounded-md border p-3">
+            <div class="border-outline-faint bg-surface/50 rounded-[3px] border p-3">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div
                         class="text-on-surface-muted flex min-w-0 items-center gap-2 text-xs break-words"
@@ -183,10 +183,10 @@
     </Card>
 {:else}
     <div class="h-full space-y-4">
-        <Card class="border-danger-soft-border bg-danger-soft/40 h-full">
+        <Card class="bevel-danger-soft-text h-full border-transparent">
             <div class="flex flex-col items-center px-4 py-8 text-center">
                 <div
-                    class="bg-danger-soft text-danger-soft-text mb-4 flex h-12 w-12 items-center justify-center rounded-full"
+                    class="bevel-danger-soft-text text-danger-soft-text mb-4 flex h-12 w-12 items-center justify-center rounded-full"
                 >
                     <WifiOff size={22} />
                 </div>

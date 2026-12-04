@@ -66,11 +66,11 @@
 </script>
 
 <div
-    class="rounded-md border transition-colors {block.enabled
-        ? 'border-outline bg-surface-raised'
-        : 'border-outline-faint bg-surface opacity-60'} {staleLabel
-        ? 'border-warning-soft-border bg-warning-soft/30'
-        : ''}"
+    class="rounded-[3px] border {staleLabel
+        ? 'bevel-warning-soft-text border-transparent'
+        : block.enabled
+          ? 'border-outline bg-surface-raised'
+          : 'border-outline-faint bg-surface'} {block.enabled ? '' : 'opacity-60'}"
 >
     <div class="flex items-center gap-3 px-3 py-2.5">
         <Toggle checked={block.enabled} size="sm" disabled={readonly} onchange={handleToggle} />
@@ -95,7 +95,7 @@
 
                 {#if block.autoDetected}
                     <span
-                        class="border-warning-soft-border bg-warning-soft text-warning-soft-text inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium"
+                        class="text-warning-soft-text bevel-warning-soft-text inline-flex items-center gap-1 rounded-[3px] border border-transparent px-1.5 py-0.5 text-[10px] font-medium"
                     >
                         <Zap size={10} />
                         auto
@@ -104,7 +104,7 @@
 
                 {#if block.pinned}
                     <span
-                        class="border-outline bg-surface-sunken text-on-surface-muted inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium"
+                        class="border-outline bg-surface-sunken text-on-surface-muted inline-flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[10px] font-medium"
                     >
                         <Pin size={10} />
                         pinned
@@ -113,7 +113,7 @@
 
                 {#if block.modified}
                     <span
-                        class="border-info-soft-border bg-info-soft text-info-soft-text rounded-full border px-1.5 py-0.5 text-[10px] font-medium"
+                        class="text-info-soft-text bevel-info-soft-text rounded-[3px] border border-transparent px-1.5 py-0.5 text-[10px] font-medium"
                     >
                         edited
                     </span>
@@ -121,7 +121,7 @@
 
                 {#if staleLabel}
                     <span
-                        class="border-warning-soft-border bg-warning-soft text-warning-soft-text rounded-full border px-1.5 py-0.5 text-[10px] font-medium"
+                        class="text-warning-soft-text bevel-warning-soft-text rounded-[3px] border border-transparent px-1.5 py-0.5 text-[10px] font-medium"
                     >
                         stale
                     </span>
@@ -135,7 +135,7 @@
             {#if !readonly && !editing}
                 <button
                     type="button"
-                    class="text-on-surface-faint hover:bg-surface-sunken hover:text-on-surface rounded p-1"
+                    class="text-on-surface-faint hover:bevel-neutral hover:text-on-surface rounded-[3px] p-1"
                     title="Edit Dockerfile instruction"
                     onclick={startEdit}
                 >
@@ -145,9 +145,9 @@
                 {#if block.autoDetected}
                     <button
                         type="button"
-                        class="rounded p-1 {block.pinned
-                            ? 'bg-primary-soft text-primary'
-                            : 'text-on-surface-faint hover:bg-surface-sunken hover:text-on-surface'}"
+                        class="rounded-[3px] p-1 {block.pinned
+                            ? 'text-primary bevel-primary'
+                            : 'text-on-surface-faint hover:bevel-neutral hover:text-on-surface'}"
                         title={block.pinned
                             ? "Unpin (allow auto-removal)"
                             : "Pin (prevent auto-removal)"}
@@ -164,7 +164,7 @@
                 {#if block.modified}
                     <button
                         type="button"
-                        class="text-on-surface-faint hover:bg-warning-soft hover:text-warning rounded p-1"
+                        class="text-on-surface-faint hover:bevel-warning-soft-text hover:text-warning-soft-text rounded-[3px] p-1"
                         title="Reset to auto-generated"
                         onclick={() => onReset?.()}
                     >
@@ -175,7 +175,7 @@
                 {#if !block.autoDetected || staleLabel}
                     <button
                         type="button"
-                        class="text-on-surface-faint hover:bg-danger-soft hover:text-danger rounded p-1"
+                        class="text-on-surface-faint hover:bevel-danger-soft-text hover:text-danger-soft-text rounded-[3px] p-1"
                         title="Remove block"
                         onclick={() => onRemove?.()}
                     >

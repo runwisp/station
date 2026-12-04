@@ -128,13 +128,13 @@
 
 <div class="flex flex-col">
     <div
-        class="border-outline/50 sticky top-0 z-20 -mx-4 flex flex-col gap-4 border-b px-4 py-4 backdrop-blur-xl transition-all md:-mx-8 md:flex-row md:items-center md:justify-between md:gap-6 md:px-8"
+        class="frost sticky top-[var(--rw-chrome-h,0px)] z-20 -mx-4 flex flex-col gap-4 border-b px-4 py-4 md:-mx-8 md:flex-row md:items-center md:justify-between md:gap-6 md:px-8"
     >
         <div class="flex items-center gap-4">
             {#if Icon}
                 <!-- Hidden on phones, where it pushes the title to wrap mid-name. -->
                 <div
-                    class="border-outline/80 bg-surface-raised relative hidden h-11 w-11 shrink-0 items-center justify-center rounded-md border shadow-sm sm:flex"
+                    class="border-outline/80 bg-surface-raised relative hidden h-11 w-11 shrink-0 items-center justify-center rounded-[3px] border shadow-sm sm:flex"
                 >
                     <Icon size={20} class="text-on-surface-muted" strokeWidth={1.75} />
                 </div>
@@ -252,7 +252,7 @@
                         {primaryAction.label}
                         {#if primaryAction.shortcut && primaryAction.dot}
                             <span
-                                class="border-primary/30 bg-wisp-700/30 text-wisp-100 ml-1.5 inline-flex items-center rounded border px-1 font-mono text-[10px] opacity-80"
+                                class="border-primary/30 bg-wisp-700/30 text-wisp-100 ml-1.5 inline-flex items-center rounded-[3px] border px-1 font-mono text-[10px] opacity-80"
                             >
                                 {primaryAction.shortcut === true
                                     ? getSaveShortcutText()

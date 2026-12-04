@@ -79,16 +79,16 @@
                         <button
                             type="button"
                             class={[
-                                "hover:border-primary relative flex flex-col gap-2 rounded-md border p-4 text-left transition-all",
+                                "hover:border-primary relative flex flex-col gap-2 rounded-[3px] border p-4 text-left",
                                 isActive
-                                    ? "border-primary bg-primary-soft ring-primary ring-1"
+                                    ? "bevel-primary border-transparent"
                                     : "border-outline bg-surface-raised",
                             ]}
                             onclick={() => (restartPolicy = policy.value)}
                         >
                             <div
                                 class={[
-                                    "flex h-8 w-8 items-center justify-center rounded-full transition-colors",
+                                    "flex h-8 w-8 items-center justify-center rounded-full",
                                     isActive ? "bg-surface-raised" : "bg-surface-sunken",
                                     isActive ? policy.color : "text-on-surface-muted",
                                 ]}

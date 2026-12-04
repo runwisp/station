@@ -20,7 +20,7 @@
                         <Logo size="xl" />
                         <h1><Wordmark class="text-2xl" /></h1>
                     </div>
-                    <div class="bg-primary-soft rounded-full p-4">
+                    <div class="bevel-primary rounded-full p-4">
                         <KeyRound size={40} class="text-primary" />
                     </div>
                     <div class="space-y-2">
@@ -34,7 +34,7 @@
                     </div>
                 </div>
 
-                <div class="bg-surface-sunken space-y-2 rounded-md p-4 text-sm">
+                <div class="bg-surface-sunken space-y-2 rounded-[3px] p-4 text-sm">
                     <p class="text-on-surface-muted">Find it with:</p>
                     <code class="text-on-surface block font-mono text-xs"
                         >docker compose logs station | grep setup=</code

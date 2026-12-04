@@ -103,7 +103,9 @@
     />
 
     {#if inviteUrl}
-        <section class="border-outline bg-surface-raised space-y-3 rounded-md border p-6 shadow-sm">
+        <section
+            class="border-outline bg-surface-raised space-y-3 rounded-[3px] border p-6 shadow-sm"
+        >
             <p class="text-on-surface text-sm font-medium">
                 Email isn't configured. Send this link to the invitee yourself.
             </p>
@@ -133,7 +135,7 @@
     {/if}
 
     <!-- Identity (editable: this is the invite payload) -->
-    <section class="border-outline bg-surface-raised rounded-md border p-6 shadow-sm">
+    <section class="border-outline bg-surface-raised rounded-[3px] border p-6 shadow-sm">
         <!-- A form so Enter sends the invite, like the header's button. -->
         <form
             class="grid max-w-2xl grid-cols-1 gap-5 md:grid-cols-2"
@@ -162,7 +164,7 @@
     </section>
 
     <!-- Access & Roles -->
-    <section class="border-outline bg-surface-raised rounded-md border p-6 shadow-sm">
+    <section class="border-outline bg-surface-raised rounded-[3px] border p-6 shadow-sm">
         <MemberAccessEditor
             bind:roles={inviteForm.roles}
             bind:customPermissions={inviteForm.customPermissions}

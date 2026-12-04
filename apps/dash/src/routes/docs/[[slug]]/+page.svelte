@@ -40,9 +40,7 @@
 </svelte:head>
 
 {#if signedOut}
-    <header
-        class="sticky top-0 z-10 flex items-center justify-between border-b border-outline bg-surface-raised/90 px-6 py-3 backdrop-blur"
-    >
+    <header class="sticky top-0 z-10 flex items-center justify-between border-b frost px-6 py-3">
         <a href="/docs" class="flex items-center gap-2 font-mono font-bold text-on-surface">
             <Logo size="md" /> Station docs
         </a>
@@ -65,9 +63,9 @@
                             <a
                                 href="/docs/{p.slug}"
                                 aria-current={active ? "page" : undefined}
-                                class="block rounded-[3px] px-3 py-1.5 text-sm lg:rounded-l-none lg:border-l-2 {active
-                                    ? 'border-primary bg-primary-soft font-medium text-on-surface'
-                                    : 'border-outline text-on-surface-muted hover:border-outline-hover hover:bg-surface-sunken hover:text-on-surface'}"
+                                class="block rounded-[3px] px-3 py-1.5 text-sm {active
+                                    ? 'font-medium text-primary-soft-text bevel-primary'
+                                    : 'text-on-surface-muted hover:text-on-surface hover:bevel-neutral'}"
                                 >{p.title}</a
                             >
                         </li>

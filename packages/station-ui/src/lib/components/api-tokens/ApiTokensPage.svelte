@@ -211,7 +211,7 @@
 
 {#snippet revokeAction(t: ApiToken)}
     <button
-        class="text-on-surface-faint hover:bg-danger-soft hover:text-danger-soft-text rounded-md p-1.5 transition-colors"
+        class="text-on-surface-faint hover:bevel-danger-soft-text hover:text-danger-soft-text rounded-[3px] p-1.5"
         title="Revoke token"
         aria-label="Revoke token {t.name}"
         onclick={() => (revokeTarget = t)}
@@ -402,12 +402,12 @@
     <div class="text-on-surface-muted space-y-3">
         <p>
             Revoke <strong>{revokeTarget?.name}</strong>
-            <span class="bg-surface-sunken text-on-surface rounded px-1 font-mono"
+            <span class="bg-surface-sunken text-on-surface rounded-[3px] px-1 font-mono"
                 >rwapi_{revokeTarget?.hint}</span
             >?
         </p>
         <div
-            class="border-danger-soft-border bg-danger-soft text-danger-soft-text flex items-start gap-3 rounded-md border p-3 text-sm"
+            class="text-danger-soft-text bevel-danger-soft-text flex items-start gap-3 rounded-[3px] border border-transparent p-3 text-sm"
         >
             <TriangleAlert size={18} class="mt-0.5 shrink-0" />
             <p>Anything using this token stops working immediately.</p>

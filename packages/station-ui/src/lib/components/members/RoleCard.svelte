@@ -17,10 +17,10 @@
     type="button"
     aria-pressed={isSelected}
     class="
-        relative flex w-full cursor-pointer flex-col rounded-md border p-4 text-left transition-all
+        relative flex w-full cursor-pointer flex-col rounded-[3px] border p-4 text-left
         {isSelected
-        ? 'border-primary bg-primary-soft/50'
-        : 'border-outline hover:border-outline-hover hover:bg-surface-sunken'}
+        ? 'bevel-primary border-transparent'
+        : 'border-outline hover:border-outline-hover hover:bevel-neutral'}
     "
     onclick={() => onToggle(role.id)}
 >
