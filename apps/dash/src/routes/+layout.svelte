@@ -1,7 +1,7 @@
 <script lang="ts">
     import { pageTitle as detailTitle } from "#lib/page-title.svelte.js";
     import "./layout.css";
-    import { afterNavigate, beforeNavigate, goto, onNavigate, refreshAll } from "$app/navigation";
+    import { afterNavigate, beforeNavigate, goto, refreshAll } from "$app/navigation";
     import { navigating, page } from "$app/state";
     import { hadSession, logout, setActiveOrg, storeSignedIn } from "#lib/auth/session.js";
     import { ApiError, errorMessage } from "#lib/api/errors.js";
@@ -253,20 +253,6 @@
         untrack(() => visit++);
     });
 
-    // Pages load their data before the navigation completes, so the old page
-    // stays up until the new one is ready; crossfade the two. Query-only
-    // navigations (a tab, a filter) keep the page and swap nothing.
-    onNavigate((nav) => {
-        if (!document.startViewTransition || nav.from?.url.pathname === nav.to?.url.pathname)
-            return;
-        return new Promise((resolve) => {
-            document.startViewTransition(async () => {
-                resolve();
-                await nav.complete;
-            });
-        });
-    });
-
     // Close the mobile drawer on navigation.
     let lastPath = page.url.pathname;
     $effect(() => {
@@ -343,7 +329,7 @@
                  or the gutter shows as a strip beside it. -->
             <main
                 bind:this={mainEl}
-                class="flex-1 [scrollbar-gutter:stable] overflow-y-auto [view-transition-name:page] has-[.page-fill]:[scrollbar-gutter:auto]"
+                class="flex-1 [scrollbar-gutter:stable] overflow-y-auto has-[.page-fill]:[scrollbar-gutter:auto]"
             >
                 {#if can(user?.permissions ?? [], "org.manage.settings")}
                     <LicenseBanner latestVersion={user?.instance.latestVersion} />

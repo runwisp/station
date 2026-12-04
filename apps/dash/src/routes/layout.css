@@ -15,23 +15,6 @@
     --color-warning: var(--rw-warning);
 }
 
-/* Page changes crossfade only the content (main is view-transition-name:
-   page); the shell around it switches in place. */
-::view-transition-old(root),
-::view-transition-new(root) {
-    animation: none;
-}
-::view-transition-group(page) {
-    animation-duration: 150ms;
-}
-@media (prefers-reduced-motion: reduce) {
-    ::view-transition-group(*),
-    ::view-transition-old(*),
-    ::view-transition-new(*) {
-        animation: none;
-    }
-}
-
 /* The page-load bar the root layout shows while the next page loads. */
 .nav-progress {
     position: fixed;
