@@ -1,6 +1,7 @@
-// Package runnertoken implements the runner-token codec: msgpack +
-// base62 + sha256-hash. No DB; pure logic so the codec can be reused by the
-// runner-auth responder.
+// Package runnertoken mints runner tokens (rwrun_<orgId>.<runnerId>.<secret>)
+// and hashes them. No DB; pure logic. The daemon never sends its token: it
+// authenticates with the token key (runnerpsk.TokenKey), which Mint returns
+// for the station to store.
 package runnertoken
 
 import (
@@ -10,15 +11,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/vmihailenco/msgpack/v5"
-
+	"github.com/runwisp/station-backend/internal/auth/runnerpsk"
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
-// MaxTokenBytes bounds a token before any decoding work. A minted token is a
-// few hundred bytes at most (version, org id, runner id, 32-byte secret); a
-// longer string cannot be valid, and the base62 decode is quadratic in its
-// input length, so an unbounded attacker-supplied value would burn CPU.
+// MaxTokenBytes bounds a bearer token (FromAuthorization, used by API keys)
+// before any work on it.
 const MaxTokenBytes = 1024
 
 // Error codes for a rejected runner token. Maps cleanly to
@@ -50,58 +48,23 @@ var (
 
 // Mint generates a fresh runner token. Returns the plaintext token (only ever
 // returned once, by the create handler), its sha256-hex hash (stored in
-// runner_tokens.hash), and the 6-character "...xxxxxx" hint shown in the UI.
-func Mint(orgID, runnerID string) (token, hashHex, hint string, err error) {
+// runner_tokens.hash, the token's public id), its token key (stored sealed,
+// what the daemon handshake authenticates with) and the 6-character
+// "...xxxxxx" hint shown in the UI.
+func Mint(orgID, runnerID string) (token, hashHex string, key []byte, hint string, err error) {
 	secret := make([]byte, domain.RunnerTokenSecretBytes)
 	if _, err := rand.Read(secret); err != nil {
-		return "", "", "", fmt.Errorf("runnertoken: read random secret: %w", err)
+		return "", "", nil, "", fmt.Errorf("runnertoken: read random secret: %w", err)
 	}
-	payload := []any{domain.RunnerTokenVersion, orgID, runnerID, secret}
-	encoded, err := msgpack.Marshal(payload)
-	if err != nil {
-		return "", "", "", fmt.Errorf("runnertoken: encode payload: %w", err)
-	}
-	token = domain.RunnerTokenPrefix + base62EncodeBytes(encoded)
-	hashHex = Hash(token)
-	hint = "..." + token[len(token)-6:]
-	return token, hashHex, hint, nil
+	token = domain.RunnerTokenPrefix + orgID + "." + runnerID + "." + base62EncodeBytes(secret)
+	return token, Hash(token), runnerpsk.TokenKey(token), "..." + token[len(token)-6:], nil
 }
 
-// Hash returns the sha256-hex digest of the full token string. Used both by
-// Mint and by the lookup path so the daemon's bytes-on-the-wire never land
-// in a query.
+// Hash returns the sha256-hex digest of the full token string: the token's
+// public id, which the daemon names in auth:init.
 func Hash(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
-}
-
-// Decode parses a token string back into its (orgID, runnerID) pair. Returns
-// a typed *Error so the caller can map to 400/401.
-func Decode(token string) (orgID, runnerID string, err error) {
-	if len(token) > MaxTokenBytes || !strings.HasPrefix(token, domain.RunnerTokenPrefix) {
-		return "", "", ErrInvalidTokenFormat
-	}
-	body := token[len(domain.RunnerTokenPrefix):]
-	raw, decodeErr := base62DecodeBytes(body)
-	if decodeErr != nil {
-		return "", "", ErrInvalidToken
-	}
-	var payload []any
-	if err := msgpack.Unmarshal(raw, &payload); err != nil {
-		return "", "", ErrInvalidToken
-	}
-	if len(payload) < 3 {
-		return "", "", ErrInvalidToken
-	}
-	o, ok := payload[1].(string)
-	if !ok {
-		return "", "", ErrInvalidToken
-	}
-	r, ok := payload[2].(string)
-	if !ok {
-		return "", "", ErrInvalidToken
-	}
-	return o, r, nil
 }
 
 // FromAuthorization extracts a Bearer token from an HTTP Authorization header

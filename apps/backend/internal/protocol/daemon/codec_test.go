@@ -11,6 +11,9 @@ import (
 // payloads maps every v1 message type to the generated struct its `data`
 // decodes into.
 var payloads = map[string]func() any{
+	TypeAuthInit:          func() any { return new(AuthInit) },
+	TypeAuthChallenge:     func() any { return new(AuthChallenge) },
+	TypeAuthProof:         func() any { return new(AuthProof) },
 	TypeHello:             func() any { return new(Hello) },
 	TypeWelcome:           func() any { return new(Welcome) },
 	TypeGoodbye:           func() any { return new(Goodbye) },

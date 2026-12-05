@@ -1,8 +1,8 @@
 -- name: InsertRunnerToken :one
 INSERT INTO runner_tokens (
-    org_id, hash, runner_id, hint, created_at, last_used_at, expires_at, created_by
+    org_id, hash, runner_id, hint, created_at, last_used_at, expires_at, created_by, token_key
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
 RETURNING *;
 

@@ -1,6 +1,7 @@
-// Package runnerauth answers req.runner.auth. The hub module validates a
-// daemon's bearer token on every WS upgrade, but it may not import the api
-// module, so it asks over the event bus with a request and waits for the reply.
+// Package runnerauth answers req.runner.auth. The hub runs the daemon's
+// authentication handshake on every WS connect, but only the api module holds
+// the token keys, so the hub asks over the event bus to check the daemon's
+// proof and derive the session keys.
 //
 // Hard rule (AGENTS.md): only the api module touches the per-org DB on the
 // runner-auth path. Hub stays purely transport.
@@ -8,16 +9,18 @@ package runnerauth
 
 import (
 	"context"
+	"crypto/hmac"
 	"errors"
 	"log/slog"
 	"sync"
 	"time"
 
-	"github.com/runwisp/station-backend/internal/auth/runnertoken"
+	"github.com/runwisp/station-backend/internal/auth/runnerpsk"
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/platform/wire"
 )
@@ -25,11 +28,13 @@ import (
 // Reason values the API replies with on a rejection. They mirror the
 // enum advertised by the asyncapi spec so daemons + dashboards agree.
 const (
-	ReasonInvalidToken   = "invalid_token"
-	ReasonUnknownToken   = "unknown_token"
-	ReasonExpired        = "expired"
-	ReasonRunnerMismatch = "runner_mismatch"
-	ReasonInternalError  = "internal_error"
+	ReasonInvalidToken  = "invalid_token"
+	ReasonUnknownToken  = "unknown_token"
+	ReasonExpired       = "expired"
+	ReasonInternalError = "internal_error"
+	// ReasonOutdated is a token minted before the handshake: no token key
+	// was stored for it, so it can't authenticate. Mint a new one.
+	ReasonOutdated = "token_outdated"
 )
 
 // authCacheTTL bounds how long a positive auth decision is trusted without
@@ -55,6 +60,7 @@ type RepoFor interface {
 // Responder is the long-lived subscriber that handles req.runner.auth.
 type Responder struct {
 	repo   RepoFor
+	keys   *secretbox.Box
 	cache  *memstate.RunnerAuthCache
 	pub    core.EventPublisher
 	clock  timex.Clock
@@ -68,8 +74,10 @@ type Responder struct {
 // Deps groups Responder constructor arguments. Cache is optional: a nil cache
 // disables memoization and every request hits the org DB (today's behavior).
 type Deps struct {
-	Repo  RepoFor
-	Cache *memstate.RunnerAuthCache
+	Repo RepoFor
+	// TokenKeys opens the stored token keys (config.RunnerKeyBox).
+	TokenKeys *secretbox.Box
+	Cache     *memstate.RunnerAuthCache
 	// Publisher (optional) announces each WS upgrade's token (token_used),
 	// which arms its expiry warning in the scheduler.
 	Publisher core.EventPublisher
@@ -83,7 +91,7 @@ func New(d Deps) *Responder {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Responder{repo: d.Repo, cache: d.Cache, pub: d.Publisher, clock: d.Clock, logger: logger}
+	return &Responder{repo: d.Repo, keys: d.TokenKeys, cache: d.Cache, pub: d.Publisher, clock: d.Clock, logger: logger}
 }
 
 // Subscribe registers the responder on req.runner.auth and answers every
@@ -115,7 +123,7 @@ func (r *Responder) handle(ctx context.Context, m core.InboundMessage) ([]byte, 
 	}
 	reply := r.authorize(ctx, req)
 	if reply.Authorized && r.pub != nil {
-		ev := msg.RunnerTokenUsedEvent{OrgID: reply.OrgID, RunnerID: reply.RunnerID, TokenHash: runnertoken.Hash(req.Token), ExpiresAt: reply.ExpiresAt}
+		ev := msg.RunnerTokenUsedEvent{OrgID: reply.OrgID, RunnerID: reply.RunnerID, TokenHash: req.TokenHash, ExpiresAt: reply.ExpiresAt}
 		if err := r.pub.Publish(ctx, msg.TopicRunnerTokenUsed(reply.OrgID, reply.RunnerID), ev); err != nil {
 			r.logger.Warn("runnerauth: publish token used", "orgId", reply.OrgID, "err", err)
 		}
@@ -124,30 +132,65 @@ func (r *Responder) handle(ctx context.Context, m core.InboundMessage) ([]byte, 
 }
 
 func (r *Responder) authorize(ctx context.Context, req msg.RunnerAuthRequest) msg.RunnerAuthReply {
-	orgID, runnerID, err := runnertoken.Decode(req.Token)
-	if err != nil {
+	if req.OrgID == "" || len(req.TokenHash) != 64 {
 		return msg.RunnerAuthReply{Authorized: false, Reason: ReasonInvalidToken}
 	}
-	hash := runnertoken.Hash(req.Token)
+	hash := req.TokenHash
 	now := r.clock.Now().UTC()
-	if _, gone := r.gone.Load(orgID); gone {
+	if _, gone := r.gone.Load(req.OrgID); gone {
 		r.cacheDel(ctx, hash)
 		return msg.RunnerAuthReply{Authorized: false, Reason: ReasonUnknownToken}
 	}
+	var keys runnerpsk.Keys
+	entry, reason := r.tokenEntry(ctx, req.OrgID, hash, now, func(e memstate.RunnerAuthEntry) string {
+		var reason string
+		keys, reason = r.verify(req, e)
+		return reason
+	})
+	if reason != "" {
+		return msg.RunnerAuthReply{Authorized: false, Reason: reason}
+	}
+	return msg.RunnerAuthReply{
+		Authorized: true,
+		OrgID:      entry.OrgID,
+		RunnerID:   entry.RunnerID,
+		ExpiresAt:  entry.ExpiresAt,
+		KeyD2S:     keys.D2S,
+		KeyS2D:     keys.S2D,
+	}
+}
 
+// verify checks the daemon's proof against the token key and derives the
+// session keys; a non-empty reason refuses it.
+func (r *Responder) verify(req msg.RunnerAuthRequest, entry memstate.RunnerAuthEntry) (runnerpsk.Keys, string) {
+	key, err := r.keys.Open(entry.SealedKey)
+	if err != nil {
+		r.logger.Warn("runnerauth: open token key", "orgId", entry.OrgID, "err", err)
+		return runnerpsk.Keys{}, ReasonInternalError
+	}
+	keys, err := runnerpsk.SessionKeys([]byte(key), req.Shared, req.Transcript)
+	if err != nil {
+		return runnerpsk.Keys{}, ReasonInternalError
+	}
+	if !hmac.Equal(req.Proof, runnerpsk.Proof(keys.MAC, req.Transcript)) {
+		return runnerpsk.Keys{}, ReasonInvalidToken
+	}
+	return keys, ""
+}
+
+// tokenEntry finds the token, from the cache or the org DB, and checks it
+// with verify; a non-empty reason refuses it. Only a verified token is
+// touched and cached: its hash is no secret, so a stranger naming it must
+// leave no trace.
+func (r *Responder) tokenEntry(ctx context.Context, orgID, hash string, now time.Time, verify func(memstate.RunnerAuthEntry) string) (memstate.RunnerAuthEntry, string) {
 	// Cache hit: skip the per-org-DB read entirely. This is the hot path on a
 	// daemon reconnect storm and keeps reconnects working through a brief
 	// DB blip. Expiry is re-checked here (the entry can outlast a token
 	// that expires mid-window); an expired hit is invalidated and falls
 	// through to the authoritative lookup.
 	if entry, ok := r.cacheGet(ctx, hash); ok {
-		if entry.RunnerID == runnerID && entry.ExpiresAt.After(now) {
-			return msg.RunnerAuthReply{
-				Authorized: true,
-				OrgID:      entry.OrgID,
-				RunnerID:   entry.RunnerID,
-				ExpiresAt:  entry.ExpiresAt,
-			}
+		if entry.OrgID == orgID && entry.ExpiresAt.After(now) {
+			return entry, verify(entry)
 		}
 		r.cacheDel(ctx, hash)
 	}
@@ -159,42 +202,40 @@ func (r *Responder) authorize(ctx context.Context, req msg.RunnerAuthRequest) ms
 		// but log so an operator can investigate.
 		r.logger.Warn("runnerauth: open org db", "orgId", orgID, "err", err)
 		if errors.Is(err, core.ErrNotFound) {
-			return msg.RunnerAuthReply{Authorized: false, Reason: ReasonUnknownToken}
+			return memstate.RunnerAuthEntry{}, ReasonUnknownToken
 		}
-		return msg.RunnerAuthReply{Authorized: false, Reason: ReasonInternalError}
+		return memstate.RunnerAuthEntry{}, ReasonInternalError
 	}
 	defer closeFn()
 
 	row, err := repo.GetRunnerTokenByHash(ctx, hash)
 	if err != nil {
 		if errors.Is(err, core.ErrNotFound) {
-			return msg.RunnerAuthReply{Authorized: false, Reason: ReasonUnknownToken}
+			return memstate.RunnerAuthEntry{}, ReasonUnknownToken
 		}
 		r.logger.Warn("runnerauth: get token", "orgId", orgID, "err", err)
-		return msg.RunnerAuthReply{Authorized: false, Reason: ReasonInternalError}
-	}
-	if row.RunnerID != runnerID {
-		return msg.RunnerAuthReply{Authorized: false, Reason: ReasonRunnerMismatch}
+		return memstate.RunnerAuthEntry{}, ReasonInternalError
 	}
 	if !row.ExpiresAt.After(now) {
-		return msg.RunnerAuthReply{Authorized: false, Reason: ReasonExpired}
+		return memstate.RunnerAuthEntry{}, ReasonExpired
+	}
+	if row.SealedKey == "" {
+		return memstate.RunnerAuthEntry{}, ReasonOutdated
+	}
+	entry := memstate.RunnerAuthEntry{OrgID: orgID, RunnerID: row.RunnerID, ExpiresAt: row.ExpiresAt, SealedKey: row.SealedKey}
+	if reason := verify(entry); reason != "" {
+		return memstate.RunnerAuthEntry{}, reason
 	}
 
 	// Best-effort touch: failure here doesn't deny the auth. Only runs on a
 	// cache miss, so last_used_at is accurate to within the cache window.
-	if err := repo.TouchRunnerTokenLastUsedAt(ctx, runnerID, hash, now); err != nil {
+	if err := repo.TouchRunnerTokenLastUsedAt(ctx, row.RunnerID, hash, now); err != nil {
 		r.logger.Warn("runnerauth: touch last_used_at", "orgId", orgID, "err", err)
 	}
 
 	// Populate the cache. Cap the TTL so the entry never outlives the token.
-	r.cacheSet(ctx, hash, memstate.RunnerAuthEntry{OrgID: orgID, RunnerID: runnerID, ExpiresAt: row.ExpiresAt}, now)
-
-	return msg.RunnerAuthReply{
-		Authorized: true,
-		OrgID:      orgID,
-		RunnerID:   runnerID,
-		ExpiresAt:  row.ExpiresAt,
-	}
+	r.cacheSet(ctx, hash, entry, now)
+	return entry, ""
 }
 
 // cacheGet reads the positive-auth cache. A nil cache or any error is a miss:

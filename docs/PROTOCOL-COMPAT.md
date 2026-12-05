@@ -6,7 +6,7 @@ upgrade independently, and stay in the field for a long time. At any moment
 features must keep working against daemons nobody can retrofit.
 
 The protocol is `runwisp.v1`, frozen as of Station's first public release,
-and Station supports every daemon from 1.12.0 on. The source of truth for the
+and Station supports every daemon from 1.13.0 on. The source of truth for the
 wire is the AsyncAPI spec in the daemon repo
 (`packages/asyncapi/asyncapi.yaml`); this doc is the Station-side companion.
 The wire is JSON, and the Go types in `internal/protocol/daemon/` are
@@ -18,8 +18,9 @@ generated from the spec; never hand-edit them.
   `runwisp.v1` in `Sec-WebSocket-Protocol`; Station accepts nothing else. A
   v2 would be offered next to v1, never instead of it. There is no version
   field in messages.
-- **Daemons older than 1.12.0 are refused.** Releases before it carry a
-  pre-freeze client that also offers `runwisp.v1`, so Station checks
+- **Daemons older than 1.13.0 are refused.** Releases before it carry a
+  pre-freeze client that also offers `runwisp.v1` (and send their token as
+  `Authorization: Bearer`, which Station refuses outright), so Station checks
   `hello.agent.version` against `wsserver.MinDaemonVersion` and answers an
   older or unparseable one with goodbye `unsupported_protocol`, retry false.
   An unstamped dev build (`0.0.0-dev`) is let through. Features, not the
@@ -33,6 +34,31 @@ generated from the spec; never hand-edit them.
 - **Every command gets exactly one `result`**, or a stream that ends in one.
   That includes commands the receiver doesn't know: they get
   `result{error: unsupported}`, not silence.
+
+## Authentication and encryption
+
+The daemon sends no credentials with the upgrade, and Station refuses an
+upgrade that carries an `Authorization` header. The first three frames are
+text JSON, at most 4 KiB each (spec: Authentication):
+
+1. `auth:init`: the org, the SHA-256 of the runner token (its lookup id), a
+   nonce and an ML-KEM-768 encapsulation key.
+2. `auth:challenge`: Station's nonce and the ML-KEM ciphertext.
+3. `auth:proof`: an HMAC proving the daemon holds the token's key
+   `K = HMAC-SHA256(token, "runwisp.v1 psk")`.
+
+Session keys come from HKDF over `K` and the ML-KEM secret, salted with a
+hash of frames 1 and 2. Every frame after that is binary AES-256-GCM, one
+key per direction, the nonce a frame counter; a text frame or a frame that
+fails to decrypt closes the connection. `hello` is the daemon's first
+encrypted frame, and a `welcome` that decrypts proves Station knows `K`.
+Station's API module keeps `K` sealed with a key derived from
+`RUNWISP_AUTH_SECRET_KEY` and checks the proof (`runnerauth`); the hub never
+sees `K`, only the session keys. A refusal before the keys exist is an
+unencrypted goodbye, which the daemon only ever retries with backoff.
+
+The golden vector `internal/protocol/daemon/testdata/vectors/auth.json`
+(copied from the spec) pins the derivation in both repos.
 
 ## The rules
 
@@ -131,6 +157,8 @@ Paths are under `apps/backend/` unless they name the daemon repo.
 | Concern | File |
 | --- | --- |
 | Subprotocol, hello/welcome, goodbye | `internal/services/hub/wsserver/handshake.go` |
+| Authentication frames, encrypted channel | `internal/services/hub/wsserver/channel.go`, `internal/auth/runnerpsk/` |
+| Proof check, sealed token keys | `internal/services/api/runnerauth/responder.go` |
 | Commands, results, timeouts, `requires` gating | `internal/services/hub/wsserver/commands.go` |
 | Update acks | `internal/services/hub/wsserver/ack.go` |
 | Heartbeat, `agent:update`, `agent:stats` | `internal/services/hub/wsserver/heartbeat.go` |

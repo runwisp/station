@@ -24,12 +24,18 @@ func (s *Server) readLoop(ctx context.Context, conn *WSConn) {
 			conn.setReason(s.classifyReadError(err))
 			return
 		}
+		data, err = conn.ch.open(typ, data)
+		if err != nil {
+			s.readBudget.Release(held)
+			s.logger.Warn("wsserver: closing", "connId", conn.ID, "err", err)
+			conn.setReason("decrypt-error")
+			_ = conn.ws.CloseNow()
+			return
+		}
 		// Any inbound frame proves the peer is alive, whatever its type.
 		conn.lastReceivedMs.Store(s.clock.Now().UnixMilli())
-		if typ == websocket.MessageText { // binary frames are reserved
-			s.throttle(ctx, conn)
-			s.handleFrame(ctx, conn, data)
-		}
+		s.throttle(ctx, conn)
+		s.handleFrame(ctx, conn, data)
 		s.readBudget.Release(held)
 	}
 }
@@ -159,7 +165,7 @@ func (s *Server) writeLoop(ctx context.Context, conn *WSConn) {
 			return
 		case data := <-conn.send:
 			writeCtx, cancel := context.WithTimeout(ctx, DefaultWriteTimeout)
-			err := conn.ws.Write(writeCtx, websocket.MessageText, data)
+			err := conn.ch.write(writeCtx, data)
 			cancel()
 			if err != nil {
 				conn.setReason("write-error")
@@ -209,10 +215,10 @@ func (s *Server) closeWith(conn *WSConn, gb daemon.Goodbye, reason string) {
 	ctx, cancel := context.WithTimeout(context.Background(), goodbyeWriteTimeout)
 	defer cancel()
 	if ack, _, _ := conn.takeAck(); ack != nil {
-		_ = conn.ws.Write(ctx, websocket.MessageText, ack)
+		_ = conn.ch.write(ctx, ack)
 	}
 	if frame, err := encodeFrame(daemon.Envelope{Type: daemon.TypeGoodbye}, gb); err == nil {
-		_ = conn.ws.Write(ctx, websocket.MessageText, frame)
+		_ = conn.ch.write(ctx, frame)
 	}
 	_ = conn.ws.CloseNow()
 }

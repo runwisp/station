@@ -68,7 +68,7 @@ Before every commit:
 1. **Daemon WebSocket protocol.** Defined by the AsyncAPI spec in the daemon
    repo; Go types in `apps/backend/internal/protocol/daemon/` are generated
    from it (`backend:gen-daemon`). Subprotocol `runwisp.v1`, first spoken
-   by daemon 1.12.0, the oldest Station accepts (`wsserver.MinDaemonVersion`);
+   by daemon 1.13.0, the oldest Station accepts (`wsserver.MinDaemonVersion`);
    [docs/PROTOCOL-COMPAT.md](docs/PROTOCOL-COMPAT.md) governs every message
    change.
 2. **REST API.** `apps/backend/api/openapi.yaml` is generated from the huma
@@ -81,7 +81,7 @@ Daemon work lands on the daemon repo's `station` branch, never `main`. Station
 tooling and CI read that branch (`RUNWISP_REF`); set `RUNWISP_DIR` to your
 daemon checkout while iterating. Every message change follows
 [docs/PROTOCOL-COMPAT.md](docs/PROTOCOL-COMPAT.md): v1 is frozen, so daemons
-from 1.12.0 on stay connected alongside newer ones.
+from 1.13.0 on stay connected alongside newer ones.
 
 1. **Daemon first**, on a branch off `station`, following the daemon's
    AGENTS.md. No PR gate there, so never push it red:

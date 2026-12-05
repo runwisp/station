@@ -281,6 +281,21 @@ type NotifyConfig struct {
 // (open) or notifier credentials won't decrypt.
 const notifySecretLabel = "runwisp-notify-secrets-v1"
 
+// runnerKeyLabel separates the runner token keys' box from every other use of
+// the auth secret.
+const runnerKeyLabel = "runwisp-runner-token-keys-v1"
+
+// RunnerKeyBox seals runner token keys at rest (runner_tokens.token_key). It
+// is derived from the auth secret, so rotating RUNWISP_AUTH_SECRET_KEY stops
+// every runner token until it is minted again.
+func RunnerKeyBox(authSecret string) (*secretbox.Box, error) {
+	key, err := secretbox.DeriveKey([]byte(authSecret), runnerKeyLabel)
+	if err != nil {
+		return nil, err
+	}
+	return secretbox.New(key)
+}
+
 // BuildSecretBox resolves the notifier-credential encryption box. A non-empty
 // SecretKey (base64 32 bytes) wins; otherwise the key is HKDF-derived from
 // authSecret with the notify label. An empty authSecret with no SecretKey

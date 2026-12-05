@@ -12,6 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/runwisp/station-backend/internal/auth/runnerpsk"
 	"github.com/runwisp/station-backend/internal/auth/runnertoken"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
@@ -51,13 +52,13 @@ func TestServer_HelloWelcome(t *testing.T) {
 		w.StatsIntervalMs != 60_000 || w.MaxFrameBytes != 1<<20 || w.Features == nil || w.TasksSync != daemon.TasksSyncModeFull {
 		t.Fatalf("welcome = %+v", w)
 	}
-	if got := h.api.authAsked[0]; got.Token != h.token {
+	if got := h.api.authAsked[0]; got.OrgID != "org-1" || got.TokenHash != runnertoken.Hash(h.token) || len(got.Shared) != 32 || len(got.Transcript) != 32 {
 		t.Fatalf("auth request = %+v", got)
 	}
 	var reg domain.RunnerConnection
 	reg, _, _ = h.reg.Get(context.Background(), "org-1", "rnr-1", w.ConnectionID)
 	if reg.ID != w.ConnectionID || reg.OrgID != "org-1" || reg.RunnerID != "rnr-1" || *reg.Fingerprint != "inst-1" ||
-		*reg.AgentVersion != "1.12.0" || reg.ConcurrencyLimit != nil || !reg.Capabilities.Shell.Available {
+		*reg.AgentVersion != "1.13.0" || reg.ConcurrencyLimit != nil || !reg.Capabilities.Shell.Available {
 		t.Fatalf("registered = %+v", reg)
 	}
 	if ok, reason := reg.Feature("exec.container"); ok || reason != "docker missing" {
@@ -112,9 +113,8 @@ func TestServer_AuthRefusals(t *testing.T) {
 			h := newHarness(t, &fakeAPI{auth: func(msg.RunnerAuthRequest) (msg.RunnerAuthReply, error) {
 				return tc.reply, tc.err
 			}}, nil)
-			c := h.dial(t)
-			writeEnv(t, c, daemon.Envelope{Type: daemon.TypeHello, Data: mustJSON(t, testHello("inst-1"))})
-			gb := readGoodbye(t, c)
+			// Refused right after auth:proof, before any hello.
+			gb := readGoodbye(t, h.dial(t))
 			if gb.Code != tc.code || gb.Retry != tc.retry || gb.RetryAfterMs != tc.after {
 				t.Fatalf("goodbye = %+v", gb)
 			}
@@ -145,7 +145,7 @@ func TestServer_FirstFrameMustBeHello(t *testing.T) {
 // unsupported_protocol and not to come back; a dev build gets in.
 func TestServer_OldDaemonRefused(t *testing.T) {
 	h := newHarness(t, admitAll(), nil)
-	for _, v := range []string{"1.11.0", "v1.11.9", "1.12.0-rc.1", "", "dev"} {
+	for _, v := range []string{"1.11.0", "v1.11.9", "1.12.0", "1.13.0-rc.1", "", "dev"} {
 		hello := testHello("inst-" + v)
 		hello.Agent.Version = v
 		c := h.dial(t)
@@ -154,7 +154,7 @@ func TestServer_OldDaemonRefused(t *testing.T) {
 			t.Fatalf("version %q: goodbye = %+v", v, gb)
 		}
 	}
-	for _, v := range []string{"1.12.0", "v1.13.2", "2.0.0", devDaemonVersion} {
+	for _, v := range []string{"1.13.0", "v1.13.2", "2.0.0", devDaemonVersion} {
 		hello := testHello("inst-ok-" + v)
 		hello.Agent.Version = v
 		h.connect(t, hello)
@@ -203,17 +203,60 @@ func TestServer_ConnectionCapLimitReached(t *testing.T) {
 	}
 }
 
-func TestServer_MissingTokenRefused(t *testing.T) {
+// A daemon from before the handshake sends its token in the clear: it is
+// told unsupported_protocol and not to come back, before any auth.
+func TestServer_BearerDaemonRefused(t *testing.T) {
 	h := newHarness(t, admitAll(), nil)
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-	c, _, err := websocket.Dial(ctx, h.url(), &websocket.DialOptions{Subprotocols: []string{daemon.Subprotocol}})
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	defer c.CloseNow()
-	if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeUnauthorized || gb.Retry {
+	c := &testConn{Conn: h.dialRaw(t, http.Header{"Authorization": {"Bearer rwrun_old"}})}
+	if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeUnsupportedProtocol || gb.Retry || !strings.Contains(gb.Message, MinDaemonVersion) {
 		t.Fatalf("goodbye = %+v", gb)
+	}
+	if n := len(h.api.authAsked); n != 0 {
+		t.Fatalf("a bearer daemon reached auth %d times", n)
+	}
+}
+
+// A daemon without the token's key can't prove it holds the token: refused,
+// and the token never crossed the wire either way.
+func TestServer_WrongTokenRefused(t *testing.T) {
+	h := newHarness(t, admitAll(), nil)
+	right := h.token
+	h.mint(t)
+	h.api.mu.Lock()
+	h.api.keys[runnertoken.Hash(h.token)] = runnerpsk.TokenKey(right) // stored key of another token
+	h.api.mu.Unlock()
+	if gb := readGoodbye(t, h.dial(t)); gb.Code != daemon.GoodbyeCodeUnauthorized {
+		t.Fatalf("goodbye = %+v", gb)
+	}
+}
+
+// After the handshake every frame must decrypt: an unencrypted or tampered
+// one closes the connection.
+func TestServer_UnencryptedFrameAfterHandshakeCloses(t *testing.T) {
+	h := newHarness(t, admitAll(), nil)
+	for _, frame := range []func(c *testConn) error{
+		func(c *testConn) error {
+			return c.Write(t.Context(), websocket.MessageText, mustJSON(t, daemon.Envelope{Type: daemon.TypePing}))
+		},
+		func(c *testConn) error {
+			sealed := c.send.Seal(mustJSON(t, daemon.Envelope{Type: daemon.TypePing}))
+			sealed[0] ^= 1
+			return c.Write(t.Context(), websocket.MessageBinary, sealed)
+		},
+	} {
+		c, _ := h.connect(t, testHello("inst-1"))
+		if err := frame(c); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			env, err := tryReadEnv(c, 3*time.Second)
+			if err != nil {
+				break // closed
+			}
+			if env.Type == daemon.TypePong {
+				t.Fatal("a frame that didn't decrypt was answered")
+			}
+		}
 	}
 }
 
@@ -280,11 +323,7 @@ func TestServer_CloseRunnerFiltersByTokenHash(t *testing.T) {
 	h := newHarness(t, admitAll(), nil)
 	revoked, _ := h.connect(t, testHello("inst-1"))
 	revokedHash := h.srv.lookup(h.onlyConn(t)).tokenHash
-	other, _, _, err := runnertoken.Mint("org-1", "rnr-1")
-	if err != nil {
-		t.Fatalf("mint: %v", err)
-	}
-	h.token = other
+	h.mint(t)
 	kept, _ := h.connect(t, testHello("inst-2"))
 
 	h.srv.CloseRunner("org-1", "rnr-1", revokedHash, msg.DisconnectReasonTokenRevoked)
@@ -317,7 +356,7 @@ func TestServer_HelloOverReadLimitRefused(t *testing.T) {
 	c := h.dial(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	_ = c.Write(ctx, websocket.MessageText, mustEnvelope(t, data))
+	_ = c.writeSealed(ctx, mustEnvelope(t, data))
 	if _, err := tryReadEnv(c, 3*time.Second); err == nil {
 		t.Fatal("an oversized hello got an answer")
 	}

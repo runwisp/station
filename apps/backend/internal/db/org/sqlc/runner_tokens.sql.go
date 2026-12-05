@@ -119,7 +119,7 @@ func (q *Queries) DeleteRunnerToken(ctx context.Context, arg DeleteRunnerTokenPa
 }
 
 const getRunnerTokenByHash = `-- name: GetRunnerTokenByHash :one
-SELECT org_id, hash, runner_id, hint, created_at, last_used_at, expires_at, created_by FROM runner_tokens WHERE org_id = $1 AND hash = $2
+SELECT org_id, hash, runner_id, hint, created_at, last_used_at, expires_at, created_by, token_key FROM runner_tokens WHERE org_id = $1 AND hash = $2
 `
 
 type GetRunnerTokenByHashParams struct {
@@ -139,17 +139,18 @@ func (q *Queries) GetRunnerTokenByHash(ctx context.Context, arg GetRunnerTokenBy
 		&i.LastUsedAt,
 		&i.ExpiresAt,
 		&i.CreatedBy,
+		&i.TokenKey,
 	)
 	return i, err
 }
 
 const insertRunnerToken = `-- name: InsertRunnerToken :one
 INSERT INTO runner_tokens (
-    org_id, hash, runner_id, hint, created_at, last_used_at, expires_at, created_by
+    org_id, hash, runner_id, hint, created_at, last_used_at, expires_at, created_by, token_key
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
-RETURNING org_id, hash, runner_id, hint, created_at, last_used_at, expires_at, created_by
+RETURNING org_id, hash, runner_id, hint, created_at, last_used_at, expires_at, created_by, token_key
 `
 
 type InsertRunnerTokenParams struct {
@@ -161,6 +162,7 @@ type InsertRunnerTokenParams struct {
 	LastUsedAt *int64
 	ExpiresAt  int64
 	CreatedBy  *string
+	TokenKey   *string
 }
 
 func (q *Queries) InsertRunnerToken(ctx context.Context, arg InsertRunnerTokenParams) (RunnerToken, error) {
@@ -173,6 +175,7 @@ func (q *Queries) InsertRunnerToken(ctx context.Context, arg InsertRunnerTokenPa
 		arg.LastUsedAt,
 		arg.ExpiresAt,
 		arg.CreatedBy,
+		arg.TokenKey,
 	)
 	var i RunnerToken
 	err := row.Scan(
@@ -184,6 +187,7 @@ func (q *Queries) InsertRunnerToken(ctx context.Context, arg InsertRunnerTokenPa
 		&i.LastUsedAt,
 		&i.ExpiresAt,
 		&i.CreatedBy,
+		&i.TokenKey,
 	)
 	return i, err
 }
@@ -233,7 +237,7 @@ func (q *Queries) ListRunnerTokenExpiries(ctx context.Context, arg ListRunnerTok
 }
 
 const listRunnerTokenPage = `-- name: ListRunnerTokenPage :many
-SELECT org_id, hash, runner_id, hint, created_at, last_used_at, expires_at, created_by FROM runner_tokens
+SELECT org_id, hash, runner_id, hint, created_at, last_used_at, expires_at, created_by, token_key FROM runner_tokens
 WHERE org_id = $1::text AND runner_id = $2::text
   AND (created_at, hash) < ($3::bigint, $4::text)
 ORDER BY created_at DESC, hash DESC
@@ -275,6 +279,7 @@ func (q *Queries) ListRunnerTokenPage(ctx context.Context, arg ListRunnerTokenPa
 			&i.LastUsedAt,
 			&i.ExpiresAt,
 			&i.CreatedBy,
+			&i.TokenKey,
 		); err != nil {
 			return nil, err
 		}
@@ -290,7 +295,7 @@ func (q *Queries) ListRunnerTokenPage(ctx context.Context, arg ListRunnerTokenPa
 }
 
 const listRunnerTokensByRunnerID = `-- name: ListRunnerTokensByRunnerID :many
-SELECT org_id, hash, runner_id, hint, created_at, last_used_at, expires_at, created_by FROM runner_tokens
+SELECT org_id, hash, runner_id, hint, created_at, last_used_at, expires_at, created_by, token_key FROM runner_tokens
 WHERE org_id = $1 AND runner_id = $2
 ORDER BY created_at DESC, hash ASC
 `
@@ -318,6 +323,7 @@ func (q *Queries) ListRunnerTokensByRunnerID(ctx context.Context, arg ListRunner
 			&i.LastUsedAt,
 			&i.ExpiresAt,
 			&i.CreatedBy,
+			&i.TokenKey,
 		); err != nil {
 			return nil, err
 		}

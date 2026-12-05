@@ -64,7 +64,10 @@ type WSConn struct {
 	// hello is the raw hello payload until it has been forwarded.
 	hello json.RawMessage
 
-	ws   *websocket.Conn
+	ws *websocket.Conn
+	// ch encrypts every frame; all writes go through it, the socket is only
+	// closed directly.
+	ch   *channel
 	send chan []byte
 
 	// mu guards the identity the daemon reports (hello, then agent:update)

@@ -189,12 +189,18 @@ type RunnerToken struct {
 	ExpiresAt  time.Time
 	// CreatedBy is the user who minted it.
 	CreatedBy string
+	// SealedKey is the token key the daemon handshake authenticates with
+	// (runnerpsk.TokenKey), sealed at rest. Empty for a token minted before
+	// the handshake, which no longer authenticates.
+	SealedKey string
 }
 
-// Token format constants. Kept here so the auth layer and the daemon
-// repo agree on bytes-on-the-wire without circular deps.
+// Token format constants: rwrun_<orgId>.<runnerId>.<base62 secret>. The
+// daemon reads the org id from the token, so the format is part of the
+// protocol (the daemon repo's AsyncAPI spec, Authentication).
 const (
-	RunnerTokenPrefix      = "rwrun_"
-	RunnerTokenVersion     = 1
-	RunnerTokenSecretBytes = 24
+	RunnerTokenPrefix = "rwrun_"
+	// RunnerTokenSecretBytes is 32 so the token key keeps 128 bits against
+	// a quantum search (Grover halves it).
+	RunnerTokenSecretBytes = 32
 )

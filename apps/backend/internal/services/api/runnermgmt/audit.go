@@ -7,6 +7,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/logobject"
+	"github.com/runwisp/station-backend/internal/platform/secretbox"
 )
 
 // SetAudit wires the audit log runner and runner token changes are recorded
@@ -19,6 +20,11 @@ func (s *Service) SetFleet(f core.FleetReader) { s.fleet = f }
 // SetArchives sets the blob store deletes reach. Without it a deleted
 // task's or runner's log archives stay on disk (tests).
 func (s *Service) SetArchives(a logobject.ArchiveDeleter) { s.archives = a }
+
+// SetTokenKeys sets the box that seals minted token keys
+// (config.RunnerKeyBox). Without it MintToken fails: a token whose key isn't
+// stored could never authenticate.
+func (s *Service) SetTokenKeys(b *secretbox.Box) { s.tokenKeys = b }
 
 // deleteArchives deletes paths' log archives, a no-op before SetArchives.
 func (s *Service) deleteArchives(ctx context.Context, orgID string, paths []string) error {

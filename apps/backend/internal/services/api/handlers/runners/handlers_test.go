@@ -1,6 +1,7 @@
 package runnershandlers_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
@@ -15,6 +16,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/config"
+	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/api/router"
 	"github.com/runwisp/station-backend/internal/services/api/runnermgmt"
@@ -37,6 +39,11 @@ func newHarness(t *testing.T) *harness {
 	live := newFakeLiveRegistry()
 	daemons := &fakeDaemons{}
 	svc := runnermgmt.New(repo, nil, live, live, nil, nil, timex.System())
+	keys, err := secretbox.New(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetTokenKeys(keys)
 
 	cfg := config.APIConfig{}
 	cfg.Auth = config.AuthConfig{CookieName: "runwisp_session"}

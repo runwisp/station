@@ -24,7 +24,7 @@ const DEFAULT_DEMO_TOML = join(DAEMON_DIR, "apps/runwisp/internal/demo/runwisp.t
 export interface RunnerOptions {
     /** Station URL the daemon dials for both REST + WS. */
     stationURL: string;
-    /** Bearer `rwrun_…` token minted via the Station API. */
+    /** `rwrun_…` token minted via the Station API. */
     stationToken: string;
 }
 

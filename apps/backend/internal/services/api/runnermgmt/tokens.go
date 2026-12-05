@@ -43,9 +43,13 @@ func (s *Service) MintToken(ctx context.Context, orgID, runnerID, createdBy stri
 	now := s.clock.Now().UTC()
 	expiresAt := now.Add(time.Duration(expiresInDays) * 24 * time.Hour)
 
-	tok, hash, hint, err := runnertoken.Mint(orgID, runnerID)
+	tok, hash, key, hint, err := runnertoken.Mint(orgID, runnerID)
 	if err != nil {
 		return MintTokenResult{}, fmt.Errorf("runnermgmt: mint token: %w", err)
+	}
+	sealedKey, err := s.tokenKeys.Seal(string(key))
+	if err != nil {
+		return MintTokenResult{}, fmt.Errorf("runnermgmt: seal token key: %w", err)
 	}
 
 	var revoked []string
@@ -72,6 +76,7 @@ func (s *Service) MintToken(ctx context.Context, orgID, runnerID, createdBy stri
 			CreatedAt: now,
 			ExpiresAt: expiresAt,
 			CreatedBy: createdBy,
+			SealedKey: sealedKey,
 		}); err != nil {
 			return err
 		}

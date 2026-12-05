@@ -163,6 +163,10 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	if err != nil {
 		return fmt.Errorf("notify secret box: %w", err)
 	}
+	runnerKeys, err := config.RunnerKeyBox(cfg.Auth.SecretKey)
+	if err != nil {
+		return fmt.Errorf("runner key box: %w", err)
+	}
 	notifySender := notifyx.NewSender(cfg.Notify.SendmailPath, cfg.Notify.AllowPrivate, cfg.SMTP)
 	notifySender.SetMailPolicy(cfg.Notify.MailDomains, repo.IsVerifiedMemberEmail)
 	notifyService := notifymgmt.New(orgrepo.NewFor[notifymgmt.Repo](in.OrgOpener, mx), notifyBox, notifySender, clock)
@@ -193,6 +197,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	bus := in.MQ.Subscriber
 	liveRegistry := in.Stores.LiveRegistry
 	runnerService := runnermgmt.New(orgrepo.NewFor[runnermgmt.Repo](in.OrgOpener, mx), eventsPub, liveRegistry, liveRegistry, runnerAuthCache, in.Stores.Wake, clock)
+	runnerService.SetTokenKeys(runnerKeys)
 	taskService := taskmgmt.New(taskmgmt.NewAdapter(in.OrgOpener, mx), eventsPub, in.Stores.Wake, liveRegistry, clock, logger)
 	// Every management service records its changes in the audit log (licensed only).
 	audit := auditlog.New(orgrepo.NewFor[auditlog.Repo](in.OrgOpener, mx), in.License, cfg.AuditRetention, clock, logger)
@@ -221,6 +226,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 
 	authResponder := runnerauth.New(runnerauth.Deps{
 		Repo:      orgrepo.NewFor[runnerauth.TokenRepo](in.OrgOpener, mx),
+		TokenKeys: runnerKeys,
 		Cache:     runnerAuthCache,
 		Publisher: eventsPub,
 		Clock:     clock,

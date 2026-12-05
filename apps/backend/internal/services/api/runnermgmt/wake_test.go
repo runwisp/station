@@ -18,7 +18,7 @@ import (
 func TestUpdateRunnerConcurrencyRewindsQueue(t *testing.T) {
 	repo := newFakeRepoFor()
 	wake := memstate.NewWakeIndex()
-	svc := New(repo, nil, nil, nil, nil, wake, timex.System())
+	svc := keyed(New(repo, nil, nil, nil, nil, wake, timex.System()))
 	ctx := context.Background()
 	if _, err := svc.CreateRunner(ctx, "org-1", CreateRunnerInput{ID: "r"}); err != nil {
 		t.Fatal(err)

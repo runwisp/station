@@ -1,6 +1,7 @@
 package runnerauth
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -8,11 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/runwisp/station-backend/internal/auth/runnerpsk"
 	"github.com/runwisp/station-backend/internal/auth/runnertoken"
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/platform/wire"
 )
@@ -60,51 +63,135 @@ func discardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
+// testKeys is the responder's token-key box in these tests.
+var testKeys = func() *secretbox.Box {
+	b, err := secretbox.New(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		panic(err)
+	}
+	return b
+}()
+
 func newResponder(adapter RepoFor, clk timex.Clock) *Responder {
-	return New(Deps{Repo: adapter, Clock: clk, Logger: discardLogger()})
+	return New(Deps{Repo: adapter, TokenKeys: testKeys, Clock: clk, Logger: discardLogger()})
 }
 
 func newResponderWithCache(adapter RepoFor, cache *memstate.RunnerAuthCache, clk timex.Clock) *Responder {
-	return New(Deps{Repo: adapter, Cache: cache, Clock: clk, Logger: discardLogger()})
+	return New(Deps{Repo: adapter, TokenKeys: testKeys, Cache: cache, Clock: clk, Logger: discardLogger()})
+}
+
+// minted is a token as the station stores it.
+type minted struct {
+	token, hash string
+	row         domain.RunnerToken
+}
+
+func mint(t *testing.T, org, runner string, expires time.Time) minted {
+	t.Helper()
+	token, hash, key, _, err := runnertoken.Mint(org, runner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := testKeys.Seal(string(key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return minted{token: token, hash: hash, row: domain.RunnerToken{Hash: hash, RunnerID: runner, ExpiresAt: expires, SealedKey: sealed}}
+}
+
+// request is what the hub asks once a daemon holding token sent its proof.
+func request(t *testing.T, org, token string) msg.RunnerAuthRequest {
+	t.Helper()
+	shared, th := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
+	keys, err := runnerpsk.SessionKeys(runnerpsk.TokenKey(token), shared, th)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return msg.RunnerAuthRequest{OrgID: org, TokenHash: runnerpsk.TokenHash(token), Shared: shared, Transcript: th, Proof: runnerpsk.Proof(keys.MAC, th)}
+}
+
+func cachedEntry(m minted, org string, expires time.Time) memstate.RunnerAuthEntry {
+	return memstate.RunnerAuthEntry{OrgID: org, RunnerID: m.row.RunnerID, ExpiresAt: expires, SealedKey: m.row.SealedKey}
+}
+
+var testNow = time.Date(2026, 4, 29, 12, 0, 0, 0, time.UTC)
+
+func TestAuthorize_Happy(t *testing.T) {
+	m := mint(t, "org-123", "rnr-456", testNow.Add(24*time.Hour))
+	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{m.hash: m.row}}
+	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-123": repo}}, timex.NewFakeAt(testNow))
+
+	req := request(t, "org-123", m.token)
+	got := r.authorize(context.Background(), req)
+	if !got.Authorized || got.OrgID != "org-123" || got.RunnerID != "rnr-456" || !got.ExpiresAt.Equal(testNow.Add(24*time.Hour)) {
+		t.Fatalf("got %+v", got)
+	}
+	want, _ := runnerpsk.SessionKeys(runnerpsk.TokenKey(m.token), req.Shared, req.Transcript)
+	if !bytes.Equal(got.KeyD2S, want.D2S) || !bytes.Equal(got.KeyS2D, want.S2D) {
+		t.Error("session keys are not the daemon's")
+	}
+	if repo.touchCalls != 1 {
+		t.Errorf("touchCalls=%d want 1", repo.touchCalls)
+	}
+}
+
+// A proof made without the token's key is refused, and leaves no trace: the
+// token hash is no secret, so naming it must not touch or cache the token.
+func TestAuthorize_WrongProofRefused(t *testing.T) {
+	m := mint(t, "org-1", "rnr-1", testNow.Add(time.Hour))
+	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{m.hash: m.row}}
+	cache := memstate.NewRunnerAuthCache(nil)
+	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, cache, timex.NewFakeAt(testNow))
+
+	req := request(t, "org-1", "rwrun_org-1.rnr-1.guessed")
+	req.TokenHash = m.hash
+	got := r.authorize(context.Background(), req)
+	if got.Authorized || got.Reason != ReasonInvalidToken || got.KeyD2S != nil {
+		t.Fatalf("got %+v want reason=%s", got, ReasonInvalidToken)
+	}
+	if repo.touchCalls != 0 {
+		t.Errorf("a failed proof touched the token")
+	}
+	if _, ok, _ := cache.Get(context.Background(), m.hash); ok {
+		t.Error("a failed proof was cached")
+	}
+}
+
+func TestAuthorize_OutdatedToken(t *testing.T) {
+	m := mint(t, "org-1", "rnr-1", testNow.Add(time.Hour))
+	m.row.SealedKey = "" // minted before the handshake
+	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{m.hash: m.row}}
+	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, timex.NewFakeAt(testNow))
+
+	if got := r.authorize(context.Background(), request(t, "org-1", m.token)); got.Authorized || got.Reason != ReasonOutdated {
+		t.Errorf("got %+v want reason=%s", got, ReasonOutdated)
+	}
 }
 
 func TestAuthorize_CachePopulatedOnMiss(t *testing.T) {
-	now := time.Date(2026, 4, 29, 12, 0, 0, 0, time.UTC)
-	clk := timex.NewFakeAt(now)
-	token, hash, _, _ := runnertoken.Mint("org-1", "rnr-1")
-	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{
-		hash: {Hash: hash, RunnerID: "rnr-1", ExpiresAt: now.Add(24 * time.Hour)},
-	}}
+	m := mint(t, "org-1", "rnr-1", testNow.Add(24*time.Hour))
+	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{m.hash: m.row}}
 	cache := memstate.NewRunnerAuthCache(nil)
-	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, cache, clk)
+	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, cache, timex.NewFakeAt(testNow))
 
-	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
-	if !got.Authorized {
+	if got := r.authorize(context.Background(), request(t, "org-1", m.token)); !got.Authorized {
 		t.Fatalf("miss should authorize via DB, got %+v", got)
 	}
-	if repo.touchCalls != 1 {
-		t.Errorf("DB path expected (touchCalls=1), got %d", repo.touchCalls)
-	}
-	entry, ok, _ := cache.Get(context.Background(), hash)
-	if !ok {
-		t.Fatalf("expected cache populated for hash on miss")
-	}
-	if entry.OrgID != "org-1" || entry.RunnerID != "rnr-1" {
-		t.Errorf("cached entry mismatch: %+v", entry)
+	entry, ok, _ := cache.Get(context.Background(), m.hash)
+	if !ok || entry.OrgID != "org-1" || entry.RunnerID != "rnr-1" || entry.SealedKey != m.row.SealedKey {
+		t.Fatalf("cached entry = %+v, %v", entry, ok)
 	}
 }
 
 func TestAuthorize_CacheHitSkipsDB(t *testing.T) {
-	now := time.Date(2026, 4, 29, 12, 0, 0, 0, time.UTC)
-	clk := timex.NewFakeAt(now)
-	token, hash, _, _ := runnertoken.Mint("org-1", "rnr-1")
+	m := mint(t, "org-1", "rnr-1", testNow.Add(time.Hour))
 	// Org DB deliberately omits the token; a cache hit must NOT consult it.
 	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{}}
 	cache := memstate.NewRunnerAuthCache(nil)
-	_ = cache.Set(context.Background(), hash, memstate.RunnerAuthEntry{OrgID: "org-1", RunnerID: "rnr-1", ExpiresAt: now.Add(time.Hour)}, time.Hour)
-	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, cache, clk)
+	_ = cache.Set(context.Background(), m.hash, cachedEntry(m, "org-1", testNow.Add(time.Hour)), time.Hour)
+	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, cache, timex.NewFakeAt(testNow))
 
-	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
+	got := r.authorize(context.Background(), request(t, "org-1", m.token))
 	if !got.Authorized || got.OrgID != "org-1" || got.RunnerID != "rnr-1" {
 		t.Fatalf("cache hit should authorize, got %+v", got)
 	}
@@ -114,114 +201,64 @@ func TestAuthorize_CacheHitSkipsDB(t *testing.T) {
 }
 
 func TestAuthorize_ExpiredCacheHitFallsThrough(t *testing.T) {
-	now := time.Date(2026, 4, 29, 12, 0, 0, 0, time.UTC)
-	clk := timex.NewFakeAt(now)
-	token, hash, _, _ := runnertoken.Mint("org-1", "rnr-1")
+	m := mint(t, "org-1", "rnr-1", testNow.Add(time.Hour))
 	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{}} // DB says unknown
 	cache := memstate.NewRunnerAuthCache(nil)
-	// A stale positive entry whose ExpiresAt already passed.
-	_ = cache.Set(context.Background(), hash, memstate.RunnerAuthEntry{OrgID: "org-1", RunnerID: "rnr-1", ExpiresAt: now.Add(-time.Minute)}, time.Hour)
-	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, cache, clk)
+	_ = cache.Set(context.Background(), m.hash, cachedEntry(m, "org-1", testNow.Add(-time.Minute)), time.Hour)
+	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, cache, timex.NewFakeAt(testNow))
 
-	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
-	if got.Authorized || got.Reason != ReasonUnknownToken {
+	if got := r.authorize(context.Background(), request(t, "org-1", m.token)); got.Authorized || got.Reason != ReasonUnknownToken {
 		t.Fatalf("expired cache hit should fall through to DB (unknown), got %+v", got)
 	}
-	if _, ok, _ := cache.Get(context.Background(), hash); ok {
+	if _, ok, _ := cache.Get(context.Background(), m.hash); ok {
 		t.Error("expired entry should be invalidated")
 	}
 }
 
-func TestAuthorize_RunnerMismatchCacheHitFallsThrough(t *testing.T) {
-	now := time.Date(2026, 4, 29, 12, 0, 0, 0, time.UTC)
-	clk := timex.NewFakeAt(now)
-	token, hash, _, _ := runnertoken.Mint("org-1", "rnr-claimed")
-	// Cache carries a different runnerID than the token decodes to: must not
-	// be trusted; falls through to the DB (which here rejects as mismatch).
-	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{
-		hash: {Hash: hash, RunnerID: "rnr-actual", ExpiresAt: now.Add(time.Hour)},
-	}}
+// A cached token of another org isn't trusted for this one.
+func TestAuthorize_OtherOrgCacheHitFallsThrough(t *testing.T) {
+	m := mint(t, "org-1", "rnr-1", testNow.Add(time.Hour))
 	cache := memstate.NewRunnerAuthCache(nil)
-	_ = cache.Set(context.Background(), hash, memstate.RunnerAuthEntry{OrgID: "org-1", RunnerID: "rnr-stale", ExpiresAt: now.Add(time.Hour)}, time.Hour)
-	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, cache, clk)
+	_ = cache.Set(context.Background(), m.hash, cachedEntry(m, "org-2", testNow.Add(time.Hour)), time.Hour)
+	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{}}
+	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, cache, timex.NewFakeAt(testNow))
 
-	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
-	if got.Authorized || got.Reason != ReasonRunnerMismatch {
-		t.Fatalf("mismatched cache identity should fall through, got %+v", got)
+	if got := r.authorize(context.Background(), request(t, "org-1", m.token)); got.Authorized || got.Reason != ReasonUnknownToken {
+		t.Fatalf("got %+v want reason=%s", got, ReasonUnknownToken)
 	}
 }
 
-func TestAuthorize_Happy(t *testing.T) {
-	now := time.Date(2026, 4, 29, 12, 0, 0, 0, time.UTC)
-	clk := timex.NewFakeAt(now)
-
-	token, hash, _, err := runnertoken.Mint("org-123", "rnr-456")
-	if err != nil {
-		t.Fatalf("mint: %v", err)
-	}
-	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{
-		hash: {Hash: hash, RunnerID: "rnr-456", ExpiresAt: now.Add(24 * time.Hour)},
-	}}
-	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-123": repo}}, clk)
-
-	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
-
-	if !got.Authorized {
-		t.Fatalf("expected authorized, got %+v", got)
-	}
-	if got.OrgID != "org-123" || got.RunnerID != "rnr-456" {
-		t.Errorf("identity: got %+v", got)
-	}
-	if !got.ExpiresAt.Equal(now.Add(24 * time.Hour)) {
-		t.Errorf("expiresAt: got %v", got.ExpiresAt)
-	}
-	if repo.touchCalls != 1 {
-		t.Errorf("touchCalls=%d want 1", repo.touchCalls)
-	}
-}
-
-func TestAuthorize_MalformedToken(t *testing.T) {
-	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{}}, timex.NewFakeAt(time.Now()))
-	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: "not-a-token"})
-	if got.Authorized || got.Reason != ReasonInvalidToken {
-		t.Errorf("got %+v want reason=%s", got, ReasonInvalidToken)
+func TestAuthorize_MalformedRequest(t *testing.T) {
+	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{}}, timex.NewFakeAt(testNow))
+	for _, req := range []msg.RunnerAuthRequest{{}, {OrgID: "org-1", TokenHash: "abc"}} {
+		if got := r.authorize(context.Background(), req); got.Authorized || got.Reason != ReasonInvalidToken {
+			t.Errorf("%+v: got %+v want reason=%s", req, got, ReasonInvalidToken)
+		}
 	}
 }
 
 func TestAuthorize_UnknownHash(t *testing.T) {
-	now := time.Date(2026, 4, 29, 0, 0, 0, 0, time.UTC)
-	token, _, _, _ := runnertoken.Mint("org-1", "rnr-1")
-
+	m := mint(t, "org-1", "rnr-1", testNow.Add(time.Hour))
 	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{}}
-	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, timex.NewFakeAt(now))
-
-	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
-	if got.Authorized || got.Reason != ReasonUnknownToken {
+	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, timex.NewFakeAt(testNow))
+	if got := r.authorize(context.Background(), request(t, "org-1", m.token)); got.Authorized || got.Reason != ReasonUnknownToken {
 		t.Errorf("got %+v want reason=%s", got, ReasonUnknownToken)
 	}
 }
 
 func TestAuthorize_UnknownOrg(t *testing.T) {
-	now := time.Date(2026, 4, 29, 0, 0, 0, 0, time.UTC)
-	token, _, _, _ := runnertoken.Mint("org-missing", "rnr-1")
-	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{}}, timex.NewFakeAt(now))
-
-	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
-	if got.Authorized || got.Reason != ReasonUnknownToken {
+	m := mint(t, "org-missing", "rnr-1", testNow.Add(time.Hour))
+	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{}}, timex.NewFakeAt(testNow))
+	if got := r.authorize(context.Background(), request(t, "org-missing", m.token)); got.Authorized || got.Reason != ReasonUnknownToken {
 		t.Errorf("got %+v want reason=%s", got, ReasonUnknownToken)
 	}
 }
 
 func TestAuthorize_Expired(t *testing.T) {
-	now := time.Date(2026, 4, 29, 0, 0, 0, 0, time.UTC)
-	token, hash, _, _ := runnertoken.Mint("org-1", "rnr-1")
-	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{
-		hash: {Hash: hash, RunnerID: "rnr-1", ExpiresAt: now.Add(-1 * time.Second)},
-	}}
-	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, timex.NewFakeAt(now))
-
-	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
-	if got.Authorized || got.Reason != ReasonExpired {
+	m := mint(t, "org-1", "rnr-1", testNow.Add(-time.Second))
+	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{m.hash: m.row}}
+	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, timex.NewFakeAt(testNow))
+	if got := r.authorize(context.Background(), request(t, "org-1", m.token)); got.Authorized || got.Reason != ReasonExpired {
 		t.Errorf("got %+v want reason=%s", got, ReasonExpired)
 	}
 	if repo.touchCalls != 0 {
@@ -229,31 +266,11 @@ func TestAuthorize_Expired(t *testing.T) {
 	}
 }
 
-func TestAuthorize_RunnerMismatch(t *testing.T) {
-	now := time.Date(2026, 4, 29, 0, 0, 0, 0, time.UTC)
-	token, hash, _, _ := runnertoken.Mint("org-1", "rnr-claimed")
-	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{
-		hash: {Hash: hash, RunnerID: "rnr-actual", ExpiresAt: now.Add(time.Hour)},
-	}}
-	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, timex.NewFakeAt(now))
-
-	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
-	if got.Authorized || got.Reason != ReasonRunnerMismatch {
-		t.Errorf("got %+v want reason=%s", got, ReasonRunnerMismatch)
-	}
-}
-
 func TestAuthorize_TouchFailureDoesNotFailAuth(t *testing.T) {
-	now := time.Date(2026, 4, 29, 0, 0, 0, 0, time.UTC)
-	token, hash, _, _ := runnertoken.Mint("org-1", "rnr-1")
-	repo := &fakeRepo{
-		tokens:   map[string]domain.RunnerToken{hash: {Hash: hash, RunnerID: "rnr-1", ExpiresAt: now.Add(time.Hour)}},
-		touchErr: errors.New("write conflict"),
-	}
-	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, timex.NewFakeAt(now))
-
-	got := r.authorize(context.Background(), msg.RunnerAuthRequest{Token: token})
-	if !got.Authorized {
+	m := mint(t, "org-1", "rnr-1", testNow.Add(time.Hour))
+	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{m.hash: m.row}, touchErr: errors.New("write conflict")}
+	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, timex.NewFakeAt(testNow))
+	if got := r.authorize(context.Background(), request(t, "org-1", m.token)); !got.Authorized {
 		t.Errorf("touch error must not fail auth; got %+v", got)
 	}
 }
@@ -268,11 +285,10 @@ func (s *handlerSub) Subscribe(_ context.Context, _, _ string, h core.MessageHan
 // Once its org is deleted a runner token is refused, even one whose positive
 // decision is cached, and the cached decision is dropped.
 func TestAuthorize_DeletedOrgRefused(t *testing.T) {
-	now := time.Date(2026, 4, 29, 12, 0, 0, 0, time.UTC)
-	token, hash, _, _ := runnertoken.Mint("org-1", "rnr-1")
+	m := mint(t, "org-1", "rnr-1", testNow.Add(time.Hour))
 	cache := memstate.NewRunnerAuthCache(nil)
-	_ = cache.Set(context.Background(), hash, memstate.RunnerAuthEntry{OrgID: "org-1", RunnerID: "rnr-1", ExpiresAt: now.Add(time.Hour)}, time.Hour)
-	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{}}, cache, timex.NewFakeAt(now))
+	_ = cache.Set(context.Background(), m.hash, cachedEntry(m, "org-1", testNow.Add(time.Hour)), time.Hour)
+	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{}}, cache, timex.NewFakeAt(testNow))
 	sub := &handlerSub{}
 	if err := r.SubscribeOrgDeleted(t.Context(), sub); err != nil {
 		t.Fatal(err)
@@ -283,11 +299,11 @@ func TestAuthorize_DeletedOrgRefused(t *testing.T) {
 	}
 	sub.handler(core.InboundMessage{Topic: msg.TopicOrgDeleted("org-1"), Data: data})
 
-	got := r.authorize(t.Context(), msg.RunnerAuthRequest{Token: token})
+	got := r.authorize(t.Context(), request(t, "org-1", m.token))
 	if got.Authorized || got.Reason != ReasonUnknownToken {
 		t.Fatalf("deleted org's token: %+v, want unknown_token", got)
 	}
-	if _, ok, _ := cache.Get(context.Background(), hash); ok {
+	if _, ok, _ := cache.Get(context.Background(), m.hash); ok {
 		t.Error("cached decision kept")
 	}
 }

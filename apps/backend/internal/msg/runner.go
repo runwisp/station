@@ -151,20 +151,29 @@ type RunnerDisconnectCmd struct {
 	Reason    string `json:"reason"`
 }
 
-// RunnerAuthRequest is Hub → API request-reply at WS auth time, sent before
-// the daemon's hello is read.
+// RunnerAuthRequest is Hub → API request-reply once the daemon sent
+// auth:proof, before its hello is read. The API holds the token key, so it
+// checks the proof and derives the session keys; the hub holds the rest of
+// the handshake: the ML-KEM shared secret and the transcript hash.
 type RunnerAuthRequest struct {
-	Token string `json:"token"`
-	IP    string `json:"ip,omitempty"`
+	OrgID      string `json:"orgId"`
+	TokenHash  string `json:"tokenHash"`
+	Shared     []byte `json:"shared"`
+	Transcript []byte `json:"transcript"`
+	Proof      []byte `json:"proof"`
+	IP         string `json:"ip,omitempty"`
 }
 
 // RunnerAuthReply is the API → Hub answer; if Authorized=false the WS is
 // rejected with Reason (a runnerauth Reason* value). ExpiresAt is
-// informational.
+// informational. KeyD2S and KeyS2D are the session's channel keys
+// (runnerpsk.Keys), set when authorized; never log them.
 type RunnerAuthReply struct {
 	Authorized bool      `json:"authorized"`
 	Reason     string    `json:"reason,omitempty"`
 	OrgID      string    `json:"orgId,omitempty"`
 	RunnerID   string    `json:"runnerId,omitempty"`
 	ExpiresAt  time.Time `json:"expiresAt,omitempty"`
+	KeyD2S     []byte    `json:"keyD2S,omitempty"`
+	KeyS2D     []byte    `json:"keyS2D,omitempty"`
 }

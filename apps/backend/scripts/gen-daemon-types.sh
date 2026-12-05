@@ -54,6 +54,12 @@ if [ -d "$SRC/fixtures" ]; then
     mkdir -p "$OUT/testdata/v1"
     cp "$SRC"/fixtures/*.json "$OUT/testdata/v1/"
 fi
+# The handshake's golden vector, checked by internal/auth/runnerpsk.
+if [ -d "$SRC/vectors" ]; then
+    rm -rf "$OUT/testdata/vectors"
+    mkdir -p "$OUT/testdata/vectors"
+    cp "$SRC"/vectors/*.json "$OUT/testdata/vectors/"
+fi
 
 cp "$GEN"/*.go "$OUT/"
 # The runwisp repo emits `package protocol`; the Station uses `package daemon`.

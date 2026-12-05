@@ -1,6 +1,7 @@
 package runnermgmt
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -10,20 +11,31 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 )
+
+// keyed gives svc a token-key box, without which it refuses to mint.
+func keyed(svc *Service) *Service {
+	b, err := secretbox.New(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		panic(err)
+	}
+	svc.SetTokenKeys(b)
+	return svc
+}
 
 func newService() (*Service, *fakeRepoFor) {
 	repo := newFakeRepoFor()
 	clock := timex.System()
-	return New(repo, nil, nil, nil, nil, nil, clock), repo
+	return keyed(New(repo, nil, nil, nil, nil, nil, clock)), repo
 }
 
 // newServiceWithCache wires a real runner-auth cache so tests can assert that
 // revocation and deletion purge it.
 func newServiceWithCache() (*Service, *memstate.RunnerAuthCache) {
 	cache := memstate.NewRunnerAuthCache(nil)
-	return New(newFakeRepoFor(), nil, nil, nil, cache, nil, timex.System()), cache
+	return keyed(New(newFakeRepoFor(), nil, nil, nil, cache, nil, timex.System())), cache
 }
 
 func TestCreateRunner(t *testing.T) {
@@ -183,7 +195,7 @@ func TestDeleteRunnerPurgesAuthCache(t *testing.T) {
 func TestListConnectionsReconcilesOrphans(t *testing.T) {
 	repo := newFakeRepoFor()
 	live := &fakeLive{conns: []domain.RunnerConnection{{ID: "conn-live"}}}
-	svc := New(repo, nil, live, nil, nil, nil, timex.System())
+	svc := keyed(New(repo, nil, live, nil, nil, nil, timex.System()))
 	ctx := context.Background()
 
 	if _, err := svc.CreateRunner(ctx, "org-1", CreateRunnerInput{ID: "r"}); err != nil {
@@ -236,7 +248,7 @@ func TestListConnectionsReconcilesOrphans(t *testing.T) {
 
 func TestListConnectionsNoLiveRegistryLeavesRows(t *testing.T) {
 	repo := newFakeRepoFor()
-	svc := New(repo, nil, nil, nil, nil, nil, timex.System())
+	svc := keyed(New(repo, nil, nil, nil, nil, nil, timex.System()))
 	ctx := context.Background()
 
 	if _, err := svc.CreateRunner(ctx, "org-1", CreateRunnerInput{ID: "r"}); err != nil {
@@ -280,7 +292,7 @@ func TestListExecutionsAndConnectionsEmpty(t *testing.T) {
 // all of them.
 func TestRevokeAndDeleteDisconnectSockets(t *testing.T) {
 	pub := &capturePublisher{}
-	svc := New(newFakeRepoFor(), pub, nil, nil, nil, nil, timex.System())
+	svc := keyed(New(newFakeRepoFor(), pub, nil, nil, nil, nil, timex.System()))
 	ctx := context.Background()
 	if _, err := svc.CreateRunner(ctx, "org-1", CreateRunnerInput{ID: "r"}); err != nil {
 		t.Fatal(err)

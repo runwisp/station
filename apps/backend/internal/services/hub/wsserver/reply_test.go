@@ -35,12 +35,14 @@ func TestReplyClosesConnectionWhenBufferFull(t *testing.T) {
 	defer client.CloseNow()
 
 	s := New(Config{Logger: discardLogger()})
-	conn := &WSConn{ID: "c-1", OrgID: "o", RunnerID: "r", ws: <-accepted, send: make(chan []byte)} // never any room
+	ws := <-accepted
+	ch, peer := pairedChannel(t, ws, client)
+	conn := &WSConn{ID: "c-1", OrgID: "o", RunnerID: "r", ws: ws, ch: ch, send: make(chan []byte)} // never any room
 	s.add(conn)
 	if err := s.Reply("c-1", "cmd-1", nil, nil); !errors.Is(err, ErrSendBufferFull) {
 		t.Fatalf("Reply = %v, want ErrSendBufferFull", err)
 	}
-	if gb := readGoodbye(t, client); gb.Code != daemon.GoodbyeCodeOverloaded || !gb.Retry {
+	if gb := readGoodbye(t, peer); gb.Code != daemon.GoodbyeCodeOverloaded || !gb.Retry {
 		t.Fatalf("goodbye = %+v", gb)
 	}
 	if conn.reason() != "reply-dropped" {

@@ -17,6 +17,11 @@ const Subprotocol = "runwisp.v1"
 // scripts/gen-daemon-types.sh. Keep in sync with the message names in the
 // daemon repo's packages/asyncapi/asyncapi.yaml.
 const (
+	// authentication, before the channel is encrypted
+	TypeAuthInit      = "auth:init"
+	TypeAuthChallenge = "auth:challenge"
+	TypeAuthProof     = "auth:proof"
+
 	// session, both directions where it applies
 	TypeHello   = "hello"
 	TypeWelcome = "welcome"

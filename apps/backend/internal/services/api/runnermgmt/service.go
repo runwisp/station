@@ -16,6 +16,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/logobject"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 )
 
@@ -98,6 +99,7 @@ type Service struct {
 	audit       core.AuditRecorder // nil: changes are not audited (see SetAudit)
 	archives    logobject.ArchiveDeleter
 	fleet       core.FleetReader // nil: no runner reads as online (see SetFleet)
+	tokenKeys   *secretbox.Box   // seals minted token keys; nil refuses to mint (see SetTokenKeys)
 }
 
 // New constructs a Service. live, systemStats and authCache may be nil: the

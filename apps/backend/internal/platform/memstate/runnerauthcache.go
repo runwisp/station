@@ -6,12 +6,14 @@ import (
 	"time"
 )
 
-// RunnerAuthEntry is a cached positive runner-auth decision. It carries only
-// what Hub needs from a successful auth, never the token or its secret.
+// RunnerAuthEntry is a cached runner token row: what a handshake needs to
+// authenticate it, never the token. SealedKey stays sealed; it is opened per
+// handshake.
 type RunnerAuthEntry struct {
 	OrgID     string    `json:"orgId"`
 	RunnerID  string    `json:"runnerId"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	SealedKey string    `json:"sealedKey"`
 }
 
 // RunnerAuthCache memoizes positive runner-auth decisions so the hot path

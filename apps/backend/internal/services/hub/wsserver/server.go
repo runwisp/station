@@ -206,15 +206,14 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{
 		Subprotocols: []string{subprotocol},
-		// No Origin check: daemons authenticate with the bearer runner token,
-		// which a browser page can't attach to a WebSocket handshake, so a
-		// cross-site page can't open an authenticated socket.
+		// No Origin check: a daemon authenticates by proving it holds the
+		// runner token's key (channel.go), which a cross-site page doesn't
+		// have, so it can't open an authenticated socket.
 		InsecureSkipVerify: true,
-		// permessage-deflate when the daemon offers it: log batches shrink
-		// about 5x. No context takeover keeps no flate state per connection
-		// (1.2 MB each otherwise); frames under 512 bytes go uncompressed.
-		// The read limit counts decompressed bytes.
-		CompressionMode: websocket.CompressionNoContextTakeover,
+		// Encrypted frames don't compress. ponytail: log batches travel about
+		// 5x larger than with permessage-deflate; compress before sealing if
+		// that bandwidth matters.
+		CompressionMode: websocket.CompressionDisabled,
 	})
 	if err != nil {
 		s.logger.Warn("ws accept", "err", err)
@@ -247,14 +246,14 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	// frame queued before the write loop starts goes out after welcome.
 	// remove is deferred first, so it runs after Unregister (LIFO).
 	if !s.add(conn) {
-		s.refuse(ctx, c, limitReached("this runner or its organization has too many live connections"))
+		s.refuse(ctx, c, conn.ch, limitReached("this runner or its organization has too many live connections"))
 		return
 	}
 	defer s.remove(conn)
 
 	if err := s.registry.Register(ctx, conn.snapshot()); err != nil {
 		s.logger.Warn("registry register", "err", err)
-		s.refuse(ctx, c, overloaded("the station couldn't register the connection"))
+		s.refuse(ctx, c, conn.ch, overloaded("the station couldn't register the connection"))
 		return
 	}
 	defer func() {
@@ -277,7 +276,7 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	s.forward(conn, InboundFrame{Type: typeHello, Data: conn.hello})
 	conn.hello = nil
 
-	if err := writeFrame(ctx, c, s.welcome(conn, tasksKnown)); err != nil {
+	if err := writeSealed(ctx, conn.ch, s.welcome(conn, tasksKnown)); err != nil {
 		conn.setReason("send-welcome")
 		_ = c.CloseNow()
 		return

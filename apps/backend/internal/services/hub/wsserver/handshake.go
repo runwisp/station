@@ -12,7 +12,7 @@ import (
 	"github.com/oklog/ulid/v2"
 	"golang.org/x/mod/semver"
 
-	"github.com/runwisp/station-backend/internal/auth/runnertoken"
+	"github.com/runwisp/station-backend/internal/auth/runnerpsk"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/wire"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
@@ -37,7 +37,7 @@ const (
 	longRetryAfter       = 300_000
 )
 
-// handshake reads the daemon's hello, authenticates it and builds its
+// handshake authenticates the daemon, reads its hello and builds its
 // connection. ok=false means the socket was refused (goodbye sent and
 // closed). tasksKnown is welcome.tasksHashKnown.
 func (s *Server) handshake(ctx context.Context, c *websocket.Conn, r *http.Request) (conn *WSConn, tasksKnown, ok bool) {
@@ -45,31 +45,28 @@ func (s *Server) handshake(ctx context.Context, c *websocket.Conn, r *http.Reque
 		_ = c.Close(websocket.StatusPolicyViolation, "unsupported protocol")
 		return nil, false, false
 	}
-	token, err := runnertoken.FromAuthorization(r.Header.Get("Authorization"))
-	if err != nil {
-		s.refuse(ctx, c, daemon.Goodbye{Code: daemon.GoodbyeCodeUnauthorized, Message: "missing or malformed runner token"})
+	if r.Header.Get("Authorization") != "" {
+		s.refuse(ctx, c, nil, bearerGoodbye())
 		return nil, false, false
 	}
-	// The token is checked before a byte of the hello is read. Reading
-	// buffers the whole (decompressed) message, so an unauthenticated socket
-	// could otherwise hold ~1 MiB of station memory for the hello timeout
-	// from a ~1 KB deflated, never-finished frame, and enough of them take
-	// the station down. Its token arrives in the upgrade's header, so a
-	// stranger now costs one auth check and no read.
-	reply, err := s.authenticate(ctx, token, r)
-	if gb, refused := authGoodbye(reply, err); refused {
-		if err != nil {
-			s.logger.Warn("ws auth: request error", "err", err)
-		}
-		s.refuse(ctx, c, gb)
+	// Authentication comes before a byte of the hello is read. Reading
+	// buffers the whole message, so an unauthenticated socket could
+	// otherwise hold ~1 MiB of station memory for the hello timeout from a
+	// never-finished frame, and enough of them take the station down. A
+	// stranger now costs three frames of at most maxAuthFrameBytes, one
+	// ML-KEM encapsulation and one auth check.
+	auth, ok := s.authenticate(ctx, c, r)
+	if !ok {
 		return nil, false, false
 	}
-	// The hello still gets its own cap rather than the session frames'.
-	c.SetReadLimit(maxHelloBytes)
-	hello, raw, err := s.readHello(ctx, c)
+	ch := auth.ch
+	// The hello still gets its own cap rather than the session frames'; the
+	// limits count plaintext, the socket reads the tag too.
+	c.SetReadLimit(maxHelloBytes + runnerpsk.TagBytes)
+	hello, raw, err := s.readHello(ctx, c, ch)
 	if err != nil {
 		s.logger.Info("wsserver: no usable hello", "err", err)
-		gb := daemon.Goodbye{Code: daemon.GoodbyeCodeProtocolError, Message: err.Error(), Retry: true, RetryAfterMs: overloadedRetryAfter}
+		gb := protocolError(err)
 		switch {
 		case errors.Is(err, errReadBudget):
 			gb = overloaded(errReadBudget.Error())
@@ -78,24 +75,24 @@ func (s *Server) handshake(ctx context.Context, c *websocket.Conn, r *http.Reque
 			// reason may shrink: the daemon comes back rarely, and spread.
 			gb.RetryAfterMs, gb.RetrySpread = longRetryAfter, true
 		}
-		s.refuse(ctx, c, gb)
+		s.refuse(ctx, c, ch, gb)
 		return nil, false, false
 	}
 	if gb, refused := versionGoodbye(hello.Agent); refused {
-		s.refuse(ctx, c, gb)
+		s.refuse(ctx, c, ch, gb)
 		return nil, false, false
 	}
-	c.SetReadLimit(int64(s.session.MaxFrameBytes))
-	conn = s.buildConn(c, reply, hello, r)
-	conn.tokenHash = runnertoken.Hash(token)
+	c.SetReadLimit(int64(s.session.MaxFrameBytes) + runnerpsk.TagBytes)
+	conn = s.buildConn(c, ch, auth.reply, hello, r)
+	conn.tokenHash = auth.tokenHash
 	conn.hello = raw
 	return conn, s.tasksHashKnown(ctx, conn, hello.TasksHash), true
 }
 
-// readHello reads the first frame, which must be a hello naming its install.
-// A read that times out closes the socket (the WebSocket library's rule), so
-// a peer that never says hello gets no goodbye, just the close.
-func (s *Server) readHello(ctx context.Context, c *websocket.Conn) (daemon.Hello, json.RawMessage, error) {
+// readHello reads the first encrypted frame, which must be a hello naming its
+// install. A read that times out closes the socket (the WebSocket library's
+// rule), so a peer that never says hello gets no goodbye, just the close.
+func (s *Server) readHello(ctx context.Context, c *websocket.Conn, ch *channel) (daemon.Hello, json.RawMessage, error) {
 	rctx, cancel := context.WithTimeout(ctx, s.helloTimeout)
 	defer cancel()
 	typ, data, held, err := s.readFrame(rctx, c)
@@ -104,8 +101,12 @@ func (s *Server) readHello(ctx context.Context, c *websocket.Conn) (daemon.Hello
 	}
 	// What is kept of the hello is a copy (json.RawMessage copies).
 	defer s.readBudget.Release(held)
+	data, err = ch.open(typ, data)
+	if err != nil {
+		return daemon.Hello{}, nil, fmt.Errorf("read hello: %w", err)
+	}
 	var env daemon.Envelope
-	if typ != websocket.MessageText || json.Unmarshal(data, &env) != nil || env.Type != daemon.TypeHello {
+	if json.Unmarshal(data, &env) != nil || env.Type != daemon.TypeHello {
 		return daemon.Hello{}, nil, badHello("the first frame must be a hello")
 	}
 	var hello daemon.Hello
@@ -124,10 +125,11 @@ func (s *Server) readHello(ctx context.Context, c *websocket.Conn) (daemon.Hello
 	return hello, env.Data, nil
 }
 
-// MinDaemonVersion is the oldest daemon Station accepts: 1.12.0 first spoke
-// the frozen runwisp.v1. Older releases carry a pre-freeze client that only
-// looks compatible.
-const MinDaemonVersion = "1.12.0"
+// MinDaemonVersion is the oldest daemon Station accepts: 1.13.0 first
+// authenticates with the handshake (channel.go). Older releases send their
+// token in the clear (refused by bearerGoodbye before this check) or carry a
+// pre-freeze client that only looks compatible.
+const MinDaemonVersion = "1.13.0"
 
 // devDaemonVersion is what a daemon built without release metadata reports
 // (plain go build or go run). It is let through so daemon development works.
@@ -159,8 +161,8 @@ type badHello string
 
 func (e badHello) Error() string { return string(e) }
 
-func (s *Server) authenticate(ctx context.Context, token string, r *http.Request) (msg.RunnerAuthReply, error) {
-	req := msg.RunnerAuthRequest{Token: token, IP: s.clientIP(r)}
+// askAuth asks the API to check the daemon's proof.
+func (s *Server) askAuth(ctx context.Context, req msg.RunnerAuthRequest) (msg.RunnerAuthReply, error) {
 	var reply msg.RunnerAuthReply
 	if err := s.request(ctx, msg.TopicReqRunnerAuth, req, &reply); err != nil {
 		return msg.RunnerAuthReply{}, fmt.Errorf("auth: %w", err)
@@ -226,9 +228,15 @@ func draining() daemon.Goodbye {
 }
 
 // refuse sends gb on a socket that never became a connection and closes it.
-func (s *Server) refuse(ctx context.Context, c *websocket.Conn, gb daemon.Goodbye) {
+// ch is the socket's channel once the handshake keyed it, nil before: an
+// unencrypted goodbye is one a daemon only ever retries.
+func (s *Server) refuse(ctx context.Context, c *websocket.Conn, ch *channel, gb daemon.Goodbye) {
 	if frame, err := encodeFrame(daemon.Envelope{Type: daemon.TypeGoodbye}, gb); err == nil {
-		_ = writeFrame(ctx, c, frame)
+		if ch != nil {
+			_ = writeSealed(ctx, ch, frame)
+		} else {
+			_ = writeFrame(ctx, c, frame)
+		}
 	}
 	status := websocket.StatusPolicyViolation
 	if gb.Retry {
@@ -261,7 +269,7 @@ func (s *Server) welcome(conn *WSConn, tasksKnown bool) []byte {
 	return frame
 }
 
-func (s *Server) buildConn(c *websocket.Conn, reply msg.RunnerAuthReply, hello daemon.Hello, r *http.Request) *WSConn {
+func (s *Server) buildConn(c *websocket.Conn, ch *channel, reply msg.RunnerAuthReply, hello daemon.Hello, r *http.Request) *WSConn {
 	now := s.clock.Now().UTC()
 	instance := hello.InstallID
 	conn := &WSConn{
@@ -274,6 +282,7 @@ func (s *Server) buildConn(c *websocket.Conn, reply msg.RunnerAuthReply, hello d
 		tokenExpires: reply.ExpiresAt,
 		origin:       s.origin(r),
 		ws:           c,
+		ch:           ch,
 		send:         make(chan []byte, s.sendBufferSize),
 		pending:      map[string]*pending{},
 		ackKick:      make(chan struct{}, 1),

@@ -39,8 +39,8 @@ sha256sum -c SHA256SUMS --ignore-missing
 - There are three credentials:
   - A session cookie for the dashboard, issued after email and password sign-in (passwords are hashed with bcrypt) or single sign-on through the configured OpenID Connect provider.
   - API tokens (`rwapi_...`) for scripts, scoped to one organization and the creating user's permissions.
-  - Runner tokens (`rwrun_...`) authenticate a daemon's WebSocket. A runner token can pick up that runner's runs and report their results, nothing more.
-- Sessions, API tokens, runner tokens and emailed links (verification, reset, invite) are stored as SHA-256 digests. Notification channel credentials are encrypted with `RUNWISP_NOTIFY_SECRET_KEY`, or a key derived from `RUNWISP_AUTH_SECRET_KEY` when it's unset.
+  - Runner tokens (`rwrun_...`) authenticate a daemon's WebSocket. The daemon never sends the token: it proves it holds it, and the session is encrypted with keys derived from it. A runner token can pick up that runner's runs and report their results, nothing more.
+- Sessions, API tokens and emailed links (verification, reset, invite) are stored as SHA-256 digests. A runner token is stored as a key derived from it, encrypted with a key derived from `RUNWISP_AUTH_SECRET_KEY`. Notification channel credentials are encrypted with `RUNWISP_NOTIFY_SECRET_KEY`, or a key derived from `RUNWISP_AUTH_SECRET_KEY` when it's unset.
 - The data directory and the database are inside the trust boundary. Anyone who can read them, or who holds `RUNWISP_AUTH_SECRET_KEY`, can impersonate the station.
 - In every signup mode, the first account can only be created with the one-time setup link the station logs at boot.
 

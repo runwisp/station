@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-First public release. Station needs RunWisp daemon 1.12.0 or newer and refuses older ones.
+First public release. Station needs RunWisp daemon 1.13.0 or newer and refuses older ones.
 
 ### Added
 
@@ -73,7 +73,8 @@ First public release. Station needs RunWisp daemon 1.12.0 or newer and refuses o
 
 ### Security
 
-- Sessions, API tokens, runner tokens and emailed links (verification, reset, invite) are stored as SHA-256 hashes; notification credentials and webhook headers are encrypted at rest
+- Daemons never send their runner token: they prove they hold it in a handshake that relies only on symmetric cryptography and ML-KEM, and every frame after it is encrypted end to end, so the connection stays private and authenticated even through a TLS-terminating proxy or a forged certificate
+- Sessions, API tokens and emailed links (verification, reset, invite) are stored as SHA-256 hashes; runner token keys, notification credentials and webhook headers are encrypted at rest. Changing `RUNWISP_AUTH_SECRET_KEY` invalidates every runner token
 - With email enabled, signup doesn't reveal whether an address already has an account
 - Per-IP rate limits on the auth and runner routes, keying IPv6 clients by their /64
 - Revoking a runner token or deleting a runner closes its daemon connections at once; removing a member revokes their API tokens and their sessions' access to the organization

@@ -1,37 +1,33 @@
 package runnertoken
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
+	"github.com/runwisp/station-backend/internal/auth/runnerpsk"
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
-func TestMintRoundTrip(t *testing.T) {
-	tok, hash, hint, err := Mint("org-abc", "runner-xyz")
+func TestMint(t *testing.T) {
+	tok, hash, key, hint, err := Mint("org-abc", "runner-xyz")
 	if err != nil {
 		t.Fatalf("mint: %v", err)
 	}
-	if !strings.HasPrefix(tok, domain.RunnerTokenPrefix) {
-		t.Fatalf("token missing prefix: %q", tok)
+	org, ok := runnerpsk.TokenOrg(tok)
+	if !ok || org != "org-abc" || !strings.HasPrefix(tok, domain.RunnerTokenPrefix+"org-abc.runner-xyz.") {
+		t.Fatalf("token %q: want rwrun_org-abc.runner-xyz.<secret>", tok)
 	}
-	if len(hash) != 64 {
-		t.Fatalf("hash length = %d, want 64", len(hash))
+	if hash != Hash(tok) || len(hash) != 64 {
+		t.Fatalf("hash = %q, want Hash(token)", hash)
 	}
-	if !strings.HasPrefix(hint, "...") || len(hint) != 9 {
-		t.Fatalf("hint = %q, want ...xxxxxx", hint)
+	if string(key) != string(runnerpsk.TokenKey(tok)) {
+		t.Fatal("key is not the token key")
 	}
-	if !strings.HasSuffix(tok, hint[3:]) {
-		t.Fatalf("hint %q does not match tail of token %q", hint, tok)
+	if !strings.HasPrefix(hint, "...") || len(hint) != 9 || !strings.HasSuffix(tok, hint[3:]) {
+		t.Fatalf("hint = %q, want the token's last 6 characters", hint)
 	}
-
-	gotOrg, gotRunner, err := Decode(tok)
-	if err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if gotOrg != "org-abc" || gotRunner != "runner-xyz" {
-		t.Fatalf("decoded (%q,%q), want (org-abc, runner-xyz)", gotOrg, gotRunner)
+	if other, _, _, _, _ := Mint("org-abc", "runner-xyz"); other == tok {
+		t.Fatal("two mints gave the same token")
 	}
 }
 
@@ -42,33 +38,6 @@ func TestHashIsDeterministic(t *testing.T) {
 	}
 	if a == Hash("rwrun_xyz") {
 		t.Fatal("hash collides for different inputs")
-	}
-}
-
-func TestDecodeBadPrefix(t *testing.T) {
-	_, _, err := Decode("bad_token")
-	var e *Error
-	if !errors.As(err, &e) || e.Code != ErrCodeInvalidTokenFormat {
-		t.Fatalf("err = %v, want invalid_token_format", err)
-	}
-}
-
-func TestDecodeRejectsOversizeToken(t *testing.T) {
-	_, _, err := Decode(domain.RunnerTokenPrefix + strings.Repeat("z", MaxTokenBytes))
-	var e *Error
-	if !errors.As(err, &e) || e.Code != ErrCodeInvalidTokenFormat {
-		t.Fatalf("err = %v, want invalid_token_format", err)
-	}
-}
-
-func TestDecodeTamperedBody(t *testing.T) {
-	_, _, err := Decode(domain.RunnerTokenPrefix + "!!!")
-	if err == nil {
-		t.Fatal("expected decode error")
-	}
-	var e *Error
-	if !errors.As(err, &e) || e.Code != ErrCodeInvalidToken {
-		t.Fatalf("err = %v, want invalid_token", err)
 	}
 }
 

@@ -88,7 +88,7 @@ happen.
 ### Before 1.0
 
 Upgrading is always safe. Any release upgrades in place from any earlier one,
-and keeps working with every daemon from 1.12.0 on, so daemons never have to be
+and keeps working with every daemon from 1.13.0 on, so daemons never have to be
 upgraded at the same time as Station. The daemon protocol only grows: older
 messages get deprecated but stay accepted. What can still change between 0.x
 releases is the [REST API](api.md). The [changelog](../CHANGELOG.md) lists

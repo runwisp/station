@@ -35,12 +35,21 @@ func encodeFrame(env daemon.Envelope, data any) ([]byte, error) {
 	return append(frame, '}'), nil
 }
 
-// writeFrame writes one frame straight to the socket, bounded by the write
-// timeout. Used for the handshake, before the write loop takes over.
+// writeFrame writes one unencrypted frame straight to the socket, bounded by
+// the write timeout. Only for the handshake's frames and the goodbyes before
+// it keyed the channel.
 func writeFrame(ctx context.Context, c *websocket.Conn, frame []byte) error {
 	writeCtx, cancel := context.WithTimeout(ctx, DefaultWriteTimeout)
 	defer cancel()
 	return c.Write(writeCtx, websocket.MessageText, frame)
+}
+
+// writeSealed is writeFrame through the channel: everything after the
+// handshake, before the write loop takes over.
+func writeSealed(ctx context.Context, ch *channel, frame []byte) error {
+	writeCtx, cancel := context.WithTimeout(ctx, DefaultWriteTimeout)
+	defer cancel()
+	return ch.write(writeCtx, frame)
 }
 
 // peerIP is the TCP peer's address; forwarding headers are not believed.
