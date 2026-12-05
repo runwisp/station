@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
@@ -155,8 +156,11 @@ func (f *fakeRepo) GetVerificationByValueHash(_ context.Context, valuePrefix str
 	return domain.Verification{}, errNotFound
 }
 
-// fakeSender records the last call but never sends real email.
+// fakeSender records the last call but never sends real email. The service
+// sends mail from goroutines (mailLater), so the send methods lock mu; tests
+// read the counters after svc.mails.Wait().
 type fakeSender struct {
+	mu               sync.Mutex
 	verifyOK         bool
 	resetCalls       int
 	verifyCalls      int
@@ -190,21 +194,29 @@ func (s *fakeSender) SendPasswordReset(_ context.Context, _, _ string) error {
 	if s.resetHold != nil {
 		<-s.resetHold
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.resetCalls++
 	return nil
 }
 
 func (s *fakeSender) SendEmailVerification(_ context.Context, _, _, _ string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.verifyCalls++
 	return s.verifySendErr
 }
 
 func (s *fakeSender) SendAccountExists(_ context.Context, _, _ string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.existsCalls++
 	return nil
 }
 
 func (s *fakeSender) SendEmailChanged(_ context.Context, oldEmail, _ string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.changedFrom = append(s.changedFrom, oldEmail)
 	return nil
 }
