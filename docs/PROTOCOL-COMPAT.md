@@ -6,7 +6,7 @@ upgrade independently, and stay in the field for a long time. At any moment
 features must keep working against daemons nobody can retrofit.
 
 The protocol is `runwisp.v1`, frozen as of Station's first public release,
-and Station supports every daemon from 1.12 on. The source of truth for the
+and Station supports every daemon from 1.12.0 on. The source of truth for the
 wire is the AsyncAPI spec in the daemon repo
 (`packages/asyncapi/asyncapi.yaml`); this doc is the Station-side companion.
 The wire is JSON, and the Go types in `internal/protocol/daemon/` are
@@ -18,6 +18,12 @@ generated from the spec; never hand-edit them.
   `runwisp.v1` in `Sec-WebSocket-Protocol`; Station accepts nothing else. A
   v2 would be offered next to v1, never instead of it. There is no version
   field in messages.
+- **Daemons older than 1.12.0 are refused.** Releases before it carry a
+  pre-freeze client that also offers `runwisp.v1`, so Station checks
+  `hello.agent.version` against `wsserver.MinDaemonVersion` and answers an
+  older or unparseable one with goodbye `unsupported_protocol`, retry false.
+  An unstamped dev build (`0.0.0-dev`) is let through. Features, not the
+  version, decide what a connected daemon can do.
 - **Everything else is a feature.** The daemon lists its features in `hello`
   as a map from name (`exec.shell`, `exec.container`, `agent.restart`, ...)
   to `{state, reason}`, and updates them with `agent:update`. `state` is

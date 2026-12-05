@@ -9,7 +9,7 @@ Start with the daemon's log (`docker logs runwisp`). It says what went wrong.
 | It refuses an `http://` URL | Put [TLS in front](reverse-proxy.md), or set `RUNWISP_STATION_ALLOW_INSECURE=true` on the daemon if the network is trusted. |
 | Connection refused, timeout, no such host | `RUNWISP_STATION_URL` must be reachable from the machine. Inside a container, `localhost` is the container itself. |
 | `unauthorized` or `revoked` | The token was revoked, expired or mistyped. Create a new one on the runner page and restart the daemon with it. |
-| Anything, on a daemon older than 1.12 | Upgrade it. Station supports daemons from 1.12 on. |
+| `unsupported_protocol`, or anything on a daemon older than 1.12.0 | Upgrade it. Station refuses daemons older than 1.12.0. |
 
 ### It connects, then drops
 

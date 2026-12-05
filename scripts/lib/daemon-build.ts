@@ -1,7 +1,6 @@
 // daemon-build.ts: build the runwisp daemon from origin/station into a
 // dedicated worktree at tmp/connect-daemon/runwisp, cached across runs. Used by
-// connect-daemon.ts and readme-screenshot.ts (no released daemon speaks
-// runwisp.v1 yet).
+// connect-daemon.ts and readme-screenshot.ts.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";

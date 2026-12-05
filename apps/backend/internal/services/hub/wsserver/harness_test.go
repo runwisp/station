@@ -201,7 +201,7 @@ func (h *harness) dial(t *testing.T) *websocket.Conn {
 func testHello(instance string) daemon.Hello {
 	return daemon.Hello{
 		InstallID:  instance,
-		Agent:      &daemon.AgentInfo{Version: "1.10.0", Os: "linux", Arch: "amd64", Host: "box"},
+		Agent:      &daemon.AgentInfo{Version: "1.12.0", Os: "linux", Arch: "amd64", Host: "box"},
 		Features:   map[string]*daemon.FeatureStatus{"exec.shell": {State: daemon.FeatureStateAvailable}},
 		Executions: []daemon.InventoryEntry{},
 	}

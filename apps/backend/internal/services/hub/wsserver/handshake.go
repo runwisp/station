@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/coder/websocket"
 	"github.com/oklog/ulid/v2"
+	"golang.org/x/mod/semver"
 
 	"github.com/runwisp/station-backend/internal/auth/runnertoken"
 	"github.com/runwisp/station-backend/internal/msg"
@@ -79,6 +81,10 @@ func (s *Server) handshake(ctx context.Context, c *websocket.Conn, r *http.Reque
 		s.refuse(ctx, c, gb)
 		return nil, false, false
 	}
+	if gb, refused := versionGoodbye(hello.Agent); refused {
+		s.refuse(ctx, c, gb)
+		return nil, false, false
+	}
 	c.SetReadLimit(int64(s.session.MaxFrameBytes))
 	conn = s.buildConn(c, reply, hello, r)
 	conn.tokenHash = runnertoken.Hash(token)
@@ -116,6 +122,36 @@ func (s *Server) readHello(ctx context.Context, c *websocket.Conn) (daemon.Hello
 		return daemon.Hello{}, nil, badHello("hello's agent info and features are too large")
 	}
 	return hello, env.Data, nil
+}
+
+// MinDaemonVersion is the oldest daemon Station accepts: 1.12.0 first spoke
+// the frozen runwisp.v1. Older releases carry a pre-freeze client that only
+// looks compatible.
+const MinDaemonVersion = "1.12.0"
+
+// devDaemonVersion is what a daemon built without release metadata reports
+// (plain go build or go run). It is let through so daemon development works.
+const devDaemonVersion = "0.0.0-dev"
+
+// versionGoodbye refuses a daemon older than MinDaemonVersion, or one whose
+// version doesn't parse, refused=false when it is admitted. retry is false:
+// the same binary is refused again, and an upgrade restarts the daemon.
+func versionGoodbye(agent *daemon.AgentInfo) (gb daemon.Goodbye, refused bool) {
+	v := ""
+	if agent != nil {
+		v = agent.Version
+	}
+	if v == devDaemonVersion {
+		return daemon.Goodbye{}, false
+	}
+	sv := "v" + strings.TrimPrefix(v, "v")
+	if semver.IsValid(sv) && semver.Compare(sv, "v"+MinDaemonVersion) >= 0 {
+		return daemon.Goodbye{}, false
+	}
+	return daemon.Goodbye{
+		Code:    daemon.GoodbyeCodeUnsupportedProtocol,
+		Message: fmt.Sprintf("daemon version %q is not supported: Station needs RunWisp %s or newer", v, MinDaemonVersion),
+	}, true
 }
 
 // badHello is a hello refused for what it says, not for a failed read.

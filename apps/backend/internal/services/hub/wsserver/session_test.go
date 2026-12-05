@@ -242,7 +242,7 @@ func TestServer_PingStatsAndAgentUpdate(t *testing.T) {
 		stats, _ = h.reg.ListSystemStats(context.Background(), "org-1", "rnr-1")
 		return len(stats) == 1
 	})
-	if st := stats[0]; st.Uptime != "1d 2h" || st.CPUCores != 8 || st.CPUUsage != 25 || st.Version != "1.10.0" || st.Host != "box" {
+	if st := stats[0]; st.Uptime != "1d 2h" || st.CPUCores != 8 || st.CPUUsage != 25 || st.Version != "1.12.0" || st.Host != "box" {
 		t.Fatalf("stats = %+v", st)
 	}
 	// agent:update republishes the live record with the new features.

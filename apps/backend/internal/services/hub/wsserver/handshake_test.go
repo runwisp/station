@@ -57,7 +57,7 @@ func TestServer_HelloWelcome(t *testing.T) {
 	var reg domain.RunnerConnection
 	reg, _, _ = h.reg.Get(context.Background(), "org-1", "rnr-1", w.ConnectionID)
 	if reg.ID != w.ConnectionID || reg.OrgID != "org-1" || reg.RunnerID != "rnr-1" || *reg.Fingerprint != "inst-1" ||
-		*reg.AgentVersion != "1.10.0" || reg.ConcurrencyLimit != nil || !reg.Capabilities.Shell.Available {
+		*reg.AgentVersion != "1.12.0" || reg.ConcurrencyLimit != nil || !reg.Capabilities.Shell.Available {
 		t.Fatalf("registered = %+v", reg)
 	}
 	if ok, reason := reg.Feature("exec.container"); ok || reason != "docker missing" {
@@ -138,6 +138,33 @@ func TestServer_FirstFrameMustBeHello(t *testing.T) {
 	c = h.dial(t)
 	if _, err := tryReadEnv(c, 3*time.Second); err == nil {
 		t.Fatal("a daemon that never says hello stays connected")
+	}
+}
+
+// A daemon older than MinDaemonVersion, or with no usable version, is told
+// unsupported_protocol and not to come back; a dev build gets in.
+func TestServer_OldDaemonRefused(t *testing.T) {
+	h := newHarness(t, admitAll(), nil)
+	for _, v := range []string{"1.11.0", "v1.11.9", "1.12.0-rc.1", "", "dev"} {
+		hello := testHello("inst-" + v)
+		hello.Agent.Version = v
+		c := h.dial(t)
+		writeEnv(t, c, daemon.Envelope{Type: daemon.TypeHello, Data: mustJSON(t, hello)})
+		if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeUnsupportedProtocol || gb.Retry {
+			t.Fatalf("version %q: goodbye = %+v", v, gb)
+		}
+	}
+	for _, v := range []string{"1.12.0", "v1.13.2", "2.0.0", devDaemonVersion} {
+		hello := testHello("inst-ok-" + v)
+		hello.Agent.Version = v
+		h.connect(t, hello)
+	}
+	noAgent := testHello("inst-none")
+	noAgent.Agent = nil
+	c := h.dial(t)
+	writeEnv(t, c, daemon.Envelope{Type: daemon.TypeHello, Data: mustJSON(t, noAgent)})
+	if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeUnsupportedProtocol {
+		t.Fatalf("no agent: goodbye = %+v", gb)
 	}
 }
 
