@@ -32,9 +32,6 @@ const (
 	ReasonUnknownToken  = "unknown_token"
 	ReasonExpired       = "expired"
 	ReasonInternalError = "internal_error"
-	// ReasonOutdated is a token minted before the handshake: no token key
-	// was stored for it, so it can't authenticate. Mint a new one.
-	ReasonOutdated = "token_outdated"
 )
 
 // authCacheTTL bounds how long a positive auth decision is trusted without
@@ -218,9 +215,6 @@ func (r *Responder) tokenEntry(ctx context.Context, orgID, hash string, now time
 	}
 	if !row.ExpiresAt.After(now) {
 		return memstate.RunnerAuthEntry{}, ReasonExpired
-	}
-	if row.SealedKey == "" {
-		return memstate.RunnerAuthEntry{}, ReasonOutdated
 	}
 	entry := memstate.RunnerAuthEntry{OrgID: orgID, RunnerID: row.RunnerID, ExpiresAt: row.ExpiresAt, SealedKey: row.SealedKey}
 	if reason := verify(entry); reason != "" {

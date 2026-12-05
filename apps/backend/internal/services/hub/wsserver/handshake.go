@@ -6,11 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/coder/websocket"
 	"github.com/oklog/ulid/v2"
-	"golang.org/x/mod/semver"
 
 	"github.com/runwisp/station-backend/internal/auth/runnerpsk"
 	"github.com/runwisp/station-backend/internal/msg"
@@ -45,10 +43,6 @@ func (s *Server) handshake(ctx context.Context, c *websocket.Conn, r *http.Reque
 		_ = c.Close(websocket.StatusPolicyViolation, "unsupported protocol")
 		return nil, false, false
 	}
-	if r.Header.Get("Authorization") != "" {
-		s.refuse(ctx, c, nil, bearerGoodbye())
-		return nil, false, false
-	}
 	// Authentication comes before a byte of the hello is read. Reading
 	// buffers the whole message, so an unauthenticated socket could
 	// otherwise hold ~1 MiB of station memory for the hello timeout from a
@@ -75,10 +69,6 @@ func (s *Server) handshake(ctx context.Context, c *websocket.Conn, r *http.Reque
 			// reason may shrink: the daemon comes back rarely, and spread.
 			gb.RetryAfterMs, gb.RetrySpread = longRetryAfter, true
 		}
-		s.refuse(ctx, c, ch, gb)
-		return nil, false, false
-	}
-	if gb, refused := versionGoodbye(hello.Agent); refused {
 		s.refuse(ctx, c, ch, gb)
 		return nil, false, false
 	}
@@ -123,37 +113,6 @@ func (s *Server) readHello(ctx context.Context, c *websocket.Conn, ch *channel) 
 		return daemon.Hello{}, nil, badHello("hello's agent info and features are too large")
 	}
 	return hello, env.Data, nil
-}
-
-// MinDaemonVersion is the oldest daemon Station accepts: 1.13.0 first
-// authenticates with the handshake (channel.go). Older releases send their
-// token in the clear (refused by bearerGoodbye before this check) or carry a
-// pre-freeze client that only looks compatible.
-const MinDaemonVersion = "1.13.0"
-
-// devDaemonVersion is what a daemon built without release metadata reports
-// (plain go build or go run). It is let through so daemon development works.
-const devDaemonVersion = "0.0.0-dev"
-
-// versionGoodbye refuses a daemon older than MinDaemonVersion, or one whose
-// version doesn't parse, refused=false when it is admitted. retry is false:
-// the same binary is refused again, and an upgrade restarts the daemon.
-func versionGoodbye(agent *daemon.AgentInfo) (gb daemon.Goodbye, refused bool) {
-	v := ""
-	if agent != nil {
-		v = agent.Version
-	}
-	if v == devDaemonVersion {
-		return daemon.Goodbye{}, false
-	}
-	sv := "v" + strings.TrimPrefix(v, "v")
-	if semver.IsValid(sv) && semver.Compare(sv, "v"+MinDaemonVersion) >= 0 {
-		return daemon.Goodbye{}, false
-	}
-	return daemon.Goodbye{
-		Code:    daemon.GoodbyeCodeUnsupportedProtocol,
-		Message: fmt.Sprintf("daemon version %q is not supported: Station needs RunWisp %s or newer", v, MinDaemonVersion),
-	}, true
 }
 
 // badHello is a hello refused for what it says, not for a failed read.

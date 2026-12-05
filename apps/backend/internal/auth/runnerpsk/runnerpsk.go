@@ -13,29 +13,10 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
-	"strings"
 )
-
-// TokenPrefix starts every runner token.
-const TokenPrefix = "rwrun_"
 
 // TagBytes is what sealing adds to a frame.
 const TagBytes = 16
-
-// TokenOrg returns the org id of a runner token
-// (rwrun_<orgId>.<runnerId>.<secret>), ok=false for any other shape, tokens
-// minted before the handshake included.
-func TokenOrg(token string) (org string, ok bool) {
-	rest, found := strings.CutPrefix(token, TokenPrefix)
-	if !found {
-		return "", false
-	}
-	parts := strings.Split(rest, ".")
-	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
-		return "", false
-	}
-	return parts[0], true
-}
 
 // TokenKey is K = HMAC-SHA256(token, "runwisp.v1 psk"), what the station
 // stores in place of the token.

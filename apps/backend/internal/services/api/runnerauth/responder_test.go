@@ -157,17 +157,6 @@ func TestAuthorize_WrongProofRefused(t *testing.T) {
 	}
 }
 
-func TestAuthorize_OutdatedToken(t *testing.T) {
-	m := mint(t, "org-1", "rnr-1", testNow.Add(time.Hour))
-	m.row.SealedKey = "" // minted before the handshake
-	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{m.hash: m.row}}
-	r := newResponder(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, timex.NewFakeAt(testNow))
-
-	if got := r.authorize(context.Background(), request(t, "org-1", m.token)); got.Authorized || got.Reason != ReasonOutdated {
-		t.Errorf("got %+v want reason=%s", got, ReasonOutdated)
-	}
-}
-
 func TestAuthorize_CachePopulatedOnMiss(t *testing.T) {
 	m := mint(t, "org-1", "rnr-1", testNow.Add(24*time.Hour))
 	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{m.hash: m.row}}

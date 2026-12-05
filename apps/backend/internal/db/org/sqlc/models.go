@@ -188,7 +188,7 @@ type RunnerToken struct {
 	LastUsedAt *int64
 	ExpiresAt  int64
 	CreatedBy  *string
-	TokenKey   *string
+	TokenKey   string
 }
 
 type Schedule struct {

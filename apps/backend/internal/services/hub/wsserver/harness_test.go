@@ -251,7 +251,7 @@ func authenticate(t *testing.T, c *websocket.Conn, token string) *testConn {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	org, _ := runnerpsk.TokenOrg(token)
+	org := strings.Split(strings.TrimPrefix(token, "rwrun_"), ".")[0]
 	dk, err := mlkem.GenerateKey768()
 	if err != nil {
 		t.Fatal(err)

@@ -24,7 +24,7 @@ func (r *Repo) InsertRunnerToken(ctx context.Context, t domain.RunnerToken) (dom
 		LastUsedAt: nullableTimeToEpochMS(t.LastUsedAt),
 		ExpiresAt:  timeToEpochMS(t.ExpiresAt),
 		CreatedBy:  ptr.NilIfZero(t.CreatedBy),
-		TokenKey:   ptr.NilIfZero(t.SealedKey),
+		TokenKey:   t.SealedKey,
 	})
 	if err != nil {
 		return domain.RunnerToken{}, err
@@ -109,7 +109,7 @@ func toDomainRunnerToken(row orgsqlc.RunnerToken) domain.RunnerToken {
 		LastUsedAt: nullableEpochMS(row.LastUsedAt),
 		ExpiresAt:  epochMSToTime(row.ExpiresAt),
 		CreatedBy:  ptr.Deref(row.CreatedBy),
-		SealedKey:  ptr.Deref(row.TokenKey),
+		SealedKey:  row.TokenKey,
 	}
 }
 

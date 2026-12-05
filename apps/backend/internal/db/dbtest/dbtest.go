@@ -158,7 +158,7 @@ func SeedEveryOrgTable(t testing.TB, db Execer, orgID string) {
 	t.Helper()
 	for _, q := range []string{
 		`INSERT INTO runners (org_id, id, updated_at) VALUES ($1, 'r1', 0)`,
-		`INSERT INTO runner_tokens (org_id, hash, runner_id, hint, created_at, expires_at) VALUES ($1, 'h1', 'r1', 'h', 0, 0)`,
+		`INSERT INTO runner_tokens (org_id, hash, runner_id, hint, created_at, expires_at, token_key) VALUES ($1, 'h1', 'r1', 'h', 0, 0, 'k')`,
 		`INSERT INTO runner_connections (org_id, id, runner_id, connected_at, last_heartbeat) VALUES ($1, 'c1', 'r1', 0, 0)`,
 		`INSERT INTO tasks (org_id, id, runner_id, name, updated_at) VALUES ($1, 't1', 'r1', 't1', 0)`,
 		`INSERT INTO tasks (org_id, id, runner_id, name, updated_at) VALUES ($1, 't2', 'r1', 't2', 0)`,

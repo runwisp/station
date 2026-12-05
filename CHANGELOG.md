@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-First public release. Station needs RunWisp daemon 1.13.0 or newer and refuses older ones.
+First public release. Station needs RunWisp daemon 1.13.0 or newer.
 
 ### Added
 

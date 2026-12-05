@@ -43,7 +43,7 @@ func WithSession(ctx context.Context, s core.Session) context.Context {
 // Mount it after Auth: a request carrying an API token is judged by the token
 // alone (a cookie session on the same request is discarded, so the two can
 // never mix), and an invalid token leaves the request unauthenticated. Other
-// Authorization values (runner tokens) pass through untouched. Bearer requests
+// Authorization values pass through untouched. Bearer requests
 // never rely on cookies, so there is no cookie/CSRF surface to guard.
 func BearerAuth(tokens core.APITokenAuthenticator) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

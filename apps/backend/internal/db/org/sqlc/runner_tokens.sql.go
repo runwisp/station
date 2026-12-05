@@ -162,7 +162,7 @@ type InsertRunnerTokenParams struct {
 	LastUsedAt *int64
 	ExpiresAt  int64
 	CreatedBy  *string
-	TokenKey   *string
+	TokenKey   string
 }
 
 func (q *Queries) InsertRunnerToken(ctx context.Context, arg InsertRunnerTokenParams) (RunnerToken, error) {

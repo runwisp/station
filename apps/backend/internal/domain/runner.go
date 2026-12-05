@@ -190,8 +190,7 @@ type RunnerToken struct {
 	// CreatedBy is the user who minted it.
 	CreatedBy string
 	// SealedKey is the token key the daemon handshake authenticates with
-	// (runnerpsk.TokenKey), sealed at rest. Empty for a token minted before
-	// the handshake, which no longer authenticates.
+	// (runnerpsk.TokenKey), sealed at rest.
 	SealedKey string
 }
 

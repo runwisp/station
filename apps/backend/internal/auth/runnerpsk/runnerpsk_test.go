@@ -29,11 +29,6 @@ func TestVector(t *testing.T) {
 	must(t, json.Unmarshal(raw, &v))
 
 	token := v["token"]
-	org, ok := TokenOrg(token)
-	if !ok {
-		t.Fatal("not ok")
-	}
-	eq(t, "org1", org)
 	eq(t, v["tokenKey"], hex.EncodeToString(TokenKey(token)))
 
 	// The KEM, from its seed and randomness, gives the vector's frames.
@@ -92,19 +87,6 @@ func TestCounter_RejectsReplayAndTampering(t *testing.T) {
 	eq(t, "one", string(got))
 	_, err = recv.Open(first)
 	fails(t, err, "replayed frame")
-}
-
-func TestTokenOrg(t *testing.T) {
-	for token, want := range map[string]bool{
-		"rwrun_o.r.s":       true,
-		"rwrun_abc":         false, // minted before the handshake
-		"rwrun_o.r.":        false,
-		"rwrun_o.r.s.extra": false,
-		"other_o.r.s":       false,
-	} {
-		_, ok := TokenOrg(token)
-		eq(t, want, ok, token)
-	}
 }
 
 func must(t *testing.T, err error) {

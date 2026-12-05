@@ -3,7 +3,7 @@ package domain
 import "time"
 
 // APITokenPrefix prefixes every org API token so secret scanners and the
-// bearer middleware can tell it apart from runner tokens ("rwrun_").
+// bearer middleware can tell it apart from other credentials.
 const APITokenPrefix = "rwapi_"
 
 // APIToken mirrors the platform `api_tokens` row. The plaintext is never

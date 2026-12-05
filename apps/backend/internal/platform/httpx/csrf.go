@@ -13,8 +13,7 @@ import (
 // middleware.BearerAuth judges them by the token alone and drops any cookie
 // session, so a third-party page can't forge them. Any other Authorization
 // value gets the check, since the request may still ride on the session
-// cookie. That includes a runner token: no API route authenticates one (the
-// daemon WS is mounted ahead of the router), so its cookie session stands.
+// cookie.
 func CSRF(next http.Handler) http.Handler {
 	protected := http.NewCrossOriginProtection().Handler(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -13,7 +13,6 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/runwisp/station-backend/internal/auth/runnerpsk"
-	"github.com/runwisp/station-backend/internal/auth/runnertoken"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
@@ -24,9 +23,7 @@ func TestServer_NoSubprotocolRejected(t *testing.T) {
 	h := newHarness(t, admitAll(), nil)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	c, _, err := websocket.Dial(ctx, h.url(), &websocket.DialOptions{
-		HTTPHeader: http.Header{"Authorization": {"Bearer " + h.token}},
-	})
+	c, _, err := websocket.Dial(ctx, h.url(), nil)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
@@ -52,7 +49,7 @@ func TestServer_HelloWelcome(t *testing.T) {
 		w.StatsIntervalMs != 60_000 || w.MaxFrameBytes != 1<<20 || w.Features == nil || w.TasksSync != daemon.TasksSyncModeFull {
 		t.Fatalf("welcome = %+v", w)
 	}
-	if got := h.api.authAsked[0]; got.OrgID != "org-1" || got.TokenHash != runnertoken.Hash(h.token) || len(got.Shared) != 32 || len(got.Transcript) != 32 {
+	if got := h.api.authAsked[0]; got.OrgID != "org-1" || got.TokenHash != runnerpsk.TokenHash(h.token) || len(got.Shared) != 32 || len(got.Transcript) != 32 {
 		t.Fatalf("auth request = %+v", got)
 	}
 	var reg domain.RunnerConnection
@@ -141,33 +138,6 @@ func TestServer_FirstFrameMustBeHello(t *testing.T) {
 	}
 }
 
-// A daemon older than MinDaemonVersion, or with no usable version, is told
-// unsupported_protocol and not to come back; a dev build gets in.
-func TestServer_OldDaemonRefused(t *testing.T) {
-	h := newHarness(t, admitAll(), nil)
-	for _, v := range []string{"1.11.0", "v1.11.9", "1.12.0", "1.13.0-rc.1", "", "dev"} {
-		hello := testHello("inst-" + v)
-		hello.Agent.Version = v
-		c := h.dial(t)
-		writeEnv(t, c, daemon.Envelope{Type: daemon.TypeHello, Data: mustJSON(t, hello)})
-		if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeUnsupportedProtocol || gb.Retry {
-			t.Fatalf("version %q: goodbye = %+v", v, gb)
-		}
-	}
-	for _, v := range []string{"1.13.0", "v1.13.2", "2.0.0", devDaemonVersion} {
-		hello := testHello("inst-ok-" + v)
-		hello.Agent.Version = v
-		h.connect(t, hello)
-	}
-	noAgent := testHello("inst-none")
-	noAgent.Agent = nil
-	c := h.dial(t)
-	writeEnv(t, c, daemon.Envelope{Type: daemon.TypeHello, Data: mustJSON(t, noAgent)})
-	if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeUnsupportedProtocol {
-		t.Fatalf("no agent: goodbye = %+v", gb)
-	}
-}
-
 // A hello with an oversized install id or catalog hash, or more agent info and features
 // than a connection keeps, is refused before it is authenticated.
 func TestServer_OversizedHelloRefused(t *testing.T) {
@@ -203,19 +173,6 @@ func TestServer_ConnectionCapLimitReached(t *testing.T) {
 	}
 }
 
-// A daemon from before the handshake sends its token in the clear: it is
-// told unsupported_protocol and not to come back, before any auth.
-func TestServer_BearerDaemonRefused(t *testing.T) {
-	h := newHarness(t, admitAll(), nil)
-	c := &testConn{Conn: h.dialRaw(t, http.Header{"Authorization": {"Bearer rwrun_old"}})}
-	if gb := readGoodbye(t, c); gb.Code != daemon.GoodbyeCodeUnsupportedProtocol || gb.Retry || !strings.Contains(gb.Message, MinDaemonVersion) {
-		t.Fatalf("goodbye = %+v", gb)
-	}
-	if n := len(h.api.authAsked); n != 0 {
-		t.Fatalf("a bearer daemon reached auth %d times", n)
-	}
-}
-
 // A daemon without the token's key can't prove it holds the token: refused,
 // and the token never crossed the wire either way.
 func TestServer_WrongTokenRefused(t *testing.T) {
@@ -223,7 +180,7 @@ func TestServer_WrongTokenRefused(t *testing.T) {
 	right := h.token
 	h.mint(t)
 	h.api.mu.Lock()
-	h.api.keys[runnertoken.Hash(h.token)] = runnerpsk.TokenKey(right) // stored key of another token
+	h.api.keys[runnerpsk.TokenHash(h.token)] = runnerpsk.TokenKey(right) // stored key of another token
 	h.api.mu.Unlock()
 	if gb := readGoodbye(t, h.dial(t)); gb.Code != daemon.GoodbyeCodeUnauthorized {
 		t.Fatalf("goodbye = %+v", gb)

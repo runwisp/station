@@ -18,13 +18,8 @@ generated from the spec; never hand-edit them.
   `runwisp.v1` in `Sec-WebSocket-Protocol`; Station accepts nothing else. A
   v2 would be offered next to v1, never instead of it. There is no version
   field in messages.
-- **Daemons older than 1.13.0 are refused.** Releases before it carry a
-  pre-freeze client that also offers `runwisp.v1` (and send their token as
-  `Authorization: Bearer`, which Station refuses outright), so Station checks
-  `hello.agent.version` against `wsserver.MinDaemonVersion` and answers an
-  older or unparseable one with goodbye `unsupported_protocol`, retry false.
-  An unstamped dev build (`0.0.0-dev`) is let through. Features, not the
-  version, decide what a connected daemon can do.
+- **Features, not the daemon's version, decide what it can do.** Daemons
+  older than 1.13.0 can't authenticate (see below), so they never connect.
 - **Everything else is a feature.** The daemon lists its features in `hello`
   as a map from name (`exec.shell`, `exec.container`, `agent.restart`, ...)
   to `{state, reason}`, and updates them with `agent:update`. `state` is
@@ -37,8 +32,7 @@ generated from the spec; never hand-edit them.
 
 ## Authentication and encryption
 
-The daemon sends no credentials with the upgrade, and Station refuses an
-upgrade that carries an `Authorization` header. The first three frames are
+The daemon sends no credentials with the upgrade. The first three frames are
 text JSON, at most 4 KiB each (spec: Authentication):
 
 1. `auth:init`: the org, the SHA-256 of the runner token (its lookup id), a

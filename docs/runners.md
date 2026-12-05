@@ -20,7 +20,7 @@ container with the other token.
 
 **Runners → Connect runner** creates the runner, mints its token and shows
 the command to run on the machine, with the URL and token filled in. It turns
-green once the daemon connects. The daemon must be 1.12.0 or newer; Station refuses older ones.
+green once the daemon connects. The daemon must be 1.13.0 or newer.
 
 Docker:
 

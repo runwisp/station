@@ -68,7 +68,7 @@ Before every commit:
 1. **Daemon WebSocket protocol.** Defined by the AsyncAPI spec in the daemon
    repo; Go types in `apps/backend/internal/protocol/daemon/` are generated
    from it (`backend:gen-daemon`). Subprotocol `runwisp.v1`, first spoken
-   by daemon 1.13.0, the oldest Station accepts (`wsserver.MinDaemonVersion`);
+   by daemon 1.13.0, the oldest that can authenticate;
    [docs/PROTOCOL-COMPAT.md](docs/PROTOCOL-COMPAT.md) governs every message
    change.
 2. **REST API.** `apps/backend/api/openapi.yaml` is generated from the huma

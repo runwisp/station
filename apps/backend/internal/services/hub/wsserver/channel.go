@@ -169,14 +169,3 @@ func isTokenHash(s string) bool {
 func protocolError(err error) daemon.Goodbye {
 	return daemon.Goodbye{Code: daemon.GoodbyeCodeProtocolError, Message: err.Error(), Retry: true, RetryAfterMs: overloadedRetryAfter}
 }
-
-// bearerGoodbye refuses a daemon that predates the handshake: it sends its
-// token in the upgrade's Authorization header (the one place this server
-// still looks at it). retry is false: the same binary is refused again, and
-// an upgrade restarts the daemon.
-func bearerGoodbye() daemon.Goodbye {
-	return daemon.Goodbye{
-		Code:    daemon.GoodbyeCodeUnsupportedProtocol,
-		Message: "this daemon sends its runner token in the clear, which Station no longer accepts: upgrade RunWisp to " + MinDaemonVersion + " or newer and mint a new runner token",
-	}
-}
