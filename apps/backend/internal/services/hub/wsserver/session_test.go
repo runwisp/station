@@ -332,3 +332,12 @@ func TestServer_ExpiredTokenClosed(t *testing.T) {
 		return ok
 	})
 }
+
+// Welcome names the runner, so the daemon can link to its page here.
+func TestServer_WelcomeNamesTheRunner(t *testing.T) {
+	h := newHarness(t, admitAll(), nil)
+	_, welcome := h.connect(t, testHello("inst-1"))
+	if welcome.RunnerID != "rnr-1" {
+		t.Fatalf("welcome.runnerId = %q, want rnr-1", welcome.RunnerID)
+	}
+}

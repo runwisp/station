@@ -208,6 +208,7 @@ func (s *Server) refuse(ctx context.Context, c *websocket.Conn, ch *channel, gb 
 func (s *Server) welcome(conn *WSConn, tasksKnown bool) []byte {
 	w := daemon.Welcome{
 		ConnectionID: conn.ID,
+		RunnerID:     conn.RunnerID,
 		Features:     map[string]*daemon.FeatureStatus{},
 		Heartbeat: &daemon.Heartbeat{
 			IntervalMs: int(s.session.HeartbeatInterval.Milliseconds()),
