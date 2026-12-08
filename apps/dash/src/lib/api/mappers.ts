@@ -44,6 +44,8 @@ export function toRunner(r: RunnerDTO, activeConnections: number): Runner {
         updatedAt: r.updatedAt,
         lastSeenAt: r.lastSeenAt,
         tokenExpiresAt: r.tokenExpiresAt,
+        closeReason: r.closeReason,
+        expiredTokenAt: r.expiredTokenAt,
         status: deriveRunnerStatus(r.enabled, activeConnections),
         activeConnections,
     };

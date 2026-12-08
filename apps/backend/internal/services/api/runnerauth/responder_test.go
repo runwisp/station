@@ -255,6 +255,30 @@ func TestAuthorize_Expired(t *testing.T) {
 	}
 }
 
+// An expired token is noted on its runner only when the daemon proved it
+// holds the key: anyone may name a token's hash.
+func TestAuthorize_ExpiredNotedOnlyWithProof(t *testing.T) {
+	m := mint(t, "org-1", "rnr-1", testNow.Add(-time.Second))
+	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{m.hash: m.row}}
+	cache := memstate.NewRunnerAuthCache(nil)
+	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, cache, timex.NewFakeAt(testNow))
+
+	guess := request(t, "org-1", "rwrun_guessed")
+	guess.TokenHash = m.hash
+	if got := r.authorize(context.Background(), guess); got.Reason != ReasonExpired {
+		t.Fatalf("got %+v want reason=%s", got, ReasonExpired)
+	}
+	if _, ok := cache.ExpiredTokenAt("org-1", "rnr-1"); ok {
+		t.Fatal("a stranger naming the hash was noted")
+	}
+	if got := r.authorize(context.Background(), request(t, "org-1", m.token)); got.Reason != ReasonExpired {
+		t.Fatalf("got %+v want reason=%s", got, ReasonExpired)
+	}
+	if _, ok := cache.ExpiredTokenAt("org-1", "rnr-1"); !ok {
+		t.Fatal("the daemon holding the expired token was not noted")
+	}
+}
+
 func TestAuthorize_TouchFailureDoesNotFailAuth(t *testing.T) {
 	m := mint(t, "org-1", "rnr-1", testNow.Add(time.Hour))
 	repo := &fakeRepo{tokens: map[string]domain.RunnerToken{m.hash: m.row}, touchErr: errors.New("write conflict")}

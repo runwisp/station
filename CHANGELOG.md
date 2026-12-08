@@ -19,6 +19,7 @@ First public release. Station needs RunWisp daemon 1.13.0 or newer.
 - A runner is one token that any number of daemons connect with; each task is load-balanced (one daemon per run, spread across them) or fan-out (every daemon)
 - Always-on services, with status combined across the runner's daemons
 - Runs for an offline runner wait and dispatch when it reconnects
+- An offline runner's page says why: its daemon stopped, its heartbeat was lost, or its token expired or was revoked
 - A run crashed because its runner disconnected takes the real outcome if the runner comes back and reports it, and can still be stopped
 - `RUNWISP_SCHED_DISCONNECT_GRACE`: how long a disconnected runner has before its runs are marked crashed (default `30s`)
 - Container and Compose are greyed out on runners whose daemon has no Docker or Podman

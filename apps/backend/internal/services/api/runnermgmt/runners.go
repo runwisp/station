@@ -148,6 +148,13 @@ func (s *Service) GetRunner(ctx context.Context, orgID, runnerID string) (domain
 		}
 		return domain.Runner{}, fmt.Errorf("runnermgmt: get runner: %w", err)
 	}
+	// An expired token tried since the runner was last seen says why it is
+	// still offline; an older one is history.
+	if s.authCache != nil {
+		if at, ok := s.authCache.ExpiredTokenAt(orgID, runnerID); ok && (found.LastSeenAt == nil || at.After(*found.LastSeenAt)) {
+			found.ExpiredTokenAt = &at
+		}
+	}
 	return found, nil
 }
 

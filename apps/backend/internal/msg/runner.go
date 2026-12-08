@@ -141,6 +141,15 @@ const (
 	DisconnectReasonOrgDeleted    = "org-deleted"
 )
 
+// Disconnect reasons the hub stores on a closed connection that the API
+// tells apart for an offline runner; the hub has others it reads as lost.
+const (
+	DisconnectReasonGoodbye      = "client-goodbye" // the daemon said goodbye
+	DisconnectReasonClientClosed = "client-closed"  // the daemon closed the socket cleanly
+	DisconnectReasonPingTimeout  = "ping-timeout"   // the daemon went silent
+	DisconnectReasonTokenExpired = "token-expired"  // its token expired while connected
+)
+
 // RunnerDisconnectCmd is the payload of cmd.runner.disconnect.{org}.{runner}:
 // close the runner's connections authenticated with TokenHash (every
 // connection when empty). Reason becomes the disconnect reason.

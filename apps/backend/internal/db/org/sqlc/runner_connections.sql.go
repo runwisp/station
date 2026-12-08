@@ -77,7 +77,7 @@ func (q *Queries) InsertRunnerConnection(ctx context.Context, arg InsertRunnerCo
 }
 
 const listOpenRunnerConnections = `-- name: ListOpenRunnerConnections :many
-SELECT rc.org_id, rc.id, rc.runner_id, rc.fingerprint, rc.agent_version, rc.ip, rc.capabilities, rc.concurrency_limit, rc.connected_at, rc.disconnected_at, rc.last_heartbeat FROM runner_connections rc
+SELECT rc.org_id, rc.id, rc.runner_id, rc.fingerprint, rc.agent_version, rc.ip, rc.capabilities, rc.concurrency_limit, rc.connected_at, rc.disconnected_at, rc.last_heartbeat, rc.close_reason FROM runner_connections rc
 WHERE rc.org_id = $1
   AND rc.connected_at < $2
   AND (rc.disconnected_at IS NULL OR EXISTS (
@@ -121,6 +121,7 @@ func (q *Queries) ListOpenRunnerConnections(ctx context.Context, arg ListOpenRun
 			&i.ConnectedAt,
 			&i.DisconnectedAt,
 			&i.LastHeartbeat,
+			&i.CloseReason,
 		); err != nil {
 			return nil, err
 		}
@@ -136,7 +137,7 @@ func (q *Queries) ListOpenRunnerConnections(ctx context.Context, arg ListOpenRun
 }
 
 const listRunnerConnectionPage = `-- name: ListRunnerConnectionPage :many
-SELECT org_id, id, runner_id, fingerprint, agent_version, ip, capabilities, concurrency_limit, connected_at, disconnected_at, last_heartbeat FROM runner_connections
+SELECT org_id, id, runner_id, fingerprint, agent_version, ip, capabilities, concurrency_limit, connected_at, disconnected_at, last_heartbeat, close_reason FROM runner_connections
 WHERE org_id = $1::text AND runner_id = $2::text
   AND (NOT $3::bool OR disconnected_at IS NULL)
   AND (connected_at, id) < ($4::bigint, $5::text)
@@ -185,6 +186,7 @@ func (q *Queries) ListRunnerConnectionPage(ctx context.Context, arg ListRunnerCo
 			&i.ConnectedAt,
 			&i.DisconnectedAt,
 			&i.LastHeartbeat,
+			&i.CloseReason,
 		); err != nil {
 			return nil, err
 		}
@@ -200,7 +202,7 @@ func (q *Queries) ListRunnerConnectionPage(ctx context.Context, arg ListRunnerCo
 }
 
 const listRunnerConnectionsByRunnerID = `-- name: ListRunnerConnectionsByRunnerID :many
-SELECT org_id, id, runner_id, fingerprint, agent_version, ip, capabilities, concurrency_limit, connected_at, disconnected_at, last_heartbeat FROM runner_connections
+SELECT org_id, id, runner_id, fingerprint, agent_version, ip, capabilities, concurrency_limit, connected_at, disconnected_at, last_heartbeat, close_reason FROM runner_connections
 WHERE org_id = $1 AND runner_id = $2
 ORDER BY connected_at DESC, id DESC
 LIMIT 50
@@ -237,6 +239,7 @@ func (q *Queries) ListRunnerConnectionsByRunnerID(ctx context.Context, arg ListR
 			&i.ConnectedAt,
 			&i.DisconnectedAt,
 			&i.LastHeartbeat,
+			&i.CloseReason,
 		); err != nil {
 			return nil, err
 		}
@@ -252,7 +255,7 @@ func (q *Queries) ListRunnerConnectionsByRunnerID(ctx context.Context, arg ListR
 }
 
 const listUnalertedClosedRunnerConnections = `-- name: ListUnalertedClosedRunnerConnections :many
-SELECT rc.org_id, rc.id, rc.runner_id, rc.fingerprint, rc.agent_version, rc.ip, rc.capabilities, rc.concurrency_limit, rc.connected_at, rc.disconnected_at, rc.last_heartbeat FROM runner_connections rc
+SELECT rc.org_id, rc.id, rc.runner_id, rc.fingerprint, rc.agent_version, rc.ip, rc.capabilities, rc.concurrency_limit, rc.connected_at, rc.disconnected_at, rc.last_heartbeat, rc.close_reason FROM runner_connections rc
 WHERE rc.org_id = $1
   AND rc.disconnected_at >= $2
   AND rc.disconnected_at < $3
@@ -300,6 +303,7 @@ func (q *Queries) ListUnalertedClosedRunnerConnections(ctx context.Context, arg 
 			&i.ConnectedAt,
 			&i.DisconnectedAt,
 			&i.LastHeartbeat,
+			&i.CloseReason,
 		); err != nil {
 			return nil, err
 		}
@@ -316,7 +320,7 @@ func (q *Queries) ListUnalertedClosedRunnerConnections(ctx context.Context, arg 
 
 const markRunnerConnectionDisconnected = `-- name: MarkRunnerConnectionDisconnected :exec
 UPDATE runner_connections
-SET disconnected_at = $1
+SET disconnected_at = $1, close_reason = $4
 WHERE org_id = $2 AND id = $3
 `
 
@@ -324,10 +328,16 @@ type MarkRunnerConnectionDisconnectedParams struct {
 	DisconnectedAt *int64
 	OrgID          string
 	ID             string
+	CloseReason    string
 }
 
 func (q *Queries) MarkRunnerConnectionDisconnected(ctx context.Context, arg MarkRunnerConnectionDisconnectedParams) error {
-	_, err := q.db.ExecContext(ctx, markRunnerConnectionDisconnected, arg.DisconnectedAt, arg.OrgID, arg.ID)
+	_, err := q.db.ExecContext(ctx, markRunnerConnectionDisconnected,
+		arg.DisconnectedAt,
+		arg.OrgID,
+		arg.ID,
+		arg.CloseReason,
+	)
 	return err
 }
 

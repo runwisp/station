@@ -19,7 +19,7 @@ INSERT INTO runner_connections (
 
 -- name: MarkRunnerConnectionDisconnected :exec
 UPDATE runner_connections
-SET disconnected_at = $1
+SET disconnected_at = $1, close_reason = $4
 WHERE org_id = $2 AND id = $3;
 
 -- name: PruneRunnerConnections :exec

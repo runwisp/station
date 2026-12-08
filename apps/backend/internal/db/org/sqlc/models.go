@@ -186,6 +186,7 @@ type RunnerConnection struct {
 	ConnectedAt      int64
 	DisconnectedAt   *int64
 	LastHeartbeat    int64
+	CloseReason      string
 }
 
 type RunnerToken struct {

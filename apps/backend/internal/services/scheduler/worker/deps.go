@@ -93,7 +93,7 @@ type RunnerConnectionRepo interface {
 	ListRunnerConnectionsByRunnerID(ctx context.Context, runnerID string) ([]domain.RunnerConnection, error)
 	ListOpenRunnerConnections(ctx context.Context, before time.Time) ([]domain.RunnerConnection, error)
 	ListUnalertedClosedRunnerConnections(ctx context.Context, since, before time.Time) ([]domain.RunnerConnection, error)
-	MarkRunnerConnectionDisconnected(ctx context.Context, connectionID string, at time.Time) error
+	MarkRunnerConnectionDisconnected(ctx context.Context, connectionID string, at time.Time, reason string) error
 }
 
 // RetentionInserter is retention.Inserter's surface: InsertCapped for cron

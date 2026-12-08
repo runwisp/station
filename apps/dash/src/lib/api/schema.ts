@@ -3413,9 +3413,19 @@ export interface components {
         RunnerDTO: {
             /** @description execution backends the newest connection advertised; absent until the runner has connected */
             capabilities?: components["schemas"]["CapabilitiesDTO"];
+            /**
+             * @description why the newest connection closed, on the runner's own endpoint: its daemon stopped, its heartbeat stopped, its token expired or was revoked, or the connection was lost; absent while it is open or when unknown
+             * @enum {string}
+             */
+            closeReason?: "stopped" | "heartbeat-lost" | "token-expired" | "token-revoked" | "lost";
             /** Format: int64 */
             concurrencyLimit?: number;
             enabled: boolean;
+            /**
+             * Format: date-time
+             * @description when a daemon last tried to connect with an expired token of the runner, if since lastSeenAt, on the runner's own endpoint
+             */
+            expiredTokenAt?: string;
             id: string;
             /**
              * Format: date-time
@@ -3441,9 +3451,19 @@ export interface components {
             activeConnections: number;
             /** @description execution backends the newest connection advertised; absent until the runner has connected */
             capabilities?: components["schemas"]["CapabilitiesDTO"];
+            /**
+             * @description why the newest connection closed, on the runner's own endpoint: its daemon stopped, its heartbeat stopped, its token expired or was revoked, or the connection was lost; absent while it is open or when unknown
+             * @enum {string}
+             */
+            closeReason?: "stopped" | "heartbeat-lost" | "token-expired" | "token-revoked" | "lost";
             /** Format: int64 */
             concurrencyLimit?: number;
             enabled: boolean;
+            /**
+             * Format: date-time
+             * @description when a daemon last tried to connect with an expired token of the runner, if since lastSeenAt, on the runner's own endpoint
+             */
+            expiredTokenAt?: string;
             id: string;
             /**
              * Format: date-time

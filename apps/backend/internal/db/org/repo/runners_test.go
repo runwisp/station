@@ -159,7 +159,7 @@ func TestRunnerTokenAndConnectionPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		if i%3 == 0 {
-			if err := r.MarkRunnerConnectionDisconnected(ctx, id, at.Add(time.Second)); err != nil {
+			if err := r.MarkRunnerConnectionDisconnected(ctx, id, at.Add(time.Second), ""); err != nil {
 				t.Fatal(err)
 			}
 		} else {

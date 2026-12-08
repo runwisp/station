@@ -132,6 +132,10 @@ runner is offline, a [`runner.offline`](notifications.md) notification goes
 out, and runs that were going on are marked crashed. A daemon that reconnects
 within those 30 seconds picks its runs up again as if nothing happened.
 
+An offline runner's page says why, when Station knows: the daemon stopped
+cleanly, its heartbeat was lost, or its token expired or was revoked. A
+token problem gets a button to create a new one.
+
 Runs due while a runner is offline wait for it. Each task keeps one waiting
 run by default (its [queue size](tasks.md#concurrency)), so an every-minute
 job behind a dead machine doesn't pile up 600 runs overnight: you get one run

@@ -24,6 +24,7 @@ import (
 	"golang.org/x/sync/semaphore"
 
 	"github.com/runwisp/station-backend/internal/core"
+	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/httpx"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/metrics"
@@ -264,7 +265,7 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		// Warn is for disconnects that might signal a fault.
 		logClosed := s.logger.Warn
 		switch reason {
-		case "server-shutdown", "client-closed", "client-goodbye", "duplicate-install":
+		case "server-shutdown", msg.DisconnectReasonClientClosed, msg.DisconnectReasonGoodbye, "duplicate-install":
 			logClosed = s.logger.Info
 		}
 		logClosed("wsserver: connection closed",

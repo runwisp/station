@@ -59,7 +59,9 @@ func (r *Repo) GetRunnerByID(ctx context.Context, id string) (domain.Runner, err
 	if err != nil {
 		return domain.Runner{}, mapNotFound(err)
 	}
-	return withConnection(row.Runner, row.LastCapabilities, row.LastSeenAt)
+	out, err := withConnection(row.Runner, row.LastCapabilities, row.LastSeenAt)
+	out.LastCloseReason = row.LastCloseReason
+	return out, err
 }
 
 // ListRunnerPage reads one page of the runner list.

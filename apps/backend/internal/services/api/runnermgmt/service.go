@@ -67,7 +67,7 @@ type Repo interface {
 
 	ListRunnerConnectionPage(ctx context.Context, runnerID string, openOnly bool, after *domain.RunnerPageKey, limit int) ([]domain.RunnerConnection, error)
 	CountRunnerConnections(ctx context.Context, runnerID string, openOnly bool, limit int) (int, error)
-	MarkRunnerConnectionDisconnected(ctx context.Context, connectionID string, at time.Time) error
+	MarkRunnerConnectionDisconnected(ctx context.Context, connectionID string, at time.Time, reason string) error
 	CountActiveByConnection(ctx context.Context, runnerID string) (map[string]int, error)
 	ListExecutionsByRunnerID(ctx context.Context, runnerID string, f domain.ExecutionListFilter) ([]domain.Execution, error)
 	CountExecutionsFiltered(ctx context.Context, f domain.ExecutionListFilter, limit int) (int, error)

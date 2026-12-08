@@ -12,7 +12,8 @@ RETURNING *;
 -- last_capabilities is what the runner's newest connection advertised (empty if it
 -- never connected); it tells whether the daemon accepts Station dispatch.
 -- last_seen_at is when that connection closed (when it opened, if it is still
--- open); 0 if the runner never connected.
+-- open); 0 if the runner never connected. last_close_reason is why it
+-- closed ('' while open or unknown).
 SELECT sqlc.embed(runners),
     COALESCE((
         SELECT c.capabilities FROM runner_connections c
@@ -23,7 +24,12 @@ SELECT sqlc.embed(runners),
         SELECT COALESCE(c.disconnected_at, c.connected_at) FROM runner_connections c
         WHERE c.org_id = runners.org_id AND c.runner_id = runners.id
         ORDER BY c.connected_at DESC LIMIT 1
-    ), 0)::bigint AS last_seen_at
+    ), 0)::bigint AS last_seen_at,
+    COALESCE((
+        SELECT c.close_reason FROM runner_connections c
+        WHERE c.org_id = runners.org_id AND c.runner_id = runners.id
+        ORDER BY c.connected_at DESC LIMIT 1
+    ), '')::text AS last_close_reason
 FROM runners WHERE runners.org_id = $1 AND runners.id = $2;
 
 -- name: ListRunnerPage :many

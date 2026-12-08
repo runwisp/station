@@ -174,6 +174,8 @@
             <RunnerConnectivity
                 connected={false}
                 lastSeenAt={runner.lastSeenAt ?? null}
+                closeReason={runner.closeReason}
+                expiredTokenAt={runner.expiredTokenAt}
                 {tokens}
                 {onCreateToken}
                 {onRevokeToken}

@@ -65,7 +65,7 @@ func (u *unseenConnections) sweep(ctx context.Context, orgID string, firstCycle 
 		}
 		if c.DisconnectedAt != nil {
 			ev.DisconnectedAt = *c.DisconnectedAt
-		} else if err := bundle.Connections.MarkRunnerConnectionDisconnected(ctx, c.ID, firstCycle); err != nil {
+		} else if err := bundle.Connections.MarkRunnerConnectionDisconnected(ctx, c.ID, firstCycle, ""); err != nil {
 			u.log.Warn("unseen connections: close connection", "orgId", orgID, "connId", c.ID, "err", err)
 		}
 		if u.grace > 0 {

@@ -13,9 +13,10 @@
     import { Card, Button, Link, TickingNow } from "@runwisp/ui";
     import RunnerTokenList from "./RunnerTokenList.svelte";
     import ConnectDaemonModal from "./ConnectDaemonModal.svelte";
-    import { formatRelativeCompact } from "@runwisp/ui";
+    import { formatRelativeCompact, formatTimeHM } from "@runwisp/ui";
     import { formatAgentVersion } from "./presence.js";
     import type {
+        RunnerCloseReason,
         RunnerConnection,
         RunnerSystemStats,
         RunnerToken,
@@ -30,6 +31,9 @@
         heartbeatAt?: number;
         /** When a daemon was last connected; null = never connected. */
         lastSeenAt?: Date | string | null;
+        /** Why the last connection closed, and when an expired token was last tried. */
+        closeReason?: RunnerCloseReason;
+        expiredTokenAt?: Date | string;
         tokens: RunnerToken[];
         /** Token management; omit for members without runners.manage.tokens. */
         onCreateToken?: (expiresInDays: number) => Promise<string>;
@@ -46,6 +50,8 @@
         stats = null,
         heartbeatAt,
         lastSeenAt = null,
+        closeReason,
+        expiredTokenAt,
         tokens,
         onCreateToken,
         onRevokeToken,
@@ -70,6 +76,29 @@
     const lastSeenLabel = $derived.by(() => {
         void clock.now;
         return lastSeenAt ? `${formatRelativeCompact(lastSeenAt)} ago` : undefined;
+    });
+    // Why it is offline, in one line; null when the station doesn't know.
+    // Only a token problem is fixed from here, so only it gets a button.
+    const offlineReason = $derived.by((): { text: string; token: boolean } | null => {
+        void clock.now;
+        if (expiredTokenAt) {
+            const ago = formatRelativeCompact(expiredTokenAt);
+            return { text: `Token rejected (expired) ${ago} ago`, token: true };
+        }
+        const at = lastSeenAt ? formatTimeHM(lastSeenAt) : "";
+        switch (closeReason) {
+            case "stopped":
+                return { text: "Daemon stopped cleanly", token: false };
+            case "heartbeat-lost":
+                return { text: `Heartbeat lost at ${at}`, token: false };
+            case "token-expired":
+                return { text: `Token expired at ${at}`, token: true };
+            case "token-revoked":
+                return { text: `Token revoked at ${at}`, token: true };
+            case "lost":
+                return { text: `Connection lost at ${at}`, token: false };
+        }
+        return null;
     });
     const heartbeatLabel = $derived.by(() => {
         void clock.now;
@@ -193,15 +222,19 @@
                 {#if lastSeenLabel}
                     <p class="text-on-surface-faint mt-0.5 text-xs">Last seen {lastSeenLabel}</p>
                 {/if}
-                <p class="text-on-surface-muted mt-1 max-w-md text-sm">
-                    The daemon isn't connected. Runs due meanwhile wait for it, one per task by
-                    default. Run the connect command on the machine to bring it online.
-                </p>
+                {#if offlineReason}
+                    <p class="text-on-surface-muted mt-1 max-w-md text-sm">{offlineReason.text}</p>
+                {:else}
+                    <p class="text-on-surface-muted mt-1 max-w-md text-sm">
+                        The daemon isn't connected. Runs due meanwhile wait for it, one per task by
+                        default. Run the connect command on the machine to bring it online.
+                    </p>
+                {/if}
                 {@render waiting()}
-                {#if onCreateToken}
+                {#if onCreateToken && (!offlineReason || offlineReason.token)}
                     <Button variant="primary" class="mt-5" onclick={() => (connectOpen = true)}>
                         {#snippet icon()}<Server size={16} />{/snippet}
-                        Show connect command
+                        {offlineReason ? "Create token" : "Show connect command"}
                     </Button>
                 {/if}
             </div>
