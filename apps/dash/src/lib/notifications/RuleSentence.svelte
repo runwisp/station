@@ -41,12 +41,12 @@
     );
 </script>
 
-<!-- One sentence per rule: "When anything fails on prod-1 → In-app inbox, Slack". -->
+<!-- One sentence per rule: "When anything fails or recovers on prod-1 → In-app inbox, Slack". -->
 When
 {#if kinds.length === 0}
     <span class="font-medium text-on-surface">anything</span> happens
 {:else if isFailureKinds(kinds)}
-    <span class="font-medium text-on-surface">anything fails</span>
+    <span class="font-medium text-on-surface">anything fails or recovers</span>
 {:else}
     {#each groups as g, i (g)}{i === 0 ? "" : i === groups.length - 1 ? " or " : ", "}<span
             class="font-medium text-on-surface">{g}</span

@@ -30,8 +30,25 @@ SET count = count + 1,
 WHERE org_id = $6 AND id = $5
 RETURNING *;
 
--- name: DeleteNotificationRead :exec
-DELETE FROM notification_reads WHERE org_id = $1 AND user_id = $2 AND notification_id = $3;
+-- name: MarkNotificationUnread :exec
+-- Unread is a read_at of -1 rather than no row, so it also overrides a
+-- resolve (see readAtExpr in notifications_inbox.go).
+INSERT INTO notification_reads (org_id, user_id, notification_id, read_at)
+VALUES ($1, $2, $3, -1)
+ON CONFLICT (org_id, user_id, notification_id) DO UPDATE SET read_at = -1;
+
+-- name: ResolveNotifications :exec
+-- An all-clear marks the open rows of the listed kinds about its task (a row
+-- without a task id: its runner's, by task name) read for everyone, until
+-- they repeat. A row a repeat re-opened since an earlier resolve is open.
+UPDATE notifications
+SET resolved_at = sqlc.arg(resolved_at)::bigint
+WHERE org_id = sqlc.arg(org_id)::text
+  AND kind IN (SELECT jsonb_array_elements_text(sqlc.arg(kinds_json)::text::jsonb))
+  AND task_id = sqlc.arg(task_id)::text
+  AND (sqlc.arg(task_id)::text <> ''
+       OR (runner_id = sqlc.arg(runner_id)::text AND task_name = sqlc.arg(task_name)::text))
+  AND (resolved_at IS NULL OR resolved_at < last_occurred_at);
 
 -- name: DeleteNotificationsBefore :exec
 -- Inbox retention: runs on each new inbox row. New rows are rare (repeats

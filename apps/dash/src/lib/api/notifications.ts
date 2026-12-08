@@ -259,6 +259,11 @@ export const NOTIFICATION_KINDS: { value: string; label: string; phrase: string 
     { value: "run.failed", label: "Run failed", phrase: "a run fails" },
     { value: "run.timeout", label: "Run timed out", phrase: "a run times out" },
     { value: "run.crashed", label: "Run crashed", phrase: "a run crashes" },
+    {
+        value: "run.recovered",
+        label: "Run recovered (succeeded after a failure)",
+        phrase: "a run recovers",
+    },
     { value: "run.stopped", label: "Run stopped", phrase: "a run is stopped" },
     { value: "run.started", label: "Run started", phrase: "a run starts" },
     {
@@ -273,6 +278,7 @@ export const NOTIFICATION_KINDS: { value: string; label: string; phrase: string 
     },
     { value: "service.fatal", label: "Service failed (fatal)", phrase: "a service fails" },
     { value: "service.degraded", label: "Service degraded", phrase: "a service degrades" },
+    { value: "service.recovered", label: "Service recovered", phrase: "a service recovers" },
     { value: "runner.offline", label: "Runner offline", phrase: "a runner goes offline" },
     { value: "runner.online", label: "Runner back online", phrase: "a runner comes back online" },
     {
@@ -282,19 +288,26 @@ export const NOTIFICATION_KINDS: { value: string; label: string; phrase: string 
     },
 ];
 
-// Everything that went wrong: the "Failures" choice, and what a new org's
-// rule sends to its inbox (notifymgmt defaults.go).
+// Everything that went wrong, and the all-clears that follow it: the
+// "Failures" choice, and what a new org's rule sends to its inbox
+// (notifymgmt defaults.go, in the same order).
 export const FAILURE_KINDS = [
     "run.failed",
     "run.timeout",
     "run.crashed",
     "run.missed",
     "run.queue_full",
+    "run.recovered",
+    "runner.offline",
+    "runner.online",
+    "runner.token_expiring",
     "service.fatal",
     "service.degraded",
-    "runner.offline",
-    "runner.token_expiring",
+    "service.recovered",
 ];
+
+// The all-clears: one arriving marks its task's or runner's failures read.
+export const RECOVERY_KINDS = ["run.recovered", "service.recovered", "runner.online"];
 
 /** Whether kinds is exactly the Failures set, in any order. */
 export function isFailureKinds(kinds: string[]): boolean {

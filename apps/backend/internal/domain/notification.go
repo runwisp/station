@@ -60,6 +60,9 @@ const (
 	KindRunTimeout   NotificationKind = "run.timeout"
 	KindRunStopped   NotificationKind = "run.stopped"
 	KindRunCrashed   NotificationKind = "run.crashed"
+	// KindRunRecovered: a task's run succeeded and its previous finished run
+	// had failed (err, timeout, crash or missed). Raised next to run.succeeded.
+	KindRunRecovered NotificationKind = "run.recovered"
 
 	// KindRunMissed: a pending execution was reaped after the offline-backoff
 	// attempts were exhausted: it never ran.
@@ -77,6 +80,9 @@ const (
 	// KindServiceDegraded: a service moved into the supervisor's `degraded`
 	// state (some instances are down or restarting).
 	KindServiceDegraded NotificationKind = "service.degraded"
+	// KindServiceRecovered: a service that alerted fatal or degraded is
+	// running again.
+	KindServiceRecovered NotificationKind = "service.recovered"
 
 	KindRunnerOffline NotificationKind = "runner.offline"
 	KindRunnerOnline  NotificationKind = "runner.online"
@@ -96,8 +102,8 @@ const (
 // user may route on; KindNotifyDeliveryFailed is intentionally excluded).
 var AllNotificationKinds = []NotificationKind{
 	KindRunSucceeded, KindRunFailed, KindRunTimeout,
-	KindRunStopped, KindRunCrashed,
-	KindRunMissed, KindRunQueueFull, KindRunStarted, KindServiceFatal, KindServiceDegraded,
+	KindRunStopped, KindRunCrashed, KindRunRecovered,
+	KindRunMissed, KindRunQueueFull, KindRunStarted, KindServiceFatal, KindServiceDegraded, KindServiceRecovered,
 	KindRunnerOffline, KindRunnerOnline, KindRunnerTokenExpiring,
 }
 
@@ -145,7 +151,9 @@ type Notification struct {
 	Occurrences    []time.Time
 	CreatedAt      time.Time
 	LastOccurredAt time.Time
-	ReadAt         *time.Time
+	// ReadAt is when the viewer read the row since its last occurrence, or
+	// when a recovery resolved it (nil while unread).
+	ReadAt *time.Time
 }
 
 // Notification mute targets: a task, or a runner and every task on it.

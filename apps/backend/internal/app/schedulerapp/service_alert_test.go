@@ -75,6 +75,15 @@ func TestRaiseServiceFatal_IgnoresIncomplete(t *testing.T) {
 	}
 }
 
+// A service running again after an alert is its all-clear, with no detail.
+func TestRaiseServiceRecovered(t *testing.T) {
+	got := raiseAlert(t, nil, msg.ServiceAlertEvent{OrgID: "org1", RunnerID: "box-1", Service: domain.ServiceRef{TaskName: "web"},
+		State: string(domain.ServiceStateRunning)})
+	if len(got) != 1 || got[0].Kind != string(domain.KindServiceRecovered) || got[0].Detail != "" {
+		t.Fatalf("raised = %+v", got)
+	}
+}
+
 // Exit code 0 says nothing about a degraded service, so it is left out.
 func TestRaiseServiceDegraded_DropsExitCodeZero(t *testing.T) {
 	zero := 0

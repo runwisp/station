@@ -2,7 +2,9 @@ package orgrepo
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 
 	orgsqlc "github.com/runwisp/station-backend/internal/db/org/sqlc"
@@ -107,6 +109,30 @@ func (r *Repo) CoalesceNotification(ctx context.Context, id string, lastOccurred
 		return domain.Notification{}, mapNotFound(err)
 	}
 	return toDomainNotification(row), nil
+}
+
+// ResolveNotifications marks the open rows of kinds about taskID (or, with
+// no task, about runnerID's taskName) read for everyone as of at, until they
+// repeat: an all-clear's inbox side.
+func (r *Repo) ResolveNotifications(ctx context.Context, taskID, runnerID, taskName string, kinds []string, at time.Time) error {
+	return r.q.ResolveNotifications(ctx, orgsqlc.ResolveNotificationsParams{
+		ResolvedAt: timeToEpochMS(at),
+		OrgID:      r.orgID,
+		KindsJson:  encodeStringList(kinds),
+		TaskID:     taskID,
+		RunnerID:   runnerID,
+		TaskName:   taskName,
+	})
+}
+
+// PreviousRunFailed reports whether the task's last run before executionID
+// that ended in an outcome failed (stopped and skipped runs are passed over).
+func (r *Repo) PreviousRunFailed(ctx context.Context, taskID, executionID string) (bool, error) {
+	status, err := r.q.PreviousRunStatus(ctx, orgsqlc.PreviousRunStatusParams{OrgID: r.orgID, TaskID: taskID, ID: executionID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return domain.ExecutionStatus(status).Failed(), err
 }
 
 func toDomainNotification(row orgsqlc.Notification) domain.Notification {

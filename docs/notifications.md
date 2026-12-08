@@ -11,7 +11,8 @@ parts:
 A new organization starts with the in-app inbox and one rule that sends it
 every failure: failed, timed-out, crashed and missed runs, runs skipped
 because the queue was full, offline runners, expiring runner tokens and
-service problems. Successful runs are left out on purpose.
+service problems, plus the all-clear when a failed task, service or runner
+recovers. Successful runs are left out on purpose.
 
 ## What you can be notified about
 
@@ -24,11 +25,13 @@ service problems. Successful runs are left out on purpose.
 | `run.queue_full`        | warn     | A run was skipped because the task's concurrency limit or queue was full. Once per episode, not once per skipped run. |
 | `run.stopped`           | info     | Someone stopped a run.                                                                                                |
 | `run.succeeded`         | info     | A run finished fine.                                                                                                  |
+| `run.recovered`         | info     | A run finished fine and the task's previous run had failed, timed out, crashed or been missed.                        |
 | `run.started`           | info     | A run started. Only sent to rules that pick it explicitly.                                                            |
 | `service.degraded`      | warn     | Some instances of a service are down.                                                                                 |
 | `service.fatal`         | error    | The daemon gave up restarting a service.                                                                              |
+| `service.recovered`     | info     | A service that was reported failed or degraded is running again.                                                      |
 | `runner.offline`        | error    | A runner's last daemon disconnected and didn't come back within 30 seconds. Once per outage.                          |
-| `runner.online`         | info     | An offline runner is back.                                                                                            |
+| `runner.online`         | info     | A runner reported offline is back.                                                                                    |
 | `runner.token_expiring` | warn     | A runner token that daemons still use expires within 14 days.                                                         |
 
 When a channel keeps failing, Station also puts a "Notification delivery
@@ -81,7 +84,8 @@ server can mail anyone.
 ## Rules
 
 A rule sends matching notifications to one or more channels. It's about
-**Failures** (the same events as the default rule), **Everything** (every
+**Failures** (the same events as the default rule, all-clears included),
+**Everything** (every
 kind except `run.started`), or **Specific events** you pick, optionally with a
 minimum severity. It can be narrowed to some runners, and to tasks by name
 or glob, comma-separated (`backup-*, *-nightly, db-?`); runner events ignore
@@ -113,5 +117,7 @@ Delivery to a channel that's down is retried up to 5 times.
 ## The inbox
 
 The bell in the top bar and the **Notifications** page show the
-organization's inbox. Read and unread is per person. Entries expire 90 days
-after they last happened.
+organization's inbox. Read and unread is per person. An all-clear
+(`run.recovered`, `service.recovered`, `runner.online`) marks the failures
+it clears read for everyone; they come back unread if they happen again.
+Entries expire 90 days after they last happened.

@@ -15,8 +15,9 @@ import (
 	"github.com/runwisp/station-backend/internal/services/scheduler/worker"
 )
 
-// subscribeServiceAlerts turns Hub's service-entered-fatal/degraded events into
-// service.fatal / service.degraded notifications. Subscribed in the "scheduler" group, so each
+// subscribeServiceAlerts turns Hub's service-entered-fatal/degraded (and
+// running-again) events into service.fatal / service.degraded /
+// service.recovered notifications. Subscribed in the "scheduler" group, so each
 // event is handled once; stateless (the transition detection already happened
 // in Hub).
 func subscribeServiceAlerts(ctx context.Context, bus core.Subscriber, repos worker.RepoFactory, raise func(context.Context, msg.NotificationRaisedEvent), logger *slog.Logger) error {
@@ -60,9 +61,12 @@ func raiseServiceAlert(ctx context.Context, repos worker.RepoFactory, raise func
 	kind := domain.KindServiceFatal
 	// The title already names the service, runner and state; say only what it means.
 	detail := "The runner gave up restarting it."
-	if ev.State == string(domain.ServiceStateDegraded) {
+	switch domain.ServiceState(ev.State) {
+	case domain.ServiceStateDegraded:
 		kind = domain.KindServiceDegraded
 		detail = "Not every instance is running."
+	case domain.ServiceStateRunning:
+		kind, detail = domain.KindServiceRecovered, ""
 	}
 	// Exit code 0 is an instance that ended cleanly (or a starting one that
 	// hasn't run yet): it says nothing about what is wrong.

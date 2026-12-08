@@ -110,6 +110,7 @@ type Notification struct {
 	CreatedAt      int64
 	LastOccurredAt int64
 	RunnerID       string
+	ResolvedAt     *int64
 }
 
 type NotificationMute struct {

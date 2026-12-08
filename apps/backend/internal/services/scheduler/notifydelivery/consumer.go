@@ -1,6 +1,7 @@
 package notifydelivery
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"time"
@@ -58,6 +59,12 @@ type Repo interface {
 	CoalesceNotification(ctx context.Context, id string, lastOccurredAt time.Time, occurrences []time.Time, title, body string) (domain.Notification, error)
 	InsertNotification(ctx context.Context, n domain.Notification) (domain.Notification, error)
 	RecordNotifierDelivery(ctx context.Context, id string, at time.Time, deliveryErr error) error
+	// ResolveNotifications marks the open inbox rows of kinds about the task
+	// (without one: the runner's taskName) read for everyone until they repeat.
+	ResolveNotifications(ctx context.Context, taskID, runnerID, taskName string, kinds []string, at time.Time) error
+	// PreviousRunFailed reports whether the task's last run before
+	// executionID that ended in an outcome failed.
+	PreviousRunFailed(ctx context.Context, taskID, executionID string) (bool, error)
 }
 
 // RepoFor opens the per-org Repo. The returned closer MUST be invoked.
@@ -219,6 +226,31 @@ func (c *Consumer) handle(ctx context.Context, ev msg.NotificationRaisedEvent, r
 		return err
 	}
 
+	err = c.deliver(ctx, repo, ev, kind, sev, redelivery, finalAttempt)
+	// A success right after a failed run is also the task's all-clear, with
+	// its own redelivery markers: deliveries are tracked per (event, sink).
+	if kind == domain.KindRunSucceeded && ev.TaskID != "" {
+		failed, ferr := repo.PreviousRunFailed(ctx, ev.TaskID, ev.ExecutionID)
+		if ferr != nil {
+			return cmp.Or(err, ferr)
+		}
+		if failed {
+			rec := ev
+			rec.EventID += "|recovered"
+			err = cmp.Or(err, c.deliver(ctx, repo, rec, domain.KindRunRecovered, domain.SevInfo, redelivery, finalAttempt))
+		}
+	}
+	return err
+}
+
+// deliver fans one event out as kind: an all-clear first resolves the inbox
+// rows it clears (routed or not), then every matching route's channels get it.
+func (c *Consumer) deliver(ctx context.Context, repo Repo, ev msg.NotificationRaisedEvent, kind domain.NotificationKind, sev domain.Severity, redelivery, finalAttempt bool) error {
+	if kinds := resolves[kind]; kinds != nil {
+		if err := repo.ResolveNotifications(ctx, ev.TaskID, ev.RunnerID, ev.TaskName, kinds, c.clock.Now()); err != nil {
+			return err
+		}
+	}
 	routes, err := repo.ListNotificationRoutes(ctx)
 	if err != nil {
 		return err

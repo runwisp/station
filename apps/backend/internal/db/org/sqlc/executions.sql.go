@@ -1726,6 +1726,30 @@ func (q *Queries) OldestPendingByRunnerTask(ctx context.Context, arg OldestPendi
 	return i, err
 }
 
+const previousRunStatus = `-- name: PreviousRunStatus :one
+SELECT status FROM executions
+WHERE org_id = $1 AND task_id = $2 AND id < $3
+  AND status IN ('ok', 'err', 'timeout', 'crashed')
+ORDER BY id DESC
+LIMIT 1
+`
+
+type PreviousRunStatusParams struct {
+	OrgID  string
+	TaskID string
+	ID     string
+}
+
+// The status of the task's last run before the given one that ended in an
+// outcome (stopped and skipped runs have none), walking idx_executions_task
+// back from it: execution ids are ULIDs, ordered by creation.
+func (q *Queries) PreviousRunStatus(ctx context.Context, arg PreviousRunStatusParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, previousRunStatus, arg.OrgID, arg.TaskID, arg.ID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
 const resetPendingDispatchAfter = `-- name: ResetPendingDispatchAfter :exec
 UPDATE executions
 SET dispatch_after    = $1,

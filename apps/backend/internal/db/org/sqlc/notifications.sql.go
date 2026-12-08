@@ -17,7 +17,7 @@ SET count = count + 1,
     title = $3,
     body = $4
 WHERE org_id = $6 AND id = $5
-RETURNING org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id
+RETURNING org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id, resolved_at
 `
 
 type CoalesceNotificationParams struct {
@@ -59,6 +59,7 @@ func (q *Queries) CoalesceNotification(ctx context.Context, arg CoalesceNotifica
 		&i.CreatedAt,
 		&i.LastOccurredAt,
 		&i.RunnerID,
+		&i.ResolvedAt,
 	)
 	return i, err
 }
@@ -79,21 +80,6 @@ func (q *Queries) DeleteNotificationMute(ctx context.Context, arg DeleteNotifica
 	return err
 }
 
-const deleteNotificationRead = `-- name: DeleteNotificationRead :exec
-DELETE FROM notification_reads WHERE org_id = $1 AND user_id = $2 AND notification_id = $3
-`
-
-type DeleteNotificationReadParams struct {
-	OrgID          string
-	UserID         string
-	NotificationID string
-}
-
-func (q *Queries) DeleteNotificationRead(ctx context.Context, arg DeleteNotificationReadParams) error {
-	_, err := q.db.ExecContext(ctx, deleteNotificationRead, arg.OrgID, arg.UserID, arg.NotificationID)
-	return err
-}
-
 const deleteNotificationsBefore = `-- name: DeleteNotificationsBefore :exec
 DELETE FROM notifications WHERE org_id = $1 AND last_occurred_at < $2
 `
@@ -111,7 +97,7 @@ func (q *Queries) DeleteNotificationsBefore(ctx context.Context, arg DeleteNotif
 }
 
 const getLatestNotificationByFingerprint = `-- name: GetLatestNotificationByFingerprint :one
-SELECT org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id FROM notifications
+SELECT org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id, resolved_at FROM notifications
 WHERE org_id = $1 AND fingerprint = $2
 ORDER BY last_occurred_at DESC, id DESC
 LIMIT 1
@@ -141,12 +127,13 @@ func (q *Queries) GetLatestNotificationByFingerprint(ctx context.Context, arg Ge
 		&i.CreatedAt,
 		&i.LastOccurredAt,
 		&i.RunnerID,
+		&i.ResolvedAt,
 	)
 	return i, err
 }
 
 const getNotificationByID = `-- name: GetNotificationByID :one
-SELECT org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id FROM notifications WHERE org_id = $1 AND id = $2
+SELECT org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id, resolved_at FROM notifications WHERE org_id = $1 AND id = $2
 `
 
 type GetNotificationByIDParams struct {
@@ -173,6 +160,7 @@ func (q *Queries) GetNotificationByID(ctx context.Context, arg GetNotificationBy
 		&i.CreatedAt,
 		&i.LastOccurredAt,
 		&i.RunnerID,
+		&i.ResolvedAt,
 	)
 	return i, err
 }
@@ -184,7 +172,7 @@ INSERT INTO notifications (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 )
-RETURNING org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id
+RETURNING org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id, resolved_at
 `
 
 type InsertNotificationParams struct {
@@ -240,6 +228,7 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 		&i.CreatedAt,
 		&i.LastOccurredAt,
 		&i.RunnerID,
+		&i.ResolvedAt,
 	)
 	return i, err
 }
@@ -322,4 +311,58 @@ func (q *Queries) ListNotificationMutes(ctx context.Context, orgID string) ([]Li
 		return nil, err
 	}
 	return items, nil
+}
+
+const markNotificationUnread = `-- name: MarkNotificationUnread :exec
+INSERT INTO notification_reads (org_id, user_id, notification_id, read_at)
+VALUES ($1, $2, $3, -1)
+ON CONFLICT (org_id, user_id, notification_id) DO UPDATE SET read_at = -1
+`
+
+type MarkNotificationUnreadParams struct {
+	OrgID          string
+	UserID         string
+	NotificationID string
+}
+
+// Unread is a read_at of -1 rather than no row, so it also overrides a
+// resolve (see readAtExpr in notifications_inbox.go).
+func (q *Queries) MarkNotificationUnread(ctx context.Context, arg MarkNotificationUnreadParams) error {
+	_, err := q.db.ExecContext(ctx, markNotificationUnread, arg.OrgID, arg.UserID, arg.NotificationID)
+	return err
+}
+
+const resolveNotifications = `-- name: ResolveNotifications :exec
+UPDATE notifications
+SET resolved_at = $1::bigint
+WHERE org_id = $2::text
+  AND kind IN (SELECT jsonb_array_elements_text($3::text::jsonb))
+  AND task_id = $4::text
+  AND ($4::text <> ''
+       OR (runner_id = $5::text AND task_name = $6::text))
+  AND (resolved_at IS NULL OR resolved_at < last_occurred_at)
+`
+
+type ResolveNotificationsParams struct {
+	ResolvedAt int64
+	OrgID      string
+	KindsJson  string
+	TaskID     string
+	RunnerID   string
+	TaskName   string
+}
+
+// An all-clear marks the open rows of the listed kinds about its task (a row
+// without a task id: its runner's, by task name) read for everyone, until
+// they repeat. A row a repeat re-opened since an earlier resolve is open.
+func (q *Queries) ResolveNotifications(ctx context.Context, arg ResolveNotificationsParams) error {
+	_, err := q.db.ExecContext(ctx, resolveNotifications,
+		arg.ResolvedAt,
+		arg.OrgID,
+		arg.KindsJson,
+		arg.TaskID,
+		arg.RunnerID,
+		arg.TaskName,
+	)
+	return err
 }

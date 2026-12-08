@@ -144,7 +144,7 @@
             <Radio
                 value="failures"
                 label="Failures"
-                description="Failed, timed-out, crashed or missed runs, failing services, offline runners."
+                description="Failed, timed-out, crashed or missed runs, failing services, offline runners, and when they recover."
             />
             <Radio
                 value="everything"

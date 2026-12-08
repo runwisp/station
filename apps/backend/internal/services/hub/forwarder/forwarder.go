@@ -151,7 +151,7 @@ func (f *Forwarder) OnInbound(frame wsserver.InboundFrame) error {
 		f.relayUploadRequest(frame)
 	case daemon.TypeServiceStatus:
 		// Only reaches here when wsserver saw a service enter `fatal` or
-		// `degraded`.
+		// `degraded`, or run again after one of those alerted.
 		f.handleServiceAlert(frame)
 	default:
 		return wsserver.ErrUnhandled

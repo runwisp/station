@@ -75,6 +75,10 @@ func (e deliveryEvent) title() string {
 		return name + " service failed" + on
 	case domain.KindServiceDegraded:
 		return name + " service degraded" + on
+	case domain.KindServiceRecovered:
+		return name + " service recovered" + on
+	case domain.KindRunRecovered:
+		return name + " recovered" + on
 	case domain.KindRunSucceeded:
 		return name + " succeeded" + on
 	case domain.KindRunFailed:

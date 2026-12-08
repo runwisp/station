@@ -216,7 +216,8 @@ func nullIfEmpty(raw json.RawMessage) json.RawMessage {
 
 // handleServiceAlert publishes events.service.{orgId}.alert for a
 // service:status wsserver flagged as a transition into `fatal` or
-// `degraded`. Best-effort publish (see msg.ServiceAlertEvent).
+// `degraded`, or back to `running` after one. Best-effort publish (see
+// msg.ServiceAlertEvent).
 func (f *Forwarder) handleServiceAlert(frame wsserver.InboundFrame) {
 	var st daemon.ServiceStatus
 	if err := json.Unmarshal(frame.Data, &st); err != nil {

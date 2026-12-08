@@ -48,6 +48,7 @@ First public release. Station needs RunWisp daemon 1.13.0 or newer.
 - Slack, Discord, Telegram, ntfy, Gotify, Pushover, webhooks, email, sendmail (`RUNWISP_NOTIFY_SENDMAIL_PATH`) and an in-app inbox, with routing rules per organization
 - Email channels without their own SMTP server send through the station's `RUNWISP_SMTP_*` relay
 - `runner.token_expiring` warns 14 days before a runner token that daemons still use expires
+- `run.recovered` and `service.recovered` say when a failed task or service works again; the Failures rule includes them and `runner.online`, and an all-clear marks the failures it clears read in the inbox
 
 #### Licensing
 

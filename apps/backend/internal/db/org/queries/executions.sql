@@ -637,3 +637,13 @@ SELECT log_path FROM executions WHERE org_id = $1 AND runner_id = $2 AND log_pat
 -- name: ListLogPathsByTask :many
 -- Archives to purge before a task delete cascades its executions away.
 SELECT log_path FROM executions WHERE org_id = $1 AND task_id = $2 AND log_path IS NOT NULL;
+
+-- name: PreviousRunStatus :one
+-- The status of the task's last run before the given one that ended in an
+-- outcome (stopped and skipped runs have none), walking idx_executions_task
+-- back from it: execution ids are ULIDs, ordered by creation.
+SELECT status FROM executions
+WHERE org_id = $1 AND task_id = $2 AND id < $3
+  AND status IN ('ok', 'err', 'timeout', 'crashed')
+ORDER BY id DESC
+LIMIT 1;

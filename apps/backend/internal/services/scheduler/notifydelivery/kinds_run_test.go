@@ -161,3 +161,55 @@ func TestHandleStartedThenSucceeded_BothDelivered(t *testing.T) {
 		t.Fatalf("inbox rows = %d, want started + succeeded", len(repo.inbox))
 	}
 }
+
+// A success after a failed run is the task's all-clear: run.recovered reaches
+// a rule about failures (not about successes), and the task's failure rows
+// are resolved. A success after a success says nothing.
+func TestHandleSucceeded_RecoversOnlyAfterAFailure(t *testing.T) {
+	repo := &fakeRepo{
+		routes:    []domain.NotificationRoute{{Enabled: true, Kinds: []string{"run.failed", "run.recovered"}, NotifierIDs: []string{"inapp1"}}},
+		notifiers: []domain.Notifier{{ID: "inapp1", Type: domain.NotifierInApp, Enabled: true}},
+	}
+	c, _, _ := newTestConsumer(t, repo)
+	ctx := context.Background()
+
+	if err := c.handle(ctx, raised("ok"), false, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.inbox) != 0 || len(repo.resolved) != 0 {
+		t.Fatalf("a success after a success: inbox %+v, resolved %v", repo.inbox, repo.resolved)
+	}
+
+	repo.prevFailed = true
+	if err := c.handle(ctx, raised("ok"), false, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.inbox) != 1 || repo.inbox[0].Kind != "run.recovered" || repo.inbox[0].Title != "web recovered" {
+		t.Fatalf("inbox = %+v, want one run.recovered", repo.inbox)
+	}
+	want := "task1||web|run.failed,run.timeout,run.crashed,run.missed"
+	if len(repo.resolved) != 1 || repo.resolved[0] != want {
+		t.Fatalf("resolved = %v, want [%s]", repo.resolved, want)
+	}
+
+	// A redelivery resolves again (idempotent) but adds no second row.
+	if err := c.handle(ctx, raised("ok"), true, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.inbox) != 1 {
+		t.Fatalf("redelivery added a row: %+v", repo.inbox)
+	}
+}
+
+// runner.online resolves the runner's offline rows, routed or not.
+func TestHandleRunnerOnline_ResolvesOffline(t *testing.T) {
+	repo := &fakeRepo{}
+	c, _, _ := newTestConsumer(t, repo)
+	ev := msg.NotificationRaisedEvent{OrgID: "org1", RunnerID: "r1", EventID: "e1", Kind: string(domain.KindRunnerOnline)}
+	if err := c.handle(context.Background(), ev, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.resolved) != 1 || repo.resolved[0] != "|r1||runner.offline" {
+		t.Fatalf("resolved = %v", repo.resolved)
+	}
+}
