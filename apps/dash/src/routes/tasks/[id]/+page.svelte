@@ -423,7 +423,7 @@
         onRunNow={canStart ? handleRunNow : undefined}
         {canChooseInputs}
         onDelete={canDelete ? handleDelete : undefined}
-        onDuplicate={canCreate ? (t: Task) => goto(`/tasks/new?from=${t.id}`) : undefined}
+        onDuplicate={canCreate ? () => goto(`/tasks/new?from=${taskId}`) : undefined}
         onRunClick={(exec) => goto(`/tasks/${taskId}/runs/${exec.id}`)}
         {liveRun}
         {liveFetchLogs}

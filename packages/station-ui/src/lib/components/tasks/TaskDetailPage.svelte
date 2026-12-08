@@ -10,7 +10,7 @@
     import ServiceStatusPanel from "./ServiceStatusPanel.svelte";
     import TaskDetailHeader from "./TaskDetailHeader.svelte";
     import RunParamsDialog from "./RunParamsDialog.svelte";
-    import { paramDefaults, taskParams } from "./params.js";
+    import { taskParams } from "./params.js";
     import { nextScheduledRun, zonedClock } from "./next-run.js";
     import { serviceListState } from "./status-display.js";
     import OverriddenFieldsBanner from "./OverriddenFieldsBanner.svelte";
@@ -109,7 +109,7 @@
         canChooseInputs?: boolean;
         onDelete?: (id: string) => Promise<void>;
         /** Opens New task as a copy of the task. */
-        onDuplicate?: (task: Task) => void;
+        onDuplicate?: () => void;
         onRunClick?: (run: TaskRun) => void;
         /** A run's page; links each service instance to its run. */
         runHref?: (runId: string) => string;
@@ -317,11 +317,10 @@
     );
 
     // A task with parameters asks for their values first, if the viewer may set them.
-    const params = $derived(canChooseInputs ? taskParams(task) : []);
     let paramsOpen = $state(false);
 
     function requestRunNow() {
-        if (params.length > 0) paramsOpen = true;
+        if (canChooseInputs && taskParams(task).length > 0) paramsOpen = true;
         else if (runnerOffline) offlineConfirmOpen = true;
         else void handleRunNow();
     }
@@ -361,7 +360,7 @@
         runningNow={isRunningTask}
         {onSetEnabled}
         {onDelete}
-        onDuplicate={onDuplicate && (() => onDuplicate(task))}
+        {onDuplicate}
         {onServiceControl}
         {serviceControlActions}
         {onRefreshServiceStatus}
@@ -482,15 +481,7 @@
     onConfirm={() => handleRunNow()}
 />
 
-<RunParamsDialog
-    bind:open={paramsOpen}
-    {params}
-    defaults={paramDefaults(task)}
-    note={runnerOffline
-        ? `${task.runnerId} is offline: the run waits until it reconnects.`
-        : undefined}
-    onRun={handleRunNow}
-/>
+<RunParamsDialog bind:open={paramsOpen} {task} offline={runnerOffline} onRun={handleRunNow} />
 
 <AlertDialog
     bind:open={pageState.leaveGuardModalOpen}

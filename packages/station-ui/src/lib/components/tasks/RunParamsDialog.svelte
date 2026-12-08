@@ -5,25 +5,25 @@
 <script lang="ts">
     import { untrack } from "svelte";
     import { Button, Checkbox, Input, Modal, Select } from "@runwisp/ui";
-    import { changedValues, paramError } from "./params.js";
-    import type { TaskParam } from "./types.js";
+    import { changedValues, paramDefaults, paramError, taskParams } from "./params.js";
+    import type { Task } from "./types.js";
 
     let {
         open = $bindable(false),
-        params,
-        defaults,
-        note,
+        task,
+        offline = false,
         onRun,
     }: {
         open?: boolean;
-        params: [string, TaskParam][];
-        /** What each parameter runs with when it isn't passed. */
-        defaults: Record<string, string>;
-        /** Said above the fields, such as an offline runner. */
-        note?: string;
+        task: Task;
+        /** The task's runner is offline: the run waits for it. */
+        offline?: boolean;
         onRun: (inputValues: Record<string, string>) => void;
     } = $props();
 
+    const params = $derived(taskParams(task));
+    // What each parameter runs with when it isn't passed.
+    const defaults = $derived(paramDefaults(task));
     let values = $state<Record<string, string>>({});
     // Each opening starts from the defaults again.
     $effect.pre(() => {
@@ -47,7 +47,14 @@
     </div>
 {/snippet}
 
-<Modal bind:open title="Run with parameters" description={note} {footer}>
+<Modal
+    bind:open
+    title="Run with parameters"
+    description={offline
+        ? `${task.runnerId} is offline: the run waits until it reconnects.`
+        : undefined}
+    {footer}
+>
     <form id="{idBase}-form" class="space-y-4" onsubmit={submit}>
         {#each params as [name, p] (name)}
             {@const id = `${idBase}-${name}`}
