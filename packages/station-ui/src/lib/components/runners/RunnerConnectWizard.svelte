@@ -281,13 +281,13 @@
                 <div class="mt-8 flex justify-center gap-3">
                     <Button variant="secondary" onclick={connectAnother}>Connect another</Button>
                     {#if connected && tomlTaskCount > 0}
-                        <LinkButton variant="secondary" href="/tasks/new"
+                        <LinkButton variant="secondary" href="/tasks/new?runner={formData.id}"
                             >{tomlOnly ? "Create a task anyway" : "Create a task"}</LinkButton
                         >
                         <Button variant="primary" onclick={onFinish}>View its tasks</Button>
                     {:else if connected}
                         <Button variant="secondary" onclick={onFinish}>View runner</Button>
-                        <LinkButton variant="primary" href="/tasks/new"
+                        <LinkButton variant="primary" href="/tasks/new?runner={formData.id}"
                             >{tomlOnly
                                 ? "Create a task anyway"
                                 : "Create your first task"}</LinkButton

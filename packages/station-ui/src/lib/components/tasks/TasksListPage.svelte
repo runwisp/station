@@ -70,7 +70,8 @@
          * hide controls. onDelete and onRunNow report their own failures (and
          * reject); the page reports success.
          */
-        onCreate?: () => void;
+        /** runnerId: the runner the list is filtered to, to start the task on. */
+        onCreate?: (runnerId?: string) => void;
         /** Shows the empty state's Connect runner button (runners.manage.create + .tokens). */
         canConnectRunner?: boolean;
         onEdit: (task: TaskRow) => void;
@@ -336,7 +337,11 @@
     <PageTitle title="Tasks & Services">
         {#snippet actions()}
             {#if onCreate}
-                <Button size="sm" variant="primary" onclick={onCreate}>
+                <Button
+                    size="sm"
+                    variant="primary"
+                    onclick={() => onCreate(runnerFilter || undefined)}
+                >
                     {#snippet icon()}<Plus size={16} />{/snippet}
                     New task
                 </Button>
@@ -484,7 +489,7 @@
         >
             {#snippet actions()}
                 {#if onCreate}
-                    <Button variant="primary" onclick={onCreate}>
+                    <Button variant="primary" onclick={() => onCreate(runnerFilter || undefined)}>
                         {#snippet icon()}<Plus size={16} />{/snippet}
                         New task
                     </Button>

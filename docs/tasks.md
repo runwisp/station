@@ -2,7 +2,8 @@
 
 A task is a script plus the rules for when and how it runs. Every task belongs
 to one runner. **New task** can create the same task on several runners at
-once. **Duplicate**, in a task's menu, opens New task filled in as a copy of
+once; opened from a runner's page, or the task list filtered to one runner,
+it starts on that runner. **Duplicate**, in a task's menu, opens New task filled in as a copy of
 it, schedules and parameters included; pick the runners and create.
 
 Most tasks run to completion, on a schedule, a trigger or by hand. A

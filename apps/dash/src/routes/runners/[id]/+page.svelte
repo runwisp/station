@@ -46,6 +46,7 @@
     // the grants, as on the tasks list.
     let canRun = $derived(canSomeTasks(perms, "tasks.run.start"));
     let canReadTasks = $derived(canSomeTasks(perms, "tasks.read"));
+    let canCreateTask = $derived(can(perms, "tasks.manage.create"));
 
     let runner = $state<Runner | null>(null);
     $effect(() => {
@@ -386,6 +387,7 @@
         onDelete={canDelete ? handleDelete : undefined}
         onRunTask={canRun ? handleRunTask : undefined}
         onOpenTask={handleOpenTask}
+        onNewTask={canCreateTask ? () => goto(`/tasks/new?runner=${runnerId}`) : undefined}
         notifications={can(user?.permissions ?? [], "notifications.read")
             ? notificationsTab
             : undefined}

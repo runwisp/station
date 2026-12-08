@@ -29,6 +29,7 @@
         onSearchRunners,
         schedules = $bindable([]),
         from,
+        runnerId,
         onCreate,
     } = $props<{
         /** The runners to pick from: the first page, or the latest search's. */
@@ -38,6 +39,8 @@
         schedules?: TaskSchedule[];
         /** Duplicate: the task to fill the form from (its schedules come through schedules). */
         from?: Task;
+        /** The runner to start on (New task from a runner); it must be in runners. */
+        runnerId?: string;
         /** Reports its own failure (and rejects); the page reports success. */
         onCreate: (
             task: Omit<
@@ -64,12 +67,14 @@
     let name = $state(src?.name ?? "");
     let group = $state(src?.group ?? "");
     let description = $state(src?.description ?? "");
-    // Preselect a runner that can take the task now: online first, then any
-    // that accepts Station tasks. A duplicate leaves the pick to the user.
+    // Start on the runner asked for. Otherwise preselect one that can take the
+    // task now: online first, then any that accepts Station tasks. A duplicate
+    // leaves the pick to the user.
     const usable = untrack(() => runners.filter((r: TaskRunner) => r.stationDispatch !== false));
-    const preselected = src
-        ? undefined
-        : (usable.find((r: TaskRunner) => r.online) ?? usable[0])?.id;
+    const asked = untrack(() => runners.find((r: TaskRunner) => r.id === runnerId));
+    const preselected =
+        asked?.id ??
+        (src ? undefined : (usable.find((r: TaskRunner) => r.online) ?? usable[0])?.id);
     let runnerIds = $state<string[]>(preselected ? [preselected] : []);
     // Every runner seen, so a picked one stays listed (with its capabilities)
     // after a search that doesn't match it.

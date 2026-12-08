@@ -137,8 +137,8 @@
         if (user?.activeOrgId) return liveRefresh(() => loadData(true));
     });
 
-    function handleNavigateCreate() {
-        goto("/tasks/new");
+    function handleNavigateCreate(runnerId?: string) {
+        goto(runnerId ? `/tasks/new?runner=${encodeURIComponent(runnerId)}` : "/tasks/new");
     }
 
     function handleNavigateEdit(task: TaskRow) {

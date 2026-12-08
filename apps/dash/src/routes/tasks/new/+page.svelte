@@ -1,5 +1,6 @@
 <script lang="ts">
     import { goto, refreshAll } from "$app/navigation";
+    import { page } from "$app/state";
     import { apiClient } from "#lib/api/client.js";
     import { errorMessage, toastError, unwrap } from "#lib/api/errors.js";
     import { pageTitle } from "#lib/page-title.svelte.js";
@@ -118,6 +119,7 @@
         <TaskCreatePage
             {runners}
             from={data.source?.task}
+            runnerId={page.url.searchParams.get("runner") ?? undefined}
             bind:schedules
             onSearchRunners={searchRunners}
             onCreate={handleCreate}

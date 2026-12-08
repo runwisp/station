@@ -9,7 +9,7 @@
     import RunHistory from "../tasks/RunHistory.svelte";
     import type { TaskRun, RunQuery } from "../tasks/types.js";
 
-    import { Bell, Zap, Server, Pause, Play, RotateCw, RotateCcwClock } from "@lucide/svelte";
+    import { Bell, Zap, Server, Pause, Play, Plus, RotateCw, RotateCcwClock } from "@lucide/svelte";
     import StatusDotIcon from "./StatusDotIcon.svelte";
     import type {
         Runner,
@@ -55,6 +55,7 @@
         onRevokeToken,
         onRunTask,
         onOpenTask,
+        onNewTask,
         stationUrl,
     } = $props<{
         runner: Runner;
@@ -89,6 +90,8 @@
         onRevokeToken?: (hash: string) => Promise<void>;
         onRunTask?: (task: RunnerTask) => void | Promise<void>;
         onOpenTask?: (task: RunnerTask) => void;
+        /** Opens New task on this runner. */
+        onNewTask?: () => void;
         stationUrl?: string;
     }>();
 
@@ -197,6 +200,7 @@
         breadcrumbItems={[{ label: "Runners", href: "/runners" }, { label: currentRunner.id }]}
         icon={Server}
         meta={headerMeta}
+        secondaryAction={onNewTask && { label: "New task", icon: Plus, onClick: onNewTask }}
         dropdownActions={[
             ...(onToggle
                 ? [
