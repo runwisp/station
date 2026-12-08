@@ -208,6 +208,26 @@ func TestHandleInAppInsertAndInboxEvent(t *testing.T) {
 	}
 }
 
+// A muted task or runner raises nothing, the inbox included.
+func TestHandleSkipsMutedTaskAndRunner(t *testing.T) {
+	for _, id := range []string{"task1", "box-1"} {
+		repo := &fakeRepo{
+			routes:    []domain.NotificationRoute{{Enabled: true, NotifierIDs: []string{"inapp1"}}},
+			notifiers: []domain.Notifier{{ID: "inapp1", Type: domain.NotifierInApp, Enabled: true}},
+			muted:     map[string]bool{id: true},
+		}
+		c, _, _ := newTestConsumer(t, repo)
+		in := raised("err")
+		in.TaskID, in.RunnerID = "task1", "box-1"
+		if err := c.handle(context.Background(), in, false, false); err != nil {
+			t.Fatalf("%s: handle: %v", id, err)
+		}
+		if len(repo.inbox) != 0 {
+			t.Fatalf("%s muted: inbox rows = %d, want 0", id, len(repo.inbox))
+		}
+	}
+}
+
 func TestHandleInAppCoalescesWithinWindow(t *testing.T) {
 	repo := &fakeRepo{
 		routes:    []domain.NotificationRoute{{Enabled: true, NotifierIDs: []string{"inapp1"}}},

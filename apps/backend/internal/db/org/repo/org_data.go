@@ -22,6 +22,7 @@ var orgTables = []string{
 	"runners",
 	"notifiers",
 	"notification_routes",
+	"notification_mutes",
 	"notification_reads",
 	"notifications",
 	"org_settings",

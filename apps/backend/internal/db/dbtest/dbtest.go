@@ -169,6 +169,7 @@ func SeedEveryOrgTable(t testing.TB, db Execer, orgID string) {
 		`INSERT INTO execution_events (org_id, id, execution_id, ts, kind) VALUES ($1, 'ev1', 'e1', 0, 'k')`,
 		`INSERT INTO notifiers (org_id, id, type, created_at, updated_at) VALUES ($1, 'n1', 'webhook', 0, 0)`,
 		`INSERT INTO notification_routes (org_id, id, created_at, updated_at) VALUES ($1, 'nr1', 0, 0)`,
+		`INSERT INTO notification_mutes (org_id, target_kind, target_id, created_at) VALUES ($1, 'task', 't1', 0)`,
 		`INSERT INTO notifications (org_id, id, fingerprint, kind, severity, title, created_at, last_occurred_at)
 		 VALUES ($1, 'no1', 'f', 'k', 'info', 't', 0, 0)`,
 		`INSERT INTO notification_reads (org_id, user_id, notification_id, read_at) VALUES ($1, 'u1', 'no1', 0)`,

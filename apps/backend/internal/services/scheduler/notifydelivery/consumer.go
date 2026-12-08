@@ -50,6 +50,9 @@ const MaxDeliver = 5
 // out, plus the in-app inbox writes. Satisfied by *orgrepo.Repo.
 type Repo interface {
 	ListNotificationRoutes(ctx context.Context) ([]domain.NotificationRoute, error)
+	// IsNotificationMuted reports whether the task or runner (either may be
+	// empty) has notifications off.
+	IsNotificationMuted(ctx context.Context, taskID, runnerID string) (bool, error)
 	ListNotifiers(ctx context.Context) ([]domain.Notifier, error)
 	GetLatestNotificationByFingerprint(ctx context.Context, fp string) (domain.Notification, error)
 	CoalesceNotification(ctx context.Context, id string, lastOccurredAt time.Time, occurrences []time.Time, title, body string) (domain.Notification, error)
@@ -210,6 +213,11 @@ func (c *Consumer) handle(ctx context.Context, ev msg.NotificationRaisedEvent, r
 		return err
 	}
 	defer closeFn()
+
+	// A task or runner with notifications off is skipped, the inbox included.
+	if muted, err := repo.IsNotificationMuted(ctx, ev.TaskID, ev.RunnerID); err != nil || muted {
+		return err
+	}
 
 	routes, err := repo.ListNotificationRoutes(ctx)
 	if err != nil {

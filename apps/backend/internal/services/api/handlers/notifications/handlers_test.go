@@ -122,7 +122,13 @@ func (f *fakeRepo) DeleteNotificationRoute(_ context.Context, id string) error {
 }
 
 // The inbox surface is not exercised here.
-func (f *fakeRepo) ListNotifications(context.Context, string, *domain.NotificationScope, int, string) ([]domain.Notification, error) {
+func (f *fakeRepo) ListNotificationMutes(context.Context) ([]domain.NotificationMute, error) {
+	return nil, nil
+}
+func (f *fakeRepo) SetNotificationMute(context.Context, domain.NotificationMute, bool, time.Time) error {
+	return nil
+}
+func (f *fakeRepo) ListNotifications(context.Context, string, *domain.NotificationScope, domain.NotificationFilter, int, string) ([]domain.Notification, error) {
 	return nil, nil
 }
 func (f *fakeRepo) CountUnreadNotifications(context.Context, string, *domain.NotificationScope) (int64, error) {

@@ -63,6 +63,22 @@ func (q *Queries) CoalesceNotification(ctx context.Context, arg CoalesceNotifica
 	return i, err
 }
 
+const deleteNotificationMute = `-- name: DeleteNotificationMute :exec
+DELETE FROM notification_mutes
+WHERE org_id = $1 AND target_kind = $2 AND target_id = $3
+`
+
+type DeleteNotificationMuteParams struct {
+	OrgID      string
+	TargetKind string
+	TargetID   string
+}
+
+func (q *Queries) DeleteNotificationMute(ctx context.Context, arg DeleteNotificationMuteParams) error {
+	_, err := q.db.ExecContext(ctx, deleteNotificationMute, arg.OrgID, arg.TargetKind, arg.TargetID)
+	return err
+}
+
 const deleteNotificationRead = `-- name: DeleteNotificationRead :exec
 DELETE FROM notification_reads WHERE org_id = $1 AND user_id = $2 AND notification_id = $3
 `
@@ -226,4 +242,84 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 		&i.RunnerID,
 	)
 	return i, err
+}
+
+const insertNotificationMute = `-- name: InsertNotificationMute :exec
+INSERT INTO notification_mutes (org_id, target_kind, target_id, created_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (org_id, target_kind, target_id) DO NOTHING
+`
+
+type InsertNotificationMuteParams struct {
+	OrgID      string
+	TargetKind string
+	TargetID   string
+	CreatedAt  int64
+}
+
+func (q *Queries) InsertNotificationMute(ctx context.Context, arg InsertNotificationMuteParams) error {
+	_, err := q.db.ExecContext(ctx, insertNotificationMute,
+		arg.OrgID,
+		arg.TargetKind,
+		arg.TargetID,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const isNotificationMuted = `-- name: IsNotificationMuted :one
+SELECT EXISTS (
+    SELECT 1 FROM notification_mutes
+    WHERE org_id = $1::text
+      AND ((target_kind = 'task' AND target_id = $2::text AND $2::text <> '')
+        OR (target_kind = 'runner' AND target_id = $3::text AND $3::text <> ''))
+)::boolean AS muted
+`
+
+type IsNotificationMutedParams struct {
+	OrgID    string
+	TaskID   string
+	RunnerID string
+}
+
+// Whether the event's task or its runner has notifications off; an empty ID
+// matches nothing.
+func (q *Queries) IsNotificationMuted(ctx context.Context, arg IsNotificationMutedParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isNotificationMuted, arg.OrgID, arg.TaskID, arg.RunnerID)
+	var muted bool
+	err := row.Scan(&muted)
+	return muted, err
+}
+
+const listNotificationMutes = `-- name: ListNotificationMutes :many
+SELECT target_kind, target_id FROM notification_mutes
+WHERE org_id = $1 ORDER BY target_kind, target_id
+`
+
+type ListNotificationMutesRow struct {
+	TargetKind string
+	TargetID   string
+}
+
+func (q *Queries) ListNotificationMutes(ctx context.Context, orgID string) ([]ListNotificationMutesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNotificationMutes, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNotificationMutesRow
+	for rows.Next() {
+		var i ListNotificationMutesRow
+		if err := rows.Scan(&i.TargetKind, &i.TargetID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

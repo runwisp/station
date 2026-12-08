@@ -25,6 +25,7 @@ func Register(api huma.API, deps Deps) {
 	registerNotifierRoutes(api, deps)
 	registerRouteRoutes(api, deps)
 	RegisterInbox(api, deps)
+	registerMuteRoutes(api, deps)
 }
 
 const (
@@ -284,6 +285,8 @@ func mapErr(err error) error {
 	case errors.Is(err, notifymgmt.ErrInvalidField):
 		// The detail is a whole sentence ("Webhook URL must be ...").
 		return huma.Error422UnprocessableEntity(d(notifymgmt.ErrInvalidField))
+	case errors.Is(err, notifymgmt.ErrInvalidMuteTarget):
+		return huma.Error422UnprocessableEntity("Notifications can be turned off for a task or a runner.")
 	case errors.Is(err, notifymgmt.ErrInvalidKind):
 		return huma.Error422UnprocessableEntity("Unknown notification event: " + d(notifymgmt.ErrInvalidKind))
 	case errors.Is(err, notifymgmt.ErrInvalidSeverity):

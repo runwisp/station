@@ -34,13 +34,20 @@ func notificationScopeCond(p *params, s *domain.NotificationScope) string {
 		" WHEN runner_id <> '' THEN " + runners + " ELSE TRUE END)"
 }
 
-// ListNotifications returns up to limit rows scope lets the caller read,
-// latest occurrence first, ReadAt being when userID read each since its last
-// occurrence (nil while unread). before is a cursor: when non-empty, only
+// ListNotifications returns up to limit rows scope lets the caller read and
+// filter keeps, latest occurrence first, ReadAt being when userID read each
+// since its last occurrence (nil while unread). before is a cursor: when non-empty, only
 // rows sorting after the row with that id are returned.
-func (r *Repo) ListNotifications(ctx context.Context, userID string, scope *domain.NotificationScope, limit int, before string) ([]domain.Notification, error) {
+func (r *Repo) ListNotifications(ctx context.Context, userID string, scope *domain.NotificationScope, filter domain.NotificationFilter, limit int, before string) ([]domain.Notification, error) {
 	var p params
 	where := "n.org_id = " + p.add(r.orgID)
+	// On idx_notifications_task / idx_notifications_runner.
+	if filter.TaskID != "" {
+		where += " AND n.task_id = " + p.add(filter.TaskID)
+	}
+	if filter.RunnerID != "" {
+		where += " AND n.runner_id = " + p.add(filter.RunnerID)
+	}
 	if before != "" {
 		where += " AND (n.last_occurred_at, n.id) < (SELECT c.last_occurred_at, c.id FROM notifications AS c" +
 			" WHERE c.org_id = n.org_id AND c.id = " + p.add(before) + ")"

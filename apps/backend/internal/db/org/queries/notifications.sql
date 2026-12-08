@@ -37,3 +37,26 @@ DELETE FROM notification_reads WHERE org_id = $1 AND user_id = $2 AND notificati
 -- Inbox retention: runs on each new inbox row. New rows are rare (repeats
 -- coalesce), so the scan of the org's rows stays cheap.
 DELETE FROM notifications WHERE org_id = $1 AND last_occurred_at < $2;
+
+-- name: ListNotificationMutes :many
+SELECT target_kind, target_id FROM notification_mutes
+WHERE org_id = $1 ORDER BY target_kind, target_id;
+
+-- name: InsertNotificationMute :exec
+INSERT INTO notification_mutes (org_id, target_kind, target_id, created_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (org_id, target_kind, target_id) DO NOTHING;
+
+-- name: DeleteNotificationMute :exec
+DELETE FROM notification_mutes
+WHERE org_id = $1 AND target_kind = $2 AND target_id = $3;
+
+-- name: IsNotificationMuted :one
+-- Whether the event's task or its runner has notifications off; an empty ID
+-- matches nothing.
+SELECT EXISTS (
+    SELECT 1 FROM notification_mutes
+    WHERE org_id = sqlc.arg(org_id)::text
+      AND ((target_kind = 'task' AND target_id = sqlc.arg(task_id)::text AND sqlc.arg(task_id)::text <> '')
+        OR (target_kind = 'runner' AND target_id = sqlc.arg(runner_id)::text AND sqlc.arg(runner_id)::text <> ''))
+)::boolean AS muted;

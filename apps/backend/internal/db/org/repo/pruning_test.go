@@ -60,7 +60,7 @@ func TestInsertNotificationDropsRowsPastRetention(t *testing.T) {
 	insert("old", now.Add(-NotificationRetention-time.Hour))
 	insert("recent", now.Add(-time.Hour))
 	insert("new", now)
-	rows, err := r.ListNotifications(ctx, "u", nil, 10, "")
+	rows, err := r.ListNotifications(ctx, "u", nil, domain.NotificationFilter{}, 10, "")
 	if err != nil {
 		t.Fatal(err)
 	}

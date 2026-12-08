@@ -765,6 +765,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/notification-mutes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the tasks and runners with notifications off */
+        get: operations["notification-mutes-list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/notification-mutes/{kind}/{targetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turn a task's or runner's notifications off */
+        put: operations["notification-mutes-put"];
+        post?: never;
+        /** Turn a task's or runner's notifications back on */
+        delete: operations["notification-mutes-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/notification-routes": {
         parameters: {
             query?: never;
@@ -2599,6 +2634,15 @@ export interface components {
             /** @description More rows match than total says */
             totalCapped?: boolean;
         };
+        ListMutesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListMutesOutputBody.json
+             */
+            readonly $schema?: string;
+            mutes: components["schemas"]["NotificationMuteDTO"][];
+        };
         ListMyOrgsOutputBody: {
             /**
              * Format: uri
@@ -2965,6 +3009,11 @@ export interface components {
             taskName: string;
             title: string;
         };
+        NotificationMuteDTO: {
+            /** @enum {string} */
+            kind: "task" | "runner";
+            targetId: string;
+        };
         NotifierBody: {
             /**
              * Format: uri
@@ -3136,7 +3185,7 @@ export interface components {
             notifierIds: string[];
             /** @description Runners whose events to match; empty = all runners */
             runnerIds?: string[];
-            /** @description Task-name glob to match; empty = all */
+            /** @description Task-name globs to match, comma-separated; empty = all */
             taskGlob?: string;
         };
         RouteDTO: {
@@ -5705,6 +5754,99 @@ export interface operations {
             };
         };
     };
+    "notification-mutes-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListMutesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "notification-mutes-put": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                kind: "task" | "runner";
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "notification-mutes-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                kind: "task" | "runner";
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "notification-routes-list": {
         parameters: {
             query?: {
@@ -5849,6 +5991,10 @@ export interface operations {
                 limit?: number;
                 /** @description nextCursor of the previous page; omit for the newest page */
                 after?: string;
+                /** @description Only this task's notifications */
+                taskId?: string;
+                /** @description Only this runner's notifications, its tasks' included */
+                runnerId?: string;
             };
             header?: never;
             path: {

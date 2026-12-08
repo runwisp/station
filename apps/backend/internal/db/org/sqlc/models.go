@@ -112,6 +112,13 @@ type Notification struct {
 	RunnerID       string
 }
 
+type NotificationMute struct {
+	OrgID      string
+	TargetKind string
+	TargetID   string
+	CreatedAt  int64
+}
+
 type NotificationRead struct {
 	OrgID          string
 	UserID         string

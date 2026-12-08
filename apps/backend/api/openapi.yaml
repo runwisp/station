@@ -1556,6 +1556,23 @@ components:
       required:
         - invites
       type: object
+    ListMutesOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListMutesOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        mutes:
+          items:
+            $ref: "#/components/schemas/NotificationMuteDTO"
+          type: array
+      required:
+        - mutes
+      type: object
     ListMyOrgsOutputBody:
       additionalProperties: false
       properties:
@@ -2218,6 +2235,20 @@ components:
         - createdAt
         - lastOccurredAt
       type: object
+    NotificationMuteDTO:
+      additionalProperties: false
+      properties:
+        kind:
+          enum:
+            - task
+            - runner
+          type: string
+        targetId:
+          type: string
+      required:
+        - kind
+        - targetId
+      type: object
     NotifierBody:
       additionalProperties: false
       properties:
@@ -2531,7 +2562,7 @@ components:
           maxItems: 200
           type: array
         taskGlob:
-          description: Task-name glob to match; empty = all
+          description: Task-name globs to match, comma-separated; empty = all
           type: string
       required:
         - enabled
@@ -5745,6 +5776,100 @@ paths:
       summary: New invite link
       tags:
         - members
+  /api/v1/orgs/{orgId}/notification-mutes:
+    get:
+      operationId: notification-mutes-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListMutesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List the tasks and runners with notifications off
+      tags:
+        - notifications
+  /api/v1/orgs/{orgId}/notification-mutes/{kind}/{targetId}:
+    delete:
+      operationId: notification-mutes-delete
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: kind
+          required: true
+          schema:
+            enum:
+              - task
+              - runner
+            type: string
+        - in: path
+          name: targetId
+          required: true
+          schema:
+            maxLength: 200
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Turn a task's or runner's notifications back on
+      tags:
+        - notifications
+    put:
+      operationId: notification-mutes-put
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: kind
+          required: true
+          schema:
+            enum:
+              - task
+              - runner
+            type: string
+        - in: path
+          name: targetId
+          required: true
+          schema:
+            maxLength: 200
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Turn a task's or runner's notifications off
+      tags:
+        - notifications
   /api/v1/orgs/{orgId}/notification-routes:
     get:
       operationId: notification-routes-list
@@ -5903,6 +6028,20 @@ paths:
           name: after
           schema:
             description: nextCursor of the previous page; omit for the newest page
+            type: string
+        - description: Only this task's notifications
+          explode: false
+          in: query
+          name: taskId
+          schema:
+            description: Only this task's notifications
+            type: string
+        - description: Only this runner's notifications, its tasks' included
+          explode: false
+          in: query
+          name: runnerId
+          schema:
+            description: Only this runner's notifications, its tasks' included
             type: string
       responses:
         "200":

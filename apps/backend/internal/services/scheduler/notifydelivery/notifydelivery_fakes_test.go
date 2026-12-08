@@ -87,7 +87,12 @@ type fakeRepo struct {
 	routes    []domain.NotificationRoute
 	notifiers []domain.Notifier
 	inbox     []domain.Notification
-	outcomes  []error // RecordNotifierDelivery calls, in order
+	outcomes  []error         // RecordNotifierDelivery calls, in order
+	muted     map[string]bool // task or runner IDs with notifications off
+}
+
+func (r *fakeRepo) IsNotificationMuted(_ context.Context, taskID, runnerID string) (bool, error) {
+	return r.muted[taskID] || r.muted[runnerID], nil
 }
 
 func (r *fakeRepo) RecordNotifierDelivery(_ context.Context, _ string, _ time.Time, deliveryErr error) error {

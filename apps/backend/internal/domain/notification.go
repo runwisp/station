@@ -147,3 +147,23 @@ type Notification struct {
 	LastOccurredAt time.Time
 	ReadAt         *time.Time
 }
+
+// Notification mute targets: a task, or a runner and every task on it.
+const (
+	NotificationMuteTask   = "task"
+	NotificationMuteRunner = "runner"
+)
+
+// NotificationMute is a task or runner whose notifications are off: nothing
+// about it is sent or added to the inbox.
+type NotificationMute struct {
+	Kind     string // NotificationMuteTask or NotificationMuteRunner
+	TargetID string
+}
+
+// NotificationFilter narrows an inbox listing to one task's or one runner's
+// rows (a runner's include its tasks'); empty fields don't narrow.
+type NotificationFilter struct {
+	TaskID   string
+	RunnerID string
+}

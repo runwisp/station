@@ -42,6 +42,7 @@ var (
 	ErrNotificationNotFound = errors.New("notifymgmt: notification not found")
 	ErrNotifierLimit        = errors.New("notifymgmt: too many channels")
 	ErrRouteLimit           = errors.New("notifymgmt: too many routing rules")
+	ErrInvalidMuteTarget    = errors.New("notifymgmt: mute target is not a task or runner")
 )
 
 // Bounds on an org's channels and routing rules: every list returns them
@@ -70,11 +71,14 @@ type Repo interface {
 	CountNotificationRoutes(ctx context.Context, limit int) (int, error)
 	DeleteNotificationRoute(ctx context.Context, id string) error
 
+	ListNotificationMutes(ctx context.Context) ([]domain.NotificationMute, error)
+	SetNotificationMute(ctx context.Context, m domain.NotificationMute, muted bool, at time.Time) error
+
 	// In-app inbox (read + read-state). Rows are written by the delivery
 	// consumer (scheduler), not here: the API surface is read + mark only.
 	// Each narrows to scope (nil: unrestricted); a row out of scope reads as
 	// absent.
-	ListNotifications(ctx context.Context, userID string, scope *domain.NotificationScope, limit int, before string) ([]domain.Notification, error)
+	ListNotifications(ctx context.Context, userID string, scope *domain.NotificationScope, filter domain.NotificationFilter, limit int, before string) ([]domain.Notification, error)
 	CountUnreadNotifications(ctx context.Context, userID string, scope *domain.NotificationScope) (int64, error)
 	MarkNotificationRead(ctx context.Context, userID string, scope *domain.NotificationScope, id string, at time.Time) error
 	MarkNotificationUnread(ctx context.Context, userID string, scope *domain.NotificationScope, id string) error
