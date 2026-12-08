@@ -353,6 +353,7 @@
         <OverriddenFieldsBanner fields={task.overriddenFields} onClear={resetOverrides} />
     {/if}
 
+    <!-- Phones drop the tab icons and scroll the row rather than the page. -->
     <Tabs
         tabs={[
             ...(isLongRunning && !isService ? [{ id: "live", label: "Live", icon: Radio }] : []),
@@ -383,7 +384,8 @@
         bind:activeTab={activeEditTab}
         onChange={onTabChange}
         variant="underline"
-        class="w-full"
+        scrollable
+        class="w-full max-sm:[&_nav_button]:px-3 max-sm:[&_nav_svg]:hidden [&>.overflow-x-auto]:[scrollbar-width:none]"
     >
         {#snippet children(tabId)}
             <div>
