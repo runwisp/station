@@ -32,6 +32,7 @@ export async function fetchTaskList(
     showRemoved: boolean,
 ) {
     const runner = query.values.runner;
+    const status = String(query.values.status ?? "");
     const [taskRes, removedRes, runnerRes] = await Promise.all([
         apiClient
             .GET("/api/v1/orgs/{orgId}/tasks", {
@@ -44,6 +45,10 @@ export async function fetchTaskList(
                         dir: query.sortDir ?? "asc",
                         q: text(query.values.q),
                         runnerId: runner && runner !== "all" ? String(runner) : undefined,
+                        status:
+                            status === "failing" || status === "disabled" || status === "stopped"
+                                ? status
+                                : undefined,
                         deleted: showRemoved || undefined,
                     },
                 },

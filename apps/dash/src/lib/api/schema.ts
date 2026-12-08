@@ -7643,6 +7643,8 @@ export interface operations {
                 runnerId?: string;
                 /** @description only tasks in this group */
                 group?: string;
+                /** @description failing: tasks whose newest run failed; disabled: disabled tasks; stopped: services stopped by hand */
+                status?: "failing" | "disabled" | "stopped";
                 /** @description list only trashed tasks (dropped from their runner's runwisp.toml) instead of live ones */
                 deleted?: boolean;
             };

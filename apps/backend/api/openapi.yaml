@@ -7901,6 +7901,17 @@ paths:
             description: only tasks in this group
             maxLength: 100
             type: string
+        - description: "failing: tasks whose newest run failed; disabled: disabled tasks; stopped: services stopped by hand"
+          explode: false
+          in: query
+          name: status
+          schema:
+            description: "failing: tasks whose newest run failed; disabled: disabled tasks; stopped: services stopped by hand"
+            enum:
+              - failing
+              - disabled
+              - stopped
+            type: string
         - description: list only trashed tasks (dropped from their runner's runwisp.toml) instead of live ones
           explode: false
           in: query

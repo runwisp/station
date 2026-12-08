@@ -80,7 +80,7 @@ func registerList(api huma.API, deps Deps) {
 		sort := in.Sort + "." + in.Dir
 		f := domain.TaskListFilter{
 			Sort: in.Sort, Desc: in.Dir == "desc", Q: in.Q, RunnerID: in.RunnerID, Group: in.Group,
-			Deleted: in.Deleted, Scope: middleware.TaskScopeFrom(ctx), Limit: in.Limit,
+			Status: in.Status, Deleted: in.Deleted, Scope: middleware.TaskScopeFrom(ctx), Limit: in.Limit,
 		}
 		if in.After != "" {
 			var k domain.TaskListKey

@@ -94,6 +94,18 @@
             fields: ["name", "runnerId", "group", "id"],
             placeholder: "Filter tasks…",
         },
+        {
+            type: "select",
+            key: "status",
+            label: "Status",
+            primary: true,
+            options: [
+                { value: "", label: "Any status" },
+                { value: "failing", label: "Failing" },
+                { value: "disabled", label: "Disabled" },
+                { value: "stopped", label: "Stopped by hand" },
+            ],
+        },
     ];
 
     // Seed once from the host's initial (URL-derived) query; untracked reads
