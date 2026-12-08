@@ -43,7 +43,7 @@ func (s *Service) MintToken(ctx context.Context, orgID, runnerID, createdBy stri
 	now := s.clock.Now().UTC()
 	expiresAt := now.Add(time.Duration(expiresInDays) * 24 * time.Hour)
 
-	tok, hash, key, hint, err := runnertoken.Mint(orgID, runnerID)
+	tok, hash, key, hint, err := runnertoken.Mint(orgID)
 	if err != nil {
 		return MintTokenResult{}, fmt.Errorf("runnermgmt: mint token: %w", err)
 	}

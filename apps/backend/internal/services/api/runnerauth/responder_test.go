@@ -88,7 +88,7 @@ type minted struct {
 
 func mint(t *testing.T, org, runner string, expires time.Time) minted {
 	t.Helper()
-	token, hash, key, _, err := runnertoken.Mint(org, runner)
+	token, hash, key, _, err := runnertoken.Mint(org)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestAuthorize_WrongProofRefused(t *testing.T) {
 	cache := memstate.NewRunnerAuthCache(nil)
 	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, cache, timex.NewFakeAt(testNow))
 
-	req := request(t, "org-1", "rwrun_org-1.rnr-1.guessed")
+	req := request(t, "org-1", "rwrun_guessed")
 	req.TokenHash = m.hash
 	got := r.authorize(context.Background(), req)
 	if got.Authorized || got.Reason != ReasonInvalidToken || got.KeyD2S != nil {
