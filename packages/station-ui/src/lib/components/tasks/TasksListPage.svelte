@@ -2,7 +2,6 @@
     import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
-    import { MediaQuery } from "svelte/reactivity";
     import { taskRef } from "@runwisp/station-common";
     import {
         Dropdown,
@@ -171,7 +170,10 @@
 
     // Ticks the relative times without a refetch.
     const clock = new TickingNow(1000);
-    const wide = new MediaQuery("min-width: 640px");
+    // The list's own width, not the viewport's: beside the sidebar a laptop
+    // window is as narrow as a tablet. 0 until measured, read as wide.
+    let listWidth = $state(0);
+    const wide = $derived(listWidth === 0 || listWidth >= 680);
     $effect(() => clock.start());
 
     const runnerOffline = (t: TaskRow) => t.runnerOnline === false;
@@ -255,10 +257,10 @@
             {@const status = getStatusDisplay(row.lastRunStatus)}
             <div
                 class="h-2 w-2 shrink-0 rounded-full {status.dotColor}"
-                title={wide.current ? undefined : status.label}
+                title={wide ? undefined : status.label}
             ></div>
-            <!-- Phones keep only the dot: the name needs the width. -->
-            <div class={["flex flex-col text-sm whitespace-nowrap", !wide.current && "sr-only"]}>
+            <!-- A narrow list keeps only the dot: the name needs the width. -->
+            <div class={["flex flex-col text-sm whitespace-nowrap", !wide && "sr-only"]}>
                 {#if row.lastRunId}
                     <a
                         href="/tasks/{row.id}/runs/{row.lastRunId}"
@@ -336,7 +338,7 @@
         {/snippet}
     </PageTitle>
 
-    <div class="flex flex-col space-y-4">
+    <div class="flex flex-col space-y-4" bind:clientWidth={listWidth}>
         <CrudToolbar
             selectedCount={selectedRows.length}
             onClearSelection={() => (selectedRows = [])}
@@ -410,16 +412,14 @@
                     sortable: true,
                     render: taskNameCell,
                 },
-                // Phones keep the name and the last run's dot (the name's
+                // A narrow list keeps the name and the last run's dot (the name's
                 // glyph tells scheduled from manual), without the select
                 // boxes; the row opens the rest.
-                ...(wide.current
-                    ? [{ key: "schedule", label: "Schedule", render: taskScheduleCell }]
-                    : []),
-                { key: "lastRun", label: wide.current ? "Last run" : "", render: taskLastRunCell },
+                ...(wide ? [{ key: "schedule", label: "Schedule", render: taskScheduleCell }] : []),
+                { key: "lastRun", label: wide ? "Last run" : "", render: taskLastRunCell },
             ]}
             data={tasks}
-            selectable={wide.current && (!!onDelete || !!onRunMany)}
+            selectable={wide && (!!onDelete || !!onRunMany)}
             bind:selectedRows
             sortKey={currentSortKey}
             sortDirection={currentSortDir}
