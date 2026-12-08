@@ -83,7 +83,7 @@ export async function fetchRunList(orgId: string, query: RunQuery, after: string
                 path: { orgId },
                 query: {
                     ...runListParams(query, after),
-                    taskId: query.taskId || undefined,
+                    taskId: query.taskId ? [query.taskId] : undefined,
                     runnerId: query.runnerId || undefined,
                 },
             },

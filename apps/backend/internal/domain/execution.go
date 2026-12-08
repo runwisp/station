@@ -304,6 +304,9 @@ type ExecutionListFilter struct {
 	// these only for the org-wide list.
 	RunnerID string
 	TaskID   string
+	// TaskIDs narrows to the runs of any of these tasks (one task's copies on
+	// its runners); empty = no filter.
+	TaskIDs []string
 	// Scope narrows to a caller's scoped task grants; nil = no filter.
 	Scope       *TaskScope
 	Status      string      // executions.status equality; "" = no filter

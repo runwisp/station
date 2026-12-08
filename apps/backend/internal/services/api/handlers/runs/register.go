@@ -65,7 +65,7 @@ func registerList(api huma.API, deps Deps) {
 		Method:      http.MethodGet,
 		Path:        "/api/v1/orgs/{orgId}/runs",
 		Summary:     "List runs org-wide",
-		Description: "Returns the org's runs across all runners and tasks, newest first by default, one page at a time, with the same filters and sorts as the runner- and task-scoped lists plus optional runnerId/taskId narrowing. Powers the Runs page and the dashboard overview without fanning out one request per runner.",
+		Description: "Returns the org's runs across all runners and tasks, newest first by default, one page at a time, with the same filters and sorts as the runner- and task-scoped lists plus optional runnerId/taskId narrowing (taskId repeats, for one task's copies on several runners). Powers the Runs page and the dashboard overview without fanning out one request per runner.",
 		Tags:        []string{"runs"},
 		Metadata: map[string]any{
 			middleware.MetaPermissions: []string{"tasks.read"},
@@ -76,7 +76,7 @@ func registerList(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, err
 		}
-		filter.RunnerID, filter.TaskID = in.RunnerID, in.TaskID
+		filter.RunnerID, filter.TaskIDs = in.RunnerID, in.TaskIDs
 		filter.Scope = middleware.TaskScopeFrom(ctx)
 		execs, more, total, err := deps.Service.ListExecutions(ctx, in.OrgID, filter)
 		if err != nil {

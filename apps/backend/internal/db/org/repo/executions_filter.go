@@ -65,6 +65,15 @@ func executionWhere(p *params, orgID string, f domain.ExecutionListFilter) strin
 	if f.TaskID != "" {
 		conds = append(conds, "task_id = "+p.add(f.TaskID))
 	}
+	if len(f.TaskIDs) > 0 {
+		// ponytail: IN sorts these tasks' runs together; switch to a top-N
+		// LATERAL merge per task if retention is off and histories grow.
+		ph := make([]string, len(f.TaskIDs))
+		for i, id := range f.TaskIDs {
+			ph[i] = p.add(id)
+		}
+		conds = append(conds, "task_id IN ("+strings.Join(ph, ", ")+")")
+	}
 	if f.Scope != nil {
 		conds = append(conds, scopeCond(p, f.Scope, "task_id"))
 	}

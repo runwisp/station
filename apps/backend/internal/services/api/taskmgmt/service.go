@@ -82,6 +82,7 @@ type Repo interface {
 	ListUpcoming(ctx context.Context, scope *domain.TaskScope, limit int) ([]domain.UpcomingRun, error)
 	TaskRefsByID(ctx context.Context, ids []string) (map[string]string, error)
 	ListTasksByRunnerID(ctx context.Context, runnerID string) ([]domain.Task, error)
+	ListTasksByName(ctx context.Context, name string) ([]domain.Task, error)
 	CountTasks(ctx context.Context) (int64, error)
 	NextRunByTask(ctx context.Context, taskIDs []string) (map[string]domain.TaskNextRun, error)
 	LatestExecByTask(ctx context.Context, taskIDs []string) (map[string]domain.TaskLatestRun, error)

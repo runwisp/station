@@ -35,6 +35,8 @@ func TestListExecutionsOrgWide(t *testing.T) {
 		{"all newest first", func(*domain.ExecutionListFilter) {}, []string{"e4", "e3", "e2", "e1"}},
 		{"runner narrows", func(f *domain.ExecutionListFilter) { f.RunnerID = "r1" }, []string{"e2", "e1"}},
 		{"task narrows", func(f *domain.ExecutionListFilter) { f.TaskID = "t1" }, []string{"e3", "e1"}},
+		{"several tasks", func(f *domain.ExecutionListFilter) { f.TaskIDs = []string{"t1", "t2"}; f.RunnerID = "r2" }, []string{"e4", "e3"}},
+		{"one of several tasks", func(f *domain.ExecutionListFilter) { f.TaskIDs = []string{"t2", "t9"} }, []string{"e4", "e2"}},
 		{"runner+task+status", func(f *domain.ExecutionListFilter) { f.RunnerID, f.TaskID, f.Status = "r2", "t2", "ok" }, []string{"e4"}},
 		{"date range", func(f *domain.ExecutionListFilter) { f.FromMS, f.ToMS = 2000, 3000 }, []string{"e3", "e2"}},
 		{"sort asc", func(f *domain.ExecutionListFilter) { f.Asc = true }, []string{"e1", "e2", "e3", "e4"}},

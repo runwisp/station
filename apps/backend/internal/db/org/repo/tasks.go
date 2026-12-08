@@ -197,6 +197,22 @@ func (r *Repo) GetTaskByRunnerName(ctx context.Context, runnerID, name string) (
 	return toDomainTask(row)
 }
 
+// ListTasksByName returns the live copies of the task named name, one per
+// runner, by runner.
+func (r *Repo) ListTasksByName(ctx context.Context, name string) ([]domain.Task, error) {
+	rows, err := r.q.ListTasksByName(ctx, orgsqlc.ListTasksByNameParams{OrgID: r.orgID, Name: name})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Task, len(rows))
+	for i, row := range rows {
+		if out[i], err = toDisplayedTask(row.Task, row.DisplayName); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // ListTasksByRunnerID returns every task assigned to runnerID.
 func (r *Repo) ListTasksByRunnerID(ctx context.Context, runnerID string) ([]domain.Task, error) {
 	rows, err := r.q.ListTasksByRunnerID(ctx, orgsqlc.ListTasksByRunnerIDParams{OrgID: r.orgID, RunnerID: runnerID})

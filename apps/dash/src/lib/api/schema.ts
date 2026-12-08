@@ -1353,7 +1353,7 @@ export interface paths {
         };
         /**
          * List runs org-wide
-         * @description Returns the org's runs across all runners and tasks, newest first by default, one page at a time, with the same filters and sorts as the runner- and task-scoped lists plus optional runnerId/taskId narrowing. Powers the Runs page and the dashboard overview without fanning out one request per runner.
+         * @description Returns the org's runs across all runners and tasks, newest first by default, one page at a time, with the same filters and sorts as the runner- and task-scoped lists plus optional runnerId/taskId narrowing (taskId repeats, for one task's copies on several runners). Powers the Runs page and the dashboard overview without fanning out one request per runner.
          */
         get: operations["runs-list"];
         put?: never;
@@ -1604,6 +1604,26 @@ export interface paths {
          * @description Greps the task's recent runs (newest first) for matching lines, aggregating hits across runs up to the limit. Stored logs are searched on the station; a run whose log is only on an offline runner is skipped. nextCursor resumes a partial scan; it is empty once exhausted. scannedRuns counts runs actually grepped.
          */
         get: operations["tasks-logs-search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/tasks/{taskId}/runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get task on all its runners
+         * @description The task on every runner it is on: a name on several runners is one task, each runner holding its own copy. Copies the caller can't read are left out. A trashed task lists only itself.
+         */
+        get: operations["tasks-get-runners"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2289,6 +2309,18 @@ export interface components {
              */
             readonly $schema?: string;
             run: components["schemas"]["RunDTO"];
+        };
+        GetTaskRunnersOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GetTaskRunnersOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description fields whose value is not the same on every listed copy, keyed like the task's JSON fields */
+            differs: string[];
+            /** @description the task's copies: the one asked for first, then the others by runner */
+            tasks: components["schemas"]["TaskWithChildrenDTO"][];
         };
         InstanceDTO: {
             /** @description Email delivery is configured (RUNWISP_SMTP_HOST) */
@@ -7331,8 +7363,8 @@ export interface operations {
                 dir?: "asc" | "desc";
                 /** @description only runs assigned to this runner */
                 runnerId?: string;
-                /** @description only runs of this task */
-                taskId?: string;
+                /** @description only runs of these tasks; repeat it for one task's copies on several runners */
+                taskId?: string[];
                 /** @description show only soft-deleted (trashed) runs instead of live ones */
                 deleted?: boolean;
             };
@@ -7957,6 +7989,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskLogSearchOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "tasks-get-runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetTaskRunnersOutputBody"];
                 };
             };
             /** @description Error */

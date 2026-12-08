@@ -484,6 +484,95 @@ func (q *Queries) ListTaskRefsByIDs(ctx context.Context, arg ListTaskRefsByIDsPa
 	return items, nil
 }
 
+const listTasksByName = `-- name: ListTasksByName :many
+SELECT tasks.org_id, tasks.id, tasks.runner_id, tasks.name, tasks.distribution, tasks.concurrency_limit, tasks.concurrency_behavior, tasks.max_queue_size, tasks.restart_policy, tasks.retry_delay, tasks.retry_backoff, tasks.max_retries, tasks.timeout, tasks.priority, tasks.script, tasks.sync, tasks.enabled, tasks.input_definition, tasks.input_values, tasks.updated_at, tasks.retention_runs, tasks.retention_interval, tasks.resolved_script, tasks.task_group, tasks.description, tasks.env, tasks.graceful_stop, tasks.log_max_size, tasks.log_on_full, tasks.catch_up, tasks.max_catch_up_runs, tasks.kind, tasks.instances, tasks.autostart, tasks.restart_delay, tasks.restart_backoff, tasks.backoff_reset_after, tasks.jitter, tasks.desired_state, tasks.overridden_fields, tasks.failures, tasks.log_storage, tasks.execution_counter, tasks.deleted_at, tasks.toml_snapshot, tasks.compose_service, tasks.manual_trigger, task_display_name(org_id, runner_id, id, name, compose_service)::text AS display_name
+FROM tasks WHERE org_id = $1 AND name = $2 AND deleted_at IS NULL ORDER BY runner_id
+`
+
+type ListTasksByNameParams struct {
+	OrgID string
+	Name  string
+}
+
+type ListTasksByNameRow struct {
+	Task        Task
+	DisplayName string
+}
+
+// The live copies of one task on every runner, by runner (served by
+// idx_tasks_list_name).
+func (q *Queries) ListTasksByName(ctx context.Context, arg ListTasksByNameParams) ([]ListTasksByNameRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTasksByName, arg.OrgID, arg.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTasksByNameRow
+	for rows.Next() {
+		var i ListTasksByNameRow
+		if err := rows.Scan(
+			&i.Task.OrgID,
+			&i.Task.ID,
+			&i.Task.RunnerID,
+			&i.Task.Name,
+			&i.Task.Distribution,
+			&i.Task.ConcurrencyLimit,
+			&i.Task.ConcurrencyBehavior,
+			&i.Task.MaxQueueSize,
+			&i.Task.RestartPolicy,
+			&i.Task.RetryDelay,
+			&i.Task.RetryBackoff,
+			&i.Task.MaxRetries,
+			&i.Task.Timeout,
+			&i.Task.Priority,
+			&i.Task.Script,
+			&i.Task.Sync,
+			&i.Task.Enabled,
+			&i.Task.InputDefinition,
+			&i.Task.InputValues,
+			&i.Task.UpdatedAt,
+			&i.Task.RetentionRuns,
+			&i.Task.RetentionInterval,
+			&i.Task.ResolvedScript,
+			&i.Task.TaskGroup,
+			&i.Task.Description,
+			&i.Task.Env,
+			&i.Task.GracefulStop,
+			&i.Task.LogMaxSize,
+			&i.Task.LogOnFull,
+			&i.Task.CatchUp,
+			&i.Task.MaxCatchUpRuns,
+			&i.Task.Kind,
+			&i.Task.Instances,
+			&i.Task.Autostart,
+			&i.Task.RestartDelay,
+			&i.Task.RestartBackoff,
+			&i.Task.BackoffResetAfter,
+			&i.Task.Jitter,
+			&i.Task.DesiredState,
+			&i.Task.OverriddenFields,
+			&i.Task.Failures,
+			&i.Task.LogStorage,
+			&i.Task.ExecutionCounter,
+			&i.Task.DeletedAt,
+			&i.Task.TomlSnapshot,
+			&i.Task.ComposeService,
+			&i.Task.ManualTrigger,
+			&i.DisplayName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTasksByRunnerID = `-- name: ListTasksByRunnerID :many
 SELECT org_id, id, runner_id, name, distribution, concurrency_limit, concurrency_behavior, max_queue_size, restart_policy, retry_delay, retry_backoff, max_retries, timeout, priority, script, sync, enabled, input_definition, input_values, updated_at, retention_runs, retention_interval, resolved_script, task_group, description, env, graceful_stop, log_max_size, log_on_full, catch_up, max_catch_up_runs, kind, instances, autostart, restart_delay, restart_backoff, backoff_reset_after, jitter, desired_state, overridden_fields, failures, log_storage, execution_counter, deleted_at, toml_snapshot, compose_service, manual_trigger FROM tasks WHERE org_id = $1 AND runner_id = $2 ORDER BY updated_at DESC, id ASC
 `

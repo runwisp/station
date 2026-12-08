@@ -47,6 +47,7 @@ func Register(api huma.API, deps Deps) {
 	registerList(api, deps)
 	registerCreate(api, deps)
 	registerGet(api, deps)
+	registerGetRunners(api, deps)
 	registerUpdate(api, deps)
 	registerDelete(api, deps)
 	registerListRuns(api, deps)

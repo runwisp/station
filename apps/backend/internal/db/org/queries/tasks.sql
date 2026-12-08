@@ -29,6 +29,12 @@ SELECT id, runner_id, task_display_name(org_id, runner_id, id, name, compose_ser
 WHERE org_id = sqlc.arg(org_id)::text
   AND id IN (SELECT jsonb_array_elements_text(sqlc.arg(ids_json)::text::jsonb));
 
+-- name: ListTasksByName :many
+-- The live copies of one task on every runner, by runner (served by
+-- idx_tasks_list_name).
+SELECT sqlc.embed(tasks), task_display_name(org_id, runner_id, id, name, compose_service)::text AS display_name
+FROM tasks WHERE org_id = $1 AND name = $2 AND deleted_at IS NULL ORDER BY runner_id;
+
 -- name: ListTasksByRunnerID :many
 SELECT * FROM tasks WHERE org_id = $1 AND runner_id = $2 ORDER BY updated_at DESC, id ASC;
 

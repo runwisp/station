@@ -1023,6 +1023,30 @@ components:
       required:
         - run
       type: object
+    GetTaskRunnersOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GetTaskRunnersOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        differs:
+          description: fields whose value is not the same on every listed copy, keyed like the task's JSON fields
+          items:
+            type: string
+          type: array
+        tasks:
+          description: "the task's copies: the one asked for first, then the others by runner"
+          items:
+            $ref: "#/components/schemas/TaskWithChildrenDTO"
+          type: array
+      required:
+        - tasks
+        - differs
+      type: object
     InstanceDTO:
       additionalProperties: false
       properties:
@@ -7508,7 +7532,7 @@ paths:
         - runners
   /api/v1/orgs/{orgId}/runs:
     get:
-      description: Returns the org's runs across all runners and tasks, newest first by default, one page at a time, with the same filters and sorts as the runner- and task-scoped lists plus optional runnerId/taskId narrowing. Powers the Runs page and the dashboard overview without fanning out one request per runner.
+      description: Returns the org's runs across all runners and tasks, newest first by default, one page at a time, with the same filters and sorts as the runner- and task-scoped lists plus optional runnerId/taskId narrowing (taskId repeats, for one task's copies on several runners). Powers the Runs page and the dashboard overview without fanning out one request per runner.
       operationId: runs-list
       parameters:
         - in: path
@@ -7597,13 +7621,16 @@ paths:
           schema:
             description: only runs assigned to this runner
             type: string
-        - description: only runs of this task
-          explode: false
+        - description: only runs of these tasks; repeat it for one task's copies on several runners
+          explode: true
           in: query
           name: taskId
           schema:
-            description: only runs of this task
-            type: string
+            description: only runs of these tasks; repeat it for one task's copies on several runners
+            items:
+              type: string
+            maxItems: 200
+            type: array
         - description: show only soft-deleted (trashed) runs instead of live ones
           explode: false
           in: query
@@ -8296,6 +8323,37 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Full-text search a task's recent run logs
+      tags:
+        - tasks
+  /api/v1/orgs/{orgId}/tasks/{taskId}/runners:
+    get:
+      description: "The task on every runner it is on: a name on several runners is one task, each runner holding its own copy. Copies the caller can't read are left out. A trashed task lists only itself."
+      operationId: tasks-get-runners
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetTaskRunnersOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get task on all its runners
       tags:
         - tasks
   /api/v1/orgs/{orgId}/tasks/{taskId}/runs:

@@ -218,6 +218,19 @@ func (r *fakeRepo) CountTasks(_ context.Context) (int64, error) {
 	return int64(len(r.s.tasks)), nil
 }
 
+func (r *fakeRepo) ListTasksByName(_ context.Context, name string) ([]domain.Task, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	out := make([]domain.Task, 0)
+	for _, t := range r.s.tasks {
+		if t.Name == name && !t.Trashed() {
+			out = append(out, t)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].RunnerID < out[j].RunnerID })
+	return out, nil
+}
+
 func (r *fakeRepo) ListTasksByRunnerID(_ context.Context, runnerID string) ([]domain.Task, error) {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()

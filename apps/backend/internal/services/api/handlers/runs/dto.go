@@ -256,9 +256,9 @@ func ToRunDTO(e domain.Execution, runnerOnline *bool) RunDTO {
 type ListRunsInput struct {
 	OrgID string `path:"orgId"`
 	RunListParams
-	RunnerID string `query:"runnerId" doc:"only runs assigned to this runner"`
-	TaskID   string `query:"taskId"   doc:"only runs of this task"`
-	Deleted  bool   `query:"deleted" doc:"show only soft-deleted (trashed) runs instead of live ones"`
+	RunnerID string   `query:"runnerId" doc:"only runs assigned to this runner"`
+	TaskIDs  []string `query:"taskId,explode" maxItems:"200" doc:"only runs of these tasks; repeat it for one task's copies on several runners"`
+	Deleted  bool     `query:"deleted" doc:"show only soft-deleted (trashed) runs instead of live ones"`
 }
 
 // ListRunsOutput is one page of the org's runs.
