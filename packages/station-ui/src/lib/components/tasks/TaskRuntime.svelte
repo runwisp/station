@@ -16,6 +16,7 @@
     import TaskReliability from "./TaskReliability.svelte";
     import { ageUnits, byteUnits, HOUR, KiB } from "./runtime-units.js";
     import KeyValueCollection, { type KeyValue } from "./script-editor/KeyValueCollection.svelte";
+    import { fromEnvRows, toEnvRows } from "./env-rows.js";
 
     let {
         concurrencyLimit = $bindable(),
@@ -73,16 +74,10 @@
     // only when `env` changes to something the editor didn't write itself (a
     // reset to the runwisp.toml value), so a parent update never clobbers an
     // in-progress edit.
-    const toEnvRows = (m: Record<string, string> | undefined): KeyValue[] =>
-        Object.entries(m ?? {}).map(([key, value]) => ({ key, value: String(value) }));
     let envRows = $state<KeyValue[]>(toEnvRows(env));
     let envWritten = JSON.stringify(env ?? {});
     $effect(() => {
-        const next: Record<string, string> = {};
-        for (const row of envRows) {
-            const key = row.key.trim();
-            if (key) next[key] = row.value;
-        }
+        const next = fromEnvRows(envRows);
         envWritten = JSON.stringify(next);
         env = Object.keys(next).length ? next : undefined;
     });
