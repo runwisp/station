@@ -2,12 +2,9 @@
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import { onMount, untrack, type Snippet } from "svelte";
     import { alreadyReported, isLongRunningTask } from "@runwisp/station-common";
-    import { Card, PageContainer, AlertDialog, TickingNow } from "@runwisp/ui";
-    import PageTabs from "../PageTabs.svelte";
-    import RunHistory from "./RunHistory.svelte";
-    import TaskLiveLog from "./TaskLiveLog.svelte";
-    import TaskEditTab from "./TaskEditTab.svelte";
-    import ServiceStatusPanel from "./ServiceStatusPanel.svelte";
+    import { PageContainer, AlertDialog, TickingNow } from "@runwisp/ui";
+
+    import TaskDetailTabs from "./TaskDetailTabs.svelte";
     import TaskDetailHeader from "./TaskDetailHeader.svelte";
     import RunParamsDialog from "./RunParamsDialog.svelte";
     import { taskParams } from "./params.js";
@@ -16,15 +13,6 @@
     import OverriddenFieldsBanner from "./OverriddenFieldsBanner.svelte";
     import { setTaskOverrides } from "./overrides.js";
 
-    import {
-        Bell,
-        CalendarClock,
-        History,
-        FileCode,
-        SlidersHorizontal,
-        RotateCcwClock,
-        Radio,
-    } from "@lucide/svelte";
     import type {
         Task,
         TaskRunner,
@@ -396,103 +384,51 @@
         <OverriddenFieldsBanner fields={task.overriddenFields} onClear={resetOverrides} />
     {/if}
 
-    <PageTabs
-        tabs={[
-            ...(isLongRunning && !isService ? [{ id: "live", label: "Live", icon: Radio }] : []),
-            { id: "history", label: "Runs", icon: RotateCcwClock },
-            {
-                id: "definition",
-                label: "Definition",
-                icon: FileCode,
-                dirty: pageState.getSectionDirty("definition"),
-            },
-            ...(isServiceForm
-                ? []
-                : [
-                      {
-                          id: "scheduling",
-                          label: "Scheduling",
-                          icon: CalendarClock,
-                          dirty: pageState.getSectionDirty("scheduling") || isSchedulesDirty,
-                      },
-                  ]),
-            {
-                id: "runtime",
-                label: "Settings",
-                icon: SlidersHorizontal,
-                dirty: pageState.getSectionDirty("runtime"),
-            },
-            ...(notifications ? [{ id: "notifications", label: "Notifications", icon: Bell }] : []),
-            ...(changes ? [{ id: "changes", label: "Changes", icon: History }] : []),
-        ]}
+    <TaskDetailTabs
         bind:activeTab={activeEditTab}
-        onChange={onTabChange}
-        class="w-full"
-    >
-        {#snippet children(tabId)}
-            <div>
-                {#if tabId === "live"}
-                    <TaskLiveLog
-                        bind:this={liveLog}
-                        run={liveRun}
-                        fetchLogs={liveFetchLogs}
-                        {onRunClick}
-                    />
-                {:else if tabId === "history"}
-                    {#if isService}
-                        <div class="mb-5">
-                            <ServiceStatusPanel
-                                status={serviceStatus}
-                                available={serviceStatusAvailable}
-                                {runnerOffline}
-                                busy={!!serviceInFlight}
-                                {runHref}
-                            />
-                        </div>
-                    {/if}
-                    <Card padding="none">
-                        <RunHistory
-                            runs={runs ?? []}
-                            pages={runPages}
-                            loading={runsLoading}
-                            initialQuery={runsInitialQuery}
-                            onQueryChange={onRunsQueryChange}
-                            onRowClick={onRunClick}
-                            onBulk={onRunsBulk}
-                            bulkOps={runsBulkOps}
-                            service={isService}
-                            emptyHint={isService
-                                ? "Each start of an instance shows up here as a run."
-                                : nextRunText && !runnerOffline
-                                  ? `The next run is ${nextRunText} (${nextRunClock}), or press Run now above.`
-                                  : "Press Run now above to start one."}
-                        />
-                    </Card>
-                {:else if tabId === "notifications"}
-                    {@render notifications?.()}
-                {:else if tabId === "changes"}
-                    {@render changes?.()}
-                {:else if !pageState.loaded}
-                    <!-- The form fills in from an effect after the first render;
-                         the editors below bind to its fields, so wait for it
-                         (matters when ?tab= opens straight onto one). -->
-                {:else}
-                    <TaskEditTab
-                        {tabId}
-                        bind:form={pageState.form}
-                        bind:schedules
-                        {task}
-                        {runners}
-                        {readonly}
-                        {triggers}
-                        {triggerTargets}
-                        {onSearchTriggerTargets}
-                        onTriggersChange={trashed ? undefined : onTriggersChange}
-                    />
-                {/if}
-            </div>
-        {/snippet}
-    </PageTabs>
+        {onTabChange}
+        bind:liveLog
+        showLive={isLongRunning && !isService}
+        {isService}
+        {isServiceForm}
+        dirty={{
+            definition: pageState.getSectionDirty("definition"),
+            scheduling: pageState.getSectionDirty("scheduling") || isSchedulesDirty,
+            runtime: pageState.getSectionDirty("runtime"),
+        }}
+        {notifications}
+        {changes}
+        {liveRun}
+        {liveFetchLogs}
+        {onRunClick}
+        {serviceStatus}
+        {serviceStatusAvailable}
+        {runnerOffline}
+        serviceBusy={!!serviceInFlight}
+        {runHref}
+        runs={runs ?? []}
+        {runPages}
+        {runsLoading}
+        {runsInitialQuery}
+        {onRunsQueryChange}
+        {onRunsBulk}
+        {runsBulkOps}
+        runsEmptyHint={isService
+            ? "Each start of an instance shows up here as a run."
+            : nextRunText && !runnerOffline
+              ? `The next run is ${nextRunText} (${nextRunClock}), or press Run now above.`
+              : "Press Run now above to start one."}
+        loaded={pageState.loaded}
+        bind:form={pageState.form}
+        bind:schedules
+        {task}
+        {runners}
+        {readonly}
+        {triggers}
+        {triggerTargets}
+        {onSearchTriggerTargets}
+        onTriggersChange={trashed ? undefined : onTriggersChange}
+    />
 </PageContainer>
 
 <AlertDialog
