@@ -332,7 +332,7 @@
                  header can't (its z-index wrapper would trap it). -->
             <div
                 aria-hidden="true"
-                class="relative col-start-1 row-start-1 hidden h-[52px] self-start rounded-[3px] bg-surface-raised md:lift md:mt-2 md:mr-2 md:ml-8 md:block"
+                class="md:lift relative col-start-1 row-start-1 hidden h-[52px] self-start rounded-[3px] bg-surface-raised md:mt-2 md:mr-2 md:ml-8 md:block"
             ></div>
             <div
                 bind:clientHeight={chromeHeight}
