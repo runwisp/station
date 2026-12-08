@@ -33,6 +33,13 @@ test.describe("Roles", () => {
         // The role-detail page mounts permissions selector + editor.
         // A regression here usually surfaces as an uncaught error.
         await page.waitForTimeout(500);
+
+        // Leaving hands the page the list's data before it unmounts; a
+        // null role there used to land on the error page.
+        await page.getByLabel("Breadcrumb").getByRole("link", { name: "Roles" }).click();
+        await page.waitForURL("/roles");
+        await expect(page.getByText("Developer", { exact: true }).first()).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Something went wrong" })).toHaveCount(0);
         expect(
             pageErrors,
             `Unexpected page errors:\n${pageErrors.map((e) => e.message).join("\n")}`,

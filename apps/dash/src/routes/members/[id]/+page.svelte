@@ -15,7 +15,14 @@
     let memberId = $derived(page.params.id);
 
     // The load brings the member; a save or Retry reloads it here.
-    let member = $derived(data.detail?.member ?? null);
+    // Leaving for /members, this page gets that page's data (no detail, no
+    // error) one update before it unmounts; keep the last member then, or the
+    // detail page reads a null member and the app shows its error page.
+    let shown: NonNullable<PageData["detail"]>["member"] | null = null;
+    let member = $derived.by(() => {
+        if (data.detail || data.loadError) shown = data.detail?.member ?? null;
+        return shown;
+    });
     $effect(() => {
         pageTitle.detail = member?.name ?? "";
     });

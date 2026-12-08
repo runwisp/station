@@ -16,7 +16,14 @@
     const roleId = $derived(page.params.id);
 
     // The load brings the role; a save or Retry reloads it here.
-    let role = $derived(data.detail?.role ?? null);
+    // Leaving for /roles, this page gets that page's data (no detail, no
+    // error) one update before it unmounts; keep the last role then, or the
+    // editor reads a null role and the app shows its error page.
+    let shown: NonNullable<PageData["detail"]>["role"] | null = null;
+    let role = $derived.by(() => {
+        if (data.detail || data.loadError) shown = data.detail?.role ?? null;
+        return shown;
+    });
     $effect(() => {
         pageTitle.detail = role?.name ?? "";
     });
