@@ -88,7 +88,7 @@ func TestSummarizeExecutions_FillsHours(t *testing.T) {
 		{Start: time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC), Failed: 4},
 	}}
 	svc := New(Deps{Repo: fakeRepoFor{repo: repo}, Clock: timex.NewFakeAt(now)})
-	s, err := svc.SummarizeExecutions(context.Background(), "org1")
+	s, err := svc.SummarizeExecutions(context.Background(), "org1", domain.ExecutionSummaryFilter{Window: 24 * time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -364,29 +364,40 @@ type RunTask struct {
 	StartedAt   *time.Time
 }
 
-// ExecutionSummaryWindow is how far back the summary's outcome counts reach.
-// Bounding them keeps the dashboard read independent of kept history.
-const ExecutionSummaryWindow = 24 * time.Hour
+// ExecutionSummaryFilter narrows the run-health rollup to one task, one
+// runner and the caller's scope (each optional), its outcome counts to runs
+// enqueued within Window. Bounding the window keeps the read independent of
+// kept history. NoServices leaves service runs out: they last for days and
+// end on a stop, which says little about how the runner is doing.
+type ExecutionSummaryFilter struct {
+	TaskID     string
+	RunnerID   string
+	Scope      *TaskScope
+	NoServices bool
+	Window     time.Duration
+}
 
-// ExecutionSummary is an org-wide run-health rollup over non-deleted executions.
-// Total, Succeeded ('ok'), Failed ('err'/'timeout'/'crashed'), LastFailureAt
-// and AvgSuccessDurationMs cover only executions enqueued within
-// ExecutionSummaryWindow. Active (dispatched/running/stopping) and Pending
-// count every such row regardless of age: a week-old queued run is still
-// queued. Total also includes the neither-success-nor-failure terminal states
-// ('stopped'/'skip'), so the buckets need not sum to Total.
+// ExecutionSummary is a run-health rollup over non-deleted executions.
+// Total, Succeeded ('ok'), Failed ('err'/'timeout'/'crashed'), the last
+// times and the durations cover only executions enqueued within the filter's
+// window. Active (dispatched/running/stopping) and Pending count every such
+// row regardless of age: a week-old queued run is still queued. Total also
+// includes the neither-success-nor-failure terminal states ('stopped'/'skip'),
+// so the buckets need not sum to Total.
 type ExecutionSummary struct {
 	Total     int64
 	Succeeded int64
 	Failed    int64
 	Active    int64
 	Pending   int64
-	// LastFailureAt is the finished_at of the most recent failed run, or nil
-	// when there have been no failures.
+	// LastFailureAt and LastSuccessAt are the finished_at of the most recent
+	// failed and successful run, or nil when there are none.
 	LastFailureAt *time.Time
-	// AvgSuccessDurationMs is the mean wall-clock duration of successful runs,
-	// or nil when there are none.
-	AvgSuccessDurationMs *int64
+	LastSuccessAt *time.Time
+	// AvgSuccessDurationMs and MedianSuccessDurationMs are the mean and the
+	// median wall-clock duration of successful runs, or nil when there are none.
+	AvgSuccessDurationMs    *int64
+	MedianSuccessDurationMs *int64
 	// Hours is ExecutionSummaryHours consecutive UTC hours, oldest first, the
 	// last one the current (partial) hour. Empty hours carry zero counts.
 	Hours []ExecutionHour

@@ -1452,8 +1452,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get an org-wide run-health rollup
-         * @description Counts runs by outcome bucket (succeeded/failed/active/pending) with the success rate, most-recent failure time, and mean successful-run duration. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget.
+         * Get a run-health rollup
+         * @description Counts the org's runs (or one task's or runner's) by outcome bucket (succeeded/failed/active/pending) with the success rate, the most recent failure and success, the mean and median successful-run duration, and a 24-hour breakdown. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget and the task and runner health lines.
          */
         get: operations["runs-summary"];
         put?: never;
@@ -3370,6 +3370,10 @@ export interface components {
             hours: components["schemas"]["RunHourDTO"][];
             /** Format: date-time */
             lastFailureAt?: string;
+            /** Format: date-time */
+            lastSuccessAt?: string;
+            /** Format: int64 */
+            medianSuccessDurationMs?: number;
             /** Format: int64 */
             pending: number;
             /** Format: int64 */
@@ -3380,7 +3384,7 @@ export interface components {
             total: number;
             /**
              * Format: int64
-             * @description total, succeeded, failed, successRate, lastFailureAt and avgSuccessDurationMs cover runs enqueued in the last windowHours; active and pending are all-time
+             * @description total, succeeded, failed, successRate, the last times and the durations cover runs enqueued in the last windowHours; active and pending are all-time
              */
             windowHours: number;
         };
@@ -7466,7 +7470,16 @@ export interface operations {
     };
     "runs-summary": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description only this task's runs */
+                taskId?: string;
+                /** @description only this runner's runs */
+                runnerId?: string;
+                /** @description leave out service runs */
+                excludeServices?: boolean;
+                /** @description how far back the outcome counts reach: a day or a week */
+                windowHours?: 24 | 168;
+            };
             header?: never;
             path: {
                 orgId: string;

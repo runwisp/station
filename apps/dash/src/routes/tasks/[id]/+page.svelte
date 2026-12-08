@@ -14,6 +14,7 @@
     import { ApiError, errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { getTaskRunner } from "#lib/api/runners.js";
     import { fetchTaskDetail, toTriggers } from "#lib/task-detail.js";
+    import { fetchRunHealth } from "#lib/api/run-health.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { ErrorState, LinkButton } from "@runwisp/ui";
     import {
@@ -35,6 +36,7 @@
         type TaskTrigger,
         type RunQuery,
         type RunBulkOp,
+        type RunHealth,
         type ServiceStatus,
         type ServiceControlAction,
     } from "@runwisp/station-ui";
@@ -84,6 +86,22 @@
     let serviceStatus = $state<ServiceStatus | null>(null);
     let serviceStatusAvailable = $state(false);
     const isService = $derived(task?.kind === "service");
+
+    // The line under the header: how this task's runs went lately.
+    let health = $state<RunHealth | null>(null);
+    async function loadHealth() {
+        if (!user?.activeOrgId || !taskId || isService) return;
+        const id = taskId;
+        const h = await fetchRunHealth(user.activeOrgId, { taskId: id });
+        if (taskId === id) health = h;
+    }
+    $effect(() => {
+        void taskId;
+        untrack(() => {
+            health = null;
+            void loadHealth();
+        });
+    });
 
     // Seeded from the URL by the load, so a shared/reloaded link restores
     // the exact view.
@@ -264,7 +282,7 @@
     // runner and last-run state current while the page is open.
     $effect(() => {
         if (!user?.activeOrgId || !taskId) return;
-        return liveRefresh(() => Promise.all([loadRuns(true), refreshLive()]));
+        return liveRefresh(() => Promise.all([loadRuns(true), refreshLive(), loadHealth()]));
     });
 
     async function handleServiceControl(action: ServiceControlAction): Promise<boolean> {
@@ -440,6 +458,7 @@
         onSearchTriggerTargets={searchTriggerTargets}
         onTriggersChange={canEdit ? handleTriggersChange : undefined}
         notifications={canReadNotifications ? notificationsTab : undefined}
+        {health}
     />
     {#snippet notificationsTab()}
         <EntityNotifications

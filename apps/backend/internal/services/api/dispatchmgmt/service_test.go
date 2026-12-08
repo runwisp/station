@@ -58,10 +58,10 @@ func (f *fakeRepo) ListExecutions(_ context.Context, fl domain.ExecutionListFilt
 func (f *fakeRepo) CountExecutionsFiltered(_ context.Context, _ domain.ExecutionListFilter, limit int) (int, error) {
 	return min(len(f.recent), limit), nil
 }
-func (f *fakeRepo) SummarizeExecutions(context.Context, time.Time) (domain.ExecutionSummary, error) {
+func (f *fakeRepo) SummarizeExecutions(context.Context, time.Time, domain.ExecutionSummaryFilter) (domain.ExecutionSummary, error) {
 	return domain.ExecutionSummary{}, nil
 }
-func (f *fakeRepo) CountExecutionsByHour(_ context.Context, since time.Time) ([]domain.ExecutionHour, error) {
+func (f *fakeRepo) CountExecutionsByHour(_ context.Context, since time.Time, _ domain.ExecutionSummaryFilter) ([]domain.ExecutionHour, error) {
 	f.since = since
 	return f.hours, nil
 }

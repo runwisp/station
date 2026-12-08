@@ -195,19 +195,19 @@ func (s *Service) ListExecutions(ctx context.Context, orgID string, f domain.Exe
 	return execs, more, total, err
 }
 
-// SummarizeExecutions returns the org-wide run-health rollup that backs the
-// dashboard summary widget (a single aggregate read, no per-row fan-out), its
-// outcome counts covering the last domain.ExecutionSummaryWindow.
-func (s *Service) SummarizeExecutions(ctx context.Context, orgID string) (domain.ExecutionSummary, error) {
+// SummarizeExecutions returns the run-health rollup of the runs f keeps (a
+// single aggregate read, no per-row fan-out), its outcome counts covering the
+// last f.Window and its hours the last domain.ExecutionSummaryHours.
+func (s *Service) SummarizeExecutions(ctx context.Context, orgID string, f domain.ExecutionSummaryFilter) (domain.ExecutionSummary, error) {
 	now := s.clock.Now()
 	first := now.UTC().Truncate(time.Hour).Add(-(domain.ExecutionSummaryHours - 1) * time.Hour)
 	var out domain.ExecutionSummary
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		summary, err := repo.SummarizeExecutions(ctx, now.Add(-domain.ExecutionSummaryWindow))
+		summary, err := repo.SummarizeExecutions(ctx, now.Add(-f.Window), f)
 		if err != nil {
 			return err
 		}
-		counted, err := repo.CountExecutionsByHour(ctx, first)
+		counted, err := repo.CountExecutionsByHour(ctx, first, f)
 		if err != nil {
 			return err
 		}

@@ -10,9 +10,11 @@
     import { Alert, ErrorState, LinkButton } from "@runwisp/ui";
     import { toTaskRun } from "#lib/api/mappers.js";
     import { fetchRunnerDetail, type RunnerDetail } from "#lib/runner-detail.js";
+    import { fetchRunHealth } from "#lib/api/run-health.js";
     import {
         CursorPages,
         RunnerDetailPage,
+        type RunHealth,
         type RunnerTaskCounts,
         tokenExpiryDays,
         tokenExpiryLabel,
@@ -60,6 +62,23 @@
     let activeTokens = $state<RunnerToken[]>([]);
     let activeTasks = $state<RunnerTask[]>([]);
     let taskCounts = $state<RunnerTaskCounts>();
+
+    // The line under the header: how this runner's runs went lately.
+    let health = $state<RunHealth | null>(null);
+    async function loadHealth() {
+        if (!user?.activeOrgId || !runnerId || !canReadTasks) return;
+        const id = runnerId;
+        // Services run for days and end on a stop: they say little about health.
+        const h = await fetchRunHealth(user.activeOrgId, { runnerId: id, excludeServices: true });
+        if (runnerId === id) health = h;
+    }
+    $effect(() => {
+        void runnerId;
+        untrack(() => {
+            health = null;
+            void loadHealth();
+        });
+    });
     const taskPages = new CursorPages();
     // One entry per live daemon, newest first.
     let daemonStats = $state<RunnerSystemStats[]>([]);
@@ -180,7 +199,7 @@
     const hasRunner = $derived(runner != null);
     $effect(() => {
         if (!hasRunner) return;
-        return liveRefresh(() => Promise.all([loadData(true), loadRuns(true)]));
+        return liveRefresh(() => Promise.all([loadData(true), loadRuns(true), loadHealth()]));
     });
 
     // The open tab lives in ?tab= so back from a run, or a reload, returns to it.
@@ -391,6 +410,7 @@
         notifications={can(user?.permissions ?? [], "notifications.read")
             ? notificationsTab
             : undefined}
+        {health}
     />
     {#snippet notificationsTab()}
         <EntityNotifications

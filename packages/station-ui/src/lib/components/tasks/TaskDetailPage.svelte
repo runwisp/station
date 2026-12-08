@@ -50,6 +50,7 @@
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
     import { formatRelativeTime } from "@runwisp/ui";
+    import { runHealthLine, type RunHealth } from "../../utils/run-health.js";
 
     type TaskForm = ReturnType<typeof pickTaskEditFields>;
 
@@ -87,6 +88,7 @@
         initialTab,
         onTabChange,
         notifications,
+        health = null,
     } = $props<{
         task: Task;
         runners: TaskRunner[];
@@ -144,6 +146,8 @@
         onTabChange?: (tabId: string) => void;
         /** The Notifications tab's content; no tab without it. */
         notifications?: Snippet;
+        /** How the task's runs went lately, a line under the header. */
+        health?: RunHealth | null;
     }>();
 
     const isService = $derived(task.kind === "service");
@@ -353,6 +357,7 @@
         {lastRunText}
         {nextRunText}
         {nextRunClock}
+        healthText={isService ? "" : runHealthLine(health, clock.now)}
         dirty={canSave && pageState.hasUnsavedChanges}
         saving={pageState.isSaving}
         onSave={() => void handleSave()}

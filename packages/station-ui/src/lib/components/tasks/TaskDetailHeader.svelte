@@ -3,6 +3,7 @@
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
     import {
+        Activity,
         CalendarClock,
         Clock,
         Copy,
@@ -27,6 +28,7 @@
         lastRunText,
         nextRunText,
         nextRunClock,
+        healthText = "",
         dirty,
         saving,
         onSave,
@@ -48,6 +50,8 @@
         lastRunText: string;
         nextRunText: string;
         nextRunClock: string;
+        /** How the task's runs went lately (runHealthLine); "" hides it. */
+        healthText?: string;
         /** Unsaved edits the viewer may save. */
         dirty: boolean;
         saving: boolean;
@@ -135,6 +139,7 @@
         ...(nextRunText && !isService
             ? [{ label: `Next run: ${nextRunText} (${nextRunClock})`, icon: CalendarClock }]
             : []),
+        ...(healthText ? [{ label: healthText, icon: Activity }] : []),
     ]}
     secondaryAction={isService || !onRunNow
         ? undefined

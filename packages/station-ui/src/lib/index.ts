@@ -101,3 +101,4 @@ export type {
 export { CursorPages, type CursorPage } from "./utils/cursor-pages.svelte.js";
 export { savedPageSize } from "./utils/page-size.js";
 export { default as CursorPager, pagerVisible } from "./components/crud/CursorPager.svelte";
+export { runHealthLine, type RunHealth } from "./utils/run-health.js";

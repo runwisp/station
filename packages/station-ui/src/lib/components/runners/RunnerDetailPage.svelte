@@ -1,7 +1,8 @@
 <script lang="ts">
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import { onMount, untrack, type Snippet } from "svelte";
-    import { Tabs, PageContainer, Card, AlertDialog } from "@runwisp/ui";
+    import { Tabs, PageContainer, Card, AlertDialog, TickingNow } from "@runwisp/ui";
+    import { runHealthLine, type RunHealth } from "../../utils/run-health.js";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
     import type { HeaderMetaItem } from "../EntityDetailHeader.svelte";
     import RunnerOverview from "./RunnerOverview.svelte";
@@ -9,7 +10,17 @@
     import RunHistory from "../tasks/RunHistory.svelte";
     import type { TaskRun, RunQuery } from "../tasks/types.js";
 
-    import { Bell, Zap, Server, Pause, Play, Plus, RotateCw, RotateCcwClock } from "@lucide/svelte";
+    import {
+        Activity,
+        Bell,
+        Zap,
+        Server,
+        Pause,
+        Play,
+        Plus,
+        RotateCw,
+        RotateCcwClock,
+    } from "@lucide/svelte";
     import StatusDotIcon from "./StatusDotIcon.svelte";
     import type {
         Runner,
@@ -57,6 +68,7 @@
         onOpenTask,
         onNewTask,
         stationUrl,
+        health = null,
     } = $props<{
         runner: Runner;
         activeConnections?: RunnerConnection[];
@@ -93,7 +105,13 @@
         /** Opens New task on this runner. */
         onNewTask?: () => void;
         stationUrl?: string;
+        /** How the runner's runs went lately, a line under the header. */
+        health?: RunHealth | null;
     }>();
+
+    // Ticks the health line's "Last success" age.
+    const clock = new TickingNow(1000);
+    $effect(() => clock.start());
 
     const pageState = new DetailPageState<Runner, RunnerForm, "config">({
         entityKey: "runner",
@@ -154,7 +172,11 @@
         };
     });
 
-    const headerMeta = $derived<HeaderMetaItem[]>([statusMeta]);
+    const healthText = $derived(runHealthLine(health, clock.now));
+    const headerMeta = $derived<HeaderMetaItem[]>([
+        statusMeta,
+        ...(healthText ? [{ label: healthText, icon: Activity }] : []),
+    ]);
 
     // Enable/Disable applies immediately and independently of the staged
     // config form, so an unsaved concurrency edit isn't written along with it.

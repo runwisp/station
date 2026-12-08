@@ -267,47 +267,6 @@ func (r *Repo) StreamServiceExecutionLog(ctx context.Context, id, prefix string)
 	return n > 0, nil
 }
 
-// SummarizeExecutions returns the org-wide run-health rollup, its outcome
-// counts limited to executions enqueued at or after since. The query encodes
-// "no failures" as last_failure_at == 0 and reports the total (not mean)
-// success duration; this method maps the sentinel to nil and derives the mean.
-func (r *Repo) SummarizeExecutions(ctx context.Context, since time.Time) (domain.ExecutionSummary, error) {
-	row, err := r.q.SummarizeExecutions(ctx, orgsqlc.SummarizeExecutionsParams{OrgID: r.orgID, SinceID: ulidLowerBound(since)})
-	if err != nil {
-		return domain.ExecutionSummary{}, err
-	}
-	s := domain.ExecutionSummary{
-		Total:     row.Total,
-		Succeeded: row.Succeeded,
-		Failed:    row.Failed,
-		Active:    row.Active,
-		Pending:   row.Pending,
-	}
-	if row.LastFailureAt != 0 {
-		t := epochMSToTime(row.LastFailureAt)
-		s.LastFailureAt = &t
-	}
-	if row.Succeeded > 0 {
-		avg := row.TotalSuccessDurationMs / row.Succeeded
-		s.AvgSuccessDurationMs = &avg
-	}
-	return s, nil
-}
-
-// CountExecutionsByHour returns per-UTC-hour outcome counts of executions
-// enqueued at or after since, oldest first. Hours without runs are absent.
-func (r *Repo) CountExecutionsByHour(ctx context.Context, since time.Time) ([]domain.ExecutionHour, error) {
-	rows, err := r.q.CountExecutionsByHour(ctx, orgsqlc.CountExecutionsByHourParams{OrgID: r.orgID, SinceID: ulidLowerBound(since)})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]domain.ExecutionHour, len(rows))
-	for i, row := range rows {
-		out[i] = domain.ExecutionHour{Start: epochMSToTime(row.HourStart), Succeeded: row.Succeeded, Failed: row.Failed, Other: row.Other}
-	}
-	return out, nil
-}
-
 func toDomainExecution(row orgsqlc.Execution) (domain.Execution, error) {
 	inputValues, err := jsonStringToMap(row.InputValues)
 	if err != nil {
