@@ -6,6 +6,14 @@
 @source "../../../../node_modules/@runwisp/ui/src";
 @import "@runwisp/ui/src/lib/theme.css";
 
+/* The sign-in and setup screens: the page tone with a soft teal glow behind
+   the glass card, like the daemon's login, so the card doesn't float on a void. */
+@utility auth-page {
+    background:
+        radial-gradient(55rem 55rem at 50% 26%, var(--rw-primary-soft), transparent 60%),
+        var(--rw-surface-sunken);
+}
+
 /* @runwisp/ui names the bare status color only for info; Station's status
    dots and text use bg-success, text-danger, ... too. Without these the
    classes generate nothing and the dots render transparent. */

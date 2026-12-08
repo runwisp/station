@@ -43,39 +43,56 @@ func TestMatchRoute(t *testing.T) {
 	t.Run("disabled never matches", func(t *testing.T) {
 		r := base
 		r.Enabled = false
-		if matchRoute(r, failKind, domain.SevError, "web") {
+		if matchRoute(r, failKind, domain.SevError, "web", "r1") {
 			t.Fatal("disabled route matched")
 		}
 	})
 	t.Run("kind filter", func(t *testing.T) {
 		r := base
 		r.Kinds = []string{string(domain.KindRunSucceeded)}
-		if matchRoute(r, failKind, domain.SevError, "web") {
+		if matchRoute(r, failKind, domain.SevError, "web", "r1") {
 			t.Fatal("kind mismatch matched")
 		}
 		r.Kinds = []string{string(failKind)}
-		if !matchRoute(r, failKind, domain.SevError, "web") {
+		if !matchRoute(r, failKind, domain.SevError, "web", "r1") {
 			t.Fatal("kind match did not match")
 		}
 	})
 	t.Run("min severity", func(t *testing.T) {
 		r := base
 		r.MinSeverity = string(domain.SevError)
-		if matchRoute(r, domain.KindRunTimeout, domain.SevWarn, "web") {
+		if matchRoute(r, domain.KindRunTimeout, domain.SevWarn, "web", "r1") {
 			t.Fatal("below min severity matched")
 		}
-		if !matchRoute(r, failKind, domain.SevError, "web") {
+		if !matchRoute(r, failKind, domain.SevError, "web", "r1") {
 			t.Fatal("at min severity did not match")
 		}
 	})
 	t.Run("task glob", func(t *testing.T) {
 		r := base
 		r.TaskGlob = "web-*"
-		if matchRoute(r, failKind, domain.SevError, "db-backup") {
+		if matchRoute(r, failKind, domain.SevError, "db-backup", "r1") {
 			t.Fatal("glob mismatch matched")
 		}
-		if !matchRoute(r, failKind, domain.SevError, "web-api") {
+		if !matchRoute(r, failKind, domain.SevError, "web-api", "r1") {
 			t.Fatal("glob match did not match")
+		}
+		r.TaskGlob = "db-*, web-*"
+		if !matchRoute(r, failKind, domain.SevError, "web-api", "r1") {
+			t.Fatal("second of two globs did not match")
+		}
+		if matchRoute(r, failKind, domain.SevError, "cron", "r1") {
+			t.Fatal("neither glob should match")
+		}
+	})
+	t.Run("runner", func(t *testing.T) {
+		r := base
+		r.RunnerIDs = []string{"r0", "r1"}
+		if matchRoute(r, failKind, domain.SevError, "web", "r2") {
+			t.Fatal("another runner's event matched")
+		}
+		if !matchRoute(r, domain.KindRunnerOffline, domain.SevError, "", "r1") {
+			t.Fatal("the runner's own event did not match")
 		}
 	})
 }
@@ -86,7 +103,7 @@ func TestMatchingNotifierIDsDedupesOrdered(t *testing.T) {
 		{Enabled: false, NotifierIDs: []string{"c"}},     // disabled: skipped
 		{Enabled: true, NotifierIDs: []string{"b", "d"}}, // b is a dup
 	}
-	got := matchingNotifierIDs(routes, domain.KindRunFailed, domain.SevError, "x")
+	got := matchingNotifierIDs(routes, domain.KindRunFailed, domain.SevError, "x", "r1")
 	want := []string{"a", "b", "d"}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)
@@ -188,6 +205,26 @@ func TestHandleInAppInsertAndInboxEvent(t *testing.T) {
 	ev, ok := pub.published[0].payload.(msg.NotificationInboxEvent)
 	if !ok || ev.Count != 1 || ev.RunnerID != "box-1" {
 		t.Fatalf("inbox event = %+v (ok=%v)", pub.published[0].payload, ok)
+	}
+}
+
+// A muted task or runner raises nothing, the inbox included.
+func TestHandleSkipsMutedTaskAndRunner(t *testing.T) {
+	for _, id := range []string{"task1", "box-1"} {
+		repo := &fakeRepo{
+			routes:    []domain.NotificationRoute{{Enabled: true, NotifierIDs: []string{"inapp1"}}},
+			notifiers: []domain.Notifier{{ID: "inapp1", Type: domain.NotifierInApp, Enabled: true}},
+			muted:     map[string]bool{id: true},
+		}
+		c, _, _ := newTestConsumer(t, repo)
+		in := raised("err")
+		in.TaskID, in.RunnerID = "task1", "box-1"
+		if err := c.handle(context.Background(), in, false, false); err != nil {
+			t.Fatalf("%s: handle: %v", id, err)
+		}
+		if len(repo.inbox) != 0 {
+			t.Fatalf("%s muted: inbox rows = %d, want 0", id, len(repo.inbox))
+		}
 	}
 }
 

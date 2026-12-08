@@ -2,18 +2,17 @@
      first account can only be created through the setup link the station
      logs at boot, so a form here would just fail. -->
 <script lang="ts">
-    import { fade } from "svelte/transition";
     import { KeyRound } from "@lucide/svelte";
 
-    import { Card, Logo } from "@runwisp/ui";
+    import { Logo } from "@runwisp/ui";
     import Wordmark from "./Wordmark.svelte";
 
     const docsUrl = "/docs/administration#first-account";
 </script>
 
-<div class="bg-surface flex min-h-screen items-center justify-center p-6">
-    <div class="w-full max-w-md" in:fade={{ duration: 300, delay: 150 }}>
-        <Card padding="lg">
+<div class="auth-page flex min-h-screen items-center justify-center p-6">
+    <div class="w-full max-w-md">
+        <div class="frost frost-raised shadow-float rounded-[3px] p-8">
             <div class="space-y-6">
                 <div class="flex flex-col items-center space-y-4 text-center">
                     <div class="flex items-center gap-2">
@@ -50,6 +49,6 @@
                     >
                 </p>
             </div>
-        </Card>
+        </div>
     </div>
 </div>

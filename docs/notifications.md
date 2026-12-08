@@ -2,32 +2,37 @@
 
 Station tells you when something needs attention: a run failed, a runner
 went offline, a service gave up. Each organization decides where those go
-under **Settings → Notification delivery**, in two parts:
+under **Settings → Notifications** (or the gear in the bell's panel), in two
+parts:
 
-1. Channels are destinations: the in-app inbox, Slack, an email list.
-2. Routing rules decide which notifications reach which channels.
+1. Rules decide which notifications reach which channels.
+2. Channels are destinations: the in-app inbox, Slack, an email list.
 
 A new organization starts with the in-app inbox and one rule that sends it
-failed, timed-out and crashed runs, offline runners, expiring runner tokens
-and service problems. Successful runs are left out on purpose.
+every failure: failed, timed-out, crashed and missed runs, runs skipped
+because the queue was full, offline runners, expiring runner tokens and
+service problems, plus the all-clear when a failed task, service or runner
+recovers. Successful runs are left out on purpose.
 
 ## What you can be notified about
 
-| Kind | Severity | When |
-| --- | --- | --- |
-| `run.failed` | error | A run exited with an error. |
-| `run.timeout` | warn | A run hit its timeout and was stopped. |
-| `run.crashed` | error | A run was lost: its daemon died or disconnected mid-run. |
-| `run.missed` | warn | A run never started: its runner stayed offline for about 25 days of retries. |
-| `run.queue_full` | warn | A run was skipped because the task's concurrency limit or queue was full. Once per episode, not once per skipped run. |
-| `run.stopped` | info | Someone stopped a run. |
-| `run.succeeded` | info | A run finished fine. |
-| `run.started` | info | A run started. Only sent to rules that pick it explicitly. |
-| `service.degraded` | warn | Some instances of a service are down. |
-| `service.fatal` | error | The daemon gave up restarting a service. |
-| `runner.offline` | error | A runner's last daemon disconnected and didn't come back within 30 seconds. Once per outage. |
-| `runner.online` | info | An offline runner is back. |
-| `runner.token_expiring` | warn | A runner token that daemons still use expires within 14 days. |
+| Kind                    | Severity | When                                                                                                                  |
+| ----------------------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
+| `run.failed`            | error    | A run exited with an error.                                                                                           |
+| `run.timeout`           | warn     | A run hit its timeout and was stopped.                                                                                |
+| `run.crashed`           | error    | A run was lost: its daemon died or disconnected mid-run.                                                              |
+| `run.missed`            | warn     | A run never started: its runner stayed offline for about 25 days of retries.                                          |
+| `run.queue_full`        | warn     | A run was skipped because the task's concurrency limit or queue was full. Once per episode, not once per skipped run. |
+| `run.stopped`           | info     | Someone stopped a run.                                                                                                |
+| `run.succeeded`         | info     | A run finished fine.                                                                                                  |
+| `run.recovered`         | info     | A run finished fine and the task's previous run had failed, timed out, crashed or been missed.                        |
+| `run.started`           | info     | A run started. Only sent to rules that pick it explicitly.                                                            |
+| `service.degraded`      | warn     | Some instances of a service are down.                                                                                 |
+| `service.fatal`         | error    | The daemon gave up restarting a service.                                                                              |
+| `service.recovered`     | info     | A service that was reported failed or degraded is running again.                                                      |
+| `runner.offline`        | error    | A runner's last daemon disconnected and didn't come back within 30 seconds. Once per outage.                          |
+| `runner.online`         | info     | A runner reported offline is back.                                                                                    |
+| `runner.token_expiring` | warn     | A runner token that daemons still use expires within 14 days.                                                         |
 
 When a channel keeps failing, Station also puts a "Notification delivery
 failed" entry in the inbox, so a broken Slack webhook doesn't fail silently.
@@ -39,7 +44,7 @@ Telegram, ntfy (`https://ntfy.sh` unless you set your own server), Gotify,
 Pushover, webhooks and email. Email goes through SMTP, or through sendmail
 when the station sets `RUNWISP_NOTIFY_SENDMAIL_PATH`.
 
-**Send test** sends a test message right away, past every routing rule.
+**Send test** sends a test message right away, past every rule.
 
 Secrets (tokens, webhook URLs, passwords) are stored encrypted and never
 shown again. Changing a channel's destination asks for its secrets again, so
@@ -76,14 +81,29 @@ mails the verified addresses of the organization's members, plus domains the
 operator allows in `RUNWISP_NOTIFY_MAIL_DOMAINS`. A channel with its own SMTP
 server can mail anyone.
 
-## Routing rules
+## Rules
 
-A rule sends matching notifications to one or more channels. It matches on
-kind, minimum severity and a glob on the task name (`backup-*`, `*-nightly`,
-`db-?`). A rule with no kinds picked matches every kind except `run.started`.
+A rule sends matching notifications to one or more channels. It's about
+**Failures** (the same events as the default rule, all-clears included),
+**Everything** (every
+kind except `run.started`), or **Specific events** you pick, optionally with a
+minimum severity. It can be narrowed to some runners, and to tasks by name
+or glob, comma-separated (`backup-*, *-nightly, db-?`); runner events ignore
+the task part.
+
+To hear about everything that goes wrong on one machine, add a rule about
+Failures with that runner picked. The switch on a rule's row pauses it.
 
 A notification that matches several rules reaches each channel once.
 Disabled rules and channels are skipped.
+
+## Per task and per runner
+
+Every task and runner page has a **Notifications** tab. It lists the rules
+that send its events, with a button to add one just for it, and the inbox
+entries about it. Its switch turns notifications for that task or runner
+off: while it's off, nothing about it is sent anywhere or added to the inbox.
+Switching a runner off silences its tasks too.
 
 ## Repeats
 
@@ -97,5 +117,7 @@ Delivery to a channel that's down is retried up to 5 times.
 ## The inbox
 
 The bell in the top bar and the **Notifications** page show the
-organization's inbox. Read and unread is per person. Entries expire 90 days
-after they last happened.
+organization's inbox. Read and unread is per person. An all-clear
+(`run.recovered`, `service.recovered`, `runner.online`) marks the failures
+it clears read for everyone; they come back unread if they happen again.
+Entries expire 90 days after they last happened.

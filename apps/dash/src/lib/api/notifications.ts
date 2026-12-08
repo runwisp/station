@@ -259,6 +259,11 @@ export const NOTIFICATION_KINDS: { value: string; label: string; phrase: string 
     { value: "run.failed", label: "Run failed", phrase: "a run fails" },
     { value: "run.timeout", label: "Run timed out", phrase: "a run times out" },
     { value: "run.crashed", label: "Run crashed", phrase: "a run crashes" },
+    {
+        value: "run.recovered",
+        label: "Run recovered (succeeded after a failure)",
+        phrase: "a run recovers",
+    },
     { value: "run.stopped", label: "Run stopped", phrase: "a run is stopped" },
     { value: "run.started", label: "Run started", phrase: "a run starts" },
     {
@@ -273,6 +278,7 @@ export const NOTIFICATION_KINDS: { value: string; label: string; phrase: string 
     },
     { value: "service.fatal", label: "Service failed (fatal)", phrase: "a service fails" },
     { value: "service.degraded", label: "Service degraded", phrase: "a service degrades" },
+    { value: "service.recovered", label: "Service recovered", phrase: "a service recovers" },
     { value: "runner.offline", label: "Runner offline", phrase: "a runner goes offline" },
     { value: "runner.online", label: "Runner back online", phrase: "a runner comes back online" },
     {
@@ -281,6 +287,38 @@ export const NOTIFICATION_KINDS: { value: string; label: string; phrase: string 
         phrase: "a runner's token is about to expire",
     },
 ];
+
+// Everything that went wrong, and the all-clears that follow it: the
+// "Failures" choice, and what a new org's rule sends to its inbox
+// (notifymgmt defaults.go, in the same order).
+export const FAILURE_KINDS = [
+    "run.failed",
+    "run.timeout",
+    "run.crashed",
+    "run.missed",
+    "run.queue_full",
+    "run.recovered",
+    "runner.offline",
+    "runner.online",
+    "runner.token_expiring",
+    "service.fatal",
+    "service.degraded",
+    "service.recovered",
+];
+
+// The all-clears: one arriving marks its task's or runner's failures read.
+export const RECOVERY_KINDS = ["run.recovered", "service.recovered", "runner.online"];
+
+/** Whether kinds is exactly the Failures set, in any order. */
+export function isFailureKinds(kinds: string[]): boolean {
+    return kinds.length === FAILURE_KINDS.length && FAILURE_KINDS.every((k) => kinds.includes(k));
+}
+
+/** A channel's name, with its type when the name doesn't already say it. */
+export function channelName(n: NotifierDTO): string {
+    const type = channelLabel(n.type);
+    return n.displayName === type ? type : `${n.displayName} (${type})`;
+}
 
 // System kinds are raised by the backend (never user-routable, so kept out of
 // NOTIFICATION_KINDS) but still surface in the inbox and want a friendly label.
@@ -377,7 +415,20 @@ export interface RouteInput {
     kinds: string[];
     minSeverity: "" | "info" | "warn" | "error";
     taskGlob: string;
+    runnerIds: string[];
     notifierIds: string[];
+}
+
+/** A rule's fields as the API takes them back, for saving it with one change. */
+export function routeInput(r: RouteDTO): RouteInput {
+    return {
+        enabled: r.enabled,
+        kinds: r.kinds ?? [],
+        minSeverity: (r.minSeverity ?? "") as RouteInput["minSeverity"],
+        taskGlob: r.taskGlob ?? "",
+        runnerIds: r.runnerIds ?? [],
+        notifierIds: r.notifierIds ?? [],
+    };
 }
 
 /** One page of the org's routing rules, in id (creation) order. */
@@ -425,10 +476,20 @@ export interface InboxPage {
     nextCursor: string;
 }
 
-export async function listInbox(orgId: string, after?: string): Promise<InboxPage> {
+/** One task's or one runner's notifications (a runner's include its tasks'). */
+export interface InboxFilter {
+    taskId?: string;
+    runnerId?: string;
+}
+
+export async function listInbox(
+    orgId: string,
+    after?: string,
+    filter: InboxFilter = {},
+): Promise<InboxPage> {
     const res = unwrap(
         await apiClient.GET("/api/v1/orgs/{orgId}/notifications", {
-            params: { path: { orgId }, query: after ? { after } : {} },
+            params: { path: { orgId }, query: { ...filter, ...(after ? { after } : {}) } },
         }),
     );
     return {
@@ -469,4 +530,28 @@ export async function markAllNotificationsRead(orgId: string): Promise<void> {
             params: { path: { orgId } },
         }),
     );
+}
+
+export type MuteKind = "task" | "runner";
+
+/** Whether a task's or runner's notifications are off. */
+export async function isMuted(orgId: string, kind: MuteKind, id: string): Promise<boolean> {
+    const res = unwrap(
+        await apiClient.GET("/api/v1/orgs/{orgId}/notification-mutes", {
+            params: { path: { orgId } },
+        }),
+    );
+    return (res.mutes ?? []).some((m) => m.kind === kind && m.targetId === id);
+}
+
+/** Turns a task's or runner's notifications off (muted) or back on. */
+export async function setMuted(
+    orgId: string,
+    kind: MuteKind,
+    id: string,
+    muted: boolean,
+): Promise<void> {
+    const params = { params: { path: { orgId, kind, targetId: id } } };
+    const path = "/api/v1/orgs/{orgId}/notification-mutes/{kind}/{targetId}";
+    unwrapVoid(muted ? await apiClient.PUT(path, params) : await apiClient.DELETE(path, params));
 }

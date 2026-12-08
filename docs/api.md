@@ -10,8 +10,8 @@ station that scripts depend on ([what pre-1.0 means](backups.md#before-10)).
 
 ## Authentication
 
-Create a token under **API tokens** ([details](access.md#api-tokens)) and send
-it as a bearer token:
+Create a token under **Settings → API tokens**
+([details](access.md#api-tokens)) and send it as a bearer token:
 
 ```sh
 curl -H "Authorization: Bearer rwapi_..." \

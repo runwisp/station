@@ -73,7 +73,11 @@ export type RunSummary = {
     successRate: number | null;
     lastFailureAt: Date | null;
     avgSuccessDurationMs: number | null;
+    /** Runs per hour over the last 24, oldest first; the last is the current hour. */
+    hours: RunHour[];
 };
+
+export type RunHour = { start: Date; succeeded: number; failed: number; other: number };
 
 export type OverviewData = {
     /** Newest first, up to OVERVIEW_RUNS. */
@@ -293,6 +297,7 @@ export async function fetchOverview(
               successRate: s.successRate ?? null,
               lastFailureAt: s.lastFailureAt ? new Date(s.lastFailureAt) : null,
               avgSuccessDurationMs: s.avgSuccessDurationMs ?? null,
+              hours: s.hours.map((h) => ({ ...h, start: new Date(h.start) })),
           }
         : null;
 

@@ -231,6 +231,36 @@ func TestSummary_BucketsAndSuccessRate(t *testing.T) {
 	}
 }
 
+// A task's rollup counts its runs only, over the asked window, and a caller
+// holding tasks.read for that one task may read it.
+func TestSummary_OneTaskForAScopedCaller(t *testing.T) {
+	h := newHarness(t)
+	c := h.authedClient(t, "org-1", "tasks.[t1].read")
+	h.seedExecution("org-1", domain.Execution{ID: "01A", RunnerID: "r1", TaskID: "t1", Status: domain.ExecutionStatusOK})
+	h.seedExecution("org-1", domain.Execution{ID: "01B", RunnerID: "r1", TaskID: "t2", Status: domain.ExecutionStatusErr})
+	for _, q := range []string{"?taskId=t1&windowHours=168", "?windowHours=168", "?taskId=t2&windowHours=168"} {
+		res := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/runs/summary"+q, "", nil)
+		var out struct {
+			Summary struct {
+				Total       int64 `json:"total"`
+				WindowHours int   `json:"windowHours"`
+			} `json:"summary"`
+		}
+		err := json.NewDecoder(res.Body).Decode(&out)
+		res.Body.Close()
+		if err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status = %d (%v), want 200", q, res.StatusCode, err)
+		}
+		want := int64(1)
+		if q == "?taskId=t2&windowHours=168" {
+			want = 0 // outside the caller's scope
+		}
+		if out.Summary.Total != want || out.Summary.WindowHours != 168 {
+			t.Errorf("%s: summary = %+v, want total %d over 168h", q, out.Summary, want)
+		}
+	}
+}
+
 func TestSummary_EmptyOrgNullsRateAndDuration(t *testing.T) {
 	h := newHarness(t)
 	c := h.authedClient(t, "org-1", "*")
@@ -245,10 +275,17 @@ func TestSummary_EmptyOrgNullsRateAndDuration(t *testing.T) {
 			SuccessRate          *float64 `json:"successRate"`
 			AvgSuccessDurationMs *int64   `json:"avgSuccessDurationMs"`
 			LastFailureAt        *string  `json:"lastFailureAt"`
+			Hours                []struct {
+				Start time.Time `json:"start"`
+			} `json:"hours"`
 		} `json:"summary"`
 	}
 	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
 		t.Fatalf("decode: %v", err)
+	}
+	// The chart always gets 24 hourly bars, gaps included, ending this hour.
+	if hs := out.Summary.Hours; len(hs) != 24 || time.Since(hs[23].Start) > time.Hour || hs[23].Start.Sub(hs[0].Start) != 23*time.Hour {
+		t.Errorf("hours = %+v, want 24 consecutive hours ending now", hs)
 	}
 	// No finished runs: rate/duration/last-failure must be null, not a misleading 0.
 	if out.Summary.Total != 0 || out.Summary.SuccessRate != nil || out.Summary.AvgSuccessDurationMs != nil || out.Summary.LastFailureAt != nil {

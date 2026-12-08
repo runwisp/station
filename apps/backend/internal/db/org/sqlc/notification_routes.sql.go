@@ -47,7 +47,7 @@ func (q *Queries) DeleteNotificationRoute(ctx context.Context, arg DeleteNotific
 }
 
 const getNotificationRouteByID = `-- name: GetNotificationRouteByID :one
-SELECT org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at FROM notification_routes WHERE org_id = $1 AND id = $2
+SELECT org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at, runner_ids FROM notification_routes WHERE org_id = $1 AND id = $2
 `
 
 type GetNotificationRouteByIDParams struct {
@@ -68,6 +68,7 @@ func (q *Queries) GetNotificationRouteByID(ctx context.Context, arg GetNotificat
 		&i.NotifierIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RunnerIds,
 	)
 	return i, err
 }
@@ -110,11 +111,11 @@ func (q *Queries) HasEnabledRouteListingKind(ctx context.Context, arg HasEnabled
 
 const insertNotificationRoute = `-- name: InsertNotificationRoute :one
 INSERT INTO notification_routes (
-    org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at
+    org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at, runner_ids
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
-RETURNING org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at
+RETURNING org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at, runner_ids
 `
 
 type InsertNotificationRouteParams struct {
@@ -127,6 +128,7 @@ type InsertNotificationRouteParams struct {
 	NotifierIds string
 	CreatedAt   int64
 	UpdatedAt   int64
+	RunnerIds   string
 }
 
 func (q *Queries) InsertNotificationRoute(ctx context.Context, arg InsertNotificationRouteParams) (NotificationRoute, error) {
@@ -140,6 +142,7 @@ func (q *Queries) InsertNotificationRoute(ctx context.Context, arg InsertNotific
 		arg.NotifierIds,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.RunnerIds,
 	)
 	var i NotificationRoute
 	err := row.Scan(
@@ -152,12 +155,13 @@ func (q *Queries) InsertNotificationRoute(ctx context.Context, arg InsertNotific
 		&i.NotifierIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RunnerIds,
 	)
 	return i, err
 }
 
 const listNotificationRoutePage = `-- name: ListNotificationRoutePage :many
-SELECT org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at FROM notification_routes
+SELECT org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at, runner_ids FROM notification_routes
 WHERE org_id = $1::text AND id > $2::text
 ORDER BY id
 LIMIT $3::bigint
@@ -190,6 +194,7 @@ func (q *Queries) ListNotificationRoutePage(ctx context.Context, arg ListNotific
 			&i.NotifierIds,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.RunnerIds,
 		); err != nil {
 			return nil, err
 		}
@@ -205,7 +210,7 @@ func (q *Queries) ListNotificationRoutePage(ctx context.Context, arg ListNotific
 }
 
 const listNotificationRoutes = `-- name: ListNotificationRoutes :many
-SELECT org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at FROM notification_routes WHERE org_id = $1 ORDER BY created_at ASC, id ASC
+SELECT org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at, runner_ids FROM notification_routes WHERE org_id = $1 ORDER BY created_at ASC, id ASC
 `
 
 func (q *Queries) ListNotificationRoutes(ctx context.Context, orgID string) ([]NotificationRoute, error) {
@@ -227,6 +232,7 @@ func (q *Queries) ListNotificationRoutes(ctx context.Context, orgID string) ([]N
 			&i.NotifierIds,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.RunnerIds,
 		); err != nil {
 			return nil, err
 		}
@@ -243,9 +249,9 @@ func (q *Queries) ListNotificationRoutes(ctx context.Context, orgID string) ([]N
 
 const updateNotificationRoute = `-- name: UpdateNotificationRoute :one
 UPDATE notification_routes
-SET enabled = $1, kinds = $2, min_severity = $3, task_glob = $4, notifier_ids = $5, updated_at = $6
+SET enabled = $1, kinds = $2, min_severity = $3, task_glob = $4, notifier_ids = $5, updated_at = $6, runner_ids = $9
 WHERE org_id = $8 AND id = $7
-RETURNING org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at
+RETURNING org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at, runner_ids
 `
 
 type UpdateNotificationRouteParams struct {
@@ -257,6 +263,7 @@ type UpdateNotificationRouteParams struct {
 	UpdatedAt   int64
 	ID          string
 	OrgID       string
+	RunnerIds   string
 }
 
 func (q *Queries) UpdateNotificationRoute(ctx context.Context, arg UpdateNotificationRouteParams) (NotificationRoute, error) {
@@ -269,6 +276,7 @@ func (q *Queries) UpdateNotificationRoute(ctx context.Context, arg UpdateNotific
 		arg.UpdatedAt,
 		arg.ID,
 		arg.OrgID,
+		arg.RunnerIds,
 	)
 	var i NotificationRoute
 	err := row.Scan(
@@ -281,6 +289,7 @@ func (q *Queries) UpdateNotificationRoute(ctx context.Context, arg UpdateNotific
 		&i.NotifierIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RunnerIds,
 	)
 	return i, err
 }

@@ -1,11 +1,24 @@
 <script lang="ts">
     import { untrack } from "svelte";
-    import { Button, Checkbox, FormField, Input, Modal, Select } from "@runwisp/ui";
+    import {
+        Button,
+        Checkbox,
+        FormField,
+        Input,
+        Modal,
+        Radio,
+        RadioGroup,
+        Select,
+    } from "@runwisp/ui";
+    import { apiClient } from "#lib/api/client.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { toastError } from "#lib/api/errors.js";
+    import { listTaskRunners } from "#lib/api/runners.js";
     import {
-        channelLabel,
+        channelName,
         createRoute,
+        FAILURE_KINDS,
+        isFailureKinds,
         NOTIFICATION_KINDS,
         SEVERITIES,
         updateRoute,
@@ -19,66 +32,100 @@
         orgId: string;
         route?: RouteDTO | null;
         notifiers: NotifierDTO[];
+        /** A new rule's runners and tasks, as a task's or runner's page fills them. */
+        preset?: { runnerIds?: string[]; taskGlob?: string };
         onSaved: () => void;
     }
 
-    let { open = $bindable(), orgId, route = null, notifiers, onSaved }: Props = $props();
+    let { open = $bindable(), orgId, route = null, notifiers, preset, onSaved }: Props = $props();
 
     let isEdit = $derived(!!route);
 
-    let enabled = $state(true);
+    // What the rule is about: the two common choices, or a list of events.
+    type About = "failures" | "everything" | "events";
+    let about = $state<About | string>("failures");
     let kinds = $state<string[]>([]);
-    let minSeverity = $state<"" | "info" | "warn" | "error">("");
+    let minSeverity = $state<RouteInput["minSeverity"]>("");
+    let runnerIds = $state<string[]>([]);
     let taskGlob = $state("");
     let notifierIds = $state<string[]>([]);
     let saving = $state(false);
 
-    $effect(() => {
-        if (!open) return;
-        if (route) {
-            enabled = route.enabled;
-            kinds = [...(route.kinds ?? [])];
-            minSeverity = (route.minSeverity as "" | "info" | "warn" | "error") ?? "";
-            taskGlob = route.taskGlob ?? "";
-            notifierIds = [...(route.notifierIds ?? [])];
-        } else {
-            enabled = true;
-            kinds = [];
-            minSeverity = "";
-            taskGlob = "";
-            // With a single channel there is nothing to choose.
-            notifierIds = untrack(() => (notifiers.length === 1 ? [notifiers[0].id] : []));
-        }
+    // ponytail: the first 20 runners and 200 tasks; a search picker when
+    // orgs outgrow that.
+    let runners = $state<string[]>([]);
+    const runnerChoices = $derived([...new Set([...runners, ...runnerIds])]);
+    let tasks = $state<{ name: string; runnerId: string }[]>([]);
+    // Task names to complete the last pattern in the list with, from the
+    // picked runners; each suggestion keeps the patterns before it.
+    const taskSuggestions = $derived.by(() => {
+        const head = taskGlob.includes(",")
+            ? taskGlob.slice(0, taskGlob.lastIndexOf(",")) + ", "
+            : "";
+        const names = tasks
+            .filter((t) => runnerIds.length === 0 || runnerIds.includes(t.runnerId))
+            .map((t) => t.name);
+        return [...new Set(names)].sort().map((n) => head + n);
     });
 
-    function toggleKind(kind: string, on: boolean) {
-        kinds = on ? [...new Set([...kinds, kind])] : kinds.filter((k) => k !== kind);
-    }
+    $effect(() => {
+        if (!open) return;
+        untrack(() => {
+            listTaskRunners(orgId)
+                .then((rs) => (runners = rs.map((r) => r.id)))
+                .catch(() => {});
+            apiClient
+                .GET("/api/v1/orgs/{orgId}/tasks", {
+                    params: { path: { orgId }, query: { limit: 200 } },
+                })
+                .then(({ data }) => (tasks = data?.tasks ?? []))
+                .catch(() => {});
+            if (route) {
+                const k = route.kinds ?? [];
+                about = k.length === 0 ? "everything" : isFailureKinds(k) ? "failures" : "events";
+                kinds = [...k];
+                minSeverity = (route.minSeverity ?? "") as RouteInput["minSeverity"];
+                runnerIds = [...(route.runnerIds ?? [])];
+                taskGlob = route.taskGlob ?? "";
+                notifierIds = [...(route.notifierIds ?? [])];
+            } else {
+                about = "failures";
+                kinds = [];
+                minSeverity = "";
+                runnerIds = [...(preset?.runnerIds ?? [])];
+                taskGlob = preset?.taskGlob ?? "";
+                // With a single channel there is nothing to choose.
+                notifierIds = notifiers.length === 1 ? [notifiers[0].id] : [];
+            }
+        });
+    });
 
-    function toggleNotifier(id: string, on: boolean) {
-        notifierIds = on ? [...new Set([...notifierIds, id])] : notifierIds.filter((n) => n !== id);
+    function toggle(list: string[], value: string, on: boolean): string[] {
+        return on ? [...new Set([...list, value])] : list.filter((v) => v !== value);
     }
 
     async function save(e: SubmitEvent) {
         e.preventDefault();
         if (notifierIds.length === 0) {
-            toast.warning("Select at least one channel to notify.");
+            toast.warning("Pick at least one channel.");
+            return;
+        }
+        if (about === "events" && kinds.length === 0) {
+            toast.warning("Pick at least one event.");
             return;
         }
         const input: RouteInput = {
-            enabled,
-            kinds,
-            minSeverity,
+            enabled: route?.enabled ?? true,
+            kinds: about === "failures" ? FAILURE_KINDS : about === "everything" ? [] : kinds,
+            minSeverity: about === "events" ? minSeverity : "",
             taskGlob: taskGlob.trim(),
+            runnerIds,
             notifierIds,
         };
         saving = true;
         try {
-            if (route) {
-                await updateRoute(orgId, route.id, input);
-            } else {
-                await createRoute(orgId, input);
-            }
+            if (route) await updateRoute(orgId, route.id, input);
+            else await createRoute(orgId, input);
             toast.success(route ? "Rule updated." : "Rule created.");
             open = false;
             onSaved();
@@ -92,40 +139,81 @@
 
 <Modal bind:open title={isEdit ? "Edit rule" : "Add rule"} size="lg">
     <!-- A form, so Enter saves; the footer's Save button submits it through form=. -->
-    <form id="route-form" class="space-y-4" onsubmit={save}>
-        <FormField
-            label="Event kinds"
-            hint="Leave all unchecked to match every kind except Run started, which must be checked explicitly."
-        >
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {#each NOTIFICATION_KINDS as k (k.value)}
-                    <Checkbox
-                        checked={kinds.includes(k.value)}
-                        label={k.label}
-                        onchange={(e) =>
-                            toggleKind(k.value, (e.target as HTMLInputElement).checked)}
+    <form id="route-form" class="space-y-5" onsubmit={save}>
+        <RadioGroup name="route-about" label="Notify about" bind:value={about}>
+            <Radio
+                value="failures"
+                label="Failures"
+                description="Failed, timed-out, crashed or missed runs, failing services, offline runners, and when they recover."
+            />
+            <Radio
+                value="everything"
+                label="Everything"
+                description="Every event, successful runs included, except a run starting."
+            />
+            <Radio value="events" label="Specific events" />
+        </RadioGroup>
+
+        {#if about === "events"}
+            <div class="space-y-4 border-l-2 border-outline-faint pl-4">
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {#each NOTIFICATION_KINDS as k (k.value)}
+                        <Checkbox
+                            checked={kinds.includes(k.value)}
+                            label={k.label}
+                            onchange={(e) =>
+                                (kinds = toggle(
+                                    kinds,
+                                    k.value,
+                                    (e.target as HTMLInputElement).checked,
+                                ))}
+                        />
+                    {/each}
+                </div>
+                <FormField label="Severity">
+                    <Select
+                        value={minSeverity}
+                        options={SEVERITIES}
+                        onchange={(v) => (minSeverity = v as RouteInput["minSeverity"])}
                     />
+                </FormField>
+            </div>
+        {/if}
+
+        <FormField label="Runners" hint="None picked is every runner.">
+            <div class="flex flex-wrap gap-2">
+                {#each runnerChoices as id (id)}
+                    {@const on = runnerIds.includes(id)}
+                    <button
+                        type="button"
+                        aria-pressed={on}
+                        class="rounded-[3px] border px-2.5 py-1 font-mono text-sm {on
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-outline text-on-surface-muted hover:text-on-surface'}"
+                        onclick={() => (runnerIds = toggle(runnerIds, id, !on))}>{id}</button
+                    >
                 {/each}
             </div>
         </FormField>
 
-        <FormField label="Minimum severity">
-            <Select
-                value={minSeverity}
-                options={SEVERITIES}
-                onchange={(v) => (minSeverity = v as "" | "info" | "warn" | "error")}
-            />
-        </FormField>
-
         <FormField
-            label="Task name pattern"
-            hint="Matches the task name only, not the runner, for example web-* for every task starting with web-. Runner events skip this pattern. Leave empty for all tasks."
+            label="Tasks"
+            hint="Names or patterns, comma-separated: web-*, db-backup. Runner events ignore it."
             id="route-task-glob"
         >
-            <Input id="route-task-glob" bind:value={taskGlob} placeholder="*" />
+            <Input
+                id="route-task-glob"
+                bind:value={taskGlob}
+                placeholder="All tasks"
+                list="route-task-names"
+                autocomplete="off"
+            />
+            <datalist id="route-task-names">
+                {#each taskSuggestions as s (s)}<option value={s}></option>{/each}
+            </datalist>
         </FormField>
 
-        <FormField label="Notify channels" required>
+        <FormField label="Send to" required>
             {#if notifiers.length === 0}
                 <p class="text-sm text-on-surface-muted">
                     No channels yet. <a
@@ -139,16 +227,18 @@
                     {#each notifiers as n (n.id)}
                         <Checkbox
                             checked={notifierIds.includes(n.id)}
-                            label={`${n.displayName} (${channelLabel(n.type)})`}
+                            label={channelName(n)}
                             onchange={(e) =>
-                                toggleNotifier(n.id, (e.target as HTMLInputElement).checked)}
+                                (notifierIds = toggle(
+                                    notifierIds,
+                                    n.id,
+                                    (e.target as HTMLInputElement).checked,
+                                ))}
                         />
                     {/each}
                 </div>
             {/if}
         </FormField>
-
-        <Checkbox bind:checked={enabled} label="Enabled" />
     </form>
 
     {#snippet footer()}

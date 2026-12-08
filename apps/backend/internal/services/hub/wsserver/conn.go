@@ -105,6 +105,9 @@ type WSConn struct {
 	lastAlert   map[string]time.Time
 	alertWindow time.Time
 	alerts      int
+	// alerted holds the services with an alert forwarded and no all-clear
+	// yet (forwardAlert). Read-loop only.
+	alerted map[string]bool
 
 	// windowStart and windowFrames count the frames read in the current
 	// second, for throttle. Read-loop only.

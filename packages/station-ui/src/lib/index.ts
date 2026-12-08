@@ -1,7 +1,15 @@
 // Layout
 export { default as Header } from "./components/Header.svelte";
 export { default as TopSearch, type TopSearchItem } from "./components/TopSearch.svelte";
-export { pageTrail, publishTrail } from "./page-trail.svelte.js";
+export {
+    pageActions,
+    pageStrip,
+    pageTrail,
+    publishActions,
+    publishStrip,
+    publishTrail,
+} from "./page-trail.svelte.js";
+export { default as PageTitle } from "./components/PageTitle.svelte";
 export { default as Sidebar } from "./components/Sidebar.svelte";
 export { default as OrganizationSelect } from "./components/OrganizationSelect.svelte";
 export { default as Wordmark } from "./components/Wordmark.svelte";
@@ -92,4 +100,5 @@ export type {
 // Utils
 export { CursorPages, type CursorPage } from "./utils/cursor-pages.svelte.js";
 export { savedPageSize } from "./utils/page-size.js";
-export { default as CursorPager } from "./components/crud/CursorPager.svelte";
+export { default as CursorPager, pagerVisible } from "./components/crud/CursorPager.svelte";
+export { runHealthLine, type RunHealth } from "./utils/run-health.js";

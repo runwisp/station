@@ -219,10 +219,15 @@ func (r *Responder) tokenEntry(ctx context.Context, orgID, hash string, now time
 		r.logger.Warn("runnerauth: get token", "orgId", orgID, "err", err)
 		return memstate.RunnerAuthEntry{}, ReasonInternalError
 	}
+	entry := memstate.RunnerAuthEntry{OrgID: orgID, RunnerID: row.RunnerID, ExpiresAt: row.ExpiresAt, SealedKey: row.SealedKey}
 	if !row.ExpiresAt.After(now) {
+		// Refused either way. Only a daemon proving it holds the key is
+		// noted on the runner: a token's hash is no secret.
+		if r.cache != nil && verify(entry) == "" {
+			r.cache.NoteExpiredToken(orgID, row.RunnerID)
+		}
 		return memstate.RunnerAuthEntry{}, ReasonExpired
 	}
-	entry := memstate.RunnerAuthEntry{OrgID: orgID, RunnerID: row.RunnerID, ExpiresAt: row.ExpiresAt, SealedKey: row.SealedKey}
 	if reason := verify(entry); reason != "" {
 		return memstate.RunnerAuthEntry{}, reason
 	}

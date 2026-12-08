@@ -62,7 +62,7 @@ func TestInboxListPaginatesAndCountsUnread(t *testing.T) {
 		repo.notifications[id] = domain.Notification{ID: id}
 	}
 
-	page, err := svc.ListInbox(ctx, "o", "u", nil, 2, "")
+	page, err := svc.ListInbox(ctx, "o", "u", nil, domain.NotificationFilter{}, 2, "")
 	if err != nil {
 		t.Fatalf("ListInbox: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestInboxListPaginatesAndCountsUnread(t *testing.T) {
 	}
 
 	// Second page exhausts the list (no further cursor).
-	page2, err := svc.ListInbox(ctx, "o", "u", nil, 2, page.NextCursor)
+	page2, err := svc.ListInbox(ctx, "o", "u", nil, domain.NotificationFilter{}, 2, page.NextCursor)
 	if err != nil {
 		t.Fatalf("ListInbox page2: %v", err)
 	}

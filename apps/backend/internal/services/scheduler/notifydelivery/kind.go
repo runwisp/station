@@ -28,9 +28,22 @@ var kindSeverity = map[domain.NotificationKind]domain.Severity{
 	domain.KindRunStarted:          domain.SevInfo,
 	domain.KindServiceFatal:        domain.SevError,
 	domain.KindServiceDegraded:     domain.SevWarn,
+	domain.KindServiceRecovered:    domain.SevInfo,
 	domain.KindRunnerOffline:       domain.SevError,
 	domain.KindRunnerOnline:        domain.SevInfo,
 	domain.KindRunnerTokenExpiring: domain.SevWarn,
+	domain.KindRunRecovered:        domain.SevInfo,
+}
+
+// resolves lists the inbox kinds each all-clear kind resolves for its task
+// (a runner's own rows for runner.online).
+var resolves = map[domain.NotificationKind][]string{
+	domain.KindRunRecovered: {
+		string(domain.KindRunFailed), string(domain.KindRunTimeout),
+		string(domain.KindRunCrashed), string(domain.KindRunMissed),
+	},
+	domain.KindServiceRecovered: {string(domain.KindServiceFatal), string(domain.KindServiceDegraded)},
+	domain.KindRunnerOnline:     {string(domain.KindRunnerOffline)},
 }
 
 // kindSeverityFor derives the public notification kind + severity of a raised

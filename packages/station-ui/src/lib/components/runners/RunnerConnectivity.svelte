@@ -2,20 +2,21 @@
   Connectivity & access for a single-host runner. A host is a machine (a pet):
   the connection and the token that authorizes it are ONE lifecycle, so they
   live together here rather than in separate tabs. When the host is connected
-  this shows its identity + access tokens + a connect command; when it's
+  this shows its identity + runner tokens + a connect command; when it's
   disconnected the panel flips to a reconnect hero: the page's job changes
   from "monitor" to "get it back online". A runner that never connected gets
   a neutral "waiting for first connection" instead.
 -->
 
 <script lang="ts">
-    import { Server, Wifi, WifiOff, SquareTerminal } from "@lucide/svelte";
-    import { Card, Button, TickingNow } from "@runwisp/ui";
+    import { Server, WifiOff, SquareTerminal } from "@lucide/svelte";
+    import { Card, Button, Link, TickingNow } from "@runwisp/ui";
     import RunnerTokenList from "./RunnerTokenList.svelte";
     import ConnectDaemonModal from "./ConnectDaemonModal.svelte";
-    import { formatRelativeCompact } from "@runwisp/ui";
+    import { formatRelativeCompact, formatTimeHM } from "@runwisp/ui";
     import { formatAgentVersion } from "./presence.js";
     import type {
+        RunnerCloseReason,
         RunnerConnection,
         RunnerSystemStats,
         RunnerToken,
@@ -30,11 +31,17 @@
         heartbeatAt?: number;
         /** When a daemon was last connected; null = never connected. */
         lastSeenAt?: Date | string | null;
+        /** Why the last connection closed, and when an expired token was last tried. */
+        closeReason?: RunnerCloseReason;
+        expiredTokenAt?: Date | string;
         tokens: RunnerToken[];
         /** Token management; omit for members without runners.manage.tokens. */
         onCreateToken?: (expiresInDays: number) => Promise<string>;
         onRevokeToken?: (hash: string) => Promise<void>;
         stationUrl?: string;
+        /** The runner's queued runs, linked from the offline card when there are any. */
+        queued?: number;
+        queuedHref?: string;
     }
 
     let {
@@ -43,10 +50,14 @@
         stats = null,
         heartbeatAt,
         lastSeenAt = null,
+        closeReason,
+        expiredTokenAt,
         tokens,
         onCreateToken,
         onRevokeToken,
         stationUrl,
+        queued = 0,
+        queuedHref,
     }: Props = $props();
 
     let connectOpen = $state(false);
@@ -65,6 +76,29 @@
     const lastSeenLabel = $derived.by(() => {
         void clock.now;
         return lastSeenAt ? `${formatRelativeCompact(lastSeenAt)} ago` : undefined;
+    });
+    // Why it is offline, in one line; null when the station doesn't know.
+    // Only a token problem is fixed from here, so only it gets a button.
+    const offlineReason = $derived.by((): { text: string; token: boolean } | null => {
+        void clock.now;
+        if (expiredTokenAt) {
+            const ago = formatRelativeCompact(expiredTokenAt);
+            return { text: `Token rejected (expired) ${ago} ago`, token: true };
+        }
+        const at = lastSeenAt ? formatTimeHM(lastSeenAt) : "";
+        switch (closeReason) {
+            case "stopped":
+                return { text: "Daemon stopped cleanly", token: false };
+            case "heartbeat-lost":
+                return { text: `Heartbeat lost at ${at}`, token: false };
+            case "token-expired":
+                return { text: `Token expired at ${at}`, token: true };
+            case "token-revoked":
+                return { text: `Token revoked at ${at}`, token: true };
+            case "lost":
+                return { text: `Connection lost at ${at}`, token: false };
+        }
+        return null;
     });
     const heartbeatLabel = $derived.by(() => {
         void clock.now;
@@ -87,12 +121,22 @@
     );
 </script>
 
+<!-- Only when runs are waiting: they can be cancelled from the Runs tab. -->
+{#snippet waiting()}
+    {#if queued > 0 && queuedHref}
+        <Link href={queuedHref} variant="primary" class="mt-2 text-sm"
+            >{queued} {queued === 1 ? "run" : "runs"} waiting</Link
+        >
+    {/if}
+{/snippet}
+
 {#if connected}
-    <Card padding="none" class="flex h-full flex-col">
-        <div class="border-outline-faint flex items-center justify-between border-b px-4 py-3">
+    <!-- Its own height: stretched to the vitals card it left a blank band. -->
+    <Card padding="none" class="flex flex-col self-start">
+        <div class="flex items-baseline justify-between gap-3 px-5 pt-5">
             <h3 class="text-on-surface text-sm font-semibold">Connectivity &amp; access</h3>
         </div>
-        <div class="flex flex-col gap-4 p-4">
+        <div class="flex flex-col gap-4 px-5 pt-4 pb-5">
             <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
                 <dt class="text-on-surface-faint">Machine</dt>
                 <dd
@@ -130,33 +174,15 @@
                 {/if}
             </dl>
 
-            <div class="border-outline-faint bg-surface/50 rounded-[3px] border p-3">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div
-                        class="text-on-surface-muted flex min-w-0 items-center gap-2 text-xs break-words"
-                    >
-                        <Wifi size={14} class="text-success shrink-0" />
-                        The daemon authenticates with an access token.
-                    </div>
-                    {#if onCreateToken && onRevokeToken}
-                        <div class="flex min-w-0 flex-wrap items-center gap-2">
-                            <RunnerTokenList
-                                {tokens}
-                                onCreate={onCreateToken}
-                                onRevoke={onRevokeToken}
-                            />
-                            <Button
-                                variant="secondary"
-                                size="sm"
-                                onclick={() => (connectOpen = true)}
-                            >
-                                {#snippet icon()}<SquareTerminal size={14} />{/snippet}
-                                Connect command
-                            </Button>
-                        </div>
-                    {/if}
+            {#if onCreateToken && onRevokeToken}
+                <div class="flex flex-wrap items-center gap-2">
+                    <RunnerTokenList {tokens} onCreate={onCreateToken} onRevoke={onRevokeToken} />
+                    <Button variant="secondary" size="sm" onclick={() => (connectOpen = true)}>
+                        {#snippet icon()}<SquareTerminal size={14} />{/snippet}
+                        Connect command
+                    </Button>
                 </div>
-            </div>
+            {/if}
         </div>
     </Card>
 {:else if !lastSeenAt}
@@ -173,6 +199,7 @@
                 Run the connect command on the machine. This page updates as soon as the daemon
                 connects.
             </p>
+            {@render waiting()}
             {#if onCreateToken}
                 <Button variant="primary" class="mt-5" onclick={() => (connectOpen = true)}>
                     {#snippet icon()}<SquareTerminal size={16} />{/snippet}
@@ -195,14 +222,19 @@
                 {#if lastSeenLabel}
                     <p class="text-on-surface-faint mt-0.5 text-xs">Last seen {lastSeenLabel}</p>
                 {/if}
-                <p class="text-on-surface-muted mt-1 max-w-md text-sm">
-                    The daemon isn't connected. Runs due meanwhile wait for it, one per task by
-                    default. Run the connect command on the machine to bring it online.
-                </p>
-                {#if onCreateToken}
+                {#if offlineReason}
+                    <p class="text-on-surface-muted mt-1 max-w-md text-sm">{offlineReason.text}</p>
+                {:else}
+                    <p class="text-on-surface-muted mt-1 max-w-md text-sm">
+                        The daemon isn't connected. Runs due meanwhile wait for it, one per task by
+                        default. Run the connect command on the machine to bring it online.
+                    </p>
+                {/if}
+                {@render waiting()}
+                {#if onCreateToken && (!offlineReason || offlineReason.token)}
                     <Button variant="primary" class="mt-5" onclick={() => (connectOpen = true)}>
                         {#snippet icon()}<Server size={16} />{/snippet}
-                        Show connect command
+                        {offlineReason ? "Create token" : "Show connect command"}
                     </Button>
                 {/if}
             </div>

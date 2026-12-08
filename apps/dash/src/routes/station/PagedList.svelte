@@ -2,7 +2,13 @@
 <script lang="ts" generics="T extends { id: string }">
     import { errorMessage } from "#lib/api/errors.js";
     import { DataGrid, ErrorState, SearchInput, type Column } from "@runwisp/ui";
-    import { CursorPager, CursorPages, savedPageSize, type CursorPage } from "@runwisp/station-ui";
+    import {
+        CursorPager,
+        CursorPages,
+        pagerVisible,
+        savedPageSize,
+        type CursorPage,
+    } from "@runwisp/station-ui";
     import { untrack } from "svelte";
 
     let {
@@ -65,12 +71,12 @@
 
 <section class="space-y-3">
     <div class="flex items-center justify-between gap-4">
-        <h2 class="text-lg font-semibold text-on-surface">
+        <h2 class="shrink-0 text-sm font-semibold text-on-surface">
             {title}{pages.total === undefined
                 ? ""
                 : ` (${pages.total.toLocaleString()}${pages.capped ? "+" : ""})`}
         </h2>
-        <div class="w-64"><SearchInput bind:value={q} {placeholder} /></div>
+        <div class="w-64 min-w-0"><SearchInput bind:value={q} {placeholder} /></div>
     </div>
     {#if error}
         <ErrorState
@@ -79,10 +85,15 @@
             onRetry={reload}
         />
     {:else}
-        <DataGrid {columns} data={rows} rowKey="id">
-            {#snippet footer()}
-                <CursorPager {pages} count={rows.length} bind:pageSize />
-            {/snippet}
-        </DataGrid>
+        <DataGrid
+            footer={pagerVisible(pages, rows.length) ? pager : undefined}
+            {columns}
+            data={rows}
+            rowKey="id"
+        ></DataGrid>
     {/if}
 </section>
+
+{#snippet pager()}
+    <CursorPager {pages} count={rows.length} bind:pageSize />
+{/snippet}

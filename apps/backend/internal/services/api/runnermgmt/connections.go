@@ -156,7 +156,7 @@ func (s *Service) reconcileOrphans(ctx context.Context, repo Repo, orgID, runner
 		}
 		// True disconnect time is unknowable (the station stopped with it); now is
 		// the closest honest stamp.
-		if err := repo.MarkRunnerConnectionDisconnected(ctx, c.ID, now); err != nil {
+		if err := repo.MarkRunnerConnectionDisconnected(ctx, c.ID, now, ""); err != nil {
 			continue
 		}
 		at := now

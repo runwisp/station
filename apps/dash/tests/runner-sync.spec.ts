@@ -97,7 +97,12 @@ test.describe("Real runner e2e", () => {
                 });
             });
 
-            const demoTaskNames = ["backup-postgres", "healthcheck-api", "deploy-migrate"];
+            const demoTaskNames = [
+                "backup-postgres",
+                "healthcheck-api",
+                "healthcheck-tls",
+                "deploy-migrate",
+            ];
 
             const matchedTasks =
                 await test.step("Demo TOML tasks sync into the Station DB", async () => {
@@ -129,12 +134,14 @@ test.describe("Real runner e2e", () => {
                 });
             });
 
-            const deployTask = matchedTasks.find((t) => t.name === "deploy-migrate");
-            expect(deployTask, "deploy-migrate missing in sync output").toBeDefined();
+            // healthcheck-tls runs ~1.3s and always exits 0; the demo's
+            // deploy-migrate sleeps up to two minutes, past the deadline below.
+            const runTask = matchedTasks.find((t) => t.name === "healthcheck-tls");
+            expect(runTask, "healthcheck-tls missing in sync output").toBeDefined();
 
-            await test.step("Trigger deploy-migrate via the dispatch endpoint", async () => {
+            await test.step("Trigger healthcheck-tls via the dispatch endpoint", async () => {
                 const res = await page.request.post(
-                    `/api/v1/orgs/${orgId}/runners/${runnerId}/tasks/${deployTask!.id}/dispatch`,
+                    `/api/v1/orgs/${orgId}/runners/${runnerId}/tasks/${runTask!.id}/dispatch`,
                     { data: {} },
                 );
                 expect(
@@ -147,7 +154,7 @@ test.describe("Real runner e2e", () => {
                 await waitFor(
                     async () => {
                         const res = await page.request.get(
-                            `/api/v1/orgs/${orgId}/tasks/${deployTask!.id}/runs?limit=10`,
+                            `/api/v1/orgs/${orgId}/tasks/${runTask!.id}/runs?limit=10`,
                         );
                         if (!res.ok()) return undefined;
                         const body = (await res.json()) as {

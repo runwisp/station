@@ -47,9 +47,9 @@ func TestServer_ServiceFatalTransitionForwardedOnce(t *testing.T) {
 		statusFrame("B", "running"), //
 		statusFrame("B", "fatal"),   // running -> fatal: ALERT
 		statusFrame("B", "fatal"),   // resend while fatal: no alert
-		statusFrame("B", "running"), // recovered
+		statusFrame("B", "running"), // recovered: ALL-CLEAR
 		statusFrame("B", "fatal"),   // fatal again within the gap: no alert
-		statusFrame("B", "running"), // recovered
+		statusFrame("B", "running"), // recovered, but nothing alerted: silent
 		nil,                         // serviceAlertGap passes
 		statusFrame("B", "fatal"),   // fatal again: ALERT
 	}
@@ -60,8 +60,8 @@ func TestServer_ServiceFatalTransitionForwardedOnce(t *testing.T) {
 		}
 		srv.handleFrame(context.Background(), conn, f)
 	}
-	if len(*forwarded) != 2 {
-		t.Fatalf("forwarded %d fatal transitions, want 2: %v", len(*forwarded), *forwarded)
+	if len(*forwarded) != 3 || !strings.Contains((*forwarded)[1], `"running"`) {
+		t.Fatalf("forwarded %v, want fatal, all-clear, fatal", *forwarded)
 	}
 	var alert daemon.ServiceStatus
 	if err := json.Unmarshal([]byte((*forwarded)[0]), &alert); err != nil || alert.TaskID != "B" {
@@ -134,7 +134,8 @@ func TestServer_ServiceStatusSizeBounded(t *testing.T) {
 }
 
 // A daemon flipping services in and out of fatal can't queue notifications
-// faster than maxAlertsPerMinute per connection.
+// faster than maxAlertsPerMinute per connection, plus one all-clear per
+// alert.
 func TestServer_ServiceAlertsCappedPerConnection(t *testing.T) {
 	clock := timex.NewFakeAt(time.UnixMilli(1_700_000_000_000))
 	srv, _, forwarded := alertHarness(clock)
@@ -145,8 +146,15 @@ func TestServer_ServiceAlertsCappedPerConnection(t *testing.T) {
 			srv.handleFrame(context.Background(), conn, statusFrame(task, "running"))
 			srv.handleFrame(context.Background(), conn, statusFrame(task, "fatal"))
 		}
-		if want := maxAlertsPerMinute * (round + 1); len(*forwarded) != want {
-			t.Fatalf("round %d: forwarded %d alerts, want %d", round, len(*forwarded), want)
+		alerts := 0
+		for _, f := range *forwarded {
+			if strings.Contains(f, `"fatal"`) {
+				alerts++
+			}
+		}
+		if want := maxAlertsPerMinute * (round + 1); alerts != want || len(*forwarded)-alerts != maxAlertsPerMinute*round {
+			t.Fatalf("round %d: forwarded %d alerts and %d all-clears, want %d and %d",
+				round, alerts, len(*forwarded)-alerts, want, maxAlertsPerMinute*round)
 		}
 		clock.Advance(time.Minute)
 	}

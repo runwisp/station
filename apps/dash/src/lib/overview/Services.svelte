@@ -1,7 +1,7 @@
 <script lang="ts">
-    import { ArrowRight } from "@lucide/svelte";
     import { StatusDot } from "@runwisp/ui";
 
+    import PanelHead from "./PanelHead.svelte";
     import type { RunRow } from "#lib/api/overview.js";
 
     let {
@@ -30,7 +30,14 @@
         localStorage.setItem(STORAGE_KEY, expanded ? "1" : "0");
     }
 
-    const isFresh = (r: RunRow) => now - r.startedAt.getTime() < FRESH_MS;
+    // Fresh only stands out while it's the exception: after a reboot or a
+    // redeploy every service is fresh, and marking all of them (or showing
+    // all of them past LIMIT) says nothing.
+    const freshCount = $derived(
+        services.filter((r) => now - r.startedAt.getTime() < FRESH_MS).length,
+    );
+    const isFresh = (r: RunRow) =>
+        freshCount * 2 < services.length && now - r.startedAt.getTime() < FRESH_MS;
 
     // Grouped by runner, so the runner name shows once. Services arrive newest
     // first, so groups sort by their freshest service and rows keep that order.
@@ -62,22 +69,19 @@
 
 <div class="lift relative rounded-[3px]">
     <section class="overflow-hidden rounded-[3px] bg-surface-raised shadow-card">
-        <div class="flex items-center gap-2 border-b border-outline-faint px-4 py-3">
-            <h2 class="flex-1 text-sm text-on-surface">Services</h2>
-            <span class="font-mono text-xs text-on-surface-faint tabular-nums">{total} up</span>
-            <a
+        <div class="px-5 pt-6 pb-1">
+            <PanelHead
+                title="Services"
+                meta="{total} up"
                 href="/runs?trigger=service&status=running"
-                class="flex items-center gap-1 text-xs text-on-surface-muted hover:text-primary"
-            >
-                View all <ArrowRight size={12} />
-            </a>
+            />
         </div>
-        <div class="divide-y divide-outline-faint">
+        <div class="px-2.5 pb-3">
             {#each groups as [runnerId, g] (runnerId)}
-                <div class="px-2.5 pt-2 pb-2.5">
+                <div class="pt-3">
                     <a
                         href={`/runners/${runnerId}`}
-                        class="mb-1 block truncate px-1.5 font-mono text-xs text-on-surface-faint hover:text-primary"
+                        class="mb-1 block truncate px-2.5 font-mono text-xs text-on-surface-faint hover:text-primary"
                         >{runnerId} · {g.total}</a
                     >
                     <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
@@ -87,10 +91,8 @@
                                 href={`/tasks/${row.taskId}/runs/${row.id}`}
                                 title={`Started ${row.startedAt.toLocaleString()} · run ${row.number}`}
                                 class={[
-                                    "flex min-w-0 items-center gap-2 rounded-[3px] px-1.5 py-1 text-sm",
-                                    fresh
-                                        ? "text-info-soft-text bevel-info-soft-text"
-                                        : "text-on-surface hover:bevel-neutral",
+                                    "flex min-w-0 items-center gap-2 rounded-[3px] px-2.5 py-1 text-sm",
+                                    "text-on-surface hover:bevel-neutral",
                                 ]}
                             >
                                 <StatusDot tone="primary" />
@@ -98,7 +100,9 @@
                                 <span
                                     class={[
                                         "shrink-0 font-mono text-xs tabular-nums",
-                                        fresh ? "font-medium" : "text-on-surface-faint",
+                                        fresh
+                                            ? "font-medium text-primary"
+                                            : "text-on-surface-faint",
                                     ]}>{uptime(row.startedAt)}</span
                                 >
                             </a>
@@ -111,7 +115,7 @@
             <button
                 type="button"
                 onclick={toggle}
-                class="w-full border-t border-outline-faint px-4 py-2 text-xs text-on-surface-muted hover:text-primary hover:bevel-neutral"
+                class="mx-2.5 mb-2.5 w-[calc(100%-1.25rem)] rounded-[3px] px-2.5 py-1.5 font-mono text-xs text-on-surface-muted hover:text-on-surface hover:bevel-neutral"
             >
                 {expanded ? "Show less" : `Show all ${services.length} · ${hidden} more`}
             </button>

@@ -1,6 +1,5 @@
 <script lang="ts">
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
-    import { Server } from "@lucide/svelte";
     import RunnerConnectWizard, {
         type ConnectionInfo,
         type RunnerCreationData,
@@ -28,18 +27,11 @@
     }>();
 </script>
 
-<PageContainer class="space-y-8">
+<PageContainer class="space-y-5">
     <EntityDetailHeader
         title="Connect a new runner"
         id=""
         breadcrumbItems={[{ label: "Runners", href: "/runners" }, { label: "Connect runner" }]}
-        icon={Server}
-        meta={[
-            {
-                type: "text",
-                label: "Run the RunWisp daemon on a machine and connect it to this station.",
-            },
-        ]}
     />
 
     <RunnerConnectWizard

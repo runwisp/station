@@ -119,7 +119,7 @@
     // under every card instead of onto its neighbour (theme.css `lift`).
     const card = "bg-surface-raised relative rounded-[3px] shadow-card lift";
     const cardTitle =
-        "text-on-surface-muted border-outline border-b px-4 py-2.5 text-xs font-semibold tracking-wide uppercase";
+        "text-on-surface-muted border-outline border-b px-4 py-2.5 font-mono text-[11px] font-medium tracking-[0.14em] uppercase";
 </script>
 
 {#snippet field(row: Row)}
@@ -171,7 +171,7 @@
     <div class="gap-4 lg:columns-2">
         {#each cards as c (c.title)}
             <section class="{card} mb-4 break-inside-avoid">
-                <h2 class={cardTitle}>{c.title}</h2>
+                <h2 data-rw-heading class={cardTitle}>{c.title}</h2>
                 <dl class="divide-outline m-0 divide-y">
                     {#each c.rows as row (row.label)}
                         {@render field(row)}
@@ -183,7 +183,7 @@
 
     {#if inputEntries.length}
         <section class={card}>
-            <h2 class={cardTitle}>Input</h2>
+            <h2 data-rw-heading class={cardTitle}>Input</h2>
             <dl class="divide-outline m-0 divide-y">
                 {#each inputEntries as [key, value] (key)}
                     <div class="flex gap-4 px-4 py-2 font-mono text-xs">
@@ -203,7 +203,7 @@
     {/if}
 
     <section class={card}>
-        <h2 class={cardTitle}>Timeline</h2>
+        <h2 data-rw-heading class={cardTitle}>Timeline</h2>
         <div class="p-4">
             <RunTimeline {events} loading={eventsLoading} />
         </div>

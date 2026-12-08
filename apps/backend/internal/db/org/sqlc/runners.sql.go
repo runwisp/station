@@ -89,7 +89,12 @@ SELECT runners.org_id, runners.id, runners.enabled, runners.type, runners.concur
         SELECT COALESCE(c.disconnected_at, c.connected_at) FROM runner_connections c
         WHERE c.org_id = runners.org_id AND c.runner_id = runners.id
         ORDER BY c.connected_at DESC LIMIT 1
-    ), 0)::bigint AS last_seen_at
+    ), 0)::bigint AS last_seen_at,
+    COALESCE((
+        SELECT c.close_reason FROM runner_connections c
+        WHERE c.org_id = runners.org_id AND c.runner_id = runners.id
+        ORDER BY c.connected_at DESC LIMIT 1
+    ), '')::text AS last_close_reason
 FROM runners WHERE runners.org_id = $1 AND runners.id = $2
 `
 
@@ -102,12 +107,14 @@ type GetRunnerByIDRow struct {
 	Runner           Runner
 	LastCapabilities string
 	LastSeenAt       int64
+	LastCloseReason  string
 }
 
 // last_capabilities is what the runner's newest connection advertised (empty if it
 // never connected); it tells whether the daemon accepts Station dispatch.
 // last_seen_at is when that connection closed (when it opened, if it is still
-// open); 0 if the runner never connected.
+// open); 0 if the runner never connected. last_close_reason is why it
+// closed (” while open or unknown).
 func (q *Queries) GetRunnerByID(ctx context.Context, arg GetRunnerByIDParams) (GetRunnerByIDRow, error) {
 	row := q.db.QueryRowContext(ctx, getRunnerByID, arg.OrgID, arg.ID)
 	var i GetRunnerByIDRow
@@ -123,6 +130,7 @@ func (q *Queries) GetRunnerByID(ctx context.Context, arg GetRunnerByIDParams) (G
 		&i.Runner.TasksHash,
 		&i.LastCapabilities,
 		&i.LastSeenAt,
+		&i.LastCloseReason,
 	)
 	return i, err
 }
@@ -325,7 +333,13 @@ SELECT count(*)::bigint AS total,
         SELECT e.status FROM executions e
         WHERE e.org_id = t.org_id AND e.task_id = t.id AND e.deleted_at IS NULL
         ORDER BY e.id DESC LIMIT 1
-    ) IN ('err', 'timeout', 'crashed'))::bigint AS failing
+    ) IN ('err', 'timeout', 'crashed'))::bigint AS failing,
+    -- Its pending runs, on idx_executions_runner_pending (as in the runner list).
+    (
+        SELECT count(*) FROM executions e
+        WHERE e.org_id = $1::text AND e.runner_id = $2::text
+          AND e.status = 'pending'
+    )::bigint AS queued
 FROM tasks t
 WHERE t.org_id = $1::text AND t.runner_id = $2::text
   AND t.deleted_at IS NULL
@@ -340,6 +354,7 @@ type RunnerTaskCountsRow struct {
 	Total    int64
 	Disabled int64
 	Failing  int64
+	Queued   int64
 }
 
 // The runner's live tasks: how many, how many disabled, and how many whose
@@ -348,7 +363,12 @@ type RunnerTaskCountsRow struct {
 func (q *Queries) RunnerTaskCounts(ctx context.Context, arg RunnerTaskCountsParams) (RunnerTaskCountsRow, error) {
 	row := q.db.QueryRowContext(ctx, runnerTaskCounts, arg.OrgID, arg.RunnerID)
 	var i RunnerTaskCountsRow
-	err := row.Scan(&i.Total, &i.Disabled, &i.Failing)
+	err := row.Scan(
+		&i.Total,
+		&i.Disabled,
+		&i.Failing,
+		&i.Queued,
+	)
 	return i, err
 }
 

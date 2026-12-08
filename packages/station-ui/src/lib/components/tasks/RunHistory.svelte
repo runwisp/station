@@ -1,9 +1,8 @@
 <script lang="ts">
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
-    import { MediaQuery } from "svelte/reactivity";
-    import { Clock, Timer, Trash } from "@lucide/svelte";
-    import { formatRelativeTime, TickingNow } from "@runwisp/ui";
+    import { Clock, Trash } from "@lucide/svelte";
+    import { formatRelativeCompact, formatRelativeTime, TickingNow } from "@runwisp/ui";
     import {
         DataGrid,
         FilterBar,
@@ -15,13 +14,14 @@
     import type { SelectOption } from "@runwisp/ui/components/Select.svelte";
     import TaskRef from "./TaskRef.svelte";
     import RunBulkBar from "./RunBulkBar.svelte";
+    import CrudToolbar from "../crud/CrudToolbar.svelte";
     import RunScopeFilters from "./RunScopeFilters.svelte";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import type { TaskRun, RunQuery, RunBulkOp } from "./types.js";
     import { formatDuration, formatFullDateTime } from "@runwisp/ui/utils/format.js";
     import { RUN_STATUS, TRIGGER_DISPLAY, triggerLabel } from "./status-display.js";
-    import { STATION_RUN_STATUSES, runNumber } from "@runwisp/station-common";
+    import { STATION_RUN_STATUSES, formatRunTime, runNumber } from "@runwisp/station-common";
 
     interface Props {
         runs?: TaskRun[];
@@ -51,6 +51,10 @@
             searchTasks: (query: string) => Promise<SelectOption[]>;
             searchRunners: (query: string) => Promise<SelectOption[]>;
         };
+        // The Task column without the org-wide filters, for a list that
+        // spans tasks but is already scoped (a runner's runs): it names the
+        // task alone, since every row shares the runner.
+        showTask?: boolean;
         // Next-step hint under "No runs yet" (unfiltered, not trash).
         emptyHint?: string;
         // Where the run page's breadcrumb leads back to (?from=), when the
@@ -69,6 +73,7 @@
         bulkOps = ["rerun", "cancel", "delete", "restore"],
         service = false,
         scope,
+        showTask = false,
         emptyHint,
         from,
     }: Props = $props();
@@ -81,8 +86,11 @@
     const clock = new TickingNow(1000);
     $effect(() => clock.start());
 
-    // Phones get a narrow table: time, the task (org-wide) and a status dot.
-    const wide = new MediaQuery("min-width: 640px");
+    // A narrow list (a phone, or a laptop window beside the sidebar) gets a
+    // narrow table: time, the task (org-wide) and a status dot. Measured on
+    // the filter bar, which spans the list; 0 until then, read as wide.
+    let listWidth = $state(0);
+    const wide = $derived(listWidth === 0 || listWidth >= 720);
 
     // Bulk ops + the Deleted filter are one capability, gated on the parent
     // wiring onBulk (task detail only; runner detail omits it).
@@ -173,13 +181,14 @@
     const trashView = $derived(filterValues.deleted === "true");
 
     // Column set: Time | (Task, as runner/task, in org-wide mode) | Status | Trigger |
-    // then Duration + Exit code, or Exit code + Deleted in the trash view.
+    // then Duration, or Deleted in the trash view. A non-zero exit code rides
+    // in Status: a column of dashes said nothing for most runs.
     // Only Task (org-wide) claims the spare width; otherwise the auto-layout grid spreads it across
     // these short columns in proportion to their content, so none wraps and
     // Time doesn't swallow the row.
     const wideColumns = $derived([
         { key: "startedAt", label: "Time", sortable: true, render: startedAtCell },
-        ...(scope
+        ...(scope || showTask
             ? [
                   // width 100% + a zero-width cell body (taskCell): the column
                   // takes the spare width and a long name truncates instead
@@ -191,12 +200,6 @@
         { key: "trigger", label: "Trigger", render: triggerCell },
         ...(trashView
             ? [
-                  {
-                      key: "exitCode",
-                      label: "Exit code",
-                      align: "right" as const,
-                      render: exitCodeCell,
-                  },
                   {
                       key: "deletedAt",
                       label: "Deleted",
@@ -212,18 +215,12 @@
                       align: "right" as const,
                       render: durationCell,
                   },
-                  {
-                      key: "exitCode",
-                      label: "Exit code",
-                      align: "right" as const,
-                      render: exitCodeCell,
-                  },
               ]),
     ]);
 
-    // Phones keep Time, Task (org-wide) and Status.
+    // A narrow list keeps Time, Task (org-wide) and Status.
     const columns = $derived(
-        wide.current
+        wide
             ? wideColumns
             : wideColumns.filter((c) => ["startedAt", "taskId", "status"].includes(c.key)),
     );
@@ -287,27 +284,26 @@
 
 {#snippet startedAtCell(row: TaskRun)}
     {@const href = trashView ? undefined : runHref(row)}
-    <div class="flex min-w-0 flex-col gap-0.5">
-        <!-- A real link, so keyboard, middle-click and "open in new tab" work;
-             stopPropagation keeps the row's own click from navigating twice. -->
+    <!-- A narrow list gets "40s ago": the Task column needs the width. -->
+    {@const ago = wide
+        ? formatRelativeTime(row.startedAt, clock.now)
+        : `${formatRelativeCompact(row.startedAt, clock.now)} ago`}
+    <!-- How long ago, then the wall-clock time under it in the viewer's zone. -->
+    <div class="leading-tight whitespace-nowrap" title={formatFullDateTime(row.startedAt)}>
         {#if href}
+            <!-- A real link, so keyboard, middle-click and "open in new tab" work;
+                 stopPropagation keeps the row's own click from navigating twice. -->
             <a
                 {href}
-                class="text-on-surface text-sm whitespace-nowrap hover:underline"
-                title={wide.current ? undefined : formatFullDateTime(row.startedAt)}
-                onclick={(e) => e.stopPropagation()}
-                >{formatRelativeTime(row.startedAt, clock.now)}</a
+                class="text-on-surface text-sm hover:underline"
+                onclick={(e) => e.stopPropagation()}>{ago}</a
             >
         {:else}
-            <span class="text-on-surface text-sm whitespace-nowrap"
-                >{formatRelativeTime(row.startedAt, clock.now)}</span
-            >
+            <span class="text-on-surface text-sm">{ago}</span>
         {/if}
-        {#if wide.current}
-            <span class="text-on-surface-faint text-xs whitespace-nowrap tabular-nums">
-                {formatFullDateTime(row.startedAt)}
-            </span>
-        {/if}
+        <div class="text-on-surface-faint text-xs tabular-nums">
+            {formatRunTime(row.startedAt, clock.now)}
+        </div>
     </div>
 {/snippet}
 
@@ -315,7 +311,7 @@
     {@const cfg = RUN_STATUS[row.status]}
     <!-- Dot + label, the same shape as the overview and Tasks list. The
          org-wide table on a phone keeps only the dot. -->
-    {@const dotOnly = !wide.current && !!scope}
+    {@const dotOnly = !wide && (!!scope || showTask)}
     <span
         class="inline-flex items-center gap-2 text-sm whitespace-nowrap"
         title={dotOnly ? cfg.label : undefined}
@@ -326,6 +322,10 @@
                 : ''}"
         ></span>
         <span class={[cfg.textColor, dotOnly && "sr-only"]}>{cfg.label}</span>
+        {#if row.exitCode && !dotOnly}
+            <!-- The label already carries the colour. -->
+            <span class="text-on-surface-faint font-mono text-xs">exit {row.exitCode}</span>
+        {/if}
     </span>
 {/snippet}
 
@@ -339,26 +339,8 @@
 
 {#snippet durationCell(row: TaskRun)}
     {#if row.status !== "pending" && row.status !== "skip"}
-        <span class="text-on-surface-muted inline-flex items-center gap-1 font-mono text-xs">
-            <Timer size={12} />
+        <span class="text-on-surface-muted font-mono text-xs whitespace-nowrap">
             {formatDuration(row.duration)}
-        </span>
-    {:else}
-        <span class="text-on-surface-faint text-xs">&mdash;</span>
-    {/if}
-{/snippet}
-
-{#snippet exitCodeCell(row: TaskRun)}
-    {@const code = row.exitCode}
-    {#if code != null}
-        <span
-            class="font-mono text-xs {code === 0
-                ? 'text-success-soft-text'
-                : row.isFailure === false
-                  ? 'text-on-surface-muted'
-                  : 'text-danger-soft-text'}"
-        >
-            {code}
         </span>
     {:else}
         <span class="text-on-surface-faint text-xs">&mdash;</span>
@@ -383,35 +365,51 @@
          table scrolls sideways instead); the w-0 row inside truncates. -->
     <div class="min-w-32 sm:min-w-44">
         <span class="text-on-surface flex w-0 min-w-full gap-1.5 text-sm">
-            <TaskRef
-                runnerId={row.runnerId}
-                name={row.taskDisplayName ?? row.taskName ?? row.taskId ?? "—"}
-                fullName={row.taskName}
-            />
+            {#if scope}
+                <TaskRef
+                    runnerId={row.runnerId}
+                    name={row.taskDisplayName ?? row.taskName ?? row.taskId ?? "—"}
+                    fullName={row.taskName}
+                />
+            {:else}
+                <span class="truncate" title={row.taskName}
+                    >{row.taskDisplayName ?? row.taskName ?? row.taskId ?? "—"}</span
+                >
+            {/if}
             <span class="text-on-surface-faint shrink-0 tabular-nums">{runNumber(row)}</span>
         </span>
     </div>
 {/snippet}
 
-{#if bulkEnabled && onBulk}
-    <RunBulkBar bind:selectedRows {onBulk} {bulkOps} {trashView} {service} />
-{/if}
-
-<div class="border-outline bg-surface/30 border-b px-4 py-3">
-    <div class="flex flex-wrap items-center gap-2">
-        {#if scope}
-            <RunScopeFilters
-                bind:taskFilter
-                bind:runnerFilter
-                searchTasks={scope.searchTasks}
-                searchRunners={scope.searchRunners}
-            />
-        {/if}
-        <FilterBar fields={filterFields} bind:values={filterValues} />
-    </div>
+<div class="border-outline bg-surface/30 border-b px-4 py-1" bind:clientWidth={listWidth}>
+    <CrudToolbar
+        selectedCount={bulkEnabled ? selectedRows.length : 0}
+        onClearSelection={() => (selectedRows = [])}
+    >
+        {#snippet filters()}
+            {#if scope}
+                <RunScopeFilters
+                    bind:taskFilter
+                    bind:runnerFilter
+                    searchTasks={scope.searchTasks}
+                    searchRunners={scope.searchRunners}
+                />
+            {/if}
+            <FilterBar fields={filterFields} bind:values={filterValues} />
+        {/snippet}
+        {#snippet bulkActions()}
+            {#if onBulk}
+                <RunBulkBar bind:selectedRows {onBulk} {bulkOps} {trashView} {service} />
+            {/if}
+        {/snippet}
+    </CrudToolbar>
 </div>
 
+{#snippet pager()}
+    <CursorPager {pages} count={runs.length} bind:pageSize />
+{/snippet}
 <DataGrid
+    footer={pagerVisible(pages, runs.length) ? pager : undefined}
     {columns}
     data={runs}
     selectable={bulkEnabled}
@@ -451,8 +449,5 @@
                 </button>
             {/if}
         </div>
-    {/snippet}
-    {#snippet footer()}
-        <CursorPager {pages} count={runs.length} bind:pageSize />
     {/snippet}
 </DataGrid>

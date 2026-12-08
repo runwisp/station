@@ -17,7 +17,7 @@ SET count = count + 1,
     title = $3,
     body = $4
 WHERE org_id = $6 AND id = $5
-RETURNING org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id
+RETURNING org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id, resolved_at
 `
 
 type CoalesceNotificationParams struct {
@@ -59,22 +59,24 @@ func (q *Queries) CoalesceNotification(ctx context.Context, arg CoalesceNotifica
 		&i.CreatedAt,
 		&i.LastOccurredAt,
 		&i.RunnerID,
+		&i.ResolvedAt,
 	)
 	return i, err
 }
 
-const deleteNotificationRead = `-- name: DeleteNotificationRead :exec
-DELETE FROM notification_reads WHERE org_id = $1 AND user_id = $2 AND notification_id = $3
+const deleteNotificationMute = `-- name: DeleteNotificationMute :exec
+DELETE FROM notification_mutes
+WHERE org_id = $1 AND target_kind = $2 AND target_id = $3
 `
 
-type DeleteNotificationReadParams struct {
-	OrgID          string
-	UserID         string
-	NotificationID string
+type DeleteNotificationMuteParams struct {
+	OrgID      string
+	TargetKind string
+	TargetID   string
 }
 
-func (q *Queries) DeleteNotificationRead(ctx context.Context, arg DeleteNotificationReadParams) error {
-	_, err := q.db.ExecContext(ctx, deleteNotificationRead, arg.OrgID, arg.UserID, arg.NotificationID)
+func (q *Queries) DeleteNotificationMute(ctx context.Context, arg DeleteNotificationMuteParams) error {
+	_, err := q.db.ExecContext(ctx, deleteNotificationMute, arg.OrgID, arg.TargetKind, arg.TargetID)
 	return err
 }
 
@@ -95,7 +97,7 @@ func (q *Queries) DeleteNotificationsBefore(ctx context.Context, arg DeleteNotif
 }
 
 const getLatestNotificationByFingerprint = `-- name: GetLatestNotificationByFingerprint :one
-SELECT org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id FROM notifications
+SELECT org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id, resolved_at FROM notifications
 WHERE org_id = $1 AND fingerprint = $2
 ORDER BY last_occurred_at DESC, id DESC
 LIMIT 1
@@ -125,12 +127,13 @@ func (q *Queries) GetLatestNotificationByFingerprint(ctx context.Context, arg Ge
 		&i.CreatedAt,
 		&i.LastOccurredAt,
 		&i.RunnerID,
+		&i.ResolvedAt,
 	)
 	return i, err
 }
 
 const getNotificationByID = `-- name: GetNotificationByID :one
-SELECT org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id FROM notifications WHERE org_id = $1 AND id = $2
+SELECT org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id, resolved_at FROM notifications WHERE org_id = $1 AND id = $2
 `
 
 type GetNotificationByIDParams struct {
@@ -157,6 +160,7 @@ func (q *Queries) GetNotificationByID(ctx context.Context, arg GetNotificationBy
 		&i.CreatedAt,
 		&i.LastOccurredAt,
 		&i.RunnerID,
+		&i.ResolvedAt,
 	)
 	return i, err
 }
@@ -168,7 +172,7 @@ INSERT INTO notifications (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 )
-RETURNING org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id
+RETURNING org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id, resolved_at
 `
 
 type InsertNotificationParams struct {
@@ -224,6 +228,141 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 		&i.CreatedAt,
 		&i.LastOccurredAt,
 		&i.RunnerID,
+		&i.ResolvedAt,
 	)
 	return i, err
+}
+
+const insertNotificationMute = `-- name: InsertNotificationMute :exec
+INSERT INTO notification_mutes (org_id, target_kind, target_id, created_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (org_id, target_kind, target_id) DO NOTHING
+`
+
+type InsertNotificationMuteParams struct {
+	OrgID      string
+	TargetKind string
+	TargetID   string
+	CreatedAt  int64
+}
+
+func (q *Queries) InsertNotificationMute(ctx context.Context, arg InsertNotificationMuteParams) error {
+	_, err := q.db.ExecContext(ctx, insertNotificationMute,
+		arg.OrgID,
+		arg.TargetKind,
+		arg.TargetID,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const isNotificationMuted = `-- name: IsNotificationMuted :one
+SELECT EXISTS (
+    SELECT 1 FROM notification_mutes
+    WHERE org_id = $1::text
+      AND ((target_kind = 'task' AND target_id = $2::text AND $2::text <> '')
+        OR (target_kind = 'runner' AND target_id = $3::text AND $3::text <> ''))
+)::boolean AS muted
+`
+
+type IsNotificationMutedParams struct {
+	OrgID    string
+	TaskID   string
+	RunnerID string
+}
+
+// Whether the event's task or its runner has notifications off; an empty ID
+// matches nothing.
+func (q *Queries) IsNotificationMuted(ctx context.Context, arg IsNotificationMutedParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isNotificationMuted, arg.OrgID, arg.TaskID, arg.RunnerID)
+	var muted bool
+	err := row.Scan(&muted)
+	return muted, err
+}
+
+const listNotificationMutes = `-- name: ListNotificationMutes :many
+SELECT target_kind, target_id FROM notification_mutes
+WHERE org_id = $1 ORDER BY target_kind, target_id
+`
+
+type ListNotificationMutesRow struct {
+	TargetKind string
+	TargetID   string
+}
+
+func (q *Queries) ListNotificationMutes(ctx context.Context, orgID string) ([]ListNotificationMutesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNotificationMutes, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNotificationMutesRow
+	for rows.Next() {
+		var i ListNotificationMutesRow
+		if err := rows.Scan(&i.TargetKind, &i.TargetID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markNotificationUnread = `-- name: MarkNotificationUnread :exec
+INSERT INTO notification_reads (org_id, user_id, notification_id, read_at)
+VALUES ($1, $2, $3, -1)
+ON CONFLICT (org_id, user_id, notification_id) DO UPDATE SET read_at = -1
+`
+
+type MarkNotificationUnreadParams struct {
+	OrgID          string
+	UserID         string
+	NotificationID string
+}
+
+// Unread is a read_at of -1 rather than no row, so it also overrides a
+// resolve (see readAtExpr in notifications_inbox.go).
+func (q *Queries) MarkNotificationUnread(ctx context.Context, arg MarkNotificationUnreadParams) error {
+	_, err := q.db.ExecContext(ctx, markNotificationUnread, arg.OrgID, arg.UserID, arg.NotificationID)
+	return err
+}
+
+const resolveNotifications = `-- name: ResolveNotifications :exec
+UPDATE notifications
+SET resolved_at = $1::bigint
+WHERE org_id = $2::text
+  AND kind IN (SELECT jsonb_array_elements_text($3::text::jsonb))
+  AND task_id = $4::text
+  AND ($4::text <> ''
+       OR (runner_id = $5::text AND task_name = $6::text))
+  AND (resolved_at IS NULL OR resolved_at < last_occurred_at)
+`
+
+type ResolveNotificationsParams struct {
+	ResolvedAt int64
+	OrgID      string
+	KindsJson  string
+	TaskID     string
+	RunnerID   string
+	TaskName   string
+}
+
+// An all-clear marks the open rows of the listed kinds about its task (a row
+// without a task id: its runner's, by task name) read for everyone, until
+// they repeat. A row a repeat re-opened since an earlier resolve is open.
+func (q *Queries) ResolveNotifications(ctx context.Context, arg ResolveNotificationsParams) error {
+	_, err := q.db.ExecContext(ctx, resolveNotifications,
+		arg.ResolvedAt,
+		arg.OrgID,
+		arg.KindsJson,
+		arg.TaskID,
+		arg.RunnerID,
+		arg.TaskName,
+	)
+	return err
 }

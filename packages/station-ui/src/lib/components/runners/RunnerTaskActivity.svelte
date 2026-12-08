@@ -11,7 +11,7 @@
     import { formatDuration } from "@runwisp/ui/utils/format.js";
     import { formatRelativeCompact } from "@runwisp/ui";
     import type { RunnerTask } from "./types.js";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import { getStatusDisplay, serviceListState } from "../tasks/status-display.js";
 
@@ -38,6 +38,12 @@
 
     let runningId = $state<string | null>(null);
 
+    // The card's own width: beside the sidebar or on a phone it keeps the
+    // task and its latest run (with when, under it), and Run goes icon-only.
+    // 0 until measured, read as wide.
+    let cardWidth = $state(0);
+    const wide = $derived(cardWidth === 0 || cardWidth >= 640);
+
     // Ticks the When column without a refetch.
     const clock = new TickingNow(1000);
     $effect(() => clock.start());
@@ -57,15 +63,19 @@
 </script>
 
 {#snippet taskCell(task: RunnerTask)}
-    <div class="flex items-center gap-2">
+    <!-- w-0 min-w-full: a long name truncates instead of breaking at hyphens. -->
+    <div class="flex w-0 min-w-full items-center gap-2">
         <span
-            class="font-medium"
+            class="truncate font-medium"
             class:text-on-surface={task.enabled}
             class:text-on-surface-muted={!task.enabled}
             title={task.name}>{task.displayName}</span
         >
         {#if !task.enabled}
-            <span title="Disabled: no scheduled or triggered runs. Run now still works.">
+            <span
+                class="shrink-0"
+                title="Disabled: no scheduled or triggered runs. Run now still works."
+            >
                 <Badge variant="default" size="sm">
                     {#snippet children()}
                         <PowerOff size={11} /> Disabled
@@ -77,6 +87,15 @@
 {/snippet}
 
 {#snippet latestCell(task: RunnerTask)}
+    <div class="whitespace-nowrap">
+        {@render latestState(task)}
+        {#if !wide && task.lastRunAt && task.kind !== "service"}
+            <div class="text-on-surface-muted pl-3.5 text-xs">{@render whenCell(task)}</div>
+        {/if}
+    </div>
+{/snippet}
+
+{#snippet latestState(task: RunnerTask)}
     {#if task.kind === "service"}
         {@const st = serviceListState(task.serviceStatus)}
         <span class="flex items-center gap-2 {st.tone}">
@@ -147,7 +166,7 @@
                 }}
             >
                 {#snippet icon()}<Play size={13} />{/snippet}
-                Run
+                {#if wide}Run{/if}
             </Button>
         {/if}
         <!-- Persistent drill-in: the whole row navigates, and this chevron makes
@@ -166,58 +185,68 @@
     </div>
 {/snippet}
 
-<Card padding="none" class="overflow-hidden">
-    <div class="border-outline-faint flex items-center justify-between gap-3 border-b px-4 py-3">
-        <div>
+<div bind:clientWidth={cardWidth}>
+    <Card padding="none" class="overflow-hidden">
+        <div class="flex items-center justify-between gap-3 px-5 pt-5 pb-4">
             <h3 class="text-on-surface text-sm font-semibold">Task activity</h3>
-            <p class="text-on-surface-muted text-xs">
-                Latest run per task.{#if offline}
-                    {" "}<span class="text-warning">The runner is offline, so runs are paused.</span
-                    >
-                {/if}
-            </p>
+            {#if offline}
+                <span class="text-warning text-sm">Offline: runs are paused.</span>
+            {/if}
         </div>
-    </div>
 
-    {#if tasks.length === 0 && pages.index === 0}
-        <div class="px-4 py-12 text-center">
-            <List size={28} class="text-on-surface-faint mx-auto mb-3" />
-            <h4 class="text-on-surface text-sm font-medium">No tasks yet</h4>
-            <p class="text-on-surface-muted mt-1 text-xs">
-                Tasks assigned to this runner will appear here with their latest run.
-            </p>
-        </div>
-    {:else}
-        <DataGrid
-            bare
-            compact
-            emptyMessage="No tasks yet. They appear when a daemon syncs its config, or when you create one under Tasks."
-            rowKey="id"
-            data={tasks}
-            onRowClick={(task) => onOpenTask?.(task)}
-            columns={[
-                { key: "name", label: "Task", render: taskCell },
-                { key: "latest", label: "Latest run", width: "150px", render: latestCell },
-                { key: "when", label: "When", width: "130px", render: whenCell },
-                { key: "duration", label: "Duration", width: "120px", render: durationCell },
-                ...(showDistribution
-                    ? [
-                          {
-                              key: "distribution",
-                              label: "Distribution",
-                              width: "150px",
-                              render: distributionCell,
-                          },
-                      ]
-                    : []),
-            ]}
-        >
-            {#snippet rowAction(task)}
-                {@render taskRowAction(task)}
-            {/snippet}
-            {#snippet footer()}
-                <CursorPager {pages} count={tasks.length} bind:pageSize={pages.pageSize} />
-            {/snippet}
-        </DataGrid>
-    {/if}
-</Card>
+        {#if tasks.length === 0 && pages.index === 0}
+            <div class="px-4 py-12 text-center">
+                <List size={28} class="text-on-surface-faint mx-auto mb-3" />
+                <h4 class="text-on-surface text-sm font-medium">No tasks yet</h4>
+                <p class="text-on-surface-muted mt-1 text-xs">
+                    Tasks assigned to this runner will appear here with their latest run.
+                </p>
+            </div>
+        {:else}
+            <!-- First column lines up with the card's title. -->
+            <DataGrid
+                footer={pagerVisible(pages, tasks.length) ? pager : undefined}
+                bare
+                compact
+                class="[&_td:first-child]:pl-5 [&_th:first-child]:pl-5"
+                emptyMessage="No tasks yet. They appear when a daemon syncs its config, or when you create one under Tasks."
+                rowKey="id"
+                data={tasks}
+                onRowClick={(task) => onOpenTask?.(task)}
+                columns={[
+                    { key: "name", label: "Task", width: "100%", render: taskCell },
+                    { key: "latest", label: "Latest run", render: latestCell },
+                    ...(wide
+                        ? [
+                              { key: "when", label: "When", width: "130px", render: whenCell },
+                              {
+                                  key: "duration",
+                                  label: "Duration",
+                                  width: "120px",
+                                  render: durationCell,
+                              },
+                          ]
+                        : []),
+                    ...(wide && showDistribution
+                        ? [
+                              {
+                                  key: "distribution",
+                                  label: "Distribution",
+                                  width: "150px",
+                                  render: distributionCell,
+                              },
+                          ]
+                        : []),
+                ]}
+            >
+                {#snippet rowAction(task)}
+                    {@render taskRowAction(task)}
+                {/snippet}
+            </DataGrid>
+        {/if}
+    </Card>
+</div>
+
+{#snippet pager()}
+    <CursorPager {pages} count={tasks.length} bind:pageSize={pages.pageSize} />
+{/snippet}

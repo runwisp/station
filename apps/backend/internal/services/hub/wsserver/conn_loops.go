@@ -9,6 +9,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/metrics"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 )
@@ -109,7 +110,7 @@ func (s *Server) handleFrame(ctx context.Context, conn *WSConn, data []byte) {
 		var gb daemon.Goodbye
 		_ = json.Unmarshal(env.Data, &gb)
 		s.logger.Info("wsserver: daemon said goodbye", "connId", conn.ID, "code", gb.Code, "message", gb.Message)
-		conn.setReason("client-goodbye")
+		conn.setReason(msg.DisconnectReasonGoodbye)
 	case daemon.TypeHello:
 		s.logger.Warn("wsserver: hello after the handshake, ignored", "connId", conn.ID)
 	default:
@@ -153,7 +154,7 @@ func (s *Server) classifyReadError(err error) string {
 	}
 	switch websocket.CloseStatus(err) {
 	case websocket.StatusNormalClosure, websocket.StatusGoingAway:
-		return "client-closed"
+		return msg.DisconnectReasonClientClosed
 	}
 	return "read-error"
 }
@@ -190,14 +191,14 @@ func (s *Server) watchdog(ctx context.Context, conn *WSConn) {
 			now := s.clock.Now()
 			conn.expirePending(now)
 			if !conn.tokenExpires.IsZero() && !now.Before(conn.tokenExpires) {
-				s.closeWith(conn, daemon.Goodbye{Code: daemon.GoodbyeCodeUnauthorized, Message: "runner token rejected: expired"}, "token-expired")
+				s.closeWith(conn, daemon.Goodbye{Code: daemon.GoodbyeCodeUnauthorized, Message: "runner token rejected: expired"}, msg.DisconnectReasonTokenExpired)
 				return
 			}
 			idle := now.Sub(time.UnixMilli(conn.lastReceivedMs.Load()))
 			if idle > s.session.HeartbeatTimeout {
 				s.logger.Warn("wsserver: daemon silent past the heartbeat timeout, closing",
 					"connId", conn.ID, "runnerId", conn.RunnerID, "orgId", conn.OrgID, "idle", idle)
-				conn.setReason("ping-timeout")
+				conn.setReason(msg.DisconnectReasonPingTimeout)
 				// CloseNow: a peer this quiet won't answer a close handshake.
 				_ = conn.ws.CloseNow()
 				return

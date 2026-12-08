@@ -1,14 +1,14 @@
 <script lang="ts">
+    import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
+    import { MediaQuery } from "svelte/reactivity";
     import {
         Dropdown,
         Button,
         Badge,
         Avatar,
-        StatusIndicator,
         PageContainer,
-        PageHeader,
         DataGrid,
         isBlank,
         type FilterField,
@@ -20,7 +20,7 @@
         copyText,
     } from "@runwisp/ui";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import { Link, Plus, SquarePen, Trash } from "@lucide/svelte";
 
@@ -184,6 +184,8 @@
             isListLoading = false;
         }
     }
+    // A phone has no room for bulk selection; each row's menu still acts on it.
+    const notPhone = new MediaQuery("min-width: 640px");
 </script>
 
 {#snippet memberNameCell(row: MemberRow)}
@@ -200,6 +202,10 @@
         <div class="min-w-0">
             <div class="text-on-surface flex items-center gap-2 truncate font-medium">
                 {row.user?.name ?? row.invitedName ?? "Invited member"}
+                <!-- Active is the norm; only a pending invite is marked. -->
+                {#if row.status === "invited"}
+                    <Badge variant="warning" size="sm">Invited</Badge>
+                {/if}
             </div>
             <div class="text-on-surface-muted truncate text-xs">
                 {row.user?.email ?? row.invitedEmail}
@@ -219,18 +225,6 @@
             <Badge variant="warning" size="sm" dot>Custom</Badge>
         {/if}
     </div>
-{/snippet}
-
-{#snippet memberStatusCell(row: MemberRow)}
-    <StatusIndicator
-        status={row.status === "active"
-            ? "success"
-            : row.status === "invited"
-              ? "pending"
-              : "paused"}
-        label={row.status.charAt(0).toUpperCase() + row.status.slice(1)}
-        size="sm"
-    />
 {/snippet}
 
 {#snippet memberRowAction(row: MemberRow)}
@@ -277,13 +271,10 @@
 {/snippet}
 
 <PageContainer>
-    <PageHeader
-        class="mb-6"
-        title="Members"
-        subtitle="People in this organization and the roles they hold."
-    >
+    <PageTitle title="Members">
         {#snippet actions()}
             <Button
+                size="sm"
                 variant="primary"
                 onclick={onCreate}
                 disabled={!canInvite}
@@ -293,7 +284,7 @@
                 Invite member
             </Button>
         {/snippet}
-    </PageHeader>
+    </PageTitle>
 
     <div class="flex flex-col space-y-4">
         <CrudToolbar
@@ -323,7 +314,11 @@
             {/snippet}
         </CrudToolbar>
 
+        {#snippet pager()}
+            <CursorPager {pages} count={members.length} bind:pageSize={currentPageSize} />
+        {/snippet}
         <DataGrid
+            footer={pagerVisible(pages, members.length) ? pager : undefined}
             emptyMessage="No members match your filters."
             columns={[
                 {
@@ -337,25 +332,15 @@
                     render: memberRolesCell,
                     width: "300px",
                 },
-                {
-                    key: "status",
-                    label: "Status",
-                    render: memberStatusCell,
-                    width: "120px",
-                },
             ]}
             data={members}
-            selectable={canRemove}
+            selectable={notPhone.current && canRemove}
             bind:selectedRows
             stickyHeader
-            class="border-outline shadow-sm"
             loading={isListLoading}
         >
             {#snippet rowAction(row)}
                 {@render memberRowAction(row)}
-            {/snippet}
-            {#snippet footer()}
-                <CursorPager {pages} count={members.length} bind:pageSize={currentPageSize} />
             {/snippet}
         </DataGrid>
     </div>

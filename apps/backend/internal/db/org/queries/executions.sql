@@ -308,10 +308,10 @@ LIMIT sqlc.arg('limit')::bigint;
 SELECT * FROM executions WHERE org_id = $1 AND id = $2;
 
 -- name: ListRunTasksByIDs :many
--- Task, task display name and runner of each listed run that is not
+-- Task, task display name, runner, number and start of each listed run that is not
 -- soft-deleted (ids_json is a JSON array of execution IDs): org-wide log
 -- search checks and labels a batch of hits with one read.
-SELECT e.id, e.task_id, e.runner_id,
+SELECT e.id, e.task_id, e.runner_id, e.task_counter, e.started_at,
     task_display_name(t.org_id, t.runner_id, t.id, t.name, t.compose_service)::text AS task_name
 FROM executions e
 JOIN tasks t ON t.org_id = e.org_id AND t.id = e.task_id
@@ -637,3 +637,13 @@ SELECT log_path FROM executions WHERE org_id = $1 AND runner_id = $2 AND log_pat
 -- name: ListLogPathsByTask :many
 -- Archives to purge before a task delete cascades its executions away.
 SELECT log_path FROM executions WHERE org_id = $1 AND task_id = $2 AND log_path IS NOT NULL;
+
+-- name: PreviousRunStatus :one
+-- The status of the task's last run before the given one that ended in an
+-- outcome (stopped and skipped runs have none), walking idx_executions_task
+-- back from it: execution ids are ULIDs, ordered by creation.
+SELECT status FROM executions
+WHERE org_id = $1 AND task_id = $2 AND id < $3
+  AND status IN ('ok', 'err', 'timeout', 'crashed')
+ORDER BY id DESC
+LIMIT 1;

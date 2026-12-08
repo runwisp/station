@@ -1,8 +1,7 @@
 <script lang="ts">
-    import { fade } from "svelte/transition";
     import { BuildingComplex, Check, Mail, Plus, X } from "@lucide/svelte";
 
-    import { Alert, Avatar, Button, Card, Input, Select } from "@runwisp/ui";
+    import { Alert, Avatar, Button, Input, Select } from "@runwisp/ui";
 
     export interface OnboardingUser {
         name?: string;
@@ -127,16 +126,16 @@
     }
 </script>
 
-<div class="bg-surface flex min-h-screen items-center justify-center p-6 {className}">
+<div class="auth-page flex min-h-screen items-center justify-center p-6 {className}">
     <div class="w-full max-w-md">
-        <div in:fade={{ duration: 300, delay: 150 }} out:fade={{ duration: 150 }}>
-            <Card padding="lg">
+        <div>
+            <div class="frost frost-raised shadow-float rounded-[3px] p-8">
                 <div class="space-y-6">
                     <!-- Header -->
                     <div class="space-y-2">
                         <div class="flex items-center gap-3">
                             <div
-                                class="bg-primary text-on-primary flex h-10 w-10 items-center justify-center rounded-[3px] shadow-sm"
+                                class="bg-primary text-on-primary flex h-10 w-10 items-center justify-center rounded-[3px]"
                             >
                                 <BuildingComplex size={20} />
                             </div>
@@ -177,7 +176,7 @@
                             <div class="space-y-2">
                                 {#each invites as invite (invite.id)}
                                     <div
-                                        class="border-outline bg-surface-raised hover:border-outline-hover rounded-[3px] border p-3 shadow-sm"
+                                        class="border-outline bg-surface-raised hover:border-outline-hover rounded-[3px] border p-3"
                                     >
                                         <div class="flex items-start gap-3">
                                             <Avatar name={invite.orgName} size="sm" />
@@ -232,7 +231,7 @@
 
                             {#if singleOrg}
                                 <div
-                                    class="border-outline bg-surface-raised rounded-[3px] border p-4 shadow-sm"
+                                    class="border-outline bg-surface-raised rounded-[3px] border p-4"
                                 >
                                     <div class="flex items-center gap-3">
                                         <Avatar name={singleOrg.name} size="md" />
@@ -335,7 +334,7 @@
                         </div>
                     {/if}
                 </div>
-            </Card>
+            </div>
         </div>
     </div>
 </div>

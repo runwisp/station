@@ -47,7 +47,7 @@
             <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
                     <span
-                        class="text-on-surface-muted text-xs font-semibold tracking-wider uppercase"
+                        class="text-on-surface-muted font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                     >
                         Schedule {index + 1}
                     </span>
@@ -107,7 +107,7 @@
 
             <button
                 type="button"
-                class="focus-visible:ring-ring text-on-surface-faint rounded-[3px] transition-transform duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 {isOpen
+                class="focus-visible:ring-ring text-on-surface-faint rounded-[3px] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 {isOpen
                     ? 'rotate-180'
                     : ''}"
                 aria-label={isOpen ? "Collapse schedule" : "Expand schedule"}
@@ -120,9 +120,7 @@
     </div>
 
     {#if isOpen}
-        <div
-            class="animate-in slide-in-from-top-2 fade-in border-outline-faint border-t px-4 pt-4 pb-6 duration-200"
-        >
+        <div class="border-outline-faint border-t px-4 pt-4 pb-6">
             <div class="grid grid-cols-1 gap-6 md:grid-cols-3">
                 <div class="col-span-1 md:col-span-2">
                     <CronInput bind:value={schedule.cron} timezone={schedule.timezone || "UTC"} />

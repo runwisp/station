@@ -27,6 +27,9 @@ type RunnerAuthCache struct {
 	mu      sync.Mutex
 	entries map[string]runnerAuthEntry
 	now     clock
+	// expired maps org\x00runner to when a daemon last presented the
+	// runner's expired token (NoteExpiredToken).
+	expired map[string]time.Time
 }
 
 type runnerAuthEntry struct {
@@ -65,6 +68,28 @@ func (c *RunnerAuthCache) Set(_ context.Context, tokenHash string, entry RunnerA
 	defer c.mu.Unlock()
 	c.entries[tokenHash] = runnerAuthEntry{entry: entry, expiresAt: c.now().Add(ttl)}
 	return nil
+}
+
+// NoteExpiredToken records that a daemon proved it holds one of runnerID's
+// tokens, but an expired one, so the runner's page can say why it stays
+// offline. Disposable: a restart forgets it until the daemon retries.
+// Bounded by the runners whose expired token is still in use: only a daemon
+// holding the token's key gets this far.
+func (c *RunnerAuthCache) NoteExpiredToken(orgID, runnerID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.expired == nil {
+		c.expired = map[string]time.Time{}
+	}
+	c.expired[orgID+"\x00"+runnerID] = c.now()
+}
+
+// ExpiredTokenAt is when NoteExpiredToken last saw runnerID's expired token.
+func (c *RunnerAuthCache) ExpiredTokenAt(orgID, runnerID string) (time.Time, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	at, ok := c.expired[orgID+"\x00"+runnerID]
+	return at, ok
 }
 
 // Del invalidates tokenHash immediately, on token revoke or runner delete, so

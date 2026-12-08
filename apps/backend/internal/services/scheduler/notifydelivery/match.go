@@ -3,16 +3,17 @@ package notifydelivery
 import (
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
 // matchRoute reports whether a route fires for the given (kind, severity,
-// taskName). Empty Kinds = every kind except the opt-in run.started; empty
-// MinSeverity = all severities; empty TaskGlob = all tasks. A disabled route
-// never matches.
-func matchRoute(r domain.NotificationRoute, kind domain.NotificationKind, sev domain.Severity, taskName string) bool {
-	if !r.Enabled {
+// taskName, runnerID). Empty Kinds = every kind except the opt-in run.started;
+// empty MinSeverity = all severities; empty TaskGlob = all tasks; empty
+// RunnerIDs = all runners. A disabled route never matches.
+func matchRoute(r domain.NotificationRoute, kind domain.NotificationKind, sev domain.Severity, taskName, runnerID string) bool {
+	if !r.Enabled || (len(r.RunnerIDs) > 0 && !slices.Contains(r.RunnerIDs, runnerID)) {
 		return false
 	}
 	if len(r.Kinds) == 0 {
@@ -31,22 +32,27 @@ func matchRoute(r domain.NotificationRoute, kind domain.NotificationKind, sev do
 			return false
 		}
 	}
-	if r.TaskGlob != "" {
-		ok, err := path.Match(r.TaskGlob, taskName)
-		if err != nil || !ok {
-			return false
+	return r.TaskGlob == "" || matchTaskGlobs(r.TaskGlob, taskName)
+}
+
+// matchTaskGlobs reports whether taskName matches any of the comma-separated
+// globs ("web-*, db-*"). A malformed glob matches nothing.
+func matchTaskGlobs(globs, taskName string) bool {
+	for g := range strings.SplitSeq(globs, ",") {
+		if ok, err := path.Match(strings.TrimSpace(g), taskName); err == nil && ok {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // matchingNotifierIDs returns the de-duplicated notifier ids targeted by every
 // route that fires for the event, preserving first-seen order.
-func matchingNotifierIDs(routes []domain.NotificationRoute, kind domain.NotificationKind, sev domain.Severity, taskName string) []string {
+func matchingNotifierIDs(routes []domain.NotificationRoute, kind domain.NotificationKind, sev domain.Severity, taskName, runnerID string) []string {
 	seen := map[string]struct{}{}
 	var out []string
 	for _, r := range routes {
-		if !matchRoute(r, kind, sev, taskName) {
+		if !matchRoute(r, kind, sev, taskName, runnerID) {
 			continue
 		}
 		for _, id := range r.NotifierIDs {

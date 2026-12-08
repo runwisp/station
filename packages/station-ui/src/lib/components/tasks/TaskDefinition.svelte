@@ -199,21 +199,12 @@
     <!-- A disabled fieldset locks the controls for a read-only viewer; the
          script editor sits outside it (its tabs must stay clickable) and takes
          readonly itself. -->
-    {#if fromToml}
-        <!-- Said once here instead of on every locked field. -->
-        <p
-            class="border-outline bg-surface-sunken text-on-surface-muted rounded-[3px] border px-4 py-3 text-sm"
-        >
-            Defined in the runner's <code class="font-mono">runwisp.toml</code>. Name and type come
-            from the file. Anything else you change here, the script included, overrides it, and you
-            can go back to the file's value later.
-        </p>
-    {/if}
     <fieldset disabled={readonly} class="min-w-0 space-y-8">
         <!-- Type: the leading decision; reshapes Scheduling + Runtime. -->
         <section class="space-y-4">
             <h3
-                class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+                data-rw-heading
+                class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
             >
                 <Shapes size={16} /> Type
             </h3>
@@ -257,11 +248,12 @@
         <!-- Details: what this task is called. -->
         <section class="space-y-4">
             <h3
-                class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+                data-rw-heading
+                class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
             >
                 <FileText size={16} /> Details
             </h3>
-            <Card>
+            <Card padding="none">
                 <div class="space-y-6 p-6">
                     <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
                         <Input
@@ -288,7 +280,7 @@
                             bind:value={description}
                             placeholder="What does this task do?"
                             rows={2}
-                            hint="Optional."
+                            hint="Shown under the name in lists and on the task page."
                         />
                     </Overridable>
 
@@ -365,9 +357,9 @@
                         <Overridable field="distribution">
                             <div class="space-y-3">
                                 <div
-                                    class="text-on-surface flex items-center gap-2 text-sm font-medium"
+                                    class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium"
                                 >
-                                    <ArrowLeftRight size={15} /> Distribution
+                                    <ArrowLeftRight size={13} /> Distribution
                                 </div>
                                 <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                                     {#each distributions as option (option.value)}
@@ -415,7 +407,8 @@
     <!-- Script: the work itself, the centrepiece of the definition. -->
     <section class="space-y-4">
         <h3
-            class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+            data-rw-heading
+            class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
         >
             <Terminal size={16} /> Script
         </h3>

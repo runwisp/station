@@ -121,7 +121,7 @@ const END_REASON_TEXT: Record<string, string> = {
     rejected: "The runner refused to run it",
     superseded: "Not needed: the run it retried was still running",
     "task-disabled": "The task was disabled or removed before it started",
-    "start-failed": "The process couldn't start",
+    "start-failed": "It couldn't start or didn't stay up",
     "log-overflow": "Its output passed the log size limit",
     unhealthy: "Stopped by its health check",
     "daemon-stopped": "The runner shut down while it was running",
@@ -192,6 +192,8 @@ export function serviceCrashLoop(
     now = Date.now(),
 ): {
     restarts: number;
+    /** restarts counts failed starts in a row (startFails), not every restart. */
+    streak: boolean;
     exit: number | null;
     exitText: string | undefined;
     instance: number;
@@ -202,6 +204,7 @@ export function serviceCrashLoop(
     const worst = hits.reduce((a, b) => (count(b) > count(a) ? b : a));
     return {
         restarts: count(worst),
+        streak: worst.startFails != null,
         exit: worst.lastExitCode ?? null,
         exitText: worst.lastSignal
             ? `Killed by ${worst.lastSignal}`

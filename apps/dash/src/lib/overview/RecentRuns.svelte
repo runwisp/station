@@ -1,12 +1,14 @@
 <script lang="ts">
-    import { ArrowRight, ChevronRight } from "@lucide/svelte";
+    import { ChevronRight } from "@lucide/svelte";
     import { goto } from "$app/navigation";
     import { SvelteSet } from "svelte/reactivity";
     import { Button, StatusDot } from "@runwisp/ui";
     import type { StatusDotTone } from "@runwisp/ui";
     import { formatDuration } from "@runwisp/ui/utils/format.js";
     import { TaskRef, TRIGGER_DISPLAY } from "@runwisp/station-ui";
+    import { formatRunTime } from "@runwisp/station-common";
 
+    import PanelHead from "./PanelHead.svelte";
     import type { RunRow } from "#lib/api/overview.js";
     import { foldRuns } from "./fold.js";
 
@@ -28,6 +30,9 @@
     } = $props();
 
     const folds = $derived(foldRuns(runs));
+    // Enough rows to fill the right column's height; fewer keep their own
+    // height rather than leave a tall empty card.
+    const fill = $derived(folds.length >= 10);
     // Keyed by the fold's newest run: a new run starts a new fold, which
     // starts collapsed.
     const open = new SvelteSet<string>();
@@ -62,8 +67,8 @@
     <a
         href={`/tasks/${row.taskId}/runs/${row.id}`}
         class={[
-            "flex items-center gap-3 py-2.5 pr-4 hover:bevel-neutral",
-            nested ? "bg-surface-sunken/30 pl-10" : "pl-4",
+            "flex items-center gap-3 rounded-[3px] py-2 pr-2.5 hover:bevel-neutral",
+            nested ? "pl-8" : "pl-2.5",
         ]}
     >
         <StatusDot size="md" tone={statusTone(row.status)} pulse={row.status === "running"} />
@@ -100,7 +105,7 @@
                 {/if}
             </p>
             <p class="text-xs text-on-surface-faint" title={row.startedAt.toLocaleString()}>
-                {relShort(row.startedAt)}
+                {relShort(row.startedAt)} · {formatRunTime(row.startedAt, new Date(now))}
             </p>
         </div>
     </a>
@@ -114,7 +119,7 @@
         type="button"
         onclick={() => toggle(head.id)}
         aria-expanded={expanded}
-        class="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bevel-neutral"
+        class="flex w-full items-center gap-3 rounded-[3px] px-2.5 py-2 text-left hover:bevel-neutral"
     >
         <StatusDot size="md" tone="success" />
         <div class="min-w-0 flex-1">
@@ -125,9 +130,7 @@
                 >
                 <ChevronRight
                     size={14}
-                    class="shrink-0 text-on-surface-faint transition-transform {expanded
-                        ? 'rotate-90'
-                        : ''}"
+                    class="shrink-0 text-on-surface-faint {expanded ? 'rotate-90' : ''}"
                 />
             </p>
             <p class="flex min-w-0 items-center gap-1.5 text-xs text-on-surface-muted">
@@ -140,24 +143,18 @@
         <div class="shrink-0 text-right tabular-nums">
             <p class="font-mono text-sm text-on-surface">×{rest.length + 1}</p>
             <p class="text-xs text-on-surface-faint" title={head.startedAt.toLocaleString()}>
-                {relShort(head.startedAt)}
+                {relShort(head.startedAt)} · {formatRunTime(head.startedAt, new Date(now))}
             </p>
         </div>
     </button>
 {/snippet}
 
-<div class={["lift relative flex flex-col rounded-[3px]", runs.length > 0 && "lg:flex-1"]}>
+<div class={["lift relative flex flex-col rounded-[3px]", fill && "lg:flex-1"]}>
     <section
         class="flex flex-1 flex-col overflow-hidden rounded-[3px] bg-surface-raised shadow-card"
     >
-        <div class="flex items-center gap-2 border-b border-outline-faint px-4 py-3">
-            <h2 class="flex-1 text-sm text-on-surface">Recent runs</h2>
-            <a
-                href="/runs"
-                class="flex items-center gap-1 text-xs text-on-surface-muted hover:text-primary"
-            >
-                View all <ArrowRight size={12} />
-            </a>
+        <div class="px-5 pt-6 pb-2">
+            <PanelHead title="Recent runs" href="/runs" />
         </div>
         {#if loading && runs.length === 0}
             <p class="px-4 py-10 text-center text-sm text-on-surface-faint">Loading runs…</p>
@@ -171,13 +168,17 @@
                 {/if}
             </div>
         {:else}
-            <!-- Wide: absolute, so the list adds no height and the card takes the
-             right column's. Rows that don't fit wrap into a second column,
-             clipped off the right edge, so none is cut in half. The min height
-             keeps 10 rows when the right column is short. -->
-            <div class="relative flex-1 lg:min-h-[35rem]">
+            <!-- Wide and full: absolute, so the list adds no height and the card
+             takes the right column's. Rows that don't fit wrap into a second
+             column, clipped off the right edge, so none is cut in half. The
+             min height keeps 10 rows when the right column is short. -->
+            <div class={["relative flex-1", fill && "lg:min-h-[35rem]"]}>
                 <div
-                    class="divide-y divide-outline-faint lg:absolute lg:inset-0 lg:flex lg:flex-col lg:flex-wrap lg:overflow-hidden lg:[&>*]:w-full max-lg:[&>*:nth-child(n+11)]:hidden"
+                    class={[
+                        "px-2.5 pb-2.5 max-lg:[&>*:nth-child(n+11)]:hidden",
+                        fill &&
+                            "lg:absolute lg:inset-0 lg:flex lg:flex-col lg:flex-wrap lg:overflow-hidden lg:[&>*]:w-full",
+                    ]}
                 >
                     {#each folds as { head, rest } (head.id)}
                         {#if rest.length === 0}
@@ -191,14 +192,6 @@
                             {/if}
                         {/if}
                     {/each}
-                    <!-- Last in the wrap, so it only shows when every row fits:
-                     says why the list ends there. -->
-                    <p class="px-4 py-3 text-xs text-on-surface-faint">
-                        That's the last {runs.length}
-                        {runs.length === 1 ? "run" : "runs"}.
-                        <a href="/runs" class="text-on-surface-muted hover:text-primary">View all</a
-                        >
-                    </p>
                 </div>
             </div>
         {/if}

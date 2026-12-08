@@ -2,7 +2,9 @@
 
 A task is a script plus the rules for when and how it runs. Every task belongs
 to one runner. **New task** can create the same task on several runners at
-once.
+once; opened from a runner's page, or the task list filtered to one runner,
+it starts on that runner. **Duplicate**, in a task's menu, opens New task filled in as a copy of
+it, schedules and parameters included; pick the runners and create.
 
 Most tasks run to completion, on a schedule, a trigger or by hand. A
 [service](services.md) is a task that is kept running instead. This page
@@ -106,8 +108,12 @@ so keep real secrets on the machine instead.
 
 A task can declare parameters in `runwisp.toml` (`[tasks.<name>.params]`):
 values passed as environment variables or command-line arguments, with
-defaults, choices and required flags. **Run now** uses the defaults; the
-[API](api.md#starting-a-run) and schedules can pass values.
+defaults, choices and required flags. The **Definition** tab lists them.
+
+**Run now** on the task's page asks for their values, filled in with the
+defaults. Changing them needs the **Choose input values** permission; without
+it, and from the task list, Run now uses the defaults. The
+[API](api.md#starting-a-run) and schedules can pass values too.
 
 ## Logs and retention
 

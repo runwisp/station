@@ -1,12 +1,13 @@
 <script lang="ts">
+    import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
+    import { MediaQuery } from "svelte/reactivity";
     import {
         Dropdown,
         Button,
         Badge,
         PageContainer,
-        PageHeader,
         DataGrid,
         type FilterField,
         type FilterValues,
@@ -14,11 +15,12 @@
         seedValues,
         FilterBar,
         AlertDialog,
+        Link,
     } from "@runwisp/ui";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
-    import { Plus, SquarePen, Trash, Shield } from "@lucide/svelte";
+    import { Plus, SquarePen, Trash } from "@lucide/svelte";
 
     import type { Role } from "./utils.js";
     import { LICENSE_ROLES_REASON, MANAGE_ROLES_REASON } from "./utils.js";
@@ -144,29 +146,27 @@
             isListLoading = false;
         }
     }
+    // A phone has no room for bulk selection (each row's menu still acts on
+    // it) or the permissions column.
+    const notPhone = new MediaQuery("min-width: 640px");
 </script>
 
 {#snippet roleNameCell(row: Role)}
     <button
         type="button"
-        class="flex cursor-pointer items-center gap-3 text-left hover:opacity-75"
+        class="block w-full cursor-pointer text-left hover:opacity-75"
         onclick={() => onEdit(row)}
     >
-        <div
-            class="border-outline bg-surface text-on-surface-muted flex h-9 w-9 items-center justify-center rounded-[3px] border"
-        >
-            <Shield size={18} />
+        <div class="flex items-center gap-2 whitespace-nowrap">
+            <span class="text-on-surface font-medium">{row.name}</span>
+            {#if userRoleIds.includes(row.id)}
+                <Badge variant="info" size="sm">My role</Badge>
+            {/if}
         </div>
-        <div class="min-w-0">
-            <div class="flex items-center gap-2">
-                <div class="text-on-surface truncate font-medium">{row.name}</div>
-                {#if userRoleIds.includes(row.id)}
-                    <Badge variant="info" size="sm">My role</Badge>
-                {/if}
-            </div>
-
-            <div class="text-on-surface-muted truncate text-xs">{row.description}</div>
-        </div>
+        <!-- w-0 min-w-full: the description fills the column and truncates
+             instead of widening the table; the name line above sets the
+             column's minimum. -->
+        <div class="text-on-surface-muted w-0 min-w-full truncate text-xs">{row.description}</div>
     </button>
 {/snippet}
 
@@ -185,8 +185,14 @@
 
 {#snippet membersCell(row: Role)}
     {@const invited = row.invitedCount ?? 0}
-    {(row.memberCount ?? 0) - invited}{#if invited}
-        <span class="text-on-surface-muted">(+{invited} invited)</span>{/if}
+    {#if row.memberCount}
+        <Link href="/members?role={encodeURIComponent(row.id)}" variant="muted">
+            {row.memberCount - invited}{#if invited}
+                <span>(+{invited} invited)</span>{/if}
+        </Link>
+    {:else}
+        0
+    {/if}
 {/snippet}
 
 {#snippet roleRowAction(row: Role)}
@@ -218,13 +224,10 @@
 {/snippet}
 
 <PageContainer>
-    <PageHeader
-        class="mb-6"
-        title="Roles"
-        subtitle="A role is a named set of permissions you give to members."
-    >
+    <PageTitle title="Roles">
         {#snippet actions()}
             <Button
+                size="sm"
                 variant="primary"
                 onclick={onCreate}
                 disabled={!canManage || !licensed}
@@ -234,7 +237,7 @@
                 Create role
             </Button>
         {/snippet}
-    </PageHeader>
+    </PageTitle>
 
     <div class="flex flex-col space-y-4">
         <CrudToolbar
@@ -258,38 +261,29 @@
         </CrudToolbar>
 
         <DataGrid
+            footer={pagerVisible(pages, roles.length) ? pager : undefined}
             emptyMessage="No roles match your search."
             columns={[
                 {
                     key: "name",
                     label: "Role",
+                    width: "100%",
                     render: roleNameCell,
                 },
-                {
-                    key: "permissions",
-                    label: "Permissions",
-                    render: permissionsCell,
-                    width: "200px",
-                },
-                {
-                    key: "memberCount",
-                    label: "Members",
-                    render: membersCell,
-                    width: "160px",
-                },
+                // On a phone the description says what the role can do.
+                ...(notPhone.current
+                    ? [{ key: "permissions", label: "Permissions", render: permissionsCell }]
+                    : []),
+                { key: "memberCount", label: "Members", render: membersCell },
             ]}
             data={roles}
-            selectable={canManage}
+            selectable={notPhone.current && canManage}
             bind:selectedRows
             stickyHeader
-            class="border-outline shadow-sm"
             loading={isListLoading}
         >
             {#snippet rowAction(row)}
                 {@render roleRowAction(row)}
-            {/snippet}
-            {#snippet footer()}
-                <CursorPager {pages} count={roles.length} bind:pageSize={currentPageSize} />
             {/snippet}
         </DataGrid>
     </div>
@@ -309,3 +303,7 @@
         </div>
     </AlertDialog>
 </PageContainer>
+
+{#snippet pager()}
+    <CursorPager {pages} count={roles.length} bind:pageSize={currentPageSize} />
+{/snippet}

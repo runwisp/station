@@ -24,11 +24,11 @@ type InboxPage struct {
 	NextCursor    string
 }
 
-// ListInbox returns a page of the inbox rows scope lets the caller read
-// (newest first) with userID's read state, and userID's unread count over the
-// same rows. before is an exclusive id cursor (empty = newest page). limit is
+// ListInbox returns a page of the inbox rows scope lets the caller read and
+// filter keeps (newest first) with userID's read state, and userID's unread
+// count over every row scope lets them read (the bell's count, unfiltered). before is an exclusive id cursor (empty = newest page). limit is
 // clamped to (0, maxInboxLimit].
-func (s *Service) ListInbox(ctx context.Context, orgID, userID string, scope *domain.NotificationScope, limit int, before string) (InboxPage, error) {
+func (s *Service) ListInbox(ctx context.Context, orgID, userID string, scope *domain.NotificationScope, filter domain.NotificationFilter, limit int, before string) (InboxPage, error) {
 	if limit <= 0 || limit > maxInboxLimit {
 		limit = defaultInboxLimit
 	}
@@ -40,7 +40,7 @@ func (s *Service) ListInbox(ctx context.Context, orgID, userID string, scope *do
 
 	// Over-fetch one row to detect whether a further page exists without a
 	// second COUNT query.
-	rows, err := repo.ListNotifications(ctx, userID, scope, limit+1, before)
+	rows, err := repo.ListNotifications(ctx, userID, scope, filter, limit+1, before)
 	if err != nil {
 		return InboxPage{}, err
 	}

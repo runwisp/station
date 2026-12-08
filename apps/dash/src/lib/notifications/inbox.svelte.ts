@@ -3,6 +3,7 @@ import {
     listInbox,
     markAllNotificationsRead,
     markNotificationRead,
+    RECOVERY_KINDS,
     type NotificationDTO,
 } from "#lib/api/notifications.js";
 
@@ -181,6 +182,8 @@ class InboxStore {
             // to the top; otherwise prepend.
             const rest = this.recent.filter((n) => n.id !== incoming.id);
             this.recent = [incoming, ...rest].slice(0, RECENT_LIMIT);
+            // An all-clear marked older entries read on the server.
+            if (RECOVERY_KINDS.includes(frame.kind)) void this.refresh();
         };
 
         es.onerror = () => {

@@ -5,6 +5,7 @@
 -->
 
 <script lang="ts">
+    import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
@@ -18,11 +19,11 @@
         CodeBlock,
         CopyFeedback,
         DataGrid,
+        EmptyState,
         Input,
         Link,
         Modal,
         PageContainer,
-        PageHeader,
         Select,
     } from "@runwisp/ui";
     import { formatDateTime } from "@runwisp/ui/utils/format.js";
@@ -35,7 +36,7 @@
     } from "@runwisp/station-common";
     import type { ApiToken, ApiTokenInput } from "./types.js";
     import { requiresPermission } from "../members/utils.js";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
 
     interface Props {
@@ -220,6 +221,10 @@
     </button>
 {/snippet}
 
+{#snippet pager()}
+    <CursorPager {pages} count={tokens.length} bind:pageSize />
+{/snippet}
+
 {#snippet footer()}
     {#if view === "form"}
         <div class="flex w-full justify-end gap-3">
@@ -236,13 +241,10 @@
 {/snippet}
 
 <PageContainer>
-    <PageHeader class="mb-6" title="API tokens">
-        {#snippet subtitle()}
-            Let CI and scripts trigger runs and read data without a browser session. Every endpoint
-            is in the <Link href="/api-docs/" external>API reference</Link>.
-        {/snippet}
+    <PageTitle title="API tokens" parents={[{ label: "Settings", href: "/settings" }]}>
         {#snippet actions()}
             <Button
+                size="sm"
                 variant="primary"
                 onclick={openCreate}
                 disabled={!canManage}
@@ -252,27 +254,36 @@
                 Create token
             </Button>
         {/snippet}
-    </PageHeader>
+    </PageTitle>
 
-    <DataGrid
-        emptyMessage="No API tokens yet."
-        columns={[
-            { key: "name", label: "Token", render: nameCell },
-            { key: "permissions", label: "Permissions", render: permsCell },
-            { key: "lastUsedAt", label: "Last used", width: "180px", render: lastUsedCell },
-            { key: "expiresAt", label: "Expires", width: "130px", render: expiresCell },
-        ]}
-        data={tokens}
-        rowKey="id"
-        class="border-outline shadow-sm"
-    >
-        {#snippet rowAction(t)}
-            {#if canManage}{@render revokeAction(t)}{/if}
-        {/snippet}
-        {#snippet footer()}
-            <CursorPager {pages} count={tokens.length} bind:pageSize />
-        {/snippet}
-    </DataGrid>
+    <!-- No tokens: say what one is for instead of an empty table. -->
+    {#if tokens.length === 0 && pages.index === 0}
+        <EmptyState
+            icon={Key}
+            title="No API tokens yet"
+            description="A token lets a script or CI job call the Station API: start a run, read its result."
+        >
+            {#snippet actions()}
+                <Link href="/api-docs/" variant="muted">API reference</Link>
+            {/snippet}
+        </EmptyState>
+    {:else}
+        <DataGrid
+            footer={pagerVisible(pages, tokens.length) ? pager : undefined}
+            columns={[
+                { key: "name", label: "Token", render: nameCell },
+                { key: "permissions", label: "Permissions", render: permsCell },
+                { key: "lastUsedAt", label: "Last used", width: "180px", render: lastUsedCell },
+                { key: "expiresAt", label: "Expires", width: "130px", render: expiresCell },
+            ]}
+            data={tokens}
+            rowKey="id"
+        >
+            {#snippet rowAction(t)}
+                {#if canManage}{@render revokeAction(t)}{/if}
+            {/snippet}
+        </DataGrid>
+    {/if}
 </PageContainer>
 
 <Modal

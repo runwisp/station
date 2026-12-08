@@ -1,10 +1,6 @@
 import {
     Bell,
-    BookOpen,
-    CircleQuestionMark,
-    Code,
     HardDrive,
-    KeyRound,
     LayoutDashboard,
     ListTodo,
     Play,
@@ -20,7 +16,8 @@ type NavItem = {
     href: string;
     icon: typeof Bell;
     active?: boolean;
-    requiredPermission?: string;
+    /** Any one of them shows the item. */
+    requiredPermission?: string | string[];
 };
 
 // The sidebar's groups, with the items the user may open and the current one
@@ -65,13 +62,6 @@ export function makeNavigation(
                     active: pathname.startsWith("/runs") || runFromRuns,
                     requiredPermission: "tasks.read",
                 },
-                {
-                    label: "Notifications",
-                    href: "/notifications",
-                    icon: Bell,
-                    active: pathname.startsWith("/notifications"),
-                    requiredPermission: "notifications.read",
-                },
             ],
         },
         {
@@ -92,18 +82,13 @@ export function makeNavigation(
                     requiredPermission: "org.manage.roles",
                 },
                 {
-                    label: "API tokens",
-                    href: "/api-tokens",
-                    icon: KeyRound,
-                    active: pathname.startsWith("/api-tokens"),
-                    requiredPermission: "org.manage.tokens",
-                },
-                {
                     label: "Settings",
                     href: "/settings",
                     icon: Settings,
                     active: pathname.startsWith("/settings"),
-                    requiredPermission: "org.read",
+                    // API tokens live under Settings; a custom role that may
+                    // manage them but not read the org still needs the way in.
+                    requiredPermission: ["org.read", "org.manage.tokens"],
                 },
             ],
         },
@@ -121,27 +106,6 @@ export function makeNavigation(
                   ]
                 : [],
         },
-        {
-            label: "Help",
-            items: [
-                {
-                    label: "Docs",
-                    href: "/docs",
-                    icon: BookOpen,
-                    active: pathname.startsWith("/docs"),
-                },
-                {
-                    label: "API reference",
-                    href: "/api-docs/",
-                    icon: Code,
-                },
-                {
-                    label: "Help & support",
-                    href: "https://github.com/runwisp/station/issues",
-                    icon: CircleQuestionMark,
-                },
-            ],
-        },
     ];
 
     return groups
@@ -151,7 +115,7 @@ export function makeNavigation(
                 const req = i.requiredPermission;
                 // Tasks and Runs list what scoped task grants cover.
                 if (req === "tasks.read") return canSomeTasks(perms, req);
-                return !req || can(perms, req);
+                return !req || [req].flat().some((p) => can(perms, p));
             }),
         }))
         .filter((g) => g.items.length > 0);
@@ -164,7 +128,9 @@ const routeTitles: Record<string, string> = {
     "/profile": "Profile",
     "/logs/search": "Log search",
     "/tasks/new": "New task",
-    "/settings/notifications": "Notification delivery",
+    "/settings/notifications": "Notifications",
+    "/settings/api-tokens": "API tokens",
+    "/notifications": "Notifications",
     "/runners/connect": "Connect runner",
     "/members/invite": "Invite member",
     "/roles/create": "New role",
@@ -185,6 +151,8 @@ export function sectionTitle(
 ): string {
     return (
         routeTitles[pathname] ??
+        // Docs live in the sidebar's footer, not its groups.
+        (pathname.startsWith("/docs") ? "Docs" : undefined) ??
         navigation.flatMap((g) => g.items).find((i) => i.active)?.label ??
         ""
     );

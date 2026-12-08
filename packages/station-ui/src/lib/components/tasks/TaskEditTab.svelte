@@ -3,6 +3,7 @@
     import TaskRuntime from "./TaskRuntime.svelte";
     import TaskScheduling from "./TaskScheduling.svelte";
     import TaskTriggers from "./TaskTriggers.svelte";
+    import TaskParamList from "./TaskParamList.svelte";
     import type { pickTaskEditFields } from "./task-detail-state.js";
     import type { Task, TaskRunner, TaskSchedule, TaskTrigger } from "./types.js";
 
@@ -47,6 +48,7 @@
         bind:script={form.script}
         {readonly}
     />
+    <TaskParamList {task} />
 {:else if tabId === "scheduling"}
     <!-- A disabled fieldset locks every control inside for a read-only viewer
          (collapsed sections stay collapsed). -->

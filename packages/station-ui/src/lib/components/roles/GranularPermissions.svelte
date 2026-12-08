@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { fly } from "svelte/transition";
     import { Plus, X, Server, Trash } from "@lucide/svelte";
     import { Input, Select, Checkbox, Button, Separator } from "@runwisp/ui";
     import type { Permission } from "@runwisp/station-common";
@@ -170,7 +169,7 @@
 </script>
 
 <!-- Custom / Granular Tab -->
-<div in:fly={{ y: 10, duration: 300, delay: 100 }} class="space-y-8">
+<div class="space-y-8">
     {#if !readOnly}
         <!-- 1. Add New Granular Permission -->
         <div class="bg-surface-raised shadow-card rounded-[3px] p-6">
@@ -227,14 +226,14 @@
                 {@const blocks = granularBlocks.get(preset.id)}
                 {#if blocks && blocks.size > 0}
                     <div
-                        class="text-on-surface-muted mt-4 flex items-center gap-2 text-xs font-semibold tracking-wider uppercase"
+                        class="text-on-surface-muted mt-4 flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                     >
                         {preset.name} Permissions
                     </div>
 
                     {#each blocks.entries() as [resourceId, actions] (resourceId)}
                         <div
-                            class="group border-outline bg-surface-raised hover:border-outline-hover relative flex items-center justify-between rounded-[3px] border p-4 shadow-sm hover:shadow-md"
+                            class="group border-outline bg-surface-raised hover:border-outline-hover relative flex items-center justify-between rounded-[3px] border p-4"
                         >
                             <div class="flex flex-1 flex-col gap-1.5">
                                 <div class="flex items-center gap-2">
@@ -296,7 +295,9 @@
     <!-- -mb-4 collapses with the parent's space-y-8 to leave 16px under the rule. -->
     <Separator class="-mb-4" />
     <div class="space-y-4">
-        <h4 class="text-on-surface-muted text-xs font-semibold tracking-wider uppercase">
+        <h4
+            class="text-on-surface-muted font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
+        >
             Advanced / raw permissions
         </h4>
 
@@ -308,7 +309,7 @@
                         placeholder="e.g. some.custom.permission"
                         bind:value={customPermissionInput}
                         onkeydown={(e) => e.key === "Enter" && addCustomPermission()}
-                        class="!bg-surface-raised font-mono text-sm shadow-sm"
+                        class="!bg-surface-raised font-mono text-sm"
                     />
                 </div>
                 <Button
@@ -327,7 +328,7 @@
             <div class="flex flex-wrap gap-3">
                 {#each rawCustomPermissions as perm (perm)}
                     <div
-                        class="group border-outline bg-surface-raised hover:border-outline-hover relative flex items-center overflow-hidden rounded-[3px] border shadow-sm hover:shadow-md"
+                        class="group border-outline bg-surface-raised hover:border-outline-hover relative flex items-center overflow-hidden rounded-[3px] border"
                     >
                         <div class="text-on-surface px-3 py-2 font-mono text-sm font-medium">
                             {perm}

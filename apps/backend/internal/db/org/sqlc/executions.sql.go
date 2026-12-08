@@ -1221,7 +1221,7 @@ func (q *Queries) ListPendingDue(ctx context.Context, arg ListPendingDueParams) 
 }
 
 const listRunTasksByIDs = `-- name: ListRunTasksByIDs :many
-SELECT e.id, e.task_id, e.runner_id,
+SELECT e.id, e.task_id, e.runner_id, e.task_counter, e.started_at,
     task_display_name(t.org_id, t.runner_id, t.id, t.name, t.compose_service)::text AS task_name
 FROM executions e
 JOIN tasks t ON t.org_id = e.org_id AND t.id = e.task_id
@@ -1235,13 +1235,15 @@ type ListRunTasksByIDsParams struct {
 }
 
 type ListRunTasksByIDsRow struct {
-	ID       string
-	TaskID   string
-	RunnerID string
-	TaskName string
+	ID          string
+	TaskID      string
+	RunnerID    string
+	TaskCounter int64
+	StartedAt   *int64
+	TaskName    string
 }
 
-// Task, task display name and runner of each listed run that is not
+// Task, task display name, runner, number and start of each listed run that is not
 // soft-deleted (ids_json is a JSON array of execution IDs): org-wide log
 // search checks and labels a batch of hits with one read.
 func (q *Queries) ListRunTasksByIDs(ctx context.Context, arg ListRunTasksByIDsParams) ([]ListRunTasksByIDsRow, error) {
@@ -1257,6 +1259,8 @@ func (q *Queries) ListRunTasksByIDs(ctx context.Context, arg ListRunTasksByIDsPa
 			&i.ID,
 			&i.TaskID,
 			&i.RunnerID,
+			&i.TaskCounter,
+			&i.StartedAt,
 			&i.TaskName,
 		); err != nil {
 			return nil, err
@@ -1720,6 +1724,30 @@ func (q *Queries) OldestPendingByRunnerTask(ctx context.Context, arg OldestPendi
 		&i.LogFirstLine,
 	)
 	return i, err
+}
+
+const previousRunStatus = `-- name: PreviousRunStatus :one
+SELECT status FROM executions
+WHERE org_id = $1 AND task_id = $2 AND id < $3
+  AND status IN ('ok', 'err', 'timeout', 'crashed')
+ORDER BY id DESC
+LIMIT 1
+`
+
+type PreviousRunStatusParams struct {
+	OrgID  string
+	TaskID string
+	ID     string
+}
+
+// The status of the task's last run before the given one that ended in an
+// outcome (stopped and skipped runs have none), walking idx_executions_task
+// back from it: execution ids are ULIDs, ordered by creation.
+func (q *Queries) PreviousRunStatus(ctx context.Context, arg PreviousRunStatusParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, previousRunStatus, arg.OrgID, arg.TaskID, arg.ID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const resetPendingDispatchAfter = `-- name: ResetPendingDispatchAfter :exec

@@ -765,6 +765,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/notification-mutes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the tasks and runners with notifications off */
+        get: operations["notification-mutes-list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/notification-mutes/{kind}/{targetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turn a task's or runner's notifications off */
+        put: operations["notification-mutes-put"];
+        post?: never;
+        /** Turn a task's or runner's notifications back on */
+        delete: operations["notification-mutes-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/notification-routes": {
         parameters: {
             query?: never;
@@ -1417,8 +1452,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get an org-wide run-health rollup
-         * @description Counts runs by outcome bucket (succeeded/failed/active/pending) with the success rate, most-recent failure time, and mean successful-run duration. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget.
+         * Get a run-health rollup
+         * @description Counts the org's runs (or one task's or runner's) by outcome bucket (succeeded/failed/active/pending) with the success rate, the most recent failure and success, the mean and median successful-run duration, and a 24-hour breakdown. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget and the task and runner health lines.
          */
         get: operations["runs-summary"];
         put?: never;
@@ -2599,6 +2634,15 @@ export interface components {
             /** @description More rows match than total says */
             totalCapped?: boolean;
         };
+        ListMutesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListMutesOutputBody.json
+             */
+            readonly $schema?: string;
+            mutes: components["schemas"]["NotificationMuteDTO"][];
+        };
         ListMyOrgsOutputBody: {
             /**
              * Format: uri
@@ -2965,6 +3009,11 @@ export interface components {
             taskName: string;
             title: string;
         };
+        NotificationMuteDTO: {
+            /** @enum {string} */
+            kind: "task" | "runner";
+            targetId: string;
+        };
         NotifierBody: {
             /**
              * Format: uri
@@ -3134,7 +3183,9 @@ export interface components {
             minSeverity?: "" | "info" | "warn" | "error";
             /** @description Notifier ids to fire when the predicate matches */
             notifierIds: string[];
-            /** @description Task-name glob to match; empty = all */
+            /** @description Runners whose events to match; empty = all runners */
+            runnerIds?: string[];
+            /** @description Task-name globs to match, comma-separated; empty = all */
             taskGlob?: string;
         };
         RouteDTO: {
@@ -3145,6 +3196,7 @@ export interface components {
             kinds: string[];
             minSeverity: string;
             notifierIds: string[];
+            runnerIds: string[];
             taskGlob: string;
             /** Format: date-time */
             updatedAt: string;
@@ -3267,6 +3319,25 @@ export interface components {
             readonly $schema?: string;
             events: components["schemas"]["RunEventDTO"][];
         };
+        RunHourDTO: {
+            /**
+             * Format: int64
+             * @description err + timeout + crashed
+             */
+            failed: number;
+            /**
+             * Format: int64
+             * @description every other run: stopped, skipped, pending or in flight
+             */
+            other: number;
+            /**
+             * Format: date-time
+             * @description the hour's start (UTC)
+             */
+            start: string;
+            /** Format: int64 */
+            succeeded: number;
+        };
         RunListPage: {
             /**
              * Format: uri
@@ -3295,8 +3366,14 @@ export interface components {
             avgSuccessDurationMs?: number;
             /** Format: int64 */
             failed: number;
+            /** @description 24 consecutive UTC hours, oldest first, the last one the current (partial) hour. A run counts in the hour it started, or was enqueued if it has not started yet. */
+            hours: components["schemas"]["RunHourDTO"][];
             /** Format: date-time */
             lastFailureAt?: string;
+            /** Format: date-time */
+            lastSuccessAt?: string;
+            /** Format: int64 */
+            medianSuccessDurationMs?: number;
             /** Format: int64 */
             pending: number;
             /** Format: int64 */
@@ -3307,7 +3384,7 @@ export interface components {
             total: number;
             /**
              * Format: int64
-             * @description total, succeeded, failed, successRate, lastFailureAt and avgSuccessDurationMs cover runs enqueued in the last windowHours; active and pending are all-time
+             * @description total, succeeded, failed, successRate, the last times and the durations cover runs enqueued in the last windowHours; active and pending are all-time
              */
             windowHours: number;
         };
@@ -3336,9 +3413,19 @@ export interface components {
         RunnerDTO: {
             /** @description execution backends the newest connection advertised; absent until the runner has connected */
             capabilities?: components["schemas"]["CapabilitiesDTO"];
+            /**
+             * @description why the newest connection closed, on the runner's own endpoint: its daemon stopped, its heartbeat stopped, its token expired or was revoked, or the connection was lost; absent while it is open or when unknown
+             * @enum {string}
+             */
+            closeReason?: "stopped" | "heartbeat-lost" | "token-expired" | "token-revoked" | "lost";
             /** Format: int64 */
             concurrencyLimit?: number;
             enabled: boolean;
+            /**
+             * Format: date-time
+             * @description when a daemon last tried to connect with an expired token of the runner, if since lastSeenAt, on the runner's own endpoint
+             */
+            expiredTokenAt?: string;
             id: string;
             /**
              * Format: date-time
@@ -3364,9 +3451,19 @@ export interface components {
             activeConnections: number;
             /** @description execution backends the newest connection advertised; absent until the runner has connected */
             capabilities?: components["schemas"]["CapabilitiesDTO"];
+            /**
+             * @description why the newest connection closed, on the runner's own endpoint: its daemon stopped, its heartbeat stopped, its token expired or was revoked, or the connection was lost; absent while it is open or when unknown
+             * @enum {string}
+             */
+            closeReason?: "stopped" | "heartbeat-lost" | "token-expired" | "token-revoked" | "lost";
             /** Format: int64 */
             concurrencyLimit?: number;
             enabled: boolean;
+            /**
+             * Format: date-time
+             * @description when a daemon last tried to connect with an expired token of the runner, if since lastSeenAt, on the runner's own endpoint
+             */
+            expiredTokenAt?: string;
             id: string;
             /**
              * Format: date-time
@@ -3411,6 +3508,11 @@ export interface components {
              * @description tasks whose newest run failed
              */
             failing: number;
+            /**
+             * Format: int64
+             * @description runs waiting to be sent to the runner
+             */
+            queued: number;
             /**
              * Format: int64
              * @description services with an instance up, from the live registry
@@ -3795,6 +3897,7 @@ export interface components {
         TaskListItemDTO: {
             /** Format: date-time */
             deletedAt?: string;
+            description?: string;
             /**
              * @description for services: the Station's desired running/stopped state
              * @enum {string}
@@ -5680,6 +5783,99 @@ export interface operations {
             };
         };
     };
+    "notification-mutes-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListMutesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "notification-mutes-put": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                kind: "task" | "runner";
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "notification-mutes-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                kind: "task" | "runner";
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "notification-routes-list": {
         parameters: {
             query?: {
@@ -5824,6 +6020,10 @@ export interface operations {
                 limit?: number;
                 /** @description nextCursor of the previous page; omit for the newest page */
                 after?: string;
+                /** @description Only this task's notifications */
+                taskId?: string;
+                /** @description Only this runner's notifications, its tasks' included */
+                runnerId?: string;
             };
             header?: never;
             path: {
@@ -7295,7 +7495,16 @@ export interface operations {
     };
     "runs-summary": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description only this task's runs */
+                taskId?: string;
+                /** @description only this runner's runs */
+                runnerId?: string;
+                /** @description leave out service runs */
+                excludeServices?: boolean;
+                /** @description how far back the outcome counts reach: a day or a week */
+                windowHours?: 24 | 168;
+            };
             header?: never;
             path: {
                 orgId: string;
@@ -7472,6 +7681,8 @@ export interface operations {
                 runnerId?: string;
                 /** @description only tasks in this group */
                 group?: string;
+                /** @description failing: tasks whose newest run failed; disabled: disabled tasks; stopped: services stopped by hand */
+                status?: "failing" | "disabled" | "stopped";
                 /** @description list only trashed tasks (dropped from their runner's runwisp.toml) instead of live ones */
                 deleted?: boolean;
             };

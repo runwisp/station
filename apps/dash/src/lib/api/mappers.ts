@@ -44,6 +44,8 @@ export function toRunner(r: RunnerDTO, activeConnections: number): Runner {
         updatedAt: r.updatedAt,
         lastSeenAt: r.lastSeenAt,
         tokenExpiresAt: r.tokenExpiresAt,
+        closeReason: r.closeReason,
+        expiredTokenAt: r.expiredTokenAt,
         status: deriveRunnerStatus(r.enabled, activeConnections),
         activeConnections,
     };
@@ -173,6 +175,7 @@ export function toTaskRow(t: TaskListItemDTO): TaskRow {
         name: t.name,
         displayName: t.displayName,
         group: t.group ?? "",
+        description: t.description ?? "",
         runnerId: t.runnerId,
         kind: t.kind,
         distribution: t.distribution as TaskRow["distribution"],
@@ -243,6 +246,7 @@ export function toTask(t: TaskDTO, pretty = false): Task {
         script: t.script ? stringify(t.script) : "",
         resolvedScript: t.resolvedScript ? stringify(t.resolvedScript) : undefined,
         defaultInput: stringify(t.inputValues),
+        inputDefinition: t.inputDefinition ?? {},
         // Getting one task carries its next and last run; a create or update
         // answer omits them, which maps to null.
         scheduleSummary: t.nextRunCron ?? null,
@@ -390,7 +394,11 @@ export function serializeTaskPayload(
         retentionInterval: task.retentionInterval ?? undefined,
         retentionRuns: task.retentionRuns ?? undefined,
         priority: task.priority,
-        script,
+        // The editor keeps blank lines at the end while typing; they go on save.
+        script:
+            typeof script?.script === "string"
+                ? { ...script, script: script.script.trimEnd() }
+                : script,
         inputValues,
         schedules,
     };

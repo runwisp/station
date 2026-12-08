@@ -1,6 +1,9 @@
 <script lang="ts">
     import { pageTitle } from "#lib/page-title.svelte.js";
-    import { canRunner, canSomeTasks } from "#lib/auth/permissions.js";
+    import { allowedBulkOps, can, canRunner, canSomeTasks } from "#lib/auth/permissions.js";
+    import EntityNotifications from "#lib/notifications/EntityNotifications.svelte";
+    import { canReadAudit } from "#lib/audit.js";
+    import RecentChanges from "#lib/components/RecentChanges.svelte";
     import { page } from "$app/state";
     import { apiClient } from "#lib/api/client.js";
     import { ApiError, errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
@@ -9,15 +12,17 @@
     import { Alert, ErrorState, LinkButton } from "@runwisp/ui";
     import { toTaskRun } from "#lib/api/mappers.js";
     import { fetchRunnerDetail, type RunnerDetail } from "#lib/runner-detail.js";
+    import { fetchRunHealth } from "#lib/api/run-health.js";
     import {
         CursorPages,
         RunnerDetailPage,
+        type RunHealth,
         type RunnerTaskCounts,
         tokenExpiryDays,
         tokenExpiryLabel,
     } from "@runwisp/station-ui";
     import { dispatchTask } from "#lib/api/client.js";
-    import { runListParams, sameRunQuery, writeRunQuery } from "#lib/run-query.js";
+    import { runBulk, runListParams, sameRunQuery, writeRunQuery } from "#lib/run-query.js";
     import { goto } from "$app/navigation";
     import { untrack } from "svelte";
     import type {
@@ -29,6 +34,7 @@
         RunnerTask,
         TaskRun,
         RunQuery,
+        RunBulkOp,
     } from "@runwisp/station-ui";
     import type { PageData } from "./$types";
 
@@ -45,6 +51,9 @@
     // the grants, as on the tasks list.
     let canRun = $derived(canSomeTasks(perms, "tasks.run.start"));
     let canReadTasks = $derived(canSomeTasks(perms, "tasks.read"));
+    let canCreateTask = $derived(can(perms, "tasks.manage.create"));
+    // Cancel waiting runs here while the runner is offline, among others.
+    let bulkOps = $derived(allowedBulkOps((p) => canSomeTasks(perms, p)));
 
     let runner = $state<Runner | null>(null);
     $effect(() => {
@@ -58,6 +67,23 @@
     let activeTokens = $state<RunnerToken[]>([]);
     let activeTasks = $state<RunnerTask[]>([]);
     let taskCounts = $state<RunnerTaskCounts>();
+
+    // The line under the header: how this runner's runs went lately.
+    let health = $state<RunHealth | null>(null);
+    async function loadHealth() {
+        if (!user?.activeOrgId || !runnerId || !canReadTasks) return;
+        const id = runnerId;
+        // Services run for days and end on a stop: they say little about health.
+        const h = await fetchRunHealth(user.activeOrgId, { runnerId: id, excludeServices: true });
+        if (runnerId === id) health = h;
+    }
+    $effect(() => {
+        void runnerId;
+        untrack(() => {
+            health = null;
+            void loadHealth();
+        });
+    });
     const taskPages = new CursorPages();
     // One entry per live daemon, newest first.
     let daemonStats = $state<RunnerSystemStats[]>([]);
@@ -135,6 +161,11 @@
     // Only the newest runs request lands: a live refresh with the old filter
     // mustn't overwrite the new one's rows or hide its spinner.
     let runsSeq = 0;
+    async function handleRunsBulk(op: RunBulkOp, ids: string[]) {
+        if (!user?.activeOrgId) return;
+        await runBulk(user.activeOrgId, op, ids, () => loadRuns(true));
+    }
+
     async function loadRuns(background = false) {
         if (!user?.activeOrgId || !runnerId) return;
         const orgId = user.activeOrgId;
@@ -178,7 +209,7 @@
     const hasRunner = $derived(runner != null);
     $effect(() => {
         if (!hasRunner) return;
-        return liveRefresh(() => Promise.all([loadData(true), loadRuns(true)]));
+        return liveRefresh(() => Promise.all([loadData(true), loadRuns(true), loadHealth()]));
     });
 
     // The open tab lives in ?tab= so back from a run, or a reload, returns to it.
@@ -354,7 +385,7 @@
             title="{tokenExpiryLabel(expiryDays)}: rotate it"
             class="m-4 mb-0 md:m-6 md:mb-0"
         >
-            Create a new token under Manage access tokens, put it in the daemon's config, then
+            Create a new token under Manage runner tokens, put it in the daemon's config, then
             revoke the old one. Once it expires, the daemon can no longer connect.
         </Alert>
     {/if}
@@ -374,6 +405,8 @@
         {runsLoading}
         runsInitialQuery={data.runsQuery}
         onRunsQueryChange={handleRunsQueryChange}
+        onRunsBulk={bulkOps.length > 0 ? handleRunsBulk : undefined}
+        runsBulkOps={bulkOps}
         onRunClick={handleRunClick}
         onSave={canEdit ? handleSave : undefined}
         onToggle={canEdit ? handleToggle : undefined}
@@ -385,7 +418,25 @@
         onDelete={canDelete ? handleDelete : undefined}
         onRunTask={canRun ? handleRunTask : undefined}
         onOpenTask={handleOpenTask}
+        onNewTask={canCreateTask ? () => goto(`/tasks/new?runner=${runnerId}`) : undefined}
+        notifications={can(user?.permissions ?? [], "notifications.read")
+            ? notificationsTab
+            : undefined}
+        {health}
+        changes={user?.activeOrgId && canReadAudit(user) ? changesTab : undefined}
     />
+    {#snippet changesTab()}
+        <RecentChanges orgId={user!.activeOrgId!} targetId={runner!.id} />
+    {/snippet}
+    {#snippet notificationsTab()}
+        <EntityNotifications
+            orgId={user!.activeOrgId!}
+            kind="runner"
+            id={runner!.id}
+            noun="runner"
+            canManage={can(user?.permissions ?? [], "notifications.manage.rules")}
+        />
+    {/snippet}
 {:else if loadError}
     <div class="p-8">
         <ErrorState

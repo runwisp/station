@@ -98,6 +98,8 @@ interface Hit {
     taskId: string;
     taskName: string;
     runnerId: string;
+    taskCounter?: number;
+    startedAt?: string;
     line: LogSearchLine;
     before: LogSearchLine[];
     after: LogSearchLine[];
@@ -129,8 +131,17 @@ function onHits(r: LogSearchResults, ev: HitsEvent): LogSearchResults {
         const i = at.get(h.runId);
         if (i === undefined) {
             at.set(h.runId, runs.length);
-            const { runId, taskId, taskName, runnerId } = h;
-            runs.push({ runId, taskId, taskName, runnerId, sources: [ev.source], hits: [hit] });
+            const { runId, taskId, taskName, runnerId, taskCounter, startedAt } = h;
+            runs.push({
+                runId,
+                taskId,
+                taskName,
+                runnerId,
+                taskCounter,
+                startedAt,
+                sources: [ev.source],
+                hits: [hit],
+            });
             continue;
         }
         const g: LogSearchRun = runs[i];

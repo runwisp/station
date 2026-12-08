@@ -27,6 +27,14 @@ type Runner struct {
 	// LastSeenAt is when the newest connection closed (opened, while it is
 	// open); nil until the runner has connected.
 	LastSeenAt *time.Time
+	// LastCloseReason is the hub's reason the newest connection closed
+	// (client-goodbye, ping-timeout, token-expired...); '' while it is open
+	// or when unknown. Read by GetRunnerByID only.
+	LastCloseReason string
+	// ExpiredTokenAt is when a daemon last tried to connect as the runner
+	// with an expired token, if after LastSeenAt. Not a column: runnermgmt
+	// fills it from memory on reads.
+	ExpiredTokenAt *time.Time
 	// TokenExpiresAt is when the runner's first still-valid token expires;
 	// nil without one. Not a column: runnermgmt fills it on reads.
 	TokenExpiresAt *time.Time
@@ -66,10 +74,11 @@ type RunnerListFilter struct {
 }
 
 // RunnerTaskCounts sums up a runner's live (not trashed) tasks: all of them,
-// the disabled ones, and the ones whose newest run failed. RunningServices,
-// its services with an instance up, comes from the live registry.
+// the disabled ones, and the ones whose newest run failed; Queued, its runs
+// waiting to be sent. RunningServices, its services with an instance up,
+// comes from the live registry.
 type RunnerTaskCounts struct {
-	Total, Disabled, Failing, RunningServices int
+	Total, Disabled, Failing, RunningServices, Queued int
 }
 
 // BackendCapability is one entry in RunnerCapabilities, and the status of one

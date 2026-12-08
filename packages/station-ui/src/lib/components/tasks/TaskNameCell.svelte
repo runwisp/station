@@ -22,28 +22,29 @@
     );
 </script>
 
-<!-- min-w-52 holds the column open (wide enough for a runner/task pair);
-     the w-0 button inside fills it and truncates a long name instead of
-     widening the table. -->
-<div class="min-w-52">
+<!-- min-w-52 holds the column open (wide enough for a runner/task pair)
+     past phone width; the w-0 link inside fills it and truncates a long name
+     instead of widening the table. -->
+<div class="sm:min-w-52">
     <!-- A real link, so middle-click and "open in new tab" work. -->
     <a
         href="/tasks/{row.id}"
-        class="flex w-0 min-w-full cursor-pointer items-center gap-3 text-left hover:opacity-75"
+        class="flex w-0 min-w-full cursor-pointer items-start gap-2.5 text-left hover:opacity-75"
         title={taskRef(row.runnerId, row.name)}
     >
-        <div
-            class="border-outline bg-surface text-on-surface-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border"
+        <!-- A bare glyph on the name's line: the Schedule column spells the kind out. -->
+        <span
+            class="text-on-surface-faint mt-0.5 shrink-0"
             class:opacity-60={row.deletedAt || !row.enabled}
         >
             {#if row.kind === "service"}
-                <InfinityIcon size={18} />
+                <InfinityIcon size={16} />
             {:else if row.scheduleSummary}
-                <CalendarClock size={18} />
+                <CalendarClock size={16} />
             {:else}
-                <Zap size={18} />
+                <Zap size={16} />
             {/if}
-        </div>
+        </span>
         <div class="min-w-0 flex-1">
             <div
                 class="text-on-surface flex items-center gap-2 truncate font-medium"
@@ -74,11 +75,12 @@
             </div>
             <!-- runwisp.toml is the norm; only a Station-defined task is marked.
                  Load balanced is the default and says nothing; only fan-out is marked.
-                 Every daemon runs a service, so distribution only applies to tasks. -->
-            {#if group || row.source === "station" || fanOut}
-                <div class="text-on-surface-faint mt-0.5 flex items-center gap-2 text-xs">
+                 Every daemon runs a service, so distribution only applies to tasks.
+                 The description closes the line, cut to fit (full text on hover). -->
+            {#if group || row.source === "station" || fanOut || row.description}
+                <div class="text-on-surface-faint mt-0.5 flex min-w-0 items-center gap-2 text-xs">
                     {#if fanOut}
-                        <span class="text-primary flex items-center gap-1">
+                        <span class="text-primary flex shrink-0 items-center gap-1">
                             <ArrowLeftRight size={10} /> Fan-out
                         </span>
                     {/if}
@@ -87,7 +89,13 @@
                             >Station</Badge
                         >
                     {/if}
-                    {#if group}<span class="truncate">{group}</span>{/if}
+                    {#if group}<span class="shrink-0">{group}</span>{/if}
+                    {#if group && row.description}<span aria-hidden="true">·</span>{/if}
+                    {#if row.description}
+                        <span class="text-on-surface-muted truncate" title={row.description}
+                            >{row.description}</span
+                        >
+                    {/if}
                 </div>
             {/if}
         </div>

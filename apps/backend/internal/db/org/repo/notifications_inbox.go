@@ -34,13 +34,32 @@ func notificationScopeCond(p *params, s *domain.NotificationScope) string {
 		" WHEN runner_id <> '' THEN " + runners + " ELSE TRUE END)"
 }
 
-// ListNotifications returns up to limit rows scope lets the caller read,
-// latest occurrence first, ReadAt being when userID read each since its last
-// occurrence (nil while unread). before is a cursor: when non-empty, only
+// readAtExpr is when the joined user (readJoin) read row n since its last
+// occurrence, else when a recovery resolved it since then; NULL while
+// unread. A read_at of -1 is the user marking it unread, which a resolve
+// doesn't override.
+const readAtExpr = "CASE WHEN r.read_at >= n.last_occurred_at THEN r.read_at" +
+	" WHEN n.resolved_at >= n.last_occurred_at AND COALESCE(r.read_at, 0) >= 0 THEN n.resolved_at END"
+
+// readJoin joins userID's read mark of each row n as r.
+func readJoin(p *params, userID string) string {
+	return " LEFT JOIN notification_reads AS r ON r.org_id = n.org_id AND r.notification_id = n.id AND r.user_id = " + p.add(userID)
+}
+
+// ListNotifications returns up to limit rows scope lets the caller read and
+// filter keeps, latest occurrence first, ReadAt being when userID read each
+// since its last occurrence (nil while unread). before is a cursor: when non-empty, only
 // rows sorting after the row with that id are returned.
-func (r *Repo) ListNotifications(ctx context.Context, userID string, scope *domain.NotificationScope, limit int, before string) ([]domain.Notification, error) {
+func (r *Repo) ListNotifications(ctx context.Context, userID string, scope *domain.NotificationScope, filter domain.NotificationFilter, limit int, before string) ([]domain.Notification, error) {
 	var p params
 	where := "n.org_id = " + p.add(r.orgID)
+	// On idx_notifications_task / idx_notifications_runner.
+	if filter.TaskID != "" {
+		where += " AND n.task_id = " + p.add(filter.TaskID)
+	}
+	if filter.RunnerID != "" {
+		where += " AND n.runner_id = " + p.add(filter.RunnerID)
+	}
 	if before != "" {
 		where += " AND (n.last_occurred_at, n.id) < (SELECT c.last_occurred_at, c.id FROM notifications AS c" +
 			" WHERE c.org_id = n.org_id AND c.id = " + p.add(before) + ")"
@@ -49,10 +68,8 @@ func (r *Repo) ListNotifications(ctx context.Context, userID string, scope *doma
 	// A repeat re-marks a row unread, so it sorts by its latest occurrence,
 	// on idx_notifications_inbox.
 	query := "SELECT n.org_id, n.id, n.fingerprint, n.kind, n.severity, n.task_name, n.task_id, n.execution_id," +
-		" n.title, n.body, n.count, n.occurrences, n.created_at, n.last_occurred_at, n.runner_id, r.read_at" +
-		" FROM notifications AS n LEFT JOIN notification_reads AS r" +
-		" ON r.org_id = n.org_id AND r.notification_id = n.id AND r.user_id = " + p.add(userID) +
-		" AND r.read_at >= n.last_occurred_at" +
+		" n.title, n.body, n.count, n.occurrences, n.created_at, n.last_occurred_at, n.runner_id, " + readAtExpr +
+		" FROM notifications AS n" + readJoin(&p, userID) +
 		" WHERE " + where + " ORDER BY n.last_occurred_at DESC, n.id DESC LIMIT " + p.add(int64(limit))
 	rows, err := r.rawDB().QueryContext(ctx, query, p.args...)
 	if err != nil {
@@ -78,10 +95,8 @@ func (r *Repo) ListNotifications(ctx context.Context, userID string, scope *doma
 // read that userID hasn't read.
 func (r *Repo) CountUnreadNotifications(ctx context.Context, userID string, scope *domain.NotificationScope) (int64, error) {
 	var p params
-	query := "SELECT COUNT(*) FROM notifications AS n WHERE n.org_id = " + p.add(r.orgID) +
-		" AND NOT EXISTS (SELECT 1 FROM notification_reads AS r" +
-		" WHERE r.org_id = n.org_id AND r.notification_id = n.id AND r.user_id = " + p.add(userID) +
-		" AND r.read_at >= n.last_occurred_at)" + notificationScopeCond(&p, scope)
+	query := "SELECT COUNT(*) FROM notifications AS n" + readJoin(&p, userID) +
+		" WHERE n.org_id = " + p.add(r.orgID) + " AND " + readAtExpr + " IS NULL" + notificationScopeCond(&p, scope)
 	var n int64
 	err := r.rawDB().QueryRowContext(ctx, query, p.args...).Scan(&n)
 	return n, err
@@ -141,5 +156,5 @@ func (r *Repo) MarkNotificationUnread(ctx context.Context, userID string, scope 
 	if !ok {
 		return core.ErrNotFound
 	}
-	return r.q.DeleteNotificationRead(ctx, orgsqlc.DeleteNotificationReadParams{OrgID: r.orgID, UserID: userID, NotificationID: id})
+	return r.q.MarkNotificationUnread(ctx, orgsqlc.MarkNotificationUnreadParams{OrgID: r.orgID, UserID: userID, NotificationID: id})
 }

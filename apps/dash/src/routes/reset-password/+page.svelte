@@ -3,9 +3,8 @@
     import { resetPassword } from "#lib/auth/session.js";
     import { afterNavigate, goto } from "$app/navigation";
 
-    import { Card, Input, Button, Logo, Alert } from "@runwisp/ui";
+    import { Input, Button, Logo, Alert } from "@runwisp/ui";
     import { Wordmark } from "@runwisp/station-ui";
-    import { fade } from "svelte/transition";
     import { page } from "$app/state";
     import { Lock, ArrowRight } from "@lucide/svelte";
 
@@ -62,9 +61,9 @@
     }
 </script>
 
-<div class="flex min-h-screen items-center justify-center bg-surface p-6">
-    <div class="w-full max-w-md" in:fade={{ duration: 300, delay: 150 }}>
-        <Card padding="lg">
+<div class="flex min-h-screen items-center justify-center p-6 auth-page">
+    <div class="w-full max-w-md">
+        <div class="rounded-[3px] frost p-8 shadow-float frost-raised">
             <div class="space-y-6">
                 <!-- Header -->
                 <div class="flex flex-col items-center space-y-2 text-center">
@@ -137,6 +136,6 @@
                     </form>
                 {/if}
             </div>
-        </Card>
+        </div>
     </div>
 </div>

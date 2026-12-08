@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { PageContainer, PageHeader, Tabs } from "@runwisp/ui";
-    import { publishTrail } from "@runwisp/station-ui";
+    import { PageContainer, Tabs } from "@runwisp/ui";
+    import { PageTitle } from "@runwisp/station-ui";
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
     import { MailCheck, Radio } from "@lucide/svelte";
@@ -11,18 +11,18 @@
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
-    publishTrail(() => [{ label: "Settings", href: "/settings" }, { label: "Notifications" }]);
     let user = $derived(data.user);
     let canManageChannels = $derived(can(user?.permissions ?? [], "notifications.manage.channels"));
     let canManageRules = $derived(can(user?.permissions ?? [], "notifications.manage.rules"));
 
+    // Rules first: they say what you'll hear about; channels are set up once.
     const tabs = [
+        { id: "routing", label: "Rules", icon: MailCheck },
         { id: "channels", label: "Channels", icon: Radio },
-        { id: "routing", label: "Routing", icon: MailCheck },
     ];
-    // The tab lives in ?tab= so Routing can be linked to and survives a reload.
+    // The tab lives in ?tab= so Channels can be linked to and survives a reload.
     let activeTab = $derived(
-        page.url.searchParams.get("tab") === "routing" ? "routing" : "channels",
+        page.url.searchParams.get("tab") === "channels" ? "channels" : "routing",
     );
     // The load's data for the tab the page opened on; a tab opened later
     // loads its own.
@@ -30,7 +30,7 @@
     function setTab(id: string) {
         initial = { channels: null, routing: null };
         const url = new URL(page.url.href);
-        if (id === "channels") url.searchParams.delete("tab");
+        if (id === "routing") url.searchParams.delete("tab");
         else url.searchParams.set("tab", id);
         void goto(url, { replace: true, reset: false });
     }
@@ -38,12 +38,9 @@
 
 <RequireOrg {user}>
     <PageContainer>
-        <PageHeader
-            title="Notification delivery"
-            subtitle="Where notifications go, and the rules that route events to them."
-        />
+        <PageTitle title="Notifications" parents={[{ label: "Settings", href: "/settings" }]} />
 
-        <Tabs {tabs} {activeTab} onChange={setTab} class="mt-4 mb-6" />
+        <Tabs {tabs} {activeTab} onChange={setTab} class="mb-5" />
 
         {#if user?.activeOrgId}
             {#if activeTab === "channels"}

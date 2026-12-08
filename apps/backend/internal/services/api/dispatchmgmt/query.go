@@ -195,22 +195,46 @@ func (s *Service) ListExecutions(ctx context.Context, orgID string, f domain.Exe
 	return execs, more, total, err
 }
 
-// SummarizeExecutions returns the org-wide run-health rollup that backs the
-// dashboard summary widget (a single aggregate read, no per-row fan-out), its
-// outcome counts covering the last domain.ExecutionSummaryWindow.
-func (s *Service) SummarizeExecutions(ctx context.Context, orgID string) (domain.ExecutionSummary, error) {
+// SummarizeExecutions returns the run-health rollup of the runs f keeps (a
+// single aggregate read, no per-row fan-out), its outcome counts covering the
+// last f.Window and its hours the last domain.ExecutionSummaryHours.
+func (s *Service) SummarizeExecutions(ctx context.Context, orgID string, f domain.ExecutionSummaryFilter) (domain.ExecutionSummary, error) {
+	now := s.clock.Now()
+	first := now.UTC().Truncate(time.Hour).Add(-(domain.ExecutionSummaryHours - 1) * time.Hour)
 	var out domain.ExecutionSummary
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		summary, err := repo.SummarizeExecutions(ctx, s.clock.Now().Add(-domain.ExecutionSummaryWindow))
+		summary, err := repo.SummarizeExecutions(ctx, now.Add(-f.Window), f)
 		if err != nil {
 			return err
 		}
+		counted, err := repo.CountExecutionsByHour(ctx, first, f)
+		if err != nil {
+			return err
+		}
+		summary.Hours = fillHours(first, counted)
 		out = summary
 		return nil
 	}); err != nil {
 		return domain.ExecutionSummary{}, fmt.Errorf("dispatchmgmt: summarize executions: %w", err)
 	}
 	return out, nil
+}
+
+// fillHours lays the repo's sparse per-hour counts onto
+// domain.ExecutionSummaryHours consecutive hours starting at first, zeros
+// where no run landed. Counts outside the range (a clock-skewed started_at)
+// are dropped.
+func fillHours(first time.Time, counted []domain.ExecutionHour) []domain.ExecutionHour {
+	hours := make([]domain.ExecutionHour, domain.ExecutionSummaryHours)
+	for i := range hours {
+		hours[i].Start = first.Add(time.Duration(i) * time.Hour)
+	}
+	for _, c := range counted {
+		if i := int(c.Start.Sub(first) / time.Hour); c.Start.Compare(first) >= 0 && i < len(hours) {
+			hours[i].Succeeded, hours[i].Failed, hours[i].Other = c.Succeeded, c.Failed, c.Other
+		}
+	}
+	return hours
 }
 
 // LogDownloadInput captures the route parameters for a log download.

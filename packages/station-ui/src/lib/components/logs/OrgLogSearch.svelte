@@ -6,6 +6,7 @@
   to the run's log at that line.
 -->
 <script lang="ts">
+    import PageTitle from "../PageTitle.svelte";
     import { onMount, untrack } from "svelte";
     import { LoaderCircle, Lock, Search, SearchX, TextSearch } from "@lucide/svelte";
     import {
@@ -18,7 +19,6 @@
         Input,
         Link,
         PageContainer,
-        PageHeader,
         Progress,
         Select,
         formatBytes,
@@ -241,11 +241,7 @@
 </script>
 
 <PageContainer>
-    <PageHeader
-        class="mb-6"
-        title="Log search"
-        subtitle="Search the logs of runs across every runner and task."
-    />
+    <PageTitle title="Log search" />
 
     <Card class="mb-4">
         <form class="flex flex-col gap-3" onsubmit={submit}>
@@ -332,18 +328,22 @@
                     onchange={(e) => refilter({ caseSensitive: e.currentTarget.checked })}
                 />
             </div>
-            <p class="text-on-surface-faint text-xs leading-5">
-                Terms match whole words, all on one line: <code class="text-on-surface-muted"
-                    >timeout</code
-                >
-                won't find <code class="text-on-surface-muted">timeouts</code>.
-                <code class="text-on-surface-muted">*</code> matches anything:
-                <code class="text-on-surface-muted">*Exception</code>,
-                <code class="text-on-surface-muted">a1b2c3d*</code>. Quotes keep spaces:
-                <code class="text-on-surface-muted">"connection refused"</code>. A query needs a
-                word of 3 or more letters or digits.
-                <Link href="/docs/log-search">More about search</Link>
-            </p>
+            <!-- The syntax helps until a search finds something; then the
+                 results need the room. -->
+            {#if results.hitCount === 0 && results.status !== "searching"}
+                <p class="text-on-surface-faint text-xs leading-5">
+                    Terms match whole words, all on one line: <code class="text-on-surface-muted"
+                        >timeout</code
+                    >
+                    won't find <code class="text-on-surface-muted">timeouts</code>.
+                    <code class="text-on-surface-muted">*</code> matches anything:
+                    <code class="text-on-surface-muted">*Exception</code>,
+                    <code class="text-on-surface-muted">a1b2c3d*</code>. Quotes keep spaces:
+                    <code class="text-on-surface-muted">"connection refused"</code>. A query needs a
+                    word of 3 or more letters or digits.
+                    <Link href="/docs/log-search">More about search</Link>
+                </p>
+            {/if}
         </form>
     </Card>
 

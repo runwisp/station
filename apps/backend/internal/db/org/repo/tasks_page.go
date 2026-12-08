@@ -14,7 +14,7 @@ import (
 
 // taskPageColumns is all the task list shows; scripts, env and the TOML
 // snapshot stay behind, they hold up to hundreds of KB a task.
-const taskPageColumns = `id, runner_id, name, task_display_name(org_id, runner_id, id, name, compose_service), task_group, kind, distribution, sync, enabled, deleted_at, desired_state, updated_at, manual_trigger`
+const taskPageColumns = `id, runner_id, name, task_display_name(org_id, runner_id, id, name, compose_service), task_group, description, kind, distribution, sync, enabled, deleted_at, desired_state, updated_at, manual_trigger`
 
 // ListTaskPage reads one page of the task list. Like the run list it is
 // hand-built rather than sqlc: the order and the keyset bound differ per
@@ -140,6 +140,16 @@ func taskPageWhere(p *params, orgID string, f domain.TaskListFilter) string {
 	if f.Scope != nil {
 		conds = append(conds, scopeCond(p, f.Scope, "id"))
 	}
+	switch f.Status {
+	case domain.TaskStatusFailing:
+		// ponytail: the same per-task seek as the failing order, so a sparse
+		// match reads every task the other filters keep.
+		conds = append(conds, "NOT "+taskNotFailing)
+	case domain.TaskStatusDisabled:
+		conds = append(conds, "enabled = 0")
+	case domain.TaskStatusStopped:
+		conds = append(conds, "kind = 'service' AND desired_state = 'stopped'")
+	}
 	if f.Q != "" {
 		q := p.add(strings.ToLower(f.Q))
 		conds = append(conds, "(strpos(lower(name), "+q+") > 0 OR strpos(lower(runner_id), "+q+") > 0"+
@@ -151,18 +161,20 @@ func taskPageWhere(p *params, orgID string, f domain.TaskListFilter) string {
 func scanTaskPageRow(rows *sql.Rows) (domain.Task, error) {
 	var (
 		t                  domain.Task
-		group, kind, sync  *string
+		group, description *string
+		kind, sync         *string
 		desiredState       *string
 		enabled, updatedAt int64
 		manualTrigger      int64
 		deletedAt          *int64
 		distribution       string
 	)
-	if err := rows.Scan(&t.ID, &t.RunnerID, &t.Name, &t.DisplayName, &group, &kind, &distribution, &sync,
+	if err := rows.Scan(&t.ID, &t.RunnerID, &t.Name, &t.DisplayName, &group, &description, &kind, &distribution, &sync,
 		&enabled, &deletedAt, &desiredState, &updatedAt, &manualTrigger); err != nil {
 		return domain.Task{}, err
 	}
 	t.Group = ptr.Deref(group)
+	t.Description = ptr.Deref(description)
 	// A NULL kind is a plain task, as in toDomainTask.
 	t.Kind = domain.KindTask
 	if kind != nil && *kind != "" {

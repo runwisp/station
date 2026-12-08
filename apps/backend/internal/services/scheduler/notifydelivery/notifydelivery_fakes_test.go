@@ -3,6 +3,7 @@ package notifydelivery
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -87,7 +88,25 @@ type fakeRepo struct {
 	routes    []domain.NotificationRoute
 	notifiers []domain.Notifier
 	inbox     []domain.Notification
-	outcomes  []error // RecordNotifierDelivery calls, in order
+	outcomes  []error         // RecordNotifierDelivery calls, in order
+	muted     map[string]bool // task or runner IDs with notifications off
+	// prevFailed answers PreviousRunFailed; resolved records
+	// ResolveNotifications calls as "task|runner|name|kinds".
+	prevFailed bool
+	resolved   []string
+}
+
+func (r *fakeRepo) PreviousRunFailed(context.Context, string, string) (bool, error) {
+	return r.prevFailed, nil
+}
+
+func (r *fakeRepo) ResolveNotifications(_ context.Context, taskID, runnerID, taskName string, kinds []string, _ time.Time) error {
+	r.resolved = append(r.resolved, taskID+"|"+runnerID+"|"+taskName+"|"+strings.Join(kinds, ","))
+	return nil
+}
+
+func (r *fakeRepo) IsNotificationMuted(_ context.Context, taskID, runnerID string) (bool, error) {
+	return r.muted[taskID] || r.muted[runnerID], nil
 }
 
 func (r *fakeRepo) RecordNotifierDelivery(_ context.Context, _ string, _ time.Time, deliveryErr error) error {

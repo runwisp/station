@@ -8,7 +8,7 @@ test.describe("Notifications", () => {
         await test.step("Open the Channels tab", async () => {
             await page.goto("/settings/notifications");
             await expect(
-                page.getByRole("heading", { name: "Notification delivery", level: 1 }),
+                page.getByRole("heading", { name: "Notifications", level: 1 }),
             ).toBeVisible();
             await page.getByRole("tab", { name: "Channels" }).click();
             // A new org starts with an in-app inbox channel.
@@ -30,7 +30,7 @@ test.describe("Notifications", () => {
         await test.step("Channel is listed as enabled", async () => {
             await expect(row).toBeVisible();
             await expect(row.getByText("In-app inbox")).toBeVisible();
-            await expect(row.getByText("Enabled")).toBeVisible();
+            await expect(row.getByText("Disabled")).toHaveCount(0);
         });
 
         await test.step("Delete it", async () => {

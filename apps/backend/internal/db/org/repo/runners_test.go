@@ -133,7 +133,7 @@ func TestRunnerPageAndTaskCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (domain.RunnerTaskCounts{Total: 3, Disabled: 1, Failing: 1}); got != want {
+	if want := (domain.RunnerTaskCounts{Total: 3, Disabled: 1, Failing: 1, Queued: 1}); got != want {
 		t.Errorf("RunnerTaskCounts = %+v, want %+v", got, want)
 	}
 }
@@ -159,7 +159,7 @@ func TestRunnerTokenAndConnectionPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		if i%3 == 0 {
-			if err := r.MarkRunnerConnectionDisconnected(ctx, id, at.Add(time.Second)); err != nil {
+			if err := r.MarkRunnerConnectionDisconnected(ctx, id, at.Add(time.Second), ""); err != nil {
 				t.Fatal(err)
 			}
 		} else {

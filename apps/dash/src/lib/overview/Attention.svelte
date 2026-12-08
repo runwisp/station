@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { Circle, CircleCheck, CircleX, Server, WifiOff, ArrowRight } from "@lucide/svelte";
+    import { CircleCheck, ArrowRight } from "@lucide/svelte";
+    import { Badge, Heading } from "@runwisp/ui";
 
     import type { Snippet } from "svelte";
     import { TaskRef, getEndReasonText } from "@runwisp/station-ui";
@@ -27,7 +28,7 @@
     // Down runners fold into one row: the Runners card below lists them each.
     const offline = $derived(offlineRunners.filter((r) => r.lastSeen));
     const fresh = $derived(offlineRunners.filter((r) => !r.lastSeen));
-    const count = $derived((offlineRunners.length ? 1 : 0) + failures.length);
+    const count = $derived(offlineRunners.length + failures.length);
 
     const runnersTitle = $derived(
         [
@@ -59,48 +60,62 @@
             : f.reason
               ? getEndReasonText(f.reason)
               : "failed";
-        return f.count > 1 ? `${f.count} failures · last ${head}` : head;
+        return f.count > 1 ? `${f.count} failures · ${head}` : head;
     }
 </script>
 
 <!-- What needs the operator, in priority order: the first-run checklist for a
      new org, otherwise offline runners (work blocked) then recent failures.
-     Renders nothing when there is nothing to act on. -->
+     Renders nothing when there is nothing to act on. Entries are bevel keys,
+     as on the daemon overview: an alarm carries the danger tint, a runner that
+     never connected the warning tint; state lives in the entry, never a
+     coloured edge. The page puts the checklist full width and the triage keys
+     at the top of its right column. -->
 {#if needsSetup}
     <div class="lift relative rounded-[3px]">
-        <section class="overflow-hidden rounded-[3px] bg-surface-raised shadow-card">
-            <h2 class="border-b border-outline-faint px-4 py-3 text-sm text-on-surface">
-                Get started
-            </h2>
-            <ol class="divide-y divide-outline-faint">
+        <section class="rounded-[3px] bg-surface-raised px-4 pt-6 pb-4 shadow-card md:px-6">
+            <div class="flex items-center justify-between gap-3">
+                <Heading level={2} size="sm">Get started</Heading>
+                <Badge variant="primary"
+                    >{setupSteps.filter((s) => s.done).length}/{setupSteps.length}</Badge
+                >
+            </div>
+            <ol class="mt-4 grid gap-2 md:grid-cols-3">
                 {#each setupSteps as step, i (step.label)}
                     <li>
                         <a
                             href={step.href}
-                            class="group flex items-center gap-3 px-4 py-3 hover:bevel-neutral"
+                            class="group flex h-full items-start gap-3 rounded-[3px] p-3 {step ===
+                            nextStep
+                                ? 'bevel-primary'
+                                : 'bevel-neutral hover:bevel-primary'}"
                         >
                             {#if step.done}
-                                <CircleCheck size={18} class="shrink-0 text-success-surface" />
+                                <CircleCheck size={16} class="mt-0.5 shrink-0 text-success" />
                             {:else}
-                                <Circle size={18} class="shrink-0 text-on-surface-faint" />
+                                <span
+                                    class="mt-px w-4 shrink-0 text-center font-mono text-sm text-on-surface-faint tabular-nums"
+                                    >{i + 1}</span
+                                >
                             {/if}
                             <div class="min-w-0 flex-1">
                                 <p
                                     class="text-sm font-medium {step.done
                                         ? 'text-on-surface-muted line-through'
-                                        : 'text-on-surface'}"
+                                        : step === nextStep
+                                          ? 'text-primary'
+                                          : 'text-on-surface'}"
                                 >
-                                    {i + 1}. {step.label}
+                                    {step.label}
                                 </p>
                                 {#if !step.done}
-                                    <p class="text-xs text-on-surface-muted">{step.detail}</p>
+                                    <p class="mt-0.5 text-xs text-on-surface-muted">
+                                        {step.detail}
+                                    </p>
                                 {/if}
                             </div>
                             {#if step === nextStep}
-                                <ArrowRight
-                                    size={16}
-                                    class="shrink-0 text-primary transition-transform group-hover:translate-x-0.5"
-                                />
+                                <ArrowRight size={14} class="mt-0.5 shrink-0 text-primary" />
                             {/if}
                         </a>
                     </li>
@@ -109,81 +124,67 @@
         </section>
     </div>
 {:else if count > 0}
-    <div class="lift relative rounded-[3px]">
-        <section class="overflow-hidden rounded-[3px] bg-surface-raised shadow-card">
-            <h2
-                class="flex items-center gap-2 border-b border-outline-faint px-4 py-3 text-sm text-on-surface"
-            >
-                Needs attention
-                <span
-                    class="rounded-[3px] px-1.5 font-mono text-xs text-danger-soft-text tabular-nums bevel-danger-soft-text"
-                    >{count}</span
-                >
-            </h2>
-            <ul class="divide-y divide-outline-faint">
-                {#if offlineRunners.length === 1}
-                    {@const r = offlineRunners[0]}
-                    <!-- Same words and colours as the runners list: Offline is red, a
-                     runner that never connected is a neutral setup step. -->
-                    {@render item(
-                        r.lastSeen ? "crit" : "setup",
-                        `/runners/${r.id}`,
-                        r.lastSeen ? `${r.id} is offline` : `${r.id} is not connected yet`,
-                        r.queued > 0
-                            ? `${r.queued} queued ${r.queued === 1 ? "run" : "runs"} waiting`
-                            : `${plural(r.taskCount, "task")} assigned`,
-                        r.lastSeen ? `last seen ${relShort(r.lastSeen, true)}` : "",
-                    )}
-                {:else if offlineRunners.length > 1}
-                    {@render item(
-                        offline.length ? "crit" : "setup",
-                        "/runners",
-                        runnersTitle,
-                        runnersDetail,
-                        "",
-                    )}
-                {/if}
-                {#each failures as f (f.id)}
-                    {#snippet title()}
-                        <TaskRef runnerId={f.runnerId} name={f.name} />
-                        <span class="shrink-0"
-                            >{f.count > 1 ? "keeps failing" : `${f.number} failed`}</span
-                        >
-                    {/snippet}
-                    {@render item(
-                        "warn",
-                        `/tasks/${f.taskId}/runs/${f.id}`,
-                        title,
-                        failureCause(f),
-                        relShort(f.at),
-                    )}
-                {/each}
-            </ul>
-        </section>
-    </div>
+    <!-- No card around it: the tinted keys carry the alarm themselves. -->
+    <section>
+        <h2 class="sr-only">Needs attention</h2>
+        <!-- One column: beside Recent runs on a wide screen, full width below. -->
+        <ul class="grid gap-2">
+            {#if offlineRunners.length === 1}
+                {@const r = offlineRunners[0]}
+                <!-- Same words as the runners list: Offline is red, a runner that
+                     never connected is a yellow setup step. -->
+                <!-- Waiting runs open filtered, where they can be cancelled. -->
+                {@render item(
+                    r.lastSeen ? "crit" : "warn",
+                    r.queued > 0 ? `/runners/${r.id}?tab=runs&status=pending` : `/runners/${r.id}`,
+                    r.lastSeen ? `${r.id} is offline` : `${r.id} is not connected yet`,
+                    r.queued > 0
+                        ? `${r.queued} queued ${r.queued === 1 ? "run" : "runs"} waiting`
+                        : `${plural(r.taskCount, "task")} assigned`,
+                    r.lastSeen ? `last seen ${relShort(r.lastSeen, true)}` : "",
+                )}
+            {:else if offlineRunners.length > 1}
+                {@render item(
+                    offline.length ? "crit" : "warn",
+                    "/runners",
+                    runnersTitle,
+                    runnersDetail,
+                    "",
+                )}
+            {/if}
+            {#each failures as f (f.id)}
+                {#snippet title()}
+                    <TaskRef runnerId={f.runnerId} name={f.name} />
+                    <span class="shrink-0"
+                        >{f.count > 1 ? "keeps failing" : `${f.number} failed`}</span
+                    >
+                {/snippet}
+                {@render item(
+                    "crit",
+                    `/tasks/${f.taskId}/runs/${f.id}`,
+                    title,
+                    failureCause(f),
+                    relShort(f.at),
+                )}
+            {/each}
+        </ul>
+    </section>
 {/if}
 
 {#snippet item(
-    tone: "crit" | "warn" | "setup",
+    tone: "crit" | "warn",
     href: string,
     title: string | Snippet,
     detail: string,
     when: string,
 )}
-    <li>
-        <a {href} class="group flex items-center gap-3 px-4 py-2.5 hover:bevel-neutral">
-            <span
-                class="grid h-7 w-7 shrink-0 place-items-center rounded-[3px] {tone === 'crit'
-                    ? 'text-danger-soft-text bevel-danger-soft-text'
-                    : tone === 'setup'
-                      ? 'text-on-surface-muted bevel-neutral'
-                      : 'text-warning-soft-text bevel-warning-soft-text'}"
-                aria-hidden="true"
-            >
-                {#if tone === "crit"}<WifiOff size={14} />{:else if tone === "setup"}<Server
-                        size={14}
-                    />{:else}<CircleX size={14} />{/if}
-            </span>
+    <li class="min-w-0">
+        <a
+            {href}
+            class="group flex h-full items-start gap-3 rounded-[3px] p-3 {tone === 'crit'
+                ? 'bevel-danger-soft-text hover:bevel-danger-surface'
+                : 'bevel-warning-soft-text hover:bevel-warning-surface'}"
+        >
             <div class="min-w-0 flex-1">
                 <p class="flex min-w-0 gap-1.5 text-sm font-medium text-on-surface">
                     {#if typeof title === "string"}
@@ -192,14 +193,18 @@
                         {@render title()}
                     {/if}
                 </p>
-                <p class="truncate font-mono text-xs text-on-surface-muted" title={detail}>
-                    {detail}
+                <p
+                    class="mt-0.5 truncate font-mono text-xs {tone === 'crit'
+                        ? 'text-danger-soft-text'
+                        : 'text-warning-soft-text'}"
+                    title={detail}
+                >
+                    {detail}{#if when}<span class="text-on-surface-faint"> · {when}</span>{/if}
                 </p>
             </div>
-            <span class="shrink-0 text-xs text-on-surface-faint">{when}</span>
             <ArrowRight
                 size={14}
-                class="shrink-0 text-on-surface-faint transition-transform group-hover:translate-x-0.5 group-hover:text-on-surface"
+                class="mt-0.5 shrink-0 text-on-surface-faint group-hover:text-on-surface"
             />
         </a>
     </li>

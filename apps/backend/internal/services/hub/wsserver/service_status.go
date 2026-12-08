@@ -45,6 +45,7 @@ func (s *Server) recordServiceStatus(ctx context.Context, conn *WSConn, data []b
 	if raw.State == daemon.ServiceStateRemoved {
 		delete(conn.serviceStates, taskID)
 		delete(conn.startupAlerts, taskID)
+		delete(conn.alerted, taskID)
 		s.writeServiceStatus(ctx, conn, from, domain.ServiceStatus{TaskID: taskID, State: domain.ServiceStateRemoved})
 		return
 	}
@@ -85,7 +86,13 @@ func (s *Server) recordServiceStatus(ctx context.Context, conn *WSConn, data []b
 	default:
 		delete(conn.startupAlerts, taskID)
 	}
-	if alert && s.alertAllowed(conn, taskID) {
+	switch {
+	case alert && s.alertAllowed(conn, taskID):
+		s.forwardAlert(conn, taskID, data)
+	case conn.alerted[taskID] && domain.ServiceState(raw.State) == domain.ServiceStateRunning:
+		// The all-clear for an alert this socket raised. It needs no rate
+		// limit of its own: each follows an alert, and alerts are limited.
+		delete(conn.alerted, taskID)
 		_ = s.forward(conn, InboundFrame{Type: daemon.TypeServiceStatus, Data: data})
 	}
 	if conn.serviceStates == nil {
@@ -138,7 +145,8 @@ const (
 // connection, and maxAlertsPerMinute caps a connection's alerts: every alert
 // queues a notification on the queue every org shares, and a daemon flipping
 // a service in and out of fatal could otherwise queue hundreds a second. An
-// alert this drops repeats one already sent (only bad edges alert).
+// alert this drops repeats one already sent (only bad edges alert). The
+// all-clears add at most one per alert sent.
 const (
 	serviceAlertGap    = time.Minute
 	maxAlertsPerMinute = 60
@@ -179,10 +187,20 @@ func (s *Server) flushStartupAlerts(conn *WSConn) {
 	}
 	for taskID, data := range conn.startupAlerts {
 		if conn.serviceStates[taskID] == string(domain.ServiceStateDegraded) {
-			_ = s.forward(conn, InboundFrame{Type: daemon.TypeServiceStatus, Data: data})
+			s.forwardAlert(conn, taskID, data)
 		}
 	}
 	conn.startupAlerts = nil
+}
+
+// forwardAlert hands a service's fatal or degraded alert on, and remembers
+// it so the service running again forwards the all-clear.
+func (s *Server) forwardAlert(conn *WSConn, taskID string, data []byte) {
+	_ = s.forward(conn, InboundFrame{Type: daemon.TypeServiceStatus, Data: data})
+	if conn.alerted == nil {
+		conn.alerted = map[string]bool{}
+	}
+	conn.alerted[taskID] = true // bounded by maxServicesPerConn, like serviceStates
 }
 
 // serviceReporter identifies conn's daemon across reconnects by its

@@ -3,7 +3,8 @@
   its token beside live CPU/RAM vitals. Several daemons sharing the token read
   as a pool: the daemon list beside capacity (slots matter there). Offline, the
   reconnect panel sits beside capacity. The capacity limit is edited inside the
-  vitals or capacity panel; all share the Task activity table below.
+  vitals or capacity panel; all share the Task activity table below, which
+  also carries the task counts.
 -->
 
 <script lang="ts">
@@ -92,65 +93,37 @@
             .filter((t) => Number.isFinite(t));
         return times.length ? Math.max(...times) : undefined;
     });
-
-    const failingCount = $derived(taskCounts?.failing ?? 0);
-    const disabledCount = $derived(taskCounts?.disabled ?? 0);
 </script>
 
 <!-- The limit is edited where it shows: beside the in-flight count it caps. -->
 {#snippet capacityCard()}
-    <Card padding="none" class="flex h-full flex-col">
-        <div class="border-outline-faint border-b px-4 py-3">
+    <!-- Offline it holds only the limit, so it keeps its own height. -->
+    <Card padding="none" class="flex flex-col {connected ? 'h-full' : 'self-start'}">
+        <div class="px-5 pt-5">
             <h3 class="text-on-surface text-sm font-semibold">Capacity</h3>
         </div>
-        <div class="flex flex-col gap-5 p-4">
-            <div>
-                <div
-                    class="text-on-surface-faint text-[11px] font-semibold tracking-wider uppercase"
-                >
-                    In flight / total slots
-                </div>
-                <div class="text-on-surface mt-0.5 text-xl font-semibold">
-                    {runningNow}
-                    <span class="text-on-surface-faint text-sm font-normal"
-                        >/ {runner.concurrencyLimit ?? "∞"}</span
-                    >
-                </div>
-                {#if runner.concurrencyLimit}
-                    <Progress value={runningNow} max={runner.concurrencyLimit} class="mt-2" />
-                {/if}
-            </div>
-            <!-- -mb-2 trims the column's gap-5 so the rule sits 12px above the grid. -->
-            <Separator class="-mb-2" />
-            <div class="grid grid-cols-2 gap-3">
+        <div class="flex flex-col gap-5 px-5 pt-4 pb-5">
+            <!-- Offline nothing is in flight; the task counts are the table below. -->
+            {#if connected}
                 <div>
                     <div
-                        class="text-on-surface-faint text-[11px] font-semibold tracking-wider uppercase"
+                        class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                     >
-                        Tasks
+                        In flight / total slots
                     </div>
-                    <div class="text-on-surface mt-0.5 text-lg font-semibold">
-                        {taskCounts?.total ?? 0}
+                    <div class="text-on-surface mt-0.5 text-xl font-semibold">
+                        {runningNow}
+                        <span class="text-on-surface-faint text-sm font-normal"
+                            >/ {runner.concurrencyLimit ?? "∞"}</span
+                        >
                     </div>
-                    {#if failingCount > 0}
-                        <div class="text-danger-soft-text text-xs">
-                            {failingCount} failing
-                        </div>
+                    {#if runner.concurrencyLimit}
+                        <Progress value={runningNow} max={runner.concurrencyLimit} class="mt-2" />
                     {/if}
                 </div>
-                <div>
-                    <div
-                        class="text-on-surface-faint text-[11px] font-semibold tracking-wider uppercase"
-                    >
-                        Disabled
-                    </div>
-                    <div class="text-on-surface mt-0.5 text-lg font-semibold">
-                        {disabledCount}
-                    </div>
-                </div>
-            </div>
+            {/if}
             {#if settings}
-                <Separator class="-mb-2" />
+                {#if connected}<Separator class="-mb-2" />{/if}
                 {@render settings()}
             {/if}
         </div>
@@ -191,13 +164,7 @@
                 {stationUrl}
             />
             {#if systemStats}
-                <RunnerHostVitals
-                    stats={systemStats}
-                    {runningNow}
-                    {runningServices}
-                    {heartbeatAt}
-                    {settings}
-                />
+                <RunnerHostVitals stats={systemStats} {runningNow} {runningServices} {settings} />
             {:else}
                 {@render capacityCard()}
             {/if}
@@ -207,10 +174,14 @@
             <RunnerConnectivity
                 connected={false}
                 lastSeenAt={runner.lastSeenAt ?? null}
+                closeReason={runner.closeReason}
+                expiredTokenAt={runner.expiredTokenAt}
                 {tokens}
                 {onCreateToken}
                 {onRevokeToken}
                 {stationUrl}
+                queued={taskCounts?.queued ?? 0}
+                queuedHref="/runners/{runner.id}?tab=runs&status=pending"
             />
             {@render capacityCard()}
         </div>

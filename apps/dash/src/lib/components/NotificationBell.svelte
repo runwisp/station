@@ -1,6 +1,6 @@
 <script lang="ts">
     import { goto } from "$app/navigation";
-    import { CheckCheck } from "@lucide/svelte";
+    import { CheckCheck, Settings } from "@lucide/svelte";
     import { NotificationBell, TickingNow } from "@runwisp/ui";
     import { formatRelativeCompact } from "@runwisp/ui";
     import { inbox, notificationHref, SEVERITY_LABEL } from "#lib/notifications/inbox.svelte.js";
@@ -42,6 +42,15 @@
                 <CheckCheck size={13} /> Mark all read
             </button>
         {/if}
+        <a
+            href="/settings/notifications"
+            class="flex size-6 items-center justify-center rounded-[3px] text-on-surface-muted hover:text-on-surface hover:bevel-neutral"
+            aria-label="Notification settings"
+            title="Notification settings"
+            onclick={() => (open = false)}
+        >
+            <Settings size={14} />
+        </a>
     {/snippet}
 
     {#if inbox.recent.length === 0}

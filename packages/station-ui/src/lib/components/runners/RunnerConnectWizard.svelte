@@ -1,7 +1,7 @@
 <script lang="ts">
     import { Check, ArrowRight } from "@lucide/svelte";
-    import { AccordionItem, Alert, Button, Input, LinkButton } from "@runwisp/ui";
-    import { fade, slide } from "svelte/transition";
+    import { Alert, Button, Input, LinkButton } from "@runwisp/ui";
+    import { slide } from "svelte/transition";
     import { formatCalendarDate } from "@runwisp/ui/utils/format.js";
     import RunnerDeployInstructions from "./RunnerDeployInstructions.svelte";
 
@@ -61,6 +61,7 @@
     const stepLabels = ["Name", "Install"];
 
     let step = $state(1);
+    // A new runner starts unlimited; its page sets a limit when one is needed.
     let formData = $state<RunnerCreationData>({
         id: "",
         concurrencyLimit: null,
@@ -68,7 +69,6 @@
     let result = $state<ConnectionInfo | null>(null);
     let isSubmitting = $state(false);
     let error = $state<string | null>(null);
-    let advancedOpen = $state(false);
 
     // The ID must be letters, digits and dashes (the API rejects anything
     // else), so shape it as the user types instead of failing on submit:
@@ -141,11 +141,7 @@
     <div class="p-6">
         {#if step === 1}
             <!-- A form, so Enter in the ID field creates the runner. -->
-            <form
-                in:fade={{ duration: 200 }}
-                class="mx-auto max-w-lg space-y-6"
-                onsubmit={handleSubmit}
-            >
+            <form class="mx-auto max-w-lg space-y-6" onsubmit={handleSubmit}>
                 <div class="text-center">
                     <h2 class="text-on-surface text-lg font-semibold">Name your runner</h2>
                     <p class="text-on-surface-muted text-sm">
@@ -164,30 +160,6 @@
                         hint="Up to 32 characters: letters, digits and dashes."
                         autofocus
                     />
-
-                    <!-- The defaults suit a first runner; tucked away so this step is just the ID. -->
-                    <AccordionItem variant="framed" bind:open={advancedOpen}>
-                        {#snippet title()}
-                            <span class="text-on-surface text-sm font-medium"
-                                >Max parallel runs</span
-                            >
-                            <span class="text-on-surface-faint ml-2 text-xs"
-                                >Advanced · defaults are fine</span
-                            >
-                        {/snippet}
-                        <div class="grid grid-cols-2 gap-4">
-                            <div>
-                                <Input
-                                    label="Max parallel runs"
-                                    type="number"
-                                    min={1}
-                                    placeholder="Unlimited"
-                                    bind:value={formData.concurrencyLimit}
-                                    hint="Across all of this runner's daemons. Leave empty for no limit."
-                                />
-                            </div>
-                        </div>
-                    </AccordionItem>
                 </div>
 
                 {#if error}
@@ -212,7 +184,7 @@
                 </div>
             </form>
         {:else if step === 2 && result}
-            <div in:fade={{ duration: 200 }} class="mx-auto max-w-2xl text-center">
+            <div class="mx-auto max-w-2xl text-center">
                 <div
                     class="bevel-success-soft-text text-success-soft-text mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full"
                 >
@@ -309,13 +281,13 @@
                 <div class="mt-8 flex justify-center gap-3">
                     <Button variant="secondary" onclick={connectAnother}>Connect another</Button>
                     {#if connected && tomlTaskCount > 0}
-                        <LinkButton variant="secondary" href="/tasks/new"
+                        <LinkButton variant="secondary" href="/tasks/new?runner={formData.id}"
                             >{tomlOnly ? "Create a task anyway" : "Create a task"}</LinkButton
                         >
                         <Button variant="primary" onclick={onFinish}>View its tasks</Button>
                     {:else if connected}
                         <Button variant="secondary" onclick={onFinish}>View runner</Button>
-                        <LinkButton variant="primary" href="/tasks/new"
+                        <LinkButton variant="primary" href="/tasks/new?runner={formData.id}"
                             >{tomlOnly
                                 ? "Create a task anyway"
                                 : "Create your first task"}</LinkButton

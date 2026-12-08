@@ -272,3 +272,54 @@ func TestListTaskPageFailingFirst(t *testing.T) {
 		t.Error("the rest are not in name order")
 	}
 }
+
+// The list carries the description, which the task list shows under the name.
+func TestListTaskPageHasDescription(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	dbtest.EnsureTask(t, r.db, "T1", "r1")
+	if _, err := r.db.ExecContext(context.Background(),
+		`UPDATE tasks SET description = 'nightly backup' WHERE org_id = $1 AND id = 'T1'`, dbtest.OrgID); err != nil {
+		t.Fatal(err)
+	}
+	page, err := r.ListTaskPage(context.Background(), domain.TaskListFilter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page) != 1 || page[0].Description != "nightly backup" {
+		t.Fatalf("page = %+v, want T1 described as nightly backup", page)
+	}
+}
+
+// The status filter keeps the failing tasks, the disabled ones or the
+// services stopped by hand.
+func TestListTaskPageStatus(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	seedTaskPages(t, r)
+	if _, err := r.db.ExecContext(ctx, `
+UPDATE tasks SET enabled = CASE WHEN id IN ('T0001', 'T0002') THEN 0 ELSE 1 END,
+       kind = CASE WHEN id IN ('T0003', 'T0004') THEN 'service' ELSE kind END,
+       desired_state = CASE id WHEN 'T0003' THEN 'stopped' WHEN 'T0004' THEN 'running' END
+WHERE org_id = $1`, dbtest.OrgID); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []struct{ id, task, status string }{
+		{"E01", "T0010", "err"},
+		{"E02", "T0020", "crashed"},
+		{"E03", "T0020", "ok"},
+	} {
+		dbtest.InsertExecution(t, r.db, map[string]any{"id": e.id, "task_id": e.task, "runner_id": "r1", "status": e.status})
+	}
+	ids := func(status string) []string {
+		t.Helper()
+		out := []string{}
+		for _, task := range walkTaskPages(t, r, domain.TaskListFilter{Sort: domain.TaskSortName, Status: status}, 50) {
+			out = append(out, task.ID)
+		}
+		slices.Sort(out)
+		return out
+	}
+	eq(t, ids(domain.TaskStatusFailing), []string{"T0010"})
+	eq(t, ids(domain.TaskStatusDisabled), []string{"T0001", "T0002"})
+	eq(t, ids(domain.TaskStatusStopped), []string{"T0003"})
+}

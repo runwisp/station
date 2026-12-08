@@ -1,11 +1,11 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import { slide } from "svelte/transition";
-    import { Alert, AlertDialog, Input, Textarea, Badge, PageContainer } from "@runwisp/ui";
+    import { Alert, AlertDialog, Input, Textarea, Heading, PageContainer } from "@runwisp/ui";
     import { UnsavedEditController } from "../../utils/unsaved-edit-controller.svelte.js";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
     import PermissionSelector from "./PermissionSelector.svelte";
-    import { Save, LayoutGrid, LockKeyhole, Shield } from "@lucide/svelte";
+    import { Save, Shield, Users } from "@lucide/svelte";
     import { type GranularPreset } from "./utils.js";
     import type { Role } from "./utils.js";
     import { SYSTEM_PERMISSIONS, DEFAULT_ORG_ROLES } from "@runwisp/station-common";
@@ -92,7 +92,7 @@
     }
 </script>
 
-<PageContainer class="space-y-8">
+<PageContainer class="space-y-5">
     <EntityDetailHeader
         title={isEdit ? name : "New role"}
         breadcrumbItems={[
@@ -101,24 +101,30 @@
         ]}
         icon={Shield}
         meta={[
-            ...(isEdit
-                ? []
-                : [
-                      {
-                          type: "text" as const,
-                          label: "Define a new role and assign permissions.",
-                          color: "text-on-surface-muted",
-                      },
-                  ]),
-            ...(readOnly
+            ...(isEdit && initialRole?.memberCount
                 ? [
                       {
-                          type: "badge",
-                          label: "Read only",
-                          variant: "warning",
-                      } as const,
+                          label: `${initialRole.memberCount} ${initialRole.memberCount === 1 ? "member" : "members"}`,
+                          icon: Users,
+                          href: `/members?role=${encodeURIComponent(initialRole.id ?? "")}`,
+                      },
                   ]
                 : []),
+            ...(readOnly
+                ? [
+                      ...(description ? [{ type: "text" as const, label: description }] : []),
+                      { type: "badge", label: "Read only", variant: "warning" } as const,
+                      ...(readOnlyReason ? [{ type: "text" as const, label: readOnlyReason }] : []),
+                  ]
+                : isEdit
+                  ? []
+                  : [
+                        {
+                            type: "text" as const,
+                            label: "Define a new role and assign permissions.",
+                            color: "text-on-surface-muted",
+                        },
+                    ]),
         ]}
         deleteAction={isEdit && onDelete && !readOnly
             ? {
@@ -160,102 +166,72 @@
     {/if}
 
     <!-- Main Content Grid -->
-    <div class="grid gap-8 lg:grid-cols-[350px_1fr]">
-        <!-- Left Column: Details -->
-        <div class="space-y-6">
-            <div class="sticky top-28 space-y-6">
-                <!-- Info Card -->
-                <section class="bg-surface-raised shadow-card rounded-[3px] p-6">
-                    <div class="border-outline-faint mb-4 flex items-center gap-2 border-b pb-2">
-                        <LayoutGrid size={18} class="text-on-surface-muted" />
-                        <h2 class="text-on-surface font-semibold">Role details</h2>
-                    </div>
+    <div class="grid gap-5 {readOnly ? '' : 'lg:grid-cols-[340px_1fr]'}">
+        <!-- Left Column: Details. Read-only puts name, description and the
+             reason in the header instead of a disabled form. -->
+        {#if !readOnly}
+            <div>
+                <div class="space-y-5 lg:sticky lg:top-6">
+                    <!-- Info Card -->
+                    <section class="bg-surface-raised shadow-card rounded-[3px] px-5 pt-6 pb-5">
+                        <Heading level={2} size="sm" class="mb-5">Role details</Heading>
 
-                    <div class="space-y-5">
-                        <div class="focus-within:text-primary space-y-1.5">
-                            <label
-                                for="name"
-                                class="text-on-surface-muted text-xs font-bold tracking-wider uppercase"
-                            >
-                                Role name
-                            </label>
-                            <Input
-                                id="name"
-                                bind:value={name}
-                                placeholder="e.g. Deployment manager"
-                                maxlength={64}
-                                class="font-medium"
-                                disabled={readOnly}
-                            />
-                        </div>
+                        <div class="space-y-5">
+                            <div class="focus-within:text-primary space-y-1.5">
+                                <label
+                                    for="name"
+                                    class="text-on-surface-muted font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
+                                >
+                                    Role name
+                                </label>
+                                <Input
+                                    id="name"
+                                    bind:value={name}
+                                    placeholder="e.g. Deployment manager"
+                                    maxlength={64}
+                                    class="font-medium"
+                                />
+                            </div>
 
-                        <div class="space-y-1.5">
-                            <label
-                                for="description"
-                                class="text-on-surface-muted text-xs font-bold tracking-wider uppercase"
-                            >
-                                Description
-                            </label>
-                            <Textarea
-                                id="description"
-                                bind:value={description}
-                                placeholder="e.g. Deploys and restarts production tasks"
-                                rows={4}
-                                disabled={readOnly}
-                                class="resize-none"
-                            />
-                        </div>
-                    </div>
-                </section>
-
-                {#if readOnly}
-                    <div
-                        class="text-warning-soft-text bevel-warning-soft-text rounded-[3px] border border-transparent p-4 shadow-sm"
-                    >
-                        <div class="flex gap-3">
-                            <LockKeyhole size={20} class="mt-0.5 shrink-0" />
-                            <div class="text-sm">
-                                <span class="font-bold">Access restricted.</span>
-                                <p class="mt-1 opacity-90">
-                                    {readOnlyReason || "You cannot edit this role."}
-                                </p>
+                            <div class="space-y-1.5">
+                                <label
+                                    for="description"
+                                    class="text-on-surface-muted font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
+                                >
+                                    Description
+                                </label>
+                                <Textarea
+                                    id="description"
+                                    bind:value={description}
+                                    placeholder="e.g. Deploys and restarts production tasks"
+                                    rows={4}
+                                    class="resize-none"
+                                />
                             </div>
                         </div>
-                    </div>
-                {/if}
+                    </section>
+                </div>
             </div>
-        </div>
+        {/if}
 
         <!-- Right Column: Permissions -->
         <div class="min-w-0">
             <section class="bg-surface-raised shadow-card overflow-hidden rounded-[3px]">
-                <div
-                    class="border-outline-faint bg-surface-sunken flex items-center justify-between border-b px-6 py-4"
-                >
-                    <div class="flex items-center gap-2">
-                        <div
-                            class="border-outline-faint bg-surface-raised text-on-surface-muted flex h-8 w-8 items-center justify-center rounded-[3px] border shadow-sm"
-                        >
-                            <LockKeyhole size={16} />
-                        </div>
-                        <div>
-                            <h2 class="text-on-surface leading-tight font-semibold">Permissions</h2>
-                            <p class="text-on-surface-muted text-xs">
-                                What members with this role can do.
-                            </p>
-                        </div>
+                <div class="flex items-start justify-between gap-3 px-5 pt-6">
+                    <div>
+                        <Heading level={2} size="sm">Permissions</Heading>
+                        <p class="text-on-surface-muted mt-1 text-sm">
+                            What members with this role can do.
+                        </p>
                     </div>
-                    <Badge variant="default">
-                        {selectedPermissions.length} selected
-                    </Badge>
                 </div>
 
-                <div class="p-6">
+                <div class="px-5 pt-5 pb-6">
                     {#if !readOnly}
                         <div class="mb-4 flex flex-wrap items-center gap-2">
                             <span
-                                class="text-on-surface-muted text-xs font-medium tracking-wider uppercase"
-                                >Quick presets:</span
+                                class="text-on-surface-faint font-mono text-[11px] tracking-[0.14em] uppercase"
+                                >Presets</span
                             >
                             {#each DEFAULT_ORG_ROLES as preset (preset.name)}
                                 <button
@@ -264,7 +240,7 @@
                                         selectedPermissions = [...preset.permissions];
                                     }}
                                     title={preset.description}
-                                    class="border-outline bg-surface-raised text-on-surface hover:bevel-primary hover:text-primary-soft-text rounded-full border px-3 py-1 text-xs font-medium hover:border-transparent"
+                                    class="bevel-neutral text-on-surface hover:bevel-primary hover:text-primary rounded-[3px] px-2.5 py-1 font-mono text-xs"
                                 >
                                     {preset.name}
                                 </button>

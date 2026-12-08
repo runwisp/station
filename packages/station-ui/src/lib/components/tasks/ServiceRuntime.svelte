@@ -37,11 +37,12 @@
 <!-- Instances: the desired live count. -->
 <section class="space-y-4">
     <h3
-        class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+        data-rw-heading
+        class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
     >
         <Boxes size={16} /> Instances
     </h3>
-    <Card>
+    <Card padding="none">
         <div class="grid grid-cols-1 gap-6 p-6 sm:grid-cols-2">
             <Overridable field="instances">
                 <Input
@@ -72,11 +73,12 @@
 <!-- Restart backoff: how a crashed instance is brought back. -->
 <section class="space-y-4">
     <h3
-        class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+        data-rw-heading
+        class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
     >
         <RefreshCw size={16} /> Restart Backoff
     </h3>
-    <Card>
+    <Card padding="none">
         <div class="grid grid-cols-1 gap-6 p-6 sm:grid-cols-3">
             <Overridable field="restartDelay">
                 <UnitInput

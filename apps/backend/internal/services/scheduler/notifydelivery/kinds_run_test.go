@@ -41,20 +41,20 @@ func TestMatchRoute_RunStartedIsOptIn(t *testing.T) {
 	explicit := domain.NotificationRoute{Enabled: true, Kinds: []string{string(domain.KindRunStarted)}}
 	other := domain.NotificationRoute{Enabled: true, Kinds: []string{string(domain.KindRunFailed)}}
 
-	if matchRoute(catchAll, domain.KindRunStarted, domain.SevInfo, "web") {
+	if matchRoute(catchAll, domain.KindRunStarted, domain.SevInfo, "web", "r1") {
 		t.Fatal("empty-kinds route received run.started")
 	}
-	if !matchRoute(explicit, domain.KindRunStarted, domain.SevInfo, "web") {
+	if !matchRoute(explicit, domain.KindRunStarted, domain.SevInfo, "web", "r1") {
 		t.Fatal("explicit run.started route did not match")
 	}
-	if matchRoute(other, domain.KindRunStarted, domain.SevInfo, "web") {
+	if matchRoute(other, domain.KindRunStarted, domain.SevInfo, "web", "r1") {
 		t.Fatal("route for another kind received run.started")
 	}
 	for _, k := range []domain.NotificationKind{
 		domain.KindRunSucceeded, domain.KindRunFailed, domain.KindRunMissed, domain.KindRunQueueFull,
 		domain.KindServiceFatal, domain.KindRunnerOffline, domain.KindRunnerOnline,
 	} {
-		if !matchRoute(catchAll, k, domain.SevError, "web") {
+		if !matchRoute(catchAll, k, domain.SevError, "web", "r1") {
 			t.Errorf("empty-kinds route did not match %s", k)
 		}
 	}
@@ -62,7 +62,7 @@ func TestMatchRoute_RunStartedIsOptIn(t *testing.T) {
 	ids := matchingNotifierIDs([]domain.NotificationRoute{
 		{Enabled: true, NotifierIDs: []string{"all"}},
 		{Enabled: true, Kinds: []string{string(domain.KindRunStarted)}, NotifierIDs: []string{"started"}},
-	}, domain.KindRunStarted, domain.SevInfo, "web")
+	}, domain.KindRunStarted, domain.SevInfo, "web", "r1")
 	if len(ids) != 1 || ids[0] != "started" {
 		t.Fatalf("matching notifiers for run.started = %v, want [started]", ids)
 	}
@@ -159,5 +159,57 @@ func TestHandleStartedThenSucceeded_BothDelivered(t *testing.T) {
 	}
 	if len(repo.inbox) != 2 {
 		t.Fatalf("inbox rows = %d, want started + succeeded", len(repo.inbox))
+	}
+}
+
+// A success after a failed run is the task's all-clear: run.recovered reaches
+// a rule about failures (not about successes), and the task's failure rows
+// are resolved. A success after a success says nothing.
+func TestHandleSucceeded_RecoversOnlyAfterAFailure(t *testing.T) {
+	repo := &fakeRepo{
+		routes:    []domain.NotificationRoute{{Enabled: true, Kinds: []string{"run.failed", "run.recovered"}, NotifierIDs: []string{"inapp1"}}},
+		notifiers: []domain.Notifier{{ID: "inapp1", Type: domain.NotifierInApp, Enabled: true}},
+	}
+	c, _, _ := newTestConsumer(t, repo)
+	ctx := context.Background()
+
+	if err := c.handle(ctx, raised("ok"), false, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.inbox) != 0 || len(repo.resolved) != 0 {
+		t.Fatalf("a success after a success: inbox %+v, resolved %v", repo.inbox, repo.resolved)
+	}
+
+	repo.prevFailed = true
+	if err := c.handle(ctx, raised("ok"), false, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.inbox) != 1 || repo.inbox[0].Kind != "run.recovered" || repo.inbox[0].Title != "web recovered" {
+		t.Fatalf("inbox = %+v, want one run.recovered", repo.inbox)
+	}
+	want := "task1||web|run.failed,run.timeout,run.crashed,run.missed"
+	if len(repo.resolved) != 1 || repo.resolved[0] != want {
+		t.Fatalf("resolved = %v, want [%s]", repo.resolved, want)
+	}
+
+	// A redelivery resolves again (idempotent) but adds no second row.
+	if err := c.handle(ctx, raised("ok"), true, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.inbox) != 1 {
+		t.Fatalf("redelivery added a row: %+v", repo.inbox)
+	}
+}
+
+// runner.online resolves the runner's offline rows, routed or not.
+func TestHandleRunnerOnline_ResolvesOffline(t *testing.T) {
+	repo := &fakeRepo{}
+	c, _, _ := newTestConsumer(t, repo)
+	ev := msg.NotificationRaisedEvent{OrgID: "org1", RunnerID: "r1", EventID: "e1", Kind: string(domain.KindRunnerOnline)}
+	if err := c.handle(context.Background(), ev, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.resolved) != 1 || repo.resolved[0] != "|r1||runner.offline" {
+		t.Fatalf("resolved = %v", repo.resolved)
 	}
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
     import { untrack } from "svelte";
-    import { CursorPager, CursorPages, savedPageSize } from "@runwisp/station-ui";
+    import { CursorPager, CursorPages, pagerVisible, savedPageSize } from "@runwisp/station-ui";
     import {
         Badge,
         Button,
@@ -125,7 +125,6 @@
     const columns: Column<NotifierDTO>[] = [
         { key: "displayName", label: "Channel", render: channelCell },
         { key: "lastOkAt", label: "Last delivery", render: deliveryCell },
-        { key: "enabled", label: "Status", width: "140px", render: statusCell },
     ];
 
     // The newer of the channel's last success and last failure.
@@ -155,16 +154,16 @@
 </script>
 
 {#snippet channelCell(n: NotifierDTO)}
-    <div class="flex items-center gap-3">
-        <div
-            class="flex h-9 w-9 items-center justify-center rounded-[3px] border border-outline bg-surface text-on-surface-muted"
-        >
-            <Radio size={18} />
+    <div class="min-w-0">
+        <!-- Enabled is the norm; only a disabled channel is marked. -->
+        <div class="flex items-center gap-2">
+            <span class="truncate font-medium text-on-surface">{n.displayName}</span>
+            {#if !n.enabled}<Badge size="sm" class="shrink-0">Disabled</Badge>{/if}
         </div>
-        <div class="min-w-0">
-            <div class="truncate font-medium text-on-surface">{n.displayName}</div>
+        <!-- The kind, unless the name already says it (the built-in inbox). -->
+        {#if channelLabel(n.type) !== n.displayName}
             <div class="text-xs text-on-surface-muted">{channelLabel(n.type)}</div>
-        </div>
+        {/if}
     </div>
 {/snippet}
 
@@ -182,12 +181,6 @@
             <div class="truncate text-on-surface-muted">{n.lastError}</div>
         </div>
     {/if}
-{/snippet}
-
-{#snippet statusCell(n: NotifierDTO)}
-    <Badge variant={n.enabled ? "success" : "default"} size="sm">
-        {n.enabled ? "Enabled" : "Disabled"}
-    </Badge>
 {/snippet}
 
 {#snippet channelAction(n: NotifierDTO)}
@@ -217,10 +210,10 @@
     />
 {/snippet}
 
-<div class="mb-4 flex items-center justify-between">
+<div class="mb-4 flex items-center justify-between gap-4">
     <span class="text-sm text-on-surface-muted">Where notifications are delivered.</span>
     {#if canManage}
-        <Button variant="primary" size="sm" onclick={addNotifier}>
+        <Button variant="primary" size="sm" class="shrink-0" onclick={addNotifier}>
             {#snippet icon()}<Plus size={16} />{/snippet}
             Add channel
         </Button>
@@ -231,6 +224,7 @@
     <ErrorState title="Couldn't load channels" message={loadError} onRetry={loadNotifiers} />
 {:else}
     <DataGrid
+        footer={pagerVisible(pages, notifiers.length) ? pager : undefined}
         {columns}
         data={notifiers}
         rowKey="id"
@@ -241,9 +235,6 @@
             {#if canManage}
                 {@render channelAction(n)}
             {/if}
-        {/snippet}
-        {#snippet footer()}
-            <CursorPager {pages} count={notifiers.length} bind:pageSize />
         {/snippet}
     </DataGrid>
 {/if}
@@ -267,3 +258,7 @@
     {sendmailEnabled}
     onSaved={loadNotifiers}
 />
+
+{#snippet pager()}
+    <CursorPager {pages} count={notifiers.length} bind:pageSize />
+{/snippet}

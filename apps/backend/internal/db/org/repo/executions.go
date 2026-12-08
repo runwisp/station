@@ -46,7 +46,10 @@ func (r *Repo) RunTasks(ctx context.Context, runIDs []string) (map[string]domain
 		return nil, err
 	}
 	for _, row := range rows {
-		out[row.ID] = domain.RunTask{TaskID: row.TaskID, TaskName: row.TaskName, RunnerID: row.RunnerID}
+		out[row.ID] = domain.RunTask{
+			TaskID: row.TaskID, TaskName: row.TaskName, RunnerID: row.RunnerID,
+			TaskCounter: row.TaskCounter, StartedAt: nullableEpochMS(row.StartedAt),
+		}
 	}
 	return out, nil
 }

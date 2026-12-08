@@ -59,7 +59,9 @@ func (r *Repo) GetRunnerByID(ctx context.Context, id string) (domain.Runner, err
 	if err != nil {
 		return domain.Runner{}, mapNotFound(err)
 	}
-	return withConnection(row.Runner, row.LastCapabilities, row.LastSeenAt)
+	out, err := withConnection(row.Runner, row.LastCapabilities, row.LastSeenAt)
+	out.LastCloseReason = row.LastCloseReason
+	return out, err
 }
 
 // ListRunnerPage reads one page of the runner list.
@@ -108,7 +110,7 @@ func nonNil(ids []string) []string {
 // ones whose newest run failed.
 func (r *Repo) RunnerTaskCounts(ctx context.Context, runnerID string) (domain.RunnerTaskCounts, error) {
 	row, err := r.q.RunnerTaskCounts(ctx, orgsqlc.RunnerTaskCountsParams{OrgID: r.orgID, RunnerID: runnerID})
-	return domain.RunnerTaskCounts{Total: int(row.Total), Disabled: int(row.Disabled), Failing: int(row.Failing)}, err
+	return domain.RunnerTaskCounts{Total: int(row.Total), Disabled: int(row.Disabled), Failing: int(row.Failing), Queued: int(row.Queued)}, err
 }
 
 // withConnection maps a runner row plus what its newest connection tells:

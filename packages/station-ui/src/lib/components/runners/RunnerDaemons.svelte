@@ -140,7 +140,7 @@
                         <div class="grid grid-cols-2 gap-x-2 gap-y-4">
                             <div>
                                 <div
-                                    class="text-on-surface-faint mb-1 text-[10px] font-semibold tracking-wider uppercase"
+                                    class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                                 >
                                     Daemon
                                 </div>
@@ -150,7 +150,7 @@
                             </div>
                             <div>
                                 <div
-                                    class="text-on-surface-faint mb-1 text-[10px] font-semibold tracking-wider uppercase"
+                                    class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                                 >
                                     Connected for
                                 </div>
@@ -162,7 +162,7 @@
                             {#if stats}
                                 <div>
                                     <div
-                                        class="text-on-surface-faint mb-1 text-[10px] font-semibold tracking-wider uppercase"
+                                        class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                                     >
                                         CPU
                                     </div>
@@ -175,7 +175,7 @@
                                 </div>
                                 <div>
                                     <div
-                                        class="text-on-surface-faint mb-1 text-[10px] font-semibold tracking-wider uppercase"
+                                        class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                                     >
                                         Memory
                                     </div>
@@ -186,7 +186,7 @@
                             {/if}
                             <div class="col-span-2">
                                 <div
-                                    class="text-on-surface-faint mb-1 text-[10px] font-semibold tracking-wider uppercase"
+                                    class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                                 >
                                     Running now
                                 </div>
@@ -199,7 +199,7 @@
                             </div>
                             <div class="col-span-2">
                                 <div
-                                    class="text-on-surface-faint mb-1 text-[10px] font-semibold tracking-wider uppercase"
+                                    class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                                 >
                                     Fingerprint
                                 </div>
@@ -213,7 +213,7 @@
                             {#if conn.capabilities}
                                 <div class="col-span-2">
                                     <div
-                                        class="text-on-surface-faint mb-1 text-[10px] font-semibold tracking-wider uppercase"
+                                        class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                                     >
                                         Capabilities
                                     </div>

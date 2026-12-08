@@ -86,7 +86,10 @@ export function runContext(
     const exact = lead !== -1 || complete;
     if (failed(run)) {
         const inRow = same + 1;
-        if (inRow > 1) ctx.streak = `${exact ? ordinal(inRow) : `${inRow}+`} failure in a row`;
+        if (inRow > 1)
+            ctx.streak = exact
+                ? `${ordinal(inRow)} failure in a row`
+                : `${inRow}+ failures in a row`;
         else {
             const oks = history.slice(1).findIndex(failed);
             const okRun = oks === -1 ? history.length : oks + 1;

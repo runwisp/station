@@ -1,20 +1,12 @@
 <script lang="ts">
+    import { ChevronRight } from "@lucide/svelte";
+    import { PageTitle } from "@runwisp/station-ui";
     import { refreshAll } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { can } from "#lib/auth/permissions.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import {
-        AlertDialog,
-        Button,
-        Card,
-        Input,
-        Link,
-        LinkButton,
-        PageContainer,
-        PageHeader,
-        Select,
-    } from "@runwisp/ui";
+    import { AlertDialog, Button, Card, Input, Link, PageContainer, Select } from "@runwisp/ui";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
@@ -26,6 +18,26 @@
     let canManage = $derived(can(user?.permissions ?? [], "org.manage.settings"));
     let canReadAudit = $derived(can(user?.permissions ?? [], "org.manage.audit"));
     let canReadNotifications = $derived(can(user?.permissions ?? [], "notifications.read"));
+    let canManageTokens = $derived(can(user?.permissions ?? [], "org.manage.tokens"));
+    const links = $derived(
+        [
+            canReadNotifications && {
+                href: "/settings/notifications",
+                title: "Notifications",
+                text: "What you're told about, and where: the inbox, Slack, email.",
+            },
+            canManageTokens && {
+                href: "/settings/api-tokens",
+                title: "API tokens",
+                text: "For scripts and CI calling the Station API.",
+            },
+            canReadAudit && {
+                href: "/settings/audit-log",
+                title: "Audit log",
+                text: "Who changed or ran what, and when.",
+            },
+        ].filter((l) => !!l),
+    );
     let isOwner = $derived((user?.permissions ?? []).includes("*"));
     // The org's only owner can't leave; their own membership says so.
     let lastOwner = $derived(data.lastOwner);
@@ -201,13 +213,13 @@
     <!-- PageContainer's own max-w-7xl beats a max-w class passed to it, so the
          form column is narrowed inside it. -->
     <PageContainer>
-        <div class="max-w-2xl space-y-6">
-            <PageHeader title="Settings" />
+        <div class="max-w-2xl space-y-5">
+            <PageTitle title="Settings" />
 
             <form onsubmit={handleSaveGeneral}>
                 <Card padding="lg">
                     <div class="space-y-5">
-                        <h2 class="text-lg font-semibold text-on-surface">General</h2>
+                        <h2 class="text-sm font-semibold text-on-surface">General</h2>
                         <Input
                             label="Name"
                             bind:value={name}
@@ -245,8 +257,8 @@
                     <Card padding="lg">
                         <div class="space-y-5">
                             <div>
-                                <h2 class="text-lg font-semibold text-on-surface">Retention</h2>
-                                <p class="text-sm text-on-surface-muted">
+                                <h2 class="text-sm font-semibold text-on-surface">Retention</h2>
+                                <p class="mt-1 text-sm text-on-surface-muted">
                                     Leave a field empty to follow this installation's default. 0
                                     keeps everything.
                                 </p>
@@ -281,54 +293,44 @@
                 </form>
             {/if}
 
-            {#if canReadAudit}
-                <Card padding="lg">
-                    <div class="flex items-center justify-between gap-4">
-                        <div>
-                            <h2 class="text-lg font-semibold text-on-surface">Audit log</h2>
-                            <p class="text-sm text-on-surface-muted">
-                                Who changed tasks, runners, members, roles, tokens and settings, and
-                                who ran or stopped what.
-                            </p>
-                        </div>
-                        <LinkButton variant="secondary" href="/settings/audit-log">View</LinkButton>
-                    </div>
-                </Card>
-            {/if}
-
-            {#if canReadNotifications}
-                <Card padding="lg">
-                    <div class="flex items-center justify-between gap-4">
-                        <div>
-                            <h2 class="text-lg font-semibold text-on-surface">
-                                Notification delivery
-                            </h2>
-                            <p class="text-sm text-on-surface-muted">
-                                Channels such as Slack and email, and the rules that send events to
-                                them.
-                            </p>
-                        </div>
-                        <LinkButton variant="secondary" href="/settings/notifications"
-                            >Open</LinkButton
-                        >
+            <!-- The org's other settings pages, one row each. -->
+            {#if links.length > 0}
+                <Card padding="none" class="overflow-hidden">
+                    <div class="divide-y divide-outline-faint">
+                        {#each links as l (l.href)}
+                            <a
+                                href={l.href}
+                                class="group flex items-center gap-4 px-6 py-4 hover:bg-surface-sunken/60"
+                            >
+                                <div class="min-w-0 flex-1">
+                                    <h2 class="text-sm font-semibold text-on-surface">{l.title}</h2>
+                                    <p class="mt-0.5 text-sm text-on-surface-muted">{l.text}</p>
+                                </div>
+                                <ChevronRight
+                                    size={16}
+                                    class="shrink-0 text-on-surface-faint group-hover:text-on-surface"
+                                />
+                            </a>
+                        {/each}
                     </div>
                 </Card>
             {/if}
 
             <section
                 aria-labelledby="danger-zone"
-                class="space-y-4 rounded-[3px] border border-danger/40 p-5"
+                class="space-y-4 rounded-[3px] bg-surface-raised p-6 shadow-card"
             >
                 <h2
                     id="danger-zone"
-                    class="text-sm font-semibold tracking-wide text-danger uppercase"
+                    data-rw-heading
+                    class="font-mono text-[11px] font-medium tracking-[0.14em] text-danger uppercase"
                 >
                     Danger zone
                 </h2>
                 <div class="flex items-center justify-between gap-4">
                     <div>
                         <h3 class="font-semibold text-on-surface">Leave organization</h3>
-                        <p class="text-sm text-on-surface-muted">
+                        <p class="mt-1 text-sm text-on-surface-muted">
                             {lastOwner
                                 ? "You're its only owner. Make someone else an owner on the Members page first, or delete the organization."
                                 : "You lose access right away, and your API tokens for it are revoked."}
@@ -349,7 +351,7 @@
                     >
                         <div>
                             <h3 class="font-semibold text-on-surface">Delete organization</h3>
-                            <p class="text-sm text-on-surface-muted">
+                            <p class="mt-1 text-sm text-on-surface-muted">
                                 Removes its runners, tasks, runs, log archives and members for good,
                                 and disconnects its runners.
                             </p>

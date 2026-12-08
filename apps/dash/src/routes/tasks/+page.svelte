@@ -137,8 +137,8 @@
         if (user?.activeOrgId) return liveRefresh(() => loadData(true));
     });
 
-    function handleNavigateCreate() {
-        goto("/tasks/new");
+    function handleNavigateCreate(runnerId?: string) {
+        goto(runnerId ? `/tasks/new?runner=${encodeURIComponent(runnerId)}` : "/tasks/new");
     }
 
     function handleNavigateEdit(task: TaskRow) {
@@ -234,6 +234,7 @@
             onCreate={canCreate ? handleNavigateCreate : undefined}
             {canConnectRunner}
             onEdit={handleNavigateEdit}
+            onDuplicate={canCreate ? (t: TaskRow) => goto(`/tasks/new?from=${t.id}`) : undefined}
             onDelete={canDelete ? handleDelete : undefined}
             onRunNow={canStart ? handleRunNow : undefined}
             onRunMany={canStart ? handleRunMany : undefined}

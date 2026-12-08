@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
     import {
@@ -7,7 +8,6 @@
         StatusDot,
         TickingNow,
         PageContainer,
-        PageHeader,
         DataGrid,
         isBlank,
         type FilterField,
@@ -20,7 +20,7 @@
         Badge,
     } from "@runwisp/ui";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import RotateTokensDialog from "./RotateTokensDialog.svelte";
     import { Plus, SquarePen, Trash, Server, Pause, Play, KeyRound } from "@lucide/svelte";
@@ -179,6 +179,16 @@
     // ponytail: sorts only the loaded page. The backend pages by runner id and
     // online state lives in memory, so a server-side online-first order needs
     // a status-aware cursor; runner lists rarely span pages.
+    // Each row's name link; clicking it lets the app's router take the row click.
+    const rowLinks: Record<string, HTMLAnchorElement | undefined> = $state({});
+
+    // The list's own width (beside the sidebar a laptop window is narrow);
+    // 0 until measured, read as wide.
+    let listWidth = $state(0);
+    const wide = $derived(listWidth === 0 || listWidth >= 760);
+    // A phone keeps just the name, with the state under it.
+    const phone = $derived(listWidth > 0 && listWidth < 440);
+
     const onlineFirst = $derived(
         [...runners].sort(
             (a: Runner, b: Runner) => Number(b.status === "active") - Number(a.status === "active"),
@@ -187,17 +197,14 @@
 </script>
 
 {#snippet runnerNameCell(row: Runner)}
-    <!-- A real link, so middle-click and "open in new tab" work. -->
+    <!-- A real link, so middle-click and "open in new tab" work; a click
+         anywhere else on the row follows it too (onRowClick). -->
     <a
+        bind:this={rowLinks[row.id]}
         href="/runners/{row.id}"
-        class="flex cursor-pointer items-center gap-3 text-left hover:opacity-75"
+        class="block min-w-0 cursor-pointer text-left"
     >
-        <div
-            class="border-outline bg-surface text-on-surface-muted flex h-9 w-9 items-center justify-center rounded-[3px] border"
-        >
-            <Server size={18} />
-        </div>
-        <div class="min-w-0">
+        <div>
             <div class="text-on-surface flex items-center gap-2 truncate font-medium">
                 {row.id}
                 {#if row.stationDispatch === false}
@@ -219,8 +226,12 @@
                     >
                 {/if}
             </div>
+            <!-- A phone has no Status column: the state goes under the name. -->
+            {#if phone}
+                <div class="mt-0.5">{@render runnerStatusCell(row)}</div>
+            {/if}
             <!-- With no daemon connected the Status column already says so. -->
-            <div class="text-on-surface-muted text-xs">
+            <div class={["text-on-surface-muted text-xs", phone && "hidden"]}>
                 {#if row.activeConnections > 0}
                     {row.activeConnections}
                     {row.activeConnections === 1 ? "daemon" : "daemons"}{#if row.version}{" "}· v{row.version.replace(
@@ -313,18 +324,18 @@
 {/snippet}
 
 <PageContainer>
-    <PageHeader class="mb-6" title="Runners" subtitle="The RunWisp daemons that run your tasks.">
+    <PageTitle title="Runners">
         {#snippet actions()}
             {#if onCreate}
-                <Button variant="primary" onclick={onCreate}>
+                <Button size="sm" variant="primary" onclick={onCreate}>
                     {#snippet icon()}<Plus size={16} />{/snippet}
                     Connect runner
                 </Button>
             {/if}
         {/snippet}
-    </PageHeader>
+    </PageTitle>
 
-    <div class="flex flex-col space-y-4">
+    <div class="flex flex-col space-y-4" bind:clientWidth={listWidth}>
         <CrudToolbar
             selectedCount={selectedRows.length}
             onClearSelection={() => (selectedRows = [])}
@@ -362,34 +373,48 @@
             {/snippet}
         </CrudToolbar>
 
+        {#snippet pager()}
+            <CursorPager {pages} count={runners.length} bind:pageSize={currentPageSize} />
+        {/snippet}
         <DataGrid
+            footer={pagerVisible(pages, runners.length) ? pager : undefined}
             columns={[
                 {
                     key: "id",
                     label: "Runner",
                     render: runnerNameCell,
                 },
-                {
-                    key: "status",
-                    label: "Status",
-                    width: "120px",
-                    render: runnerStatusCell,
-                },
-                { key: "system.host", label: "Host", render: runnerHostCell },
-                { key: "taskCount", label: "Tasks", align: "right" },
-                { key: "system.cpuUsage", label: "CPU / Memory", render: runnerLoadCell },
-                {
-                    key: "lastSeenAt",
-                    label: "Last seen",
-                    width: "160px",
-                    render: runnerLastSeenCell,
-                },
+                ...(phone ? [] : [{ key: "status", label: "Status", render: runnerStatusCell }]),
+                // A narrow list keeps name, state and last seen, and no bulk
+                // selection; the runner's page has the machine details.
+                ...(wide
+                    ? [
+                          { key: "system.host", label: "Host", render: runnerHostCell },
+                          { key: "taskCount", label: "Tasks", align: "right" as const },
+                          {
+                              key: "system.cpuUsage",
+                              label: "CPU / Memory",
+                              render: runnerLoadCell,
+                          },
+                      ]
+                    : []),
+                ...(phone
+                    ? []
+                    : [
+                          {
+                              key: "lastSeenAt",
+                              label: "Last seen",
+                              width: "160px",
+                              render: runnerLastSeenCell,
+                          },
+                      ]),
             ]}
             data={onlineFirst}
-            selectable={!!onDelete}
+            onRowClick={(row) => rowLinks[row.id]?.click()}
+            selectable={wide && !!onDelete}
             bind:selectedRows
             stickyHeader
-            class="border-outline shadow-sm"
+            showHeader={!phone}
             loading={isListLoading || loading}
             emptyState={runners.length === 0 && pages.index === 0 && !filtering
                 ? runnersEmpty
@@ -398,9 +423,6 @@
         >
             {#snippet rowAction(row)}
                 {@render runnerAction(row)}
-            {/snippet}
-            {#snippet footer()}
-                <CursorPager {pages} count={runners.length} bind:pageSize={currentPageSize} />
             {/snippet}
         </DataGrid>
     </div>

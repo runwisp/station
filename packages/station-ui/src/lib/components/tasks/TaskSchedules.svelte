@@ -87,7 +87,8 @@
     <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
             <h3
-                class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+                data-rw-heading
+                class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
             >
                 <CalendarClock size={16} /> Schedules
             </h3>

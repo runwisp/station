@@ -28,6 +28,8 @@
         runners,
         onSearchRunners,
         schedules = $bindable([]),
+        from,
+        runnerId,
         onCreate,
     } = $props<{
         /** The runners to pick from: the first page, or the latest search's. */
@@ -35,6 +37,10 @@
         /** Searches the runners; the host answers by replacing runners. */
         onSearchRunners?: (query: string) => unknown;
         schedules?: TaskSchedule[];
+        /** Duplicate: the task to fill the form from (its schedules come through schedules). */
+        from?: Task;
+        /** The runner to start on (New task from a runner); it must be in runners. */
+        runnerId?: string;
         /** Reports its own failure (and rejects); the page reports success. */
         onCreate: (
             task: Omit<
@@ -56,13 +62,19 @@
 
     let isSaving = $state(false);
 
-    let name = $state("");
-    let group = $state("");
-    let description = $state("");
-    // Preselect a runner that can take the task now: online first, then any
-    // that accepts Station tasks.
+    // Read once: the form is the user's from here on.
+    const src: Task | undefined = untrack(() => from);
+    let name = $state(src?.name ?? "");
+    let group = $state(src?.group ?? "");
+    let description = $state(src?.description ?? "");
+    // Start on the runner asked for. Otherwise preselect one that can take the
+    // task now: online first, then any that accepts Station tasks. A duplicate
+    // leaves the pick to the user.
     const usable = untrack(() => runners.filter((r: TaskRunner) => r.stationDispatch !== false));
-    const preselected = (usable.find((r: TaskRunner) => r.online) ?? usable[0])?.id;
+    const asked = untrack(() => runners.find((r: TaskRunner) => r.id === runnerId));
+    const preselected =
+        asked?.id ??
+        (src ? undefined : (usable.find((r: TaskRunner) => r.online) ?? usable[0])?.id);
     let runnerIds = $state<string[]>(preselected ? [preselected] : []);
     // Every runner seen, so a picked one stays listed (with its capabilities)
     // after a search that doesn't match it.
@@ -74,49 +86,54 @@
             .flatMap((id: string) => seen.get(id) ?? []);
         return [...picked, ...runners];
     });
-    let kind = $state<TaskKind | undefined>("task");
+    let kind = $state<TaskKind | undefined>(src?.kind ?? "task");
     let script = $state(
-        JSON.stringify(
-            {
-                type: "container",
-                script: '#!/bin/sh\nset -eu\n\necho "Hello from RunWisp"',
-                baseImage: "alpine",
-                blocks: [],
-                env: [],
-                volumes: [],
-                ports: [],
-            },
-            null,
-            2,
-        ),
+        // A runwisp.toml task running its TOML's command copies that command.
+        src?.script ||
+            src?.resolvedScript ||
+            JSON.stringify(
+                {
+                    type: "container",
+                    script: '#!/bin/sh\nset -eu\n\necho "Hello from RunWisp"',
+                    baseImage: "alpine",
+                    blocks: [],
+                    env: [],
+                    volumes: [],
+                    ports: [],
+                },
+                null,
+                2,
+            ),
     );
-    let distribution = $state<TaskDistribution>("load-balanced");
-    let concurrencyLimit = $state<number | null>(1);
-    let timeout = $state<number | null>(null);
-    let concurrencyBehavior = $state<ConcurrencyBehavior>("queue");
-    let maxQueueSize = $state<number | null>(null);
+    let distribution = $state<TaskDistribution>(src?.distribution ?? "load-balanced");
+    let concurrencyLimit = $state<number | null>(src ? src.concurrencyLimit : 1);
+    let timeout = $state<number | null>(src?.timeout ?? null);
+    let concurrencyBehavior = $state<ConcurrencyBehavior>(src?.concurrencyBehavior ?? "queue");
+    let maxQueueSize = $state<number | null>(src?.maxQueueSize ?? null);
     // Mirror a daemon task that sets no retry keys: no retries, 5s delay once enabled.
-    let restartPolicy = $state<RestartPolicy>("never");
-    let maxRetries = $state<number | null>(3);
-    let retryDelay = $state<number | null>(5000);
-    let retryBackoff = $state<"linear" | "exponential" | null>("exponential");
-    let env = $state<Record<string, string> | undefined>(undefined);
-    let gracefulStop = $state<number | null>(null);
-    let logMaxSize = $state<number | null>(null);
-    let logOnFull = $state<LogOnFull | undefined>(undefined);
-    let logStorage = $state<LogStorage>("inherit");
-    let failures = $state<string[] | null>(null);
-    let catchUp = $state<CatchUpPolicy | undefined>(undefined);
-    let maxCatchUpRuns = $state<number | null>(null);
-    let jitter = $state<number | null>(null);
-    let instances = $state<number | null>(null);
+    let restartPolicy = $state<RestartPolicy>(src?.restartPolicy ?? "never");
+    let maxRetries = $state<number | null>(src ? src.maxRetries : 3);
+    let retryDelay = $state<number | null>(src ? src.retryDelay : 5000);
+    let retryBackoff = $state<"linear" | "exponential" | null>(
+        src ? src.retryBackoff : "exponential",
+    );
+    let env = $state<Record<string, string> | undefined>(src?.env);
+    let gracefulStop = $state<number | null>(src?.gracefulStop ?? null);
+    let logMaxSize = $state<number | null>(src?.logMaxSize ?? null);
+    let logOnFull = $state<LogOnFull | undefined>(src?.logOnFull);
+    let logStorage = $state<LogStorage>(src?.logStorage ?? "inherit");
+    let failures = $state<string[] | null>(src?.failures ?? null);
+    let catchUp = $state<CatchUpPolicy | undefined>(src?.catchUp);
+    let maxCatchUpRuns = $state<number | null>(src?.maxCatchUpRuns ?? null);
+    let jitter = $state<number | null>(src?.jitter ?? null);
+    let instances = $state<number | null>(src?.instances ?? null);
     // A daemon service autostarts unless it says otherwise; so does a new one here.
-    let autostart = $state(true);
-    let restartDelay = $state<number | null>(null);
-    let restartBackoff = $state<ServiceRestartBackoff | null>(null);
-    let backoffResetAfter = $state<number | null>(null);
-    let retentionInterval = $state<number | null>(null);
-    let retentionRuns = $state<number | null>(null);
+    let autostart = $state(src?.autostart ?? true);
+    let restartDelay = $state<number | null>(src?.restartDelay ?? null);
+    let restartBackoff = $state<ServiceRestartBackoff | null>(src?.restartBackoff ?? null);
+    let backoffResetAfter = $state<number | null>(src?.backoffResetAfter ?? null);
+    let retentionInterval = $state<number | null>(src?.retentionInterval ?? null);
+    let retentionRuns = $state<number | null>(src?.retentionRuns ?? null);
 
     const isService = $derived(kind === "service");
 
@@ -148,12 +165,13 @@
         }
     }
     const initialScript = untrack(() => scriptBody(script));
+    const initialSchedules = untrack(() => schedules.length);
     let created = false;
     const isDirty = $derived(
-        name.trim() !== "" ||
-            description.trim() !== "" ||
+        name.trim() !== (src?.name ?? "") ||
+            description.trim() !== (src?.description ?? "").trim() ||
             scriptBody(script) !== initialScript ||
-            schedules.length > 0,
+            schedules.length !== initialSchedules,
     );
     const editController = new UnsavedEditController();
     onMount(() =>
@@ -172,8 +190,10 @@
                 description,
                 runnerIds,
                 script,
-                // The form has no input editor; a new task starts with an empty input.
-                defaultInput: "{}",
+                // The form has no input editor: a new task starts with an empty
+                // input, a duplicate with its source's parameters and values.
+                defaultInput: src?.defaultInput ?? "{}",
+                inputDefinition: src?.inputDefinition,
                 distribution,
                 concurrencyLimit,
                 timeout,
@@ -198,7 +218,7 @@
                 restartDelay,
                 restartBackoff,
                 backoffResetAfter,
-                priority: 0,
+                priority: src?.priority ?? 0,
                 retentionInterval,
                 retentionRuns,
                 // A service can't have schedules; the hidden ones would fail the create.
@@ -214,7 +234,7 @@
     }
 </script>
 
-<PageContainer class="space-y-8">
+<PageContainer class="space-y-5">
     <EntityDetailHeader
         title="New task"
         breadcrumbItems={[{ label: "Tasks & Services", href: "/tasks" }, { label: "New task" }]}
@@ -254,9 +274,9 @@
 
     <details class="group max-w-4xl">
         <summary
-            class="text-on-surface-muted hover:text-on-surface flex cursor-pointer list-none items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+            class="text-on-surface-muted hover:text-on-surface flex cursor-pointer list-none items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
         >
-            <ChevronRight size={16} class="transition-transform group-open:rotate-90" />
+            <ChevronRight size={16} class="group-open:rotate-90" />
             More settings
             <span class="text-on-surface-faint text-xs font-normal tracking-normal normal-case">
                 {isService ? "Instances, restarts" : "Concurrency, retries"}, environment, logs,

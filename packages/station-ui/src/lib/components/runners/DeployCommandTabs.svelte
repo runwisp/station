@@ -136,7 +136,7 @@ volumes:
     <div>
         <label
             for="deploy-station-url"
-            class="text-on-surface-faint mb-1.5 block text-xs font-semibold tracking-wider uppercase"
+            class="text-on-surface-faint mb-1.5 block font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
         >
             Station URL the runner connects to
         </label>
@@ -158,31 +158,39 @@ volumes:
             <CodeBlock
                 code={snippets[activeTab]}
                 size="sm"
-                class="text-left [&_pre]:break-all [&_pre]:whitespace-pre-wrap"
+                class="text-left [&_pre]:break-words [&_pre]:whitespace-pre-wrap"
             />
         </div>
     </div>
 
-    <p class="text-on-surface-muted text-xs">
+    <!-- Short, but each line is a real caveat: who gets root, what must be
+         kept, and when the token travels in the clear. -->
+    <ul class="text-on-surface-muted list-disc space-y-0.5 pl-4 text-xs">
         {#if activeTab === "binary"}
-            Installs a systemd service (Linux) that runs as root and starts on boot.
+            <li>Installs a systemd service that runs as root and starts on boot.</li>
             {#if dockerUrl}
-                A localhost URL works on this machine only; for another machine, put this server's
-                address in the URL above.
+                <li>localhost works from this machine only; use the server's address elsewhere.</li>
             {/if}
         {:else}
             {#if dockerUrl}
-                This station is on localhost, so the command reaches it through
-                <code class="font-mono">host.docker.internal</code>, which works on this machine
-                only. For another machine, put this server's address in the URL above.
+                <li>
+                    <code class="font-mono">host.docker.internal</code> reaches this station from this
+                    machine only; use the server's address elsewhere.
+                </li>
             {/if}
-            The Docker socket gives whoever can create tasks root on this machine; drop it and use
-            <code class="font-mono">runwisp/runwisp:latest</code> for Shell and HTTP tasks only.
-            Keep the <code class="font-mono">runwisp-data</code> volume: it holds the runner's identity.
+            <li>
+                The Docker socket gives anyone who can create tasks root here. Without it, use
+                <code class="font-mono">runwisp/runwisp:latest</code> for Shell and HTTP tasks.
+            </li>
+            <li>
+                Keep the <code class="font-mono">runwisp-data</code> volume: it is the runner's identity.
+            </li>
         {/if}
         {#if insecure}
-            Plain <code class="font-mono">http://</code> sends the token unencrypted: fine on a network
-            you trust, use HTTPS anywhere else.
+            <li>
+                Plain <code class="font-mono">http://</code> sends the token unencrypted; use HTTPS outside
+                a network you trust.
+            </li>
         {/if}
-    </p>
+    </ul>
 </div>

@@ -13,6 +13,7 @@ import (
 
 // fakeRepo is a map-backed Repo for service tests.
 type fakeRepo struct {
+	mutes         map[domain.NotificationMute]bool
 	notifiers     map[string]domain.Notifier
 	routes        map[string]domain.NotificationRoute
 	notifications map[string]domain.Notification
@@ -102,7 +103,26 @@ func (f *fakeRepo) DeleteNotificationRoute(_ context.Context, id string) error {
 
 // In-app inbox surface (read + read-state). Newest-first by id; before is an
 // exclusive id cursor.
-func (f *fakeRepo) ListNotifications(_ context.Context, _ string, _ *domain.NotificationScope, limit int, before string) ([]domain.Notification, error) {
+func (f *fakeRepo) ListNotificationMutes(context.Context) ([]domain.NotificationMute, error) {
+	out := []domain.NotificationMute{}
+	for m := range f.mutes {
+		out = append(out, m)
+	}
+	return out, nil
+}
+func (f *fakeRepo) SetNotificationMute(_ context.Context, m domain.NotificationMute, muted bool, _ time.Time) error {
+	if f.mutes == nil {
+		f.mutes = map[domain.NotificationMute]bool{}
+	}
+	if muted {
+		f.mutes[m] = true
+	} else {
+		delete(f.mutes, m)
+	}
+	return nil
+}
+
+func (f *fakeRepo) ListNotifications(_ context.Context, _ string, _ *domain.NotificationScope, _ domain.NotificationFilter, limit int, before string) ([]domain.Notification, error) {
 	ids := make([]string, 0, len(f.notifications))
 	for id := range f.notifications {
 		if before == "" || id < before {

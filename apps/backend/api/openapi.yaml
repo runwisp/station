@@ -1556,6 +1556,23 @@ components:
       required:
         - invites
       type: object
+    ListMutesOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListMutesOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        mutes:
+          items:
+            $ref: "#/components/schemas/NotificationMuteDTO"
+          type: array
+      required:
+        - mutes
+      type: object
     ListMyOrgsOutputBody:
       additionalProperties: false
       properties:
@@ -2218,6 +2235,20 @@ components:
         - createdAt
         - lastOccurredAt
       type: object
+    NotificationMuteDTO:
+      additionalProperties: false
+      properties:
+        kind:
+          enum:
+            - task
+            - runner
+          type: string
+        targetId:
+          type: string
+      required:
+        - kind
+        - targetId
+      type: object
     NotifierBody:
       additionalProperties: false
       properties:
@@ -2524,8 +2555,14 @@ components:
           items:
             type: string
           type: array
+        runnerIds:
+          description: Runners whose events to match; empty = all runners
+          items:
+            type: string
+          maxItems: 200
+          type: array
         taskGlob:
-          description: Task-name glob to match; empty = all
+          description: Task-name globs to match, comma-separated; empty = all
           type: string
       required:
         - enabled
@@ -2551,6 +2588,10 @@ components:
           items:
             type: string
           type: array
+        runnerIds:
+          items:
+            type: string
+          type: array
         taskGlob:
           type: string
         updatedAt:
@@ -2562,6 +2603,7 @@ components:
         - kinds
         - minSeverity
         - taskGlob
+        - runnerIds
         - notifierIds
         - createdAt
         - updatedAt
@@ -2754,6 +2796,30 @@ components:
       required:
         - events
       type: object
+    RunHourDTO:
+      additionalProperties: false
+      properties:
+        failed:
+          description: err + timeout + crashed
+          format: int64
+          type: integer
+        other:
+          description: "every other run: stopped, skipped, pending or in flight"
+          format: int64
+          type: integer
+        start:
+          description: the hour's start (UTC)
+          format: date-time
+          type: string
+        succeeded:
+          format: int64
+          type: integer
+      required:
+        - start
+        - succeeded
+        - failed
+        - other
+      type: object
     RunListPage:
       additionalProperties: false
       properties:
@@ -2794,9 +2860,20 @@ components:
         failed:
           format: int64
           type: integer
+        hours:
+          description: 24 consecutive UTC hours, oldest first, the last one the current (partial) hour. A run counts in the hour it started, or was enqueued if it has not started yet.
+          items:
+            $ref: "#/components/schemas/RunHourDTO"
+          type: array
         lastFailureAt:
           format: date-time
           type: string
+        lastSuccessAt:
+          format: date-time
+          type: string
+        medianSuccessDurationMs:
+          format: int64
+          type: integer
         pending:
           format: int64
           type: integer
@@ -2810,7 +2887,7 @@ components:
           format: int64
           type: integer
         windowHours:
-          description: total, succeeded, failed, successRate, lastFailureAt and avgSuccessDurationMs cover runs enqueued in the last windowHours; active and pending are all-time
+          description: total, succeeded, failed, successRate, the last times and the durations cover runs enqueued in the last windowHours; active and pending are all-time
           format: int64
           type: integer
       required:
@@ -2820,6 +2897,7 @@ components:
         - failed
         - active
         - pending
+        - hours
       type: object
     RunnerConnectionDTO:
       additionalProperties: false
@@ -2866,11 +2944,24 @@ components:
         capabilities:
           $ref: "#/components/schemas/CapabilitiesDTO"
           description: execution backends the newest connection advertised; absent until the runner has connected
+        closeReason:
+          description: "why the newest connection closed, on the runner's own endpoint: its daemon stopped, its heartbeat stopped, its token expired or was revoked, or the connection was lost; absent while it is open or when unknown"
+          enum:
+            - stopped
+            - heartbeat-lost
+            - token-expired
+            - token-revoked
+            - lost
+          type: string
         concurrencyLimit:
           format: int64
           type: integer
         enabled:
           type: boolean
+        expiredTokenAt:
+          description: when a daemon last tried to connect with an expired token of the runner, if since lastSeenAt, on the runner's own endpoint
+          format: date-time
+          type: string
         id:
           type: string
         lastSeenAt:
@@ -2907,11 +2998,24 @@ components:
         capabilities:
           $ref: "#/components/schemas/CapabilitiesDTO"
           description: execution backends the newest connection advertised; absent until the runner has connected
+        closeReason:
+          description: "why the newest connection closed, on the runner's own endpoint: its daemon stopped, its heartbeat stopped, its token expired or was revoked, or the connection was lost; absent while it is open or when unknown"
+          enum:
+            - stopped
+            - heartbeat-lost
+            - token-expired
+            - token-revoked
+            - lost
+          type: string
         concurrencyLimit:
           format: int64
           type: integer
         enabled:
           type: boolean
+        expiredTokenAt:
+          description: when a daemon last tried to connect with an expired token of the runner, if since lastSeenAt, on the runner's own endpoint
+          format: date-time
+          type: string
         id:
           type: string
         lastHeartbeat:
@@ -2969,6 +3073,10 @@ components:
           description: tasks whose newest run failed
           format: int64
           type: integer
+        queued:
+          description: runs waiting to be sent to the runner
+          format: int64
+          type: integer
         runningServices:
           description: services with an instance up, from the live registry
           format: int64
@@ -2981,6 +3089,7 @@ components:
         - disabled
         - failing
         - runningServices
+        - queued
       type: object
     RunnerTokenDTO:
       additionalProperties: false
@@ -3589,6 +3698,8 @@ components:
       properties:
         deletedAt:
           format: date-time
+          type: string
+        description:
           type: string
         desiredState:
           description: "for services: the Station's desired running/stopped state"
@@ -5702,6 +5813,100 @@ paths:
       summary: New invite link
       tags:
         - members
+  /api/v1/orgs/{orgId}/notification-mutes:
+    get:
+      operationId: notification-mutes-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListMutesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List the tasks and runners with notifications off
+      tags:
+        - notifications
+  /api/v1/orgs/{orgId}/notification-mutes/{kind}/{targetId}:
+    delete:
+      operationId: notification-mutes-delete
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: kind
+          required: true
+          schema:
+            enum:
+              - task
+              - runner
+            type: string
+        - in: path
+          name: targetId
+          required: true
+          schema:
+            maxLength: 200
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Turn a task's or runner's notifications back on
+      tags:
+        - notifications
+    put:
+      operationId: notification-mutes-put
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: kind
+          required: true
+          schema:
+            enum:
+              - task
+              - runner
+            type: string
+        - in: path
+          name: targetId
+          required: true
+          schema:
+            maxLength: 200
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Turn a task's or runner's notifications off
+      tags:
+        - notifications
   /api/v1/orgs/{orgId}/notification-routes:
     get:
       operationId: notification-routes-list
@@ -5860,6 +6065,20 @@ paths:
           name: after
           schema:
             description: nextCursor of the previous page; omit for the newest page
+            type: string
+        - description: Only this task's notifications
+          explode: false
+          in: query
+          name: taskId
+          schema:
+            description: Only this task's notifications
+            type: string
+        - description: Only this runner's notifications, its tasks' included
+          explode: false
+          in: query
+          name: runnerId
+          schema:
+            description: Only this runner's notifications, its tasks' included
             type: string
       responses:
         "200":
@@ -7508,7 +7727,7 @@ paths:
         - runs
   /api/v1/orgs/{orgId}/runs/summary:
     get:
-      description: Counts runs by outcome bucket (succeeded/failed/active/pending) with the success rate, most-recent failure time, and mean successful-run duration. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget.
+      description: Counts the org's runs (or one task's or runner's) by outcome bucket (succeeded/failed/active/pending) with the success rate, the most recent failure and success, the mean and median successful-run duration, and a 24-hour breakdown. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget and the task and runner health lines.
       operationId: runs-summary
       parameters:
         - in: path
@@ -7516,6 +7735,39 @@ paths:
           required: true
           schema:
             type: string
+        - description: only this task's runs
+          explode: false
+          in: query
+          name: taskId
+          schema:
+            description: only this task's runs
+            type: string
+        - description: only this runner's runs
+          explode: false
+          in: query
+          name: runnerId
+          schema:
+            description: only this runner's runs
+            type: string
+        - description: leave out service runs
+          explode: false
+          in: query
+          name: excludeServices
+          schema:
+            description: leave out service runs
+            type: boolean
+        - description: "how far back the outcome counts reach: a day or a week"
+          explode: false
+          in: query
+          name: windowHours
+          schema:
+            default: 24
+            description: "how far back the outcome counts reach: a day or a week"
+            enum:
+              - 24
+              - 168
+            format: int64
+            type: integer
       responses:
         "200":
           content:
@@ -7529,7 +7781,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
-      summary: Get an org-wide run-health rollup
+      summary: Get a run-health rollup
       tags:
         - runs
   /api/v1/orgs/{orgId}/settings/log-storage:
@@ -7718,6 +7970,17 @@ paths:
           schema:
             description: only tasks in this group
             maxLength: 100
+            type: string
+        - description: "failing: tasks whose newest run failed; disabled: disabled tasks; stopped: services stopped by hand"
+          explode: false
+          in: query
+          name: status
+          schema:
+            description: "failing: tasks whose newest run failed; disabled: disabled tasks; stopped: services stopped by hand"
+            enum:
+              - failing
+              - disabled
+              - stopped
             type: string
         - description: list only trashed tasks (dropped from their runner's runwisp.toml) instead of live ones
           explode: false

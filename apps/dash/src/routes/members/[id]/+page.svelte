@@ -5,6 +5,8 @@
     import { apiClient } from "#lib/api/client.js";
     import { errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { fetchMemberDetail } from "#lib/member-detail.js";
+    import { canReadAudit } from "#lib/audit.js";
+    import RecentChanges from "#lib/components/RecentChanges.svelte";
     import { ErrorState, LinkButton } from "@runwisp/ui";
     import { MemberDetailPage } from "@runwisp/station-ui";
 
@@ -15,13 +17,22 @@
     let memberId = $derived(page.params.id);
 
     // The load brings the member; a save or Retry reloads it here.
-    let member = $derived(data.detail?.member ?? null);
+    // Leaving for /members, this page gets that page's data (no detail, no
+    // error) one update before it unmounts; keep the last member then, or the
+    // detail page reads a null member and the app shows its error page.
+    let shown: NonNullable<PageData["detail"]>["member"] | null = null;
+    let member = $derived.by(() => {
+        if (data.detail || data.loadError) shown = data.detail?.member ?? null;
+        return shown;
+    });
     $effect(() => {
         pageTitle.detail = member?.name ?? "";
     });
     let availableRoles = $derived(data.detail?.availableRoles ?? []);
     let emailEnabled = $derived(data.detail?.emailEnabled ?? false);
     let loadError = $derived(data.loadError);
+    // An invited member has no user yet, so nothing they did to show.
+    let memberUserId = $derived(data.detail?.userId);
 
     async function loadData() {
         if (!user?.activeOrgId || !memberId) return;
@@ -118,7 +129,11 @@
         onDelete={handleDelete}
         onResendInvite={emailEnabled ? handleResendInvite : undefined}
         onCopyInviteLink={emailEnabled ? undefined : handleCopyInviteLink}
+        activity={memberUserId && canReadAudit(user) ? activity : undefined}
     />
+    {#snippet activity()}
+        <RecentChanges orgId={user!.activeOrgId!} actor={memberUserId} title="Recent activity" />
+    {/snippet}
 {:else if loadError}
     <div class="p-8">
         <ErrorState title="Couldn't open this member" message={loadError} onRetry={loadData}>

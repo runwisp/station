@@ -1,5 +1,5 @@
 <!--
-  Access-token lifecycle for a runner. Renders as a compact "Manage access
+  Runner-token lifecycle for a runner. Renders as a compact "Manage runner
   tokens (N)" trigger so the token table doesn't pollute the Overview; the full
   list + create + revoke flow lives inside a modal. Creation is folded into the
   same modal (a view swap) rather than a second stacked modal.
@@ -72,7 +72,7 @@
 
 <Button variant="secondary" size="sm" onclick={openManage}>
     {#snippet icon()}<Key size={16} />{/snippet}
-    Manage access tokens ({activeCount})
+    Manage runner tokens ({activeCount})
 </Button>
 
 {#snippet hintCell(token: RunnerToken)}
@@ -150,7 +150,7 @@
 
 <Modal
     bind:open={isManageOpen}
-    title="Access tokens"
+    title="Runner tokens"
     size="lg"
     closable={view !== "result"}
     onClose={closeManage}

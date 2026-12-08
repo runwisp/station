@@ -113,7 +113,7 @@
 </script>
 
 <Card padding="lg">
-    <h2 class="mb-4 text-lg font-semibold text-on-surface">License</h2>
+    <h2 class="mb-4 text-sm font-semibold text-on-surface">License</h2>
     <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
         {#each rows as [label, value, hint] (label)}
             <dt class="text-on-surface-muted">{label}</dt>
@@ -126,9 +126,8 @@
     </dl>
     {#if license.kind === "community"}
         <p class="mt-4 text-sm text-on-surface-muted">
-            Community has no limit on machines or people. The audit log, custom roles, permissions
-            for single members and sign-in through enterprise identity providers (Microsoft Entra
-            ID, Okta and the like) need a license.
+            No limit on machines or people. A license adds the audit log, custom roles, per-member
+            permissions and single sign-on (Entra ID, Okta and the like).
         </p>
     {:else if license.over}
         <p class="mt-4 text-sm text-on-surface-muted">

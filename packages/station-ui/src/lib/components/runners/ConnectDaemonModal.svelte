@@ -26,7 +26,6 @@
     let generatedToken = $state("");
 
     const heading = "Connect a daemon";
-    const target = "machine";
 
     // The command works before any token exists: the placeholder is a valid copy
     // target the user can paste their own token into. Plain letters, so pasting
@@ -65,16 +64,13 @@
     {/snippet}
 
     <div class="space-y-5">
-        <p class="text-on-surface-muted text-sm">
-            Run the command below on your {target} to connect it. Paste your own access token, or generate
-            one here.
-        </p>
-
-        <!-- Access token: generate inline (optional: the command is copyable
+        <!-- Runner token: generate inline (optional: the command is copyable
              with the placeholder either way). -->
         <div>
-            <p class="text-on-surface-faint mb-1.5 text-xs font-semibold tracking-wider uppercase">
-                Access token
+            <p
+                class="text-on-surface-faint mb-1.5 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
+            >
+                Runner token
             </p>
             {#if generatedToken}
                 <TokenField token={generatedToken} />
@@ -91,7 +87,7 @@
                     <RotateCw size={13} /> Generate a different token
                 </button>
                 <p class="text-on-surface-faint mt-1 text-xs">
-                    This one stays valid until it expires. Revoke it under Manage access tokens if
+                    This one stays valid until it expires. Revoke it under Manage runner tokens if
                     you don't use it.
                 </p>
             {:else}
@@ -119,15 +115,9 @@
 
         {#if !generatedToken}
             <p class="text-on-surface-muted -mt-2 text-xs">
-                Replace <code class="font-mono">{PLACEHOLDER}</code> with an access token: generate one
+                Replace <code class="font-mono">{PLACEHOLDER}</code> with a runner token: generate one
                 above or reuse an existing one.
             </p>
         {/if}
-
-        <!-- Connection hint -->
-        <div class="text-on-surface-muted flex items-center gap-2 text-xs">
-            <span class="bg-warning inline-block h-2 w-2 animate-pulse rounded-full"></span>
-            Once the daemon connects, it shows up on this page.
-        </div>
     </div>
 </Modal>

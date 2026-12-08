@@ -14,6 +14,7 @@
     import { ApiError, errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { getTaskRunner } from "#lib/api/runners.js";
     import { fetchTaskDetail, toTriggers } from "#lib/task-detail.js";
+    import { fetchRunHealth } from "#lib/api/run-health.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { ErrorState, LinkButton } from "@runwisp/ui";
     import {
@@ -35,12 +36,16 @@
         type TaskTrigger,
         type RunQuery,
         type RunBulkOp,
+        type RunHealth,
         type ServiceStatus,
         type ServiceControlAction,
     } from "@runwisp/station-ui";
     import { runBulk, runListParams, sameRunQuery, writeRunQuery } from "#lib/run-query.js";
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
+    import EntityNotifications from "#lib/notifications/EntityNotifications.svelte";
+    import { canReadAudit } from "#lib/audit.js";
+    import RecentChanges from "#lib/components/RecentChanges.svelte";
 
     let { data }: { data: PageData } = $props();
     let user = $derived(data.user);
@@ -49,9 +54,13 @@
     let allowed = $derived((p: string) => canTask(perms, p, task?.id, task?.runnerId));
     let canEdit = $derived(allowed("tasks.manage.edit"));
     let canDelete = $derived(allowed("tasks.manage.delete"));
+    let canCreate = $derived(can(perms, "tasks.manage.create"));
     let canStart = $derived(allowed("tasks.run.start"));
+    let canChooseInputs = $derived(allowed("tasks.run.inputs"));
     let bulkOps = $derived(allowedBulkOps(allowed));
     let canReadRunners = $derived(can(user?.permissions ?? [], "runners.read"));
+    let canReadNotifications = $derived(can(user?.permissions ?? [], "notifications.read"));
+    let canManageRules = $derived(can(user?.permissions ?? [], "notifications.manage.rules"));
     let taskId = $derived(page.params.id);
 
     let task = $state<Task | null>(null);
@@ -79,6 +88,22 @@
     let serviceStatus = $state<ServiceStatus | null>(null);
     let serviceStatusAvailable = $state(false);
     const isService = $derived(task?.kind === "service");
+
+    // The line under the header: how this task's runs went lately.
+    let health = $state<RunHealth | null>(null);
+    async function loadHealth() {
+        if (!user?.activeOrgId || !taskId || isService) return;
+        const id = taskId;
+        const h = await fetchRunHealth(user.activeOrgId, { taskId: id });
+        if (taskId === id) health = h;
+    }
+    $effect(() => {
+        void taskId;
+        untrack(() => {
+            health = null;
+            void loadHealth();
+        });
+    });
 
     // Seeded from the URL by the load, so a shared/reloaded link restores
     // the exact view.
@@ -259,7 +284,7 @@
     // runner and last-run state current while the page is open.
     $effect(() => {
         if (!user?.activeOrgId || !taskId) return;
-        return liveRefresh(() => Promise.all([loadRuns(true), refreshLive()]));
+        return liveRefresh(() => Promise.all([loadRuns(true), refreshLive(), loadHealth()]));
     });
 
     async function handleServiceControl(action: ServiceControlAction): Promise<boolean> {
@@ -376,9 +401,9 @@
         triggers = toTriggers(res.task.triggers, next);
     }
 
-    async function handleRunNow(t: Task) {
+    async function handleRunNow(t: Task, inputValues?: Record<string, string>) {
         if (!user?.activeOrgId) return;
-        const runId = await dispatchTask(user.activeOrgId, t.runnerId, t.id);
+        const runId = await dispatchTask(user.activeOrgId, t.runnerId, t.id, inputValues);
         await goto(`/tasks/${t.id}/runs/${runId}`); // keeps Run now busy until it opens
     }
 
@@ -416,7 +441,9 @@
         bind:schedules
         onSave={canEdit ? handleSave : undefined}
         onRunNow={canStart ? handleRunNow : undefined}
+        {canChooseInputs}
         onDelete={canDelete ? handleDelete : undefined}
+        onDuplicate={canCreate ? () => goto(`/tasks/new?from=${taskId}`) : undefined}
         onRunClick={(exec) => goto(`/tasks/${taskId}/runs/${exec.id}`)}
         {liveRun}
         {liveFetchLogs}
@@ -432,7 +459,23 @@
         {triggerTargets}
         onSearchTriggerTargets={searchTriggerTargets}
         onTriggersChange={canEdit ? handleTriggersChange : undefined}
+        notifications={canReadNotifications ? notificationsTab : undefined}
+        {health}
+        changes={canReadAudit(user) ? changesTab : undefined}
     />
+    {#snippet changesTab()}
+        <RecentChanges orgId={user!.activeOrgId!} targetId={task!.id} />
+    {/snippet}
+    {#snippet notificationsTab()}
+        <EntityNotifications
+            orgId={user!.activeOrgId!}
+            kind="task"
+            id={task!.id}
+            noun={task!.kind === "service" ? "service" : "task"}
+            task={{ runnerId: task!.runnerId, name: task!.name }}
+            canManage={canManageRules}
+        />
+    {/snippet}
 {:else if loadError}
     <div class="p-8">
         <ErrorState title="Couldn't open this task" message={loadError} onRetry={() => loadTask()}>

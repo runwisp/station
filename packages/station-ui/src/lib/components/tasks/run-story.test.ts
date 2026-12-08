@@ -116,7 +116,7 @@ test("run story", () => {
         "unacked",
     );
     assert(
-        story({ status: "err", endReason: "rejected" }).why === "It didn't say why.",
+        story({ status: "err", endReason: "rejected" }).why!.endsWith("didn't say why."),
         "rejected without a message",
     );
     assert(

@@ -89,10 +89,10 @@ they hold.
 
 ## API tokens
 
-**API tokens** creates tokens for scripts, CI and other tools. A token
-belongs to the organization and works only on its endpoints. It starts with
-`rwapi_` and is shown once; Station keeps only a hash of it. See
-[REST API](api.md) for using it.
+**Settings → API tokens** creates tokens for scripts, CI and other tools
+calling the Station API. A token belongs to the organization and works only
+on its endpoints. It starts with `rwapi_` and is shown once; Station keeps
+only a hash of it. See [REST API](api.md) for using it.
 
 A token can never do more than the person who created it can do right now:
 lose a permission and your tokens lose it too, and tokens that went over your

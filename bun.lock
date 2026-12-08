@@ -21,7 +21,7 @@
         "@lucide/svelte": "^1.53.0",
         "@runwisp/station-common": "workspace:*",
         "@runwisp/station-ui": "workspace:*",
-        "@runwisp/ui": "https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@38fe4ab1",
+        "@runwisp/ui": "https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@88ec7840",
         "marked": "^18.2.0",
         "openapi-fetch": "^0.17.0",
       },
@@ -66,6 +66,7 @@
       "name": "@runwisp/station-ui",
       "version": "0.0.1",
       "dependencies": {
+        "@codemirror/commands": "^6.11.2",
         "@codemirror/lang-json": "^6.0.2",
         "@codemirror/language": "^6.13.1",
         "@codemirror/legacy-modes": "^6.5.5",
@@ -74,7 +75,7 @@
         "@codemirror/view": "^6.43.14",
         "@lucide/svelte": "^1.53.0",
         "@runwisp/station-common": "workspace:*",
-        "@runwisp/ui": "https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@38fe4ab1",
+        "@runwisp/ui": "https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@88ec7840",
         "cronstrue": "^3.30.0",
         "zod": "^4.6.7",
       },
@@ -106,6 +107,8 @@
     "@cacheable/memory": ["@cacheable/memory@2.2.0", "", { "dependencies": { "@cacheable/utils": "^2.5.0", "@keyv/bigmap": "^1.3.1", "hookified": "^1.15.1", "keyv": "^5.6.0" } }, "sha512-CTLKqLItRCEixEAewD3/j9DB3/o96gpTPD4eJ1v+DGOlxZRZncRQkGYqqnAGCscYd6RNeXfGeiuCphsPtqyIfQ=="],
 
     "@cacheable/utils": ["@cacheable/utils@2.5.0", "", { "dependencies": { "hashery": "^1.5.1", "keyv": "^5.6.0" } }, "sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA=="],
+
+    "@codemirror/commands": ["@codemirror/commands@6.11.2", "", { "dependencies": { "@codemirror/language": "^6.0.0", "@codemirror/state": "^6.7.0", "@codemirror/view": "^6.27.0", "@lezer/common": "^1.1.0" } }, "sha512-NbH6Q9lmcXvf9s5/mMJIwL2Hjl2NEdsN/dDlezGnaFOQgNZ59dT7ndKUf21/PIjJacD/Ti2Ifi4TsBkO6WHvsg=="],
 
     "@codemirror/lang-json": ["@codemirror/lang-json@6.0.2", "", { "dependencies": { "@codemirror/language": "^6.0.0", "@lezer/json": "^1.0.0" } }, "sha512-x2OtO+AvwEHrEwR0FyyPtfDUiloG3rnVTSZV1W8UteaLL8/MajQd8DpvUb2YVzC+/T18aSDv0H9mu+xw0EStoQ=="],
 
@@ -245,7 +248,7 @@
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.0.1", "", {}, "sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw=="],
 
-    "@runwisp/common": ["@runwisp/common@https://pkg.pr.new/runwisp/runwisp/@runwisp/common@38fe4ab", { "dependencies": { "ulidx": "^2.4.1" } }, "sha512-3mJ6lXEd26R+yfvnK+9XM3DVNb5AvU77SMXhgw7MOS4QSIrJ3Gxq4gIENYbORgE9u2qzfitQKYcSt/3l6GZEfA=="],
+    "@runwisp/common": ["@runwisp/common@https://pkg.pr.new/runwisp/runwisp/@runwisp/common@88ec784", { "dependencies": { "ulidx": "^2.4.1" } }, "sha512-2LsikRMjbeO6ve5kNVGrN0Ooecgco1Wz2BjuL0x41c74taN7sareZFb4Bn/XMjyeI8UFs3x8OnySemWskBKvHw=="],
 
     "@runwisp/dash": ["@runwisp/dash@workspace:apps/dash"],
 
@@ -255,7 +258,7 @@
 
     "@runwisp/typescript-config": ["@runwisp/typescript-config@workspace:packages/typescript-config"],
 
-    "@runwisp/ui": ["@runwisp/ui@https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@38fe4ab1", { "dependencies": { "@floating-ui/dom": "^1.8.0", "@fontsource-variable/geist-mono": "^5.3.1", "@fontsource/tasa-orbiter": "^5.3.0", "@lucide/svelte": "^1.52.0", "@runwisp/common": "https://pkg.pr.new/runwisp/runwisp/@runwisp/common@38fe4ab", "@tanstack/svelte-virtual": "^3.13.35", "ansi-to-html": "^0.7.2", "cron-parser": "^5.7.0", "cronstrue": "^3.24.0" }, "peerDependencies": { "svelte": "^5.0.0" } }, "sha512-iY1mzvoOP2H0YNb01h6BLDK7fRNgNmTLrffdHwNJuZCmeIvfEtlTpG8PiIUmlk3A2u0qeBR7cKPqvpiyoOiQcA=="],
+    "@runwisp/ui": ["@runwisp/ui@https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@88ec7840", { "dependencies": { "@floating-ui/dom": "^1.8.0", "@fontsource-variable/geist-mono": "^5.3.1", "@fontsource/tasa-orbiter": "^5.3.0", "@lucide/svelte": "^1.52.0", "@runwisp/common": "https://pkg.pr.new/runwisp/runwisp/@runwisp/common@88ec784", "@tanstack/svelte-virtual": "^3.13.35", "ansi-to-html": "^0.7.2", "cron-parser": "^5.7.0", "cronstrue": "^3.24.0" }, "peerDependencies": { "svelte": "^5.0.0" } }, "sha512-ue6iak+ve9GROpwbZS2lTaAod1r4aHlFM48jfVizknPnTflpfGHShlb8EZOn9c2rZx9fk2X3O2PSmbVoqwYhqw=="],
 
     "@sonarsource/analyzer-commons-configurations": ["@sonarsource/analyzer-commons-configurations@2.31.0-5284", "", {}, "sha512-ruk3blMs9BE9RNSp9LPpWZAIjxJmq4Cp00E3cELIHz7Kym3WxdWGRlKOMYLRQ5tJg/de7jN5AtEElY3bGIfTcw=="],
 

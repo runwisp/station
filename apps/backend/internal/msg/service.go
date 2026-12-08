@@ -145,14 +145,15 @@ type ServiceControlCmd struct {
 // saying which, published on events.service.{orgID}.alert. Hub detects the
 // transition against the previous reported state of the service (on that
 // connection), so it fires once per transition rather than on every status
-// the daemon sends. The scheduler
-// turns it into a service.fatal or service.degraded notification. Best-effort
-// core publish: a dropped event loses one alert, never state.
+// the daemon sends. State `running` is the all-clear: the service runs again
+// after one of those alerted on that connection. The scheduler turns it
+// into a service.fatal, service.degraded or service.recovered notification.
+// Best-effort core publish: a dropped event loses one alert, never state.
 type ServiceAlertEvent struct {
 	OrgID        string            `json:"orgId"`
 	RunnerID     string            `json:"runnerId"`
 	Service      domain.ServiceRef `json:"service"`
-	State        string            `json:"state"` // "fatal" or "degraded"
+	State        string            `json:"state"` // "fatal", "degraded" or "running"
 	LastExitCode *int              `json:"lastExitCode,omitempty"`
 	LastSignal   string            `json:"lastSignal,omitempty"`
 	At           int64             `json:"at"` // unix ms

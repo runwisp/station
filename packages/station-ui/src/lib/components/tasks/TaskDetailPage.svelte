@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
-    import { onMount, untrack } from "svelte";
+    import { onMount, untrack, type Snippet } from "svelte";
     import { alreadyReported, isLongRunningTask } from "@runwisp/station-common";
     import { Tabs, Card, PageContainer, AlertDialog, TickingNow } from "@runwisp/ui";
 
@@ -9,13 +9,17 @@
     import TaskEditTab from "./TaskEditTab.svelte";
     import ServiceStatusPanel from "./ServiceStatusPanel.svelte";
     import TaskDetailHeader from "./TaskDetailHeader.svelte";
+    import RunParamsDialog from "./RunParamsDialog.svelte";
+    import { taskParams } from "./params.js";
     import { nextScheduledRun, zonedClock } from "./next-run.js";
     import { serviceListState } from "./status-display.js";
     import OverriddenFieldsBanner from "./OverriddenFieldsBanner.svelte";
     import { setTaskOverrides } from "./overrides.js";
 
     import {
+        Bell,
         CalendarClock,
+        History,
         FileCode,
         SlidersHorizontal,
         RotateCcwClock,
@@ -47,6 +51,7 @@
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
     import { formatRelativeTime } from "@runwisp/ui";
+    import { runHealthLine, type RunHealth } from "../../utils/run-health.js";
 
     type TaskForm = ReturnType<typeof pickTaskEditFields>;
 
@@ -63,7 +68,9 @@
         schedules = $bindable([]),
         onSave,
         onRunNow,
+        canChooseInputs = false,
         onDelete,
+        onDuplicate,
         onRunClick,
         runHref,
         liveRun,
@@ -81,6 +88,9 @@
         onTriggersChange,
         initialTab,
         onTabChange,
+        notifications,
+        health = null,
+        changes,
     } = $props<{
         task: Task;
         runners: TaskRunner[];
@@ -97,8 +107,13 @@
          * Without onSave the editors are read-only: no drafts, no leave guard.
          */
         onSave?: (updatedTask: Task & { taskSchedules: TaskSchedule[] }) => Promise<void>;
-        onRunNow?: (task: Task) => Promise<void>;
+        /** inputValues: the parameters set in the Run now form, absent for the defaults. */
+        onRunNow?: (task: Task, inputValues?: Record<string, string>) => Promise<void>;
+        /** May set parameter values (tasks.run.inputs); otherwise Run now takes the defaults. */
+        canChooseInputs?: boolean;
         onDelete?: (id: string) => Promise<void>;
+        /** Opens New task as a copy of the task. */
+        onDuplicate?: () => void;
         onRunClick?: (run: TaskRun) => void;
         /** A run's page; links each service instance to its run. */
         runHref?: (runId: string) => string;
@@ -131,6 +146,12 @@
         initialTab?: string;
         /** Called on every tab switch, so the page can keep it in the URL. */
         onTabChange?: (tabId: string) => void;
+        /** The Notifications tab's content; no tab without it. */
+        notifications?: Snippet;
+        /** How the task's runs went lately, a line under the header. */
+        health?: RunHealth | null;
+        /** The Changes tab's content (who changed the task lately); no tab without it. */
+        changes?: Snippet;
     }>();
 
     const isService = $derived(task.kind === "service");
@@ -229,6 +250,17 @@
     $effect(() => {
         if (isServiceForm && activeEditTab === "scheduling") activeEditTab = "definition";
         if (activeEditTab === "live" && !(isLongRunning && !isService)) activeEditTab = "history";
+        // A stale or mistyped ?tab= would leave the page blank.
+        const known = [
+            "live",
+            "history",
+            "definition",
+            "scheduling",
+            "runtime",
+            ...(notifications ? ["notifications"] : []),
+            ...(changes ? ["changes"] : []),
+        ];
+        if (!known.includes(activeEditTab)) activeEditTab = "history";
     });
 
     // Ticks "Last run" and "Next run" without a refetch.
@@ -299,12 +331,16 @@
         serviceListState(serviceStatusAvailable ? serviceStatus : null, runnerOffline),
     );
 
+    // A task with parameters asks for their values first, if the viewer may set them.
+    let paramsOpen = $state(false);
+
     function requestRunNow() {
-        if (runnerOffline) offlineConfirmOpen = true;
+        if (canChooseInputs && taskParams(task).length > 0) paramsOpen = true;
+        else if (runnerOffline) offlineConfirmOpen = true;
         else void handleRunNow();
     }
 
-    async function handleRunNow() {
+    async function handleRunNow(inputValues?: Record<string, string>) {
         if (isRunningTask) return;
         isRunningTask = true;
         try {
@@ -312,7 +348,7 @@
             // otherwise the user runs the old script without noticing.
             if (canSave && pageState.hasUnsavedChanges && !(await handleSave())) return;
             // No success toast: onRunNow opens the new run's page.
-            await onRunNow?.(task);
+            await onRunNow?.(task, inputValues);
         } catch (err) {
             if (!alreadyReported(err))
                 toast.error(extractErrorMessage(err, "Failed to start the run"));
@@ -332,6 +368,7 @@
         {lastRunText}
         {nextRunText}
         {nextRunClock}
+        healthText={isService ? "" : runHealthLine(health, clock.now, task.lastRunAt)}
         dirty={canSave && pageState.hasUnsavedChanges}
         saving={pageState.isSaving}
         onSave={() => void handleSave()}
@@ -339,6 +376,7 @@
         runningNow={isRunningTask}
         {onSetEnabled}
         {onDelete}
+        {onDuplicate}
         {onServiceControl}
         {serviceControlActions}
         {onRefreshServiceStatus}
@@ -350,6 +388,7 @@
         <OverriddenFieldsBanner fields={task.overriddenFields} onClear={resetOverrides} />
     {/if}
 
+    <!-- Phones drop the tab icons and scroll the row rather than the page. -->
     <Tabs
         tabs={[
             ...(isLongRunning && !isService ? [{ id: "live", label: "Live", icon: Radio }] : []),
@@ -376,14 +415,17 @@
                 icon: SlidersHorizontal,
                 dirty: pageState.getSectionDirty("runtime"),
             },
+            ...(notifications ? [{ id: "notifications", label: "Notifications", icon: Bell }] : []),
+            ...(changes ? [{ id: "changes", label: "Changes", icon: History }] : []),
         ]}
         bind:activeTab={activeEditTab}
         onChange={onTabChange}
         variant="underline"
-        class="w-full"
+        scrollable
+        class="w-full max-sm:[&_nav_button]:px-3 max-sm:[&_nav_svg]:hidden [&>.overflow-x-auto]:[scrollbar-width:none]"
     >
         {#snippet children(tabId)}
-            <div class="animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <div>
                 {#if tabId === "live"}
                     <TaskLiveLog
                         bind:this={liveLog}
@@ -421,6 +463,10 @@
                                   : "Press Run now above to start one."}
                         />
                     </Card>
+                {:else if tabId === "notifications"}
+                    {@render notifications?.()}
+                {:else if tabId === "changes"}
+                    {@render changes?.()}
                 {:else if !pageState.loaded}
                     <!-- The form fills in from an effect after the first render;
                          the editors below bind to its fields, so wait for it
@@ -451,8 +497,10 @@
     confirmLabel="Queue run"
     confirmVariant="primary"
     cancelLabel="Cancel"
-    onConfirm={handleRunNow}
+    onConfirm={() => handleRunNow()}
 />
+
+<RunParamsDialog bind:open={paramsOpen} {task} offline={runnerOffline} onRun={handleRunNow} />
 
 <AlertDialog
     bind:open={pageState.leaveGuardModalOpen}

@@ -1,18 +1,10 @@
 <script lang="ts">
+    import { PageTitle } from "@runwisp/station-ui";
     import { refreshAll } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import {
-        AlertDialog,
-        Avatar,
-        Button,
-        Card,
-        Input,
-        PageContainer,
-        PageHeader,
-        Toggle,
-    } from "@runwisp/ui";
+    import { AlertDialog, Avatar, Button, Card, Input, PageContainer, Toggle } from "@runwisp/ui";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
@@ -108,8 +100,8 @@
 
 {#if user}
     <PageContainer>
-        <div class="max-w-2xl space-y-6">
-            <PageHeader title="Profile" subtitle="How you appear to other members." />
+        <div class="max-w-2xl space-y-5">
+            <PageTitle title="Profile" />
 
             <form onsubmit={handleSave}>
                 <Card padding="lg">
@@ -165,7 +157,7 @@
                 <form onsubmit={handleChangePassword}>
                     <Card padding="lg">
                         <div class="space-y-5">
-                            <h2 class="text-lg font-semibold text-on-surface">Password</h2>
+                            <h2 class="text-sm font-semibold text-on-surface">Password</h2>
                             <!-- Tells password managers whose password this is. -->
                             <input
                                 type="text"
@@ -208,8 +200,8 @@
             {:else}
                 <Card padding="lg">
                     <div class="space-y-2">
-                        <h2 class="text-lg font-semibold text-on-surface">Password</h2>
-                        <p class="text-sm text-on-surface-muted">
+                        <h2 class="text-sm font-semibold text-on-surface">Password</h2>
+                        <p class="mt-1 text-sm text-on-surface-muted">
                             You sign in through single sign-on, so this account has no password to
                             change.
                         </p>
@@ -220,8 +212,8 @@
             <Card padding="lg">
                 <div class="flex items-center justify-between gap-4">
                     <div>
-                        <h2 class="text-lg font-semibold text-on-surface">Delete account</h2>
-                        <p class="text-sm text-on-surface-muted">
+                        <h2 class="text-sm font-semibold text-on-surface">Delete account</h2>
+                        <p class="mt-1 text-sm text-on-surface-muted">
                             Removes your account, your memberships and your API tokens, and every
                             organization where you are the only member. If you are the last owner of
                             an organization with other members, make someone else an owner first.

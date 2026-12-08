@@ -151,11 +151,12 @@
     <!-- Environment: overlaid on every run's process env (tasks and services). -->
     <section class="space-y-4">
         <h3
-            class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+            data-rw-heading
+            class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
         >
             <Terminal size={16} /> Environment
         </h3>
-        <Card>
+        <Card padding="none">
             <div class="p-6">
                 <Overridable field="env">
                     <KeyValueCollection
@@ -174,11 +175,12 @@
     <!-- Logging: output limits and the shutdown window. -->
     <section class="space-y-4">
         <h3
-            class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+            data-rw-heading
+            class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
         >
             <ScrollText size={16} /> Logging &amp; Shutdown
         </h3>
-        <Card>
+        <Card padding="none">
             <div class="grid grid-cols-1 gap-6 p-6 sm:grid-cols-2">
                 <Overridable field="logMaxSize">
                     <UnitInput
@@ -262,11 +264,12 @@
     <!-- Retention: how long run history is kept. -->
     <section class="space-y-4">
         <h3
-            class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+            data-rw-heading
+            class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
         >
             <Archive size={16} /> Retention
         </h3>
-        <Card>
+        <Card padding="none">
             <div class="space-y-4 p-6">
                 <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
                     <UnitInput

@@ -143,7 +143,7 @@
     {#if open && canSwitch}
         <div
             bind:this={menuEl}
-            class="frost fixed z-50 flex flex-col overflow-hidden rounded-[3px] border shadow-lg focus:outline-none"
+            class="frost shadow-float fixed z-50 flex flex-col overflow-hidden rounded-[3px] border focus:outline-none"
             style={menuStyle}
         >
             <div

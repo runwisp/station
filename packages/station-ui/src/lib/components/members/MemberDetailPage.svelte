@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from "svelte";
+    import { onMount, type Snippet } from "svelte";
     import { Avatar, StatusIndicator, PageContainer, AlertDialog, copyText } from "@runwisp/ui";
     import EntityDetailHeader, { type HeaderMetaItem } from "../EntityDetailHeader.svelte";
     import { Link, Mail, User } from "@lucide/svelte";
@@ -24,6 +24,7 @@
         onDelete,
         onResendInvite,
         onCopyInviteLink,
+        activity,
     } = $props<{
         member: Member;
         availableRoles: Role[];
@@ -42,6 +43,8 @@
         onResendInvite?: () => Promise<void>;
         /** When invites can't be emailed: mints a fresh invite link to share by hand. */
         onCopyInviteLink?: () => Promise<string>;
+        /** What the member changed lately; shown under their access when given. */
+        activity?: Snippet;
     }>();
 
     // Why the access can't be edited here, if it can't.
@@ -144,7 +147,7 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<PageContainer class="space-y-8">
+<PageContainer class="space-y-5">
     <EntityDetailHeader
         title={pageState.form.name || "Loading…"}
         breadcrumbItems={[
@@ -224,6 +227,8 @@
             />
         </fieldset>
     </section>
+
+    {@render activity?.()}
 </PageContainer>
 
 <AlertDialog

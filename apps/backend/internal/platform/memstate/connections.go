@@ -21,7 +21,7 @@ const connDefaultTTL = 90 * time.Second
 // runner_connections). *orgrepo.Repo satisfies it.
 type AuditRepo interface {
 	InsertRunnerConnection(ctx context.Context, conn domain.RunnerConnection, capabilitiesJSON *string) error
-	MarkRunnerConnectionDisconnected(ctx context.Context, connectionID string, at time.Time) error
+	MarkRunnerConnectionDisconnected(ctx context.Context, connectionID string, at time.Time, reason string) error
 }
 
 // AuditRepoFor opens an AuditRepo bound to one org. The closer is invoked even
@@ -197,7 +197,7 @@ func (r *ConnectionRegistry) Unregister(ctx context.Context, orgID, runnerID, co
 		if err != nil {
 			r.logger.Warn("memstate: open audit db on unregister", "orgId", orgID, "err", err)
 		} else {
-			if err := repo.MarkRunnerConnectionDisconnected(ctx, connectionID, now); err != nil {
+			if err := repo.MarkRunnerConnectionDisconnected(ctx, connectionID, now, reason); err != nil {
 				r.logger.Warn("memstate: mark disconnected", "orgId", orgID, "connId", connectionID, "err", err)
 			}
 			closeFn()

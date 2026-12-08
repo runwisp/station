@@ -1,15 +1,27 @@
 <script lang="ts">
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
-    import { onMount, untrack } from "svelte";
-    import { Tabs, PageContainer, Card, AlertDialog } from "@runwisp/ui";
+    import { onMount, untrack, type Snippet } from "svelte";
+    import { Tabs, PageContainer, Card, AlertDialog, TickingNow } from "@runwisp/ui";
+    import { runHealthLine, type RunHealth } from "../../utils/run-health.js";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
     import type { HeaderMetaItem } from "../EntityDetailHeader.svelte";
     import RunnerOverview from "./RunnerOverview.svelte";
     import RunnerSettings from "./RunnerSettings.svelte";
     import RunHistory from "../tasks/RunHistory.svelte";
-    import type { TaskRun, RunQuery } from "../tasks/types.js";
+    import type { TaskRun, RunQuery, RunBulkOp } from "../tasks/types.js";
 
-    import { Zap, Server, Pause, Play, RotateCw, RotateCcwClock } from "@lucide/svelte";
+    import {
+        Activity,
+        Bell,
+        History,
+        Zap,
+        Server,
+        Pause,
+        Play,
+        Plus,
+        RotateCw,
+        RotateCcwClock,
+    } from "@lucide/svelte";
     import StatusDotIcon from "./StatusDotIcon.svelte";
     import type {
         Runner,
@@ -43,18 +55,24 @@
         runsLoading = false,
         runsInitialQuery,
         onRunsQueryChange,
+        onRunsBulk,
+        runsBulkOps,
         onRunClick,
         onSave,
         onToggle,
         initialTab,
         onTabChange,
+        notifications,
+        changes,
         onDelete,
         onRestartAgent,
         onCreateToken,
         onRevokeToken,
         onRunTask,
         onOpenTask,
+        onNewTask,
         stationUrl,
+        health = null,
     } = $props<{
         runner: Runner;
         activeConnections?: RunnerConnection[];
@@ -71,6 +89,8 @@
         runsLoading?: boolean;
         runsInitialQuery?: RunQuery;
         onRunsQueryChange?: (query: RunQuery) => void;
+        onRunsBulk?: (op: RunBulkOp, ids: string[]) => Promise<void>;
+        runsBulkOps?: RunBulkOp[];
         onRunClick?: (run: TaskRun) => void;
         /** Write actions; omit for read-only members to hide their controls. */
         onSave?: (updatedRunner: Runner) => Promise<void>;
@@ -79,6 +99,10 @@
         /** Tab to open first ("overview", "runs"), e.g. from ?tab=. */
         initialTab?: string;
         onTabChange?: (tabId: string) => void;
+        /** The Notifications tab's content; no tab without it. */
+        notifications?: Snippet;
+        /** The Changes tab's content (who changed the runner lately); no tab without it. */
+        changes?: Snippet;
         /** Reports its own failure toast. */
         onDelete?: (id: string) => Promise<void>;
         onRestartAgent?: () => Promise<void> | void;
@@ -86,8 +110,16 @@
         onRevokeToken?: (hash: string) => Promise<void>;
         onRunTask?: (task: RunnerTask) => void | Promise<void>;
         onOpenTask?: (task: RunnerTask) => void;
+        /** Opens New task on this runner. */
+        onNewTask?: () => void;
         stationUrl?: string;
+        /** How the runner's runs went lately, a line under the header. */
+        health?: RunHealth | null;
     }>();
+
+    // Ticks the health line's "Last success" age.
+    const clock = new TickingNow(1000);
+    $effect(() => clock.start());
 
     const pageState = new DetailPageState<Runner, RunnerForm, "config">({
         entityKey: "runner",
@@ -101,7 +133,12 @@
     });
 
     // Settings is one field, so it sits on Overview instead of a tab of its own.
-    const TAB_IDS = ["overview", "runs"];
+    const TAB_IDS = [
+        "overview",
+        "runs",
+        ...(untrack(() => notifications) ? ["notifications"] : []),
+        ...(untrack(() => changes) ? ["changes"] : []),
+    ];
     // Seeded once; later tab changes come from the user, not the URL.
     const firstTab = untrack(() => initialTab);
     let activeEditTab = $state(firstTab && TAB_IDS.includes(firstTab) ? firstTab : "overview");
@@ -144,7 +181,11 @@
         };
     });
 
-    const headerMeta = $derived<HeaderMetaItem[]>([statusMeta]);
+    const healthText = $derived(runHealthLine(health, clock.now));
+    const headerMeta = $derived<HeaderMetaItem[]>([
+        statusMeta,
+        ...(healthText ? [{ label: healthText, icon: Activity }] : []),
+    ]);
 
     // Enable/Disable applies immediately and independently of the staged
     // config form, so an unsaved concurrency edit isn't written along with it.
@@ -184,12 +225,13 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<PageContainer class="space-y-8">
+<PageContainer class="space-y-5">
     <EntityDetailHeader
         title={currentRunner.id}
         breadcrumbItems={[{ label: "Runners", href: "/runners" }, { label: currentRunner.id }]}
         icon={Server}
         meta={headerMeta}
+        secondaryAction={onNewTask && { label: "New task", icon: Plus, onClick: onNewTask }}
         dropdownActions={[
             ...(onToggle
                 ? [
@@ -229,6 +271,8 @@
         tabs={[
             { id: "overview", label: "Overview", icon: Zap },
             { id: "runs", label: "Runs", icon: RotateCcwClock },
+            ...(notifications ? [{ id: "notifications", label: "Notifications", icon: Bell }] : []),
+            ...(changes ? [{ id: "changes", label: "Changes", icon: History }] : []),
         ]}
         bind:activeTab={activeEditTab}
         onChange={onTabChange}
@@ -236,7 +280,7 @@
         class="w-full"
     >
         {#snippet children(tabId)}
-            <div class="animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <div>
                 {#if tabId === "overview"}
                     <!-- The saved runner: capacity shouldn't move while the limit is typed. -->
                     <RunnerOverview
@@ -264,6 +308,10 @@
                             />
                         {/snippet}
                     </RunnerOverview>
+                {:else if tabId === "notifications"}
+                    {@render notifications?.()}
+                {:else if tabId === "changes"}
+                    {@render changes?.()}
                 {:else if tabId === "runs"}
                     <Card padding="none">
                         <RunHistory
@@ -273,6 +321,9 @@
                             initialQuery={runsInitialQuery}
                             onQueryChange={onRunsQueryChange}
                             onRowClick={onRunClick}
+                            onBulk={onRunsBulk}
+                            bulkOps={runsBulkOps}
+                            showTask
                         />
                     </Card>
                 {/if}

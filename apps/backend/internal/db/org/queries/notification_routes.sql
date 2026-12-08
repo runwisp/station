@@ -1,14 +1,14 @@
 -- name: InsertNotificationRoute :one
 INSERT INTO notification_routes (
-    org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at
+    org_id, id, enabled, kinds, min_severity, task_glob, notifier_ids, created_at, updated_at, runner_ids
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
 RETURNING *;
 
 -- name: UpdateNotificationRoute :one
 UPDATE notification_routes
-SET enabled = $1, kinds = $2, min_severity = $3, task_glob = $4, notifier_ids = $5, updated_at = $6
+SET enabled = $1, kinds = $2, min_severity = $3, task_glob = $4, notifier_ids = $5, updated_at = $6, runner_ids = $9
 WHERE org_id = $8 AND id = $7
 RETURNING *;
 

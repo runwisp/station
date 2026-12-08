@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
 	runshandlers "github.com/runwisp/station-backend/internal/services/api/handlers/runs"
 )
@@ -20,6 +21,26 @@ type RunnerDTO struct {
 	Capabilities     *CapabilitiesDTO `json:"capabilities,omitempty" doc:"execution backends the newest connection advertised; absent until the runner has connected"`
 	LastSeenAt       *time.Time       `json:"lastSeenAt,omitempty" doc:"when the newest connection closed (opened, while still open); absent until the runner has connected"`
 	TokenExpiresAt   *time.Time       `json:"tokenExpiresAt,omitempty" doc:"when the runner's first still-valid token expires; absent without one"`
+	CloseReason      string           `json:"closeReason,omitempty" enum:"stopped,heartbeat-lost,token-expired,token-revoked,lost" doc:"why the newest connection closed, on the runner's own endpoint: its daemon stopped, its heartbeat stopped, its token expired or was revoked, or the connection was lost; absent while it is open or when unknown"`
+	ExpiredTokenAt   *time.Time       `json:"expiredTokenAt,omitempty" doc:"when a daemon last tried to connect with an expired token of the runner, if since lastSeenAt, on the runner's own endpoint"`
+}
+
+// closeReason maps the hub's reason a connection closed to the few the
+// dashboard tells apart.
+func closeReason(reason string) string {
+	switch reason {
+	case "":
+		return ""
+	case msg.DisconnectReasonGoodbye, msg.DisconnectReasonClientClosed:
+		return "stopped"
+	case msg.DisconnectReasonPingTimeout:
+		return "heartbeat-lost"
+	case msg.DisconnectReasonTokenExpired:
+		return "token-expired"
+	case msg.DisconnectReasonTokenRevoked:
+		return "token-revoked"
+	}
+	return "lost"
 }
 
 // RunnerListItemDTO is a runner as the runners list shows it: the runner,
@@ -53,6 +74,7 @@ type RunnerTasksDTO struct {
 	Disabled        int `json:"disabled"`
 	Failing         int `json:"failing" doc:"tasks whose newest run failed"`
 	RunningServices int `json:"runningServices" doc:"services with an instance up, from the live registry"`
+	Queued          int `json:"queued" doc:"runs waiting to be sent to the runner"`
 }
 
 // BackendCapabilityDTO is one execution backend a daemon advertised.
@@ -101,6 +123,8 @@ func toRunnerDTO(r domain.Runner) RunnerDTO {
 		Capabilities:     toCapabilitiesDTO(r.Capabilities),
 		LastSeenAt:       r.LastSeenAt,
 		TokenExpiresAt:   r.TokenExpiresAt,
+		CloseReason:      closeReason(r.LastCloseReason),
+		ExpiredTokenAt:   r.ExpiredTokenAt,
 	}
 }
 

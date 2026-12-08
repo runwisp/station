@@ -106,6 +106,7 @@ type TaskListItemDTO struct {
 	Name          string     `json:"name"`
 	DisplayName   string     `json:"displayName" doc:"the name to show: the compose service of a task imported from a compose file, unless another task on its runner has that service or name; else the name"`
 	Group         string     `json:"group,omitempty"`
+	Description   string     `json:"description,omitempty"`
 	Kind          string     `json:"kind" enum:"task,service"`
 	Distribution  string     `json:"distribution"`
 	Source        string     `json:"source" enum:"toml,station"`
@@ -121,7 +122,7 @@ type TaskListItemDTO struct {
 func toTaskListItemDTO(t domain.Task, nr *domain.TaskNextRun, lr *domain.TaskLatestRun) TaskListItemDTO {
 	full := toTaskDTO(t)
 	return TaskListItemDTO{
-		ID: t.ID, RunnerID: t.RunnerID, Name: t.Name, DisplayName: full.DisplayName, Group: t.Group,
+		ID: t.ID, RunnerID: t.RunnerID, Name: t.Name, DisplayName: full.DisplayName, Group: t.Group, Description: t.Description,
 		Kind: full.Kind, Distribution: full.Distribution, Source: full.Source,
 		Enabled: t.Enabled, ManualTrigger: full.ManualTrigger, DeletedAt: full.DeletedAt, DesiredState: full.DesiredState,
 		RunSummary: toRunSummary(nr, lr),

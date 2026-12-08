@@ -163,9 +163,6 @@ func TestHotQueriesNeverScanExecutions(t *testing.T) {
 		// self-referencing foreign keys (both SET NULL).
 		{"RetryChildFK", `SELECT 1 FROM executions WHERE org_id = $1 AND retry_of_execution_id = $2`, 2, "idx_executions_retry_of", ""},
 		{"TriggerChildFK", `SELECT 1 FROM executions WHERE org_id = $1 AND triggered_by_execution_id = $2`, 2, "idx_executions_triggered_by", ""},
-		// Dashboard home: outcome counts bounded by a ULID id window, pending and
-		// active via the partial and per-runner indexes.
-		{"SummarizeExecutions", summarizeExecutions, 2, "executions_pkey", ""},
 		{"RewindQueuedByRunner", rewindQueuedByRunner, 3, "idx_executions_runner_pending", "status"},
 		{"ListOpenRunnerConnections", listOpenRunnerConnections, 2, "idx_executions_runner_pending", "runner_connection_id"},
 	}

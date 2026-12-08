@@ -155,13 +155,7 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
         icon: CircleCheck,
         why: "This task's failure rules don't count it as a failure.",
     });
-    const never = (
-        headline: string,
-        tone: StoryTone,
-        icon: Component,
-        why?: string,
-        panelTitle = "This run never started",
-    ) => ({
+    const never = (headline: string, tone: StoryTone, icon: Component, why?: string) => ({
         ...base,
         headline,
         clock: null,
@@ -169,7 +163,6 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
         icon,
         why,
         body: "never-ran" as StoryBody,
-        panelTitle,
     });
 
     // As string: a status a newer backend adds still reaches the fallback below.
@@ -268,8 +261,8 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
                         icon: CircleX,
                         why: ctx.service
                             ? run.exitCode === 0
-                                ? "It exited before it counted as healthy, so the runner stopped restarting it."
-                                : "It kept failing right after starting, so the runner stopped restarting it."
+                                ? "It exited before healthy_after, which counts as a failed start. A service must stay in the foreground. The runner restarts it until restart_attempts failed starts in a row."
+                                : "It stopped before healthy_after, which counts as a failed start. The runner restarts it until restart_attempts failed starts in a row."
                             : "The runner couldn't start the process.",
                         quote: true,
                         showExit: true,
@@ -288,8 +281,7 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
                         Ban,
                         ctx.detail?.trim()
                             ? `${Runner} said: ${ctx.detail.trim()}`
-                            : "It didn't say why.",
-                        `${Runner} refused this run`,
+                            : `${Runner} didn't say why.`,
                     );
             }
             // Rows from before isFailure decided the status.

@@ -7,7 +7,7 @@
 <script lang="ts">
     import { Badge, Link, formatRelativeTime } from "@runwisp/ui";
     import { ansiLineToHtml } from "@runwisp/ui/log-console/ansi.js";
-    import { runNumber } from "@runwisp/station-common";
+    import { formatRunTime, runNumber } from "@runwisp/station-common";
     import TaskRef from "../tasks/TaskRef.svelte";
     import { lineBlocks, markedHtml } from "./search-view.js";
     import type { LogSearchLine, LogSearchRun } from "./types.js";
@@ -18,7 +18,8 @@
     let unfolded = $state(false);
     const shown = $derived(unfolded ? run.hits : run.hits.slice(0, FOLDED));
     const runHref = $derived(`/tasks/${run.taskId}/runs/${run.runId}`);
-    const ts = $derived(run.hits[0].line.ts);
+    // The run's start; a run from an older station has only its first hit's time.
+    const ts = $derived(run.startedAt ?? run.hits[0].line.ts);
 
     const MARK =
         "rounded-[2px] bg-[color-mix(in_srgb,var(--rw-term-warn)_40%,transparent)] text-inherit";
@@ -43,22 +44,21 @@
             class="text-on-surface min-w-0 text-sm font-medium"
         />
         <Link href={runHref} variant="muted" class="shrink-0 font-mono text-xs">
-            {runNumber({ id: run.runId })}
+            {runNumber({ id: run.runId, taskCounter: run.taskCounter })}
         </Link>
         <span class="ml-auto flex shrink-0 items-center gap-2">
             {#if ts}
-                <span class="text-on-surface-muted text-xs">
+                <span class="text-on-surface-muted text-xs" title={formatRunTime(ts)}>
                     {formatRelativeTime(ts)}
                 </span>
             {/if}
-            {#each run.sources as source (source)}
-                <Badge size="sm" variant={source === "index" ? "info" : "default"}>
-                    {source === "index" ? "Stored" : `Runner ${run.runnerId}`}
-                </Badge>
-            {/each}
-            <span class="text-on-surface-muted text-xs">
-                {run.hits.length === 1 ? "1 match" : `${String(run.hits.length)} matches`}
-            </span>
+            <!-- Stored is the norm; a run found only in its runner's own logs says so. -->
+            {#if run.sources.includes("runner") && !run.sources.includes("index")}
+                <Badge size="sm">On runner</Badge>
+            {/if}
+            {#if run.hits.length > 1}
+                <span class="text-on-surface-muted text-xs">{run.hits.length} matches</span>
+            {/if}
         </span>
     </div>
     <div class="bg-[var(--rw-con-bg)] py-1 font-mono text-xs leading-5 text-[var(--rw-con-text)]">

@@ -28,6 +28,7 @@
         "typescript": "6.0.3"
     },
     "dependencies": {
+        "@codemirror/commands": "^6.11.2",
         "@codemirror/lang-json": "^6.0.2",
         "@codemirror/language": "^6.13.1",
         "@codemirror/legacy-modes": "^6.5.5",
@@ -36,7 +37,7 @@
         "@codemirror/view": "^6.43.14",
         "@lucide/svelte": "^1.53.0",
         "@runwisp/station-common": "workspace:*",
-        "@runwisp/ui": "https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@38fe4ab1",
+        "@runwisp/ui": "https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@88ec7840",
         "cronstrue": "^3.30.0",
         "zod": "^4.6.7"
     }

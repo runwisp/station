@@ -13,6 +13,15 @@ const (
 	TaskSortFailing = "failing"
 )
 
+// Task list status filters. TaskStatusFailing keeps the tasks whose newest
+// run failed, TaskStatusDisabled the disabled ones, TaskStatusStopped the
+// services someone stopped (desired state stopped).
+const (
+	TaskStatusFailing  = "failing"
+	TaskStatusDisabled = "disabled"
+	TaskStatusStopped  = "stopped"
+)
+
 // TaskListFilter is one page of the task list: the rows after After in Sort
 // order that pass every set filter.
 type TaskListFilter struct {
@@ -21,6 +30,7 @@ type TaskListFilter struct {
 	Q        string // case-insensitive substring of the name, runner, group or id; "" = all
 	RunnerID string // "" = all
 	Group    string // "" = all
+	Status   string // one of TaskStatus*; "" = all
 	Deleted  bool   // the trash instead of the live tasks
 	Scope    *TaskScope
 	After    *TaskListKey // nil = the first page

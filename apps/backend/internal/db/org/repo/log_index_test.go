@@ -206,8 +206,8 @@ func TestServiceRunArchiveMarksTheIndex(t *testing.T) {
 		t.Fatalf("pending entry = %+v, %v", e, err)
 	}
 	runs, err := r.RunTasks(ctx, []string{"s1", "s2"})
-	want := domain.RunTask{TaskID: "svc", TaskName: "svc", RunnerID: "r1"}
-	if err != nil || len(runs) != 2 || runs["s1"] != want || runs["s2"] != want {
+	same := func(rt domain.RunTask) bool { return rt.TaskID == "svc" && rt.TaskName == "svc" && rt.RunnerID == "r1" }
+	if err != nil || len(runs) != 2 || !same(runs["s1"]) || !same(runs["s2"]) {
 		t.Fatalf("RunTasks = %+v, %v; want both runs of svc", runs, err)
 	}
 }

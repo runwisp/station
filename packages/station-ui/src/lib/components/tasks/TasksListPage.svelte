@@ -1,13 +1,12 @@
 <script lang="ts">
+    import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
-    import { MediaQuery } from "svelte/reactivity";
     import { taskRef } from "@runwisp/station-common";
     import {
         Dropdown,
         Button,
         PageContainer,
-        PageHeader,
         DataGrid,
         isBlank,
         type FilterField,
@@ -23,10 +22,10 @@
         Spinner,
     } from "@runwisp/ui";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
 
-    import { Plus, SquarePen, Trash, Play, Zap, Server, Trash2 } from "@lucide/svelte";
+    import { Plus, SquarePen, Trash, Play, Zap, Server, Trash2, Copy } from "@lucide/svelte";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { formatFullDateTime } from "@runwisp/ui/utils/format.js";
     import { formatRelativeTime } from "@runwisp/ui";
@@ -46,6 +45,7 @@
         onCreate,
         canConnectRunner = false,
         onEdit,
+        onDuplicate,
         onDelete,
         onRunNow,
         onRunMany,
@@ -70,10 +70,13 @@
          * hide controls. onDelete and onRunNow report their own failures (and
          * reject); the page reports success.
          */
-        onCreate?: () => void;
+        /** runnerId: the runner the list is filtered to, to start the task on. */
+        onCreate?: (runnerId?: string) => void;
         /** Shows the empty state's Connect runner button (runners.manage.create + .tokens). */
         canConnectRunner?: boolean;
         onEdit: (task: TaskRow) => void;
+        /** Opens New task as a copy of the task. */
+        onDuplicate?: (task: TaskRow) => void;
         onDelete?: (ids: string[]) => Promise<void>;
         onRunNow?: (task: TaskRow) => Promise<void>;
         /** Starts a run of each task and reports the outcome itself. */
@@ -90,6 +93,18 @@
             key: "q",
             fields: ["name", "runnerId", "group", "id"],
             placeholder: "Filter tasks…",
+        },
+        {
+            type: "select",
+            key: "status",
+            label: "Status",
+            primary: true,
+            options: [
+                { value: "", label: "Any status" },
+                { value: "failing", label: "Failing" },
+                { value: "disabled", label: "Disabled" },
+                { value: "stopped", label: "Stopped by hand" },
+            ],
         },
     ];
 
@@ -171,7 +186,10 @@
 
     // Ticks the relative times without a refetch.
     const clock = new TickingNow(1000);
-    const wide = new MediaQuery("min-width: 640px");
+    // The list's own width, not the viewport's: beside the sidebar a laptop
+    // window is as narrow as a tablet. 0 until measured, read as wide.
+    let listWidth = $state(0);
+    const wide = $derived(listWidth === 0 || listWidth >= 680);
     $effect(() => clock.start());
 
     const runnerOffline = (t: TaskRow) => t.runnerOnline === false;
@@ -253,8 +271,12 @@
             <span class="text-on-surface-muted text-sm">Starting…</span>
         {:else if row.lastRunStatus}
             {@const status = getStatusDisplay(row.lastRunStatus)}
-            <div class="h-2 w-2 shrink-0 rounded-full {status.dotColor}"></div>
-            <div class="flex flex-col text-sm whitespace-nowrap">
+            <div
+                class="h-2 w-2 shrink-0 rounded-full {status.dotColor}"
+                title={wide ? undefined : status.label}
+            ></div>
+            <!-- A narrow list keeps only the dot: the name needs the width. -->
+            <div class={["flex flex-col text-sm whitespace-nowrap", !wide && "sr-only"]}>
                 {#if row.lastRunId}
                     <a
                         href="/tasks/{row.id}/runs/{row.lastRunId}"
@@ -300,6 +322,9 @@
                 icon: SquarePen,
                 onClick: () => onEdit(row),
             },
+            ...(onDuplicate
+                ? [{ label: "Duplicate", icon: Copy, onClick: () => onDuplicate(row) }]
+                : []),
             ...(onDelete
                 ? [
                       { divider: true },
@@ -321,22 +346,22 @@
 {/snippet}
 
 <PageContainer>
-    <PageHeader
-        class="mb-6"
-        title="Tasks & Services"
-        subtitle="Scheduled tasks and always-on services."
-    >
+    <PageTitle title="Tasks & Services">
         {#snippet actions()}
             {#if onCreate}
-                <Button variant="primary" onclick={onCreate}>
+                <Button
+                    size="sm"
+                    variant="primary"
+                    onclick={() => onCreate(runnerFilter || undefined)}
+                >
                     {#snippet icon()}<Plus size={16} />{/snippet}
                     New task
                 </Button>
             {/if}
         {/snippet}
-    </PageHeader>
+    </PageTitle>
 
-    <div class="flex flex-col space-y-4">
+    <div class="flex flex-col space-y-4" bind:clientWidth={listWidth}>
         <CrudToolbar
             selectedCount={selectedRows.length}
             onClearSelection={() => (selectedRows = [])}
@@ -397,7 +422,11 @@
             {/snippet}
         </CrudToolbar>
 
+        {#snippet pager()}
+            <CursorPager {pages} count={tasks.length} bind:pageSize={currentPageSize} />
+        {/snippet}
         <DataGrid
+            footer={pagerVisible(pages, tasks.length) ? pager : undefined}
             columns={[
                 {
                     key: "name",
@@ -406,20 +435,20 @@
                     sortable: true,
                     render: taskNameCell,
                 },
-                { key: "schedule", label: "Schedule", render: taskScheduleCell },
-                // Phones keep the name and schedule; the row opens the rest.
-                ...(wide.current
-                    ? [{ key: "lastRun", label: "Last run", render: taskLastRunCell }]
-                    : []),
+                // A narrow list keeps the name and the last run's dot (the name's
+                // glyph tells scheduled from manual), without the select
+                // boxes; the row opens the rest.
+                ...(wide ? [{ key: "schedule", label: "Schedule", render: taskScheduleCell }] : []),
+                { key: "lastRun", label: wide ? "Last run" : "", render: taskLastRunCell },
             ]}
             data={tasks}
-            selectable={!!onDelete || !!onRunMany}
+            selectable={wide && (!!onDelete || !!onRunMany)}
             bind:selectedRows
             sortKey={currentSortKey}
             sortDirection={currentSortDir}
             onSort={handleSort}
             stickyHeader
-            class="border-outline shadow-sm [&_th]:whitespace-nowrap"
+            class="[&_th]:whitespace-nowrap"
             loading={isListLoading || loading}
             emptyState={tasks.length === 0 && pages.index === 0 && !showRemoved && !filtering
                 ? tasksEmpty
@@ -428,9 +457,6 @@
         >
             {#snippet rowAction(row)}
                 {@render taskAction(row)}
-            {/snippet}
-            {#snippet footer()}
-                <CursorPager {pages} count={tasks.length} bind:pageSize={currentPageSize} />
             {/snippet}
         </DataGrid>
     </div>
@@ -475,7 +501,7 @@
         >
             {#snippet actions()}
                 {#if onCreate}
-                    <Button variant="primary" onclick={onCreate}>
+                    <Button variant="primary" onclick={() => onCreate(runnerFilter || undefined)}>
                         {#snippet icon()}<Plus size={16} />{/snippet}
                         New task
                     </Button>

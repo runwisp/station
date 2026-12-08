@@ -110,6 +110,14 @@ type Notification struct {
 	CreatedAt      int64
 	LastOccurredAt int64
 	RunnerID       string
+	ResolvedAt     *int64
+}
+
+type NotificationMute struct {
+	OrgID      string
+	TargetKind string
+	TargetID   string
+	CreatedAt  int64
 }
 
 type NotificationRead struct {
@@ -129,6 +137,7 @@ type NotificationRoute struct {
 	NotifierIds string
 	CreatedAt   int64
 	UpdatedAt   int64
+	RunnerIds   string
 }
 
 type Notifier struct {
@@ -177,6 +186,7 @@ type RunnerConnection struct {
 	ConnectedAt      int64
 	DisconnectedAt   *int64
 	LastHeartbeat    int64
+	CloseReason      string
 }
 
 type RunnerToken struct {

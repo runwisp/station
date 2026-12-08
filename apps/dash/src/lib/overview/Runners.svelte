@@ -1,8 +1,8 @@
 <script lang="ts">
-    import { ArrowRight } from "@lucide/svelte";
     import { goto } from "$app/navigation";
     import { Button, StatusDot } from "@runwisp/ui";
 
+    import PanelHead from "./PanelHead.svelte";
     import type { RunnerRow } from "#lib/api/overview.js";
 
     let {
@@ -32,13 +32,11 @@
         const sorted = runners
             .toSorted((a, b) => rank(a.statusLabel) - rank(b.statusLabel) || b.queued - a.queued)
             .slice(0, LIMIT);
-        const out: { label: string; rows: RunnerRow[]; queued: number }[] = [];
+        const out: { label: string; rows: RunnerRow[] }[] = [];
         for (const r of sorted) {
             let g = out.at(-1);
-            if (g?.label !== r.statusLabel)
-                out.push((g = { label: r.statusLabel, rows: [], queued: 0 }));
+            if (g?.label !== r.statusLabel) out.push((g = { label: r.statusLabel, rows: [] }));
             g.rows.push(r);
-            g.queued += r.queued;
         }
         return out;
     });
@@ -60,17 +58,8 @@
 
 <div class="lift relative rounded-[3px]">
     <section class="overflow-hidden rounded-[3px] bg-surface-raised shadow-card">
-        <div class="flex items-center gap-2 border-b border-outline-faint px-4 py-3">
-            <h2 class="flex-1 text-sm text-on-surface">Runners</h2>
-            <span class="font-mono text-xs text-on-surface-faint tabular-nums"
-                >{online}/{enabled} online</span
-            >
-            <a
-                href="/runners"
-                class="flex items-center gap-1 text-xs text-on-surface-muted hover:text-primary"
-            >
-                View all <ArrowRight size={12} />
-            </a>
+        <div class="px-5 pt-6 pb-1">
+            <PanelHead title="Runners" meta="{online}/{enabled} online" href="/runners" />
         </div>
         {#if runners.length === 0}
             <div class="space-y-3 px-4 py-8 text-center">
@@ -82,24 +71,20 @@
                 {/if}
             </div>
         {:else}
-            <div class="divide-y divide-outline-faint">
+            <div class="px-2.5 pb-3">
                 {#each groups as g (g.label)}
-                    <div class="px-2.5 pt-2 pb-2.5">
-                        <p class="mb-1 flex gap-1.5 px-1.5 text-xs text-on-surface-faint">
+                    <div class="pt-3">
+                        <p class="mb-1 flex gap-1.5 px-2.5 font-mono text-xs text-on-surface-faint">
                             {g.label}
+                            <!-- Queued runs show on each runner's chip, not again here. -->
                             <span class="font-mono tabular-nums">· {g.rows.length}</span>
-                            {#if g.queued > 0}
-                                <span class="ml-auto font-mono text-warning-soft-text tabular-nums"
-                                    >{g.queued} queued</span
-                                >
-                            {/if}
                         </p>
                         <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
                             {#each g.rows as r (r.id)}
                                 <a
                                     href={`/runners/${r.id}`}
                                     title={detail(r)}
-                                    class="flex min-w-0 items-center gap-2 rounded-[3px] px-1.5 py-1 text-sm text-on-surface hover:bevel-neutral"
+                                    class="flex min-w-0 items-center gap-2 rounded-[3px] px-2.5 py-1 text-sm text-on-surface hover:bevel-neutral"
                                 >
                                     <StatusDot tone={r.tone} />
                                     <span class="min-w-0 flex-1 truncate font-mono">{r.id}</span>
@@ -118,7 +103,7 @@
             {#if more > 0}
                 <a
                     href="/runners"
-                    class="block border-t border-outline-faint px-4 py-2 text-center text-xs text-on-surface-muted hover:text-primary hover:bevel-neutral"
+                    class="mx-2.5 mb-2.5 block rounded-[3px] px-2.5 py-1.5 text-center font-mono text-xs text-on-surface-muted hover:text-on-surface hover:bevel-neutral"
                     >{more} more {more === 1 ? "runner" : "runners"}</a
                 >
             {/if}

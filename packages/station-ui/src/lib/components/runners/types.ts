@@ -11,6 +11,10 @@ export interface Runner {
     lastSeenAt?: Date | string;
     /** When the runner's first still-valid token expires; unset without one. */
     tokenExpiresAt?: Date | string;
+    /** Why the newest connection closed; unset while open or unknown. */
+    closeReason?: RunnerCloseReason;
+    /** When a daemon last tried an expired token of the runner, since it was last seen. */
+    expiredTokenAt?: Date | string;
     status: "active" | "offline" | "disabled";
     activeConnections: number;
     /** false = its daemon only runs its own runwisp.toml tasks; null = unknown. */
@@ -23,6 +27,9 @@ export interface Runner {
     /** Host snapshot of the newest live connection; null while offline. */
     system?: RunnerSystemStats | null;
 }
+
+export type RunnerCloseReason =
+    "stopped" | "heartbeat-lost" | "token-expired" | "token-revoked" | "lost";
 
 export interface BackendCapability {
     available: boolean;
@@ -80,6 +87,8 @@ export interface RunnerTaskCounts {
     failing: number;
     /** Services with an instance up. */
     runningServices: number;
+    /** Runs waiting to be sent to the runner. */
+    queued: number;
 }
 
 export interface RunnerTask {

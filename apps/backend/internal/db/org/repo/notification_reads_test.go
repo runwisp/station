@@ -39,7 +39,7 @@ func TestNotificationReadStateIsPerUser(t *testing.T) {
 	if got, want := [2]int64{unread("alice"), unread("bob")}, [2]int64{1, 2}; got != want {
 		t.Fatalf("unread alice/bob = %v, want %v", got, want)
 	}
-	rows, err := r.ListNotifications(ctx, "alice", nil, 10, "")
+	rows, err := r.ListNotifications(ctx, "alice", nil, domain.NotificationFilter{}, 10, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,11 +56,11 @@ func TestNotificationReadStateIsPerUser(t *testing.T) {
 		t.Fatalf("a repeat didn't re-surface the row for alice: unread %d", got)
 	}
 	// ...and moves it to the top, ahead of the newer "b"; the cursor follows.
-	first, err := r.ListNotifications(ctx, "alice", nil, 1, "")
+	first, err := r.ListNotifications(ctx, "alice", nil, domain.NotificationFilter{}, 1, "")
 	if err != nil || len(first) != 1 || first[0].ID != "a" {
 		t.Fatalf("first page = %+v, %v; want the repeated a on top", first, err)
 	}
-	next, err := r.ListNotifications(ctx, "alice", nil, 10, "a")
+	next, err := r.ListNotifications(ctx, "alice", nil, domain.NotificationFilter{}, 10, "a")
 	if err != nil || len(next) != 1 || next[0].ID != "b" {
 		t.Fatalf("page after a = %+v, %v; want b", next, err)
 	}
@@ -108,7 +108,7 @@ func TestNotificationInboxNarrowsToScope(t *testing.T) {
 
 	list := func(sc *domain.NotificationScope, limit int, before string) []string {
 		t.Helper()
-		rows, err := r.ListNotifications(ctx, "u", sc, limit, before)
+		rows, err := r.ListNotifications(ctx, "u", sc, domain.NotificationFilter{}, limit, before)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -238,7 +238,7 @@ func (r *fakeRepo) CountActiveByConnection(_ context.Context, _ string) (map[str
 	return map[string]int{}, nil
 }
 
-func (r *fakeRepo) MarkRunnerConnectionDisconnected(_ context.Context, connectionID string, at time.Time) error {
+func (r *fakeRepo) MarkRunnerConnectionDisconnected(_ context.Context, connectionID string, at time.Time, _ string) error {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()
 	for runnerID, conns := range r.s.connections {

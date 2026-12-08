@@ -2,6 +2,7 @@ package runshandlers_test
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -113,13 +114,14 @@ func (r *fakeRepo) CountExecutionsFiltered(_ context.Context, f domain.Execution
 	return min(len(r.matching(f)), limit), nil
 }
 
-func (r *fakeRepo) SummarizeExecutions(context.Context, time.Time) (domain.ExecutionSummary, error) {
+func (r *fakeRepo) SummarizeExecutions(_ context.Context, _ time.Time, f domain.ExecutionSummaryFilter) (domain.ExecutionSummary, error) {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()
 	var s domain.ExecutionSummary
 	var totalSuccessMs int64
 	for _, e := range r.s.executions {
-		if e.DeletedAt != nil {
+		if e.DeletedAt != nil || (f.TaskID != "" && e.TaskID != f.TaskID) || (f.RunnerID != "" && e.RunnerID != f.RunnerID) ||
+			(f.Scope != nil && !slices.Contains(f.Scope.TaskIDs, e.TaskID) && !slices.Contains(f.Scope.RunnerIDs, e.RunnerID)) {
 			continue
 		}
 		s.Total++
@@ -145,6 +147,10 @@ func (r *fakeRepo) SummarizeExecutions(context.Context, time.Time) (domain.Execu
 		s.AvgSuccessDurationMs = &avg
 	}
 	return s, nil
+}
+
+func (r *fakeRepo) CountExecutionsByHour(context.Context, time.Time, domain.ExecutionSummaryFilter) ([]domain.ExecutionHour, error) {
+	return nil, nil
 }
 
 func (r *fakeRepo) ListExecutionsByTaskID(_ context.Context, taskID string, f domain.ExecutionListFilter) ([]domain.Execution, error) {

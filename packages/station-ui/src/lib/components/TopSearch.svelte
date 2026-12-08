@@ -126,7 +126,7 @@
 <button
     type="button"
     onclick={focusField}
-    class="text-on-surface-muted hover:bevel-neutral hover:text-primary rounded-[3px] p-2 md:hidden"
+    class="text-on-surface-muted hover:bevel-neutral hover:text-primary rounded-[3px] p-2 xl:hidden"
     aria-label="Search"
 >
     <Search size={18} />
@@ -135,7 +135,7 @@
 <div
     class="{expanded
         ? 'bg-surface-raised fixed inset-x-0 top-0 z-40 flex h-[52px] items-center px-3'
-        : 'hidden'} md:relative md:inset-auto md:z-auto md:flex md:h-auto md:w-full md:max-w-xl md:bg-transparent md:px-0"
+        : 'hidden'} xl:relative xl:inset-auto xl:z-auto xl:flex xl:h-auto xl:w-full xl:max-w-xl xl:bg-transparent xl:px-0"
     {onfocusout}
 >
     <div
@@ -180,7 +180,7 @@
             class="text-on-surface placeholder:text-on-surface-faint min-w-0 flex-1 border-0 bg-transparent p-0 text-sm outline-none! focus:[box-shadow:none] [&::-webkit-search-cancel-button]:hidden"
         />
         {#if !focused}
-            <Kbd keys="/" size="xs" tone="faint" class="hidden md:inline-flex" />
+            <Kbd keys="/" size="xs" tone="faint" class="hidden xl:inline-flex" />
         {/if}
     </div>
 
@@ -188,7 +188,7 @@
         <div
             id="top-search-list"
             role="listbox"
-            class="frost absolute inset-x-3 top-full z-50 mt-1 max-h-[70vh] overflow-y-auto rounded-[3px] border py-1 shadow-lg md:inset-x-0"
+            class="frost shadow-float absolute inset-x-3 top-full z-50 mt-1 max-h-[70vh] overflow-y-auto rounded-[3px] border py-1 xl:inset-x-0"
         >
             {#each groups as group (group.label)}
                 <div

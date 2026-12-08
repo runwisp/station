@@ -18,7 +18,7 @@ export const load: PageLoad = async ({ parent, url, untrack }) => {
     const orgId = user?.activeOrgId;
     if (!orgId) return { initial };
     // The same first pages the tabs ask for.
-    if (tab === "routing")
+    if (tab !== "channels")
         initial.routing = await Promise.all([
             listRoutes(orgId, { limit: 20 }),
             listNotifiers(orgId, { limit: 200 }),
