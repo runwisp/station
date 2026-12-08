@@ -78,9 +78,9 @@
     {#snippet actions()}
         <div class="flex items-center gap-2">
             {#if page.url.pathname === "/" && createActions.length > 0}
-                <!-- Phones get one + menu, so the title keeps its room. -->
+                <!-- Below lg, one + menu, so the title keeps its room. -->
                 <Dropdown
-                    class="md:hidden"
+                    class="lg:hidden"
                     triggerLabel="Create"
                     items={createActions.map((a) => ({
                         label: a.label,
@@ -91,7 +91,7 @@
                 >
                     {#snippet trigger()}<Plus size={18} />{/snippet}
                 </Dropdown>
-                <div class="hidden items-center gap-2 md:flex">
+                <div class="hidden items-center gap-2 lg:flex">
                     {#each createActions as a (a.href)}
                         <Button
                             variant={a.primary ? "primary" : "secondary"}
