@@ -177,7 +177,8 @@
     const trashView = $derived(filterValues.deleted === "true");
 
     // Column set: Time | (Task, as runner/task, in org-wide mode) | Status | Trigger |
-    // then Duration + Exit code, or Exit code + Deleted in the trash view.
+    // then Duration, or Deleted in the trash view. A non-zero exit code rides
+    // in Status: a column of dashes said nothing for most runs.
     // Only Task (org-wide) claims the spare width; otherwise the auto-layout grid spreads it across
     // these short columns in proportion to their content, so none wraps and
     // Time doesn't swallow the row.
@@ -196,12 +197,6 @@
         ...(trashView
             ? [
                   {
-                      key: "exitCode",
-                      label: "Exit",
-                      align: "right" as const,
-                      render: exitCodeCell,
-                  },
-                  {
                       key: "deletedAt",
                       label: "Deleted",
                       align: "right" as const,
@@ -215,12 +210,6 @@
                       sortable: true,
                       align: "right" as const,
                       render: durationCell,
-                  },
-                  {
-                      key: "exitCode",
-                      label: "Exit",
-                      align: "right" as const,
-                      render: exitCodeCell,
                   },
               ]),
     ]);
@@ -328,6 +317,10 @@
                 : ''}"
         ></span>
         <span class={[cfg.textColor, dotOnly && "sr-only"]}>{cfg.label}</span>
+        {#if row.exitCode && !dotOnly}
+            <!-- The label already carries the colour. -->
+            <span class="text-on-surface-faint font-mono text-xs">exit {row.exitCode}</span>
+        {/if}
     </span>
 {/snippet}
 
@@ -343,23 +336,6 @@
     {#if row.status !== "pending" && row.status !== "skip"}
         <span class="text-on-surface-muted font-mono text-xs whitespace-nowrap">
             {formatDuration(row.duration)}
-        </span>
-    {:else}
-        <span class="text-on-surface-faint text-xs">&mdash;</span>
-    {/if}
-{/snippet}
-
-{#snippet exitCodeCell(row: TaskRun)}
-    {@const code = row.exitCode}
-    {#if code != null}
-        <span
-            class="font-mono text-xs {code === 0
-                ? 'text-on-surface-faint'
-                : row.isFailure === false
-                  ? 'text-on-surface-muted'
-                  : 'text-danger-soft-text'}"
-        >
-            {code}
         </span>
     {:else}
         <span class="text-on-surface-faint text-xs">&mdash;</span>
