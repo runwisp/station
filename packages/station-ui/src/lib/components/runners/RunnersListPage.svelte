@@ -186,6 +186,8 @@
     // 0 until measured, read as wide.
     let listWidth = $state(0);
     const wide = $derived(listWidth === 0 || listWidth >= 760);
+    // A phone keeps just the name, with the state under it.
+    const phone = $derived(listWidth > 0 && listWidth < 480);
 
     const onlineFirst = $derived(
         [...runners].sort(
@@ -224,8 +226,12 @@
                     >
                 {/if}
             </div>
+            <!-- A phone has no Status column: the state goes under the name. -->
+            {#if phone}
+                <div class="mt-0.5">{@render runnerStatusCell(row)}</div>
+            {/if}
             <!-- With no daemon connected the Status column already says so. -->
-            <div class="text-on-surface-muted text-xs">
+            <div class={["text-on-surface-muted text-xs", phone && "hidden"]}>
                 {#if row.activeConnections > 0}
                     {row.activeConnections}
                     {row.activeConnections === 1 ? "daemon" : "daemons"}{#if row.version}{" "}· v{row.version.replace(
@@ -378,14 +384,9 @@
                     label: "Runner",
                     render: runnerNameCell,
                 },
-                {
-                    key: "status",
-                    label: "Status",
-                    width: "120px",
-                    render: runnerStatusCell,
-                },
-                // A narrow list keeps name, state and last seen; the runner's
-                // page has the machine details.
+                ...(phone ? [] : [{ key: "status", label: "Status", render: runnerStatusCell }]),
+                // A narrow list keeps name, state and last seen, and no bulk
+                // selection; the runner's page has the machine details.
                 ...(wide
                     ? [
                           { key: "system.host", label: "Host", render: runnerHostCell },
@@ -397,16 +398,20 @@
                           },
                       ]
                     : []),
-                {
-                    key: "lastSeenAt",
-                    label: "Last seen",
-                    width: "160px",
-                    render: runnerLastSeenCell,
-                },
+                ...(phone
+                    ? []
+                    : [
+                          {
+                              key: "lastSeenAt",
+                              label: "Last seen",
+                              width: "160px",
+                              render: runnerLastSeenCell,
+                          },
+                      ]),
             ]}
             data={onlineFirst}
             onRowClick={(row) => rowLinks[row.id]?.click()}
-            selectable={!!onDelete}
+            selectable={wide && !!onDelete}
             bind:selectedRows
             stickyHeader
             loading={isListLoading || loading}
