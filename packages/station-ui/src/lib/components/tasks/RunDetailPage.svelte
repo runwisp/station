@@ -65,6 +65,8 @@
         onFindInLog?: (query: FindQuery) => Promise<FindPage>;
         /** Takes a trashed run out of the trash. */
         onRestore?: () => Promise<void>;
+        /** Moves a finished run to the trash; reports its own outcome. */
+        onDelete?: () => Promise<void>;
         /** The task's time limit in ms. */
         timeoutMs?: number | null;
         /** The task's latest runs, for prev/next and "is this normal?". */
@@ -115,6 +117,7 @@
         onDownloadLogs,
         onFindInLog,
         onRestore,
+        onDelete,
         timeoutMs = null,
         recentRuns = [],
         recentComplete = false,
@@ -378,6 +381,9 @@
                             {rerunBlocked}
                             onStop={askStop}
                             onRerun={handleRerunSafe}
+                            onDelete={onDelete && isTerminal && !run.deletedAt
+                                ? () => void onDelete()
+                                : undefined}
                         />
                     {/snippet}
                 </RunLine>

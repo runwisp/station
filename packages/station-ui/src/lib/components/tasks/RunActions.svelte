@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Ellipsis, RotateCcw, RotateCw, Square } from "@lucide/svelte";
+    import { Ellipsis, RotateCcw, RotateCw, Square, Trash } from "@lucide/svelte";
     import { Button, Dropdown } from "@runwisp/ui";
     import ServiceControls from "./ServiceControls.svelte";
     import type { RunStory } from "./run-story.js";
@@ -19,6 +19,7 @@
         rerunBlocked,
         onStop,
         onRerun,
+        onDelete,
     }: {
         story: RunStory;
         isServiceRun: boolean;
@@ -40,6 +41,8 @@
         /** Asks to stop (or restart) the run. */
         onStop: () => void;
         onRerun: () => void;
+        /** Moves the run to the trash, straight away as the runs list does (Undo in its toast). */
+        onDelete?: () => void;
     } = $props();
 
     // Restarting one instance is the run's stop. It goes in the menu, and
@@ -55,6 +58,12 @@
             ? [{ label: "Restart this run", icon: RotateCw, onClick: onStop }]
             : [],
     );
+    const menu = $derived([
+        ...restartRun,
+        ...(onDelete
+            ? [{ label: "Delete run", icon: Trash, onClick: onDelete, danger: true }]
+            : []),
+    ]);
 </script>
 
 {#snippet stopIcon()}<Square size={14} />{/snippet}
@@ -71,7 +80,7 @@
         noun="service"
         size="sm"
         compact
-        more={restartRun}
+        more={menu}
         disabledReason={service.enabled ? undefined : "Enable the service to start it"}
         lockedReason={service.manualTrigger === false ? MANUAL_TRIGGER_OFF : undefined}
     />
@@ -93,8 +102,8 @@
         onclick={onRerun}>Rerun</Button
     >
 {/if}
-{#if restartRun.length && !service?.onControl}
-    <Dropdown items={restartRun} triggerLabel="More actions">
+{#if menu.length && !(isServiceRun && service?.onControl)}
+    <Dropdown items={menu} triggerLabel="More actions">
         {#snippet trigger()}<Ellipsis size={16} />{/snippet}
     </Dropdown>
 {/if}

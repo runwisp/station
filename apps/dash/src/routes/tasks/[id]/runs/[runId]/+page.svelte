@@ -5,6 +5,7 @@
     import { page } from "$app/state";
     import { bulkRuns, controlService, dispatchTask } from "#lib/api/client.js";
     import { liveRefresh } from "#lib/live-refresh.js";
+    import { runBulk } from "#lib/run-query.js";
     import {
         fetchRunDetail,
         fetchRunEvents,
@@ -43,7 +44,8 @@
     let canStart = $derived(allowed("tasks.run.start"));
     let canStop = $derived(allowed("tasks.run.stop"));
     let canChooseInputs = $derived(allowed("tasks.run.inputs"));
-    let canRestore = $derived(allowed("tasks.run.delete"));
+    // Delete and Restore, as on the runs lists.
+    let canDelete = $derived(allowed("tasks.run.delete"));
     let taskId = $derived(page.params.id);
     let runId = $derived(page.params.runId);
     // Optional ?line=N deep-link from the log-search panel: scroll the console
@@ -400,6 +402,14 @@
         await loadRun();
     }
 
+    // The runs list's delete for this one run: the same toast with Undo. The
+    // page stays open on the run, now with its trash notice.
+    async function handleDelete() {
+        if (!user?.activeOrgId || !run) return;
+        // runBulk has toasted a failure; it rethrows only for the lists' selection.
+        await runBulk(user.activeOrgId, "delete", [run.id], loadRun).catch(() => {});
+    }
+
     function handleFind(q: FindQuery) {
         if (!user?.activeOrgId || !run) return Promise.reject(new Error("no run"));
         return findInRunLog(user.activeOrgId, run.runnerId, run.id, q);
@@ -443,7 +453,8 @@
         {rerunBlocked}
         onDownloadLogs={handleDownloadLogs}
         onFindInLog={handleFind}
-        onRestore={canRestore ? handleRestore : undefined}
+        onRestore={canDelete ? handleRestore : undefined}
+        onDelete={canDelete ? handleDelete : undefined}
         timeoutMs={taskInfo?.timeoutMs}
         recentRuns={neighbours?.runs}
         recentComplete={neighbours?.complete}

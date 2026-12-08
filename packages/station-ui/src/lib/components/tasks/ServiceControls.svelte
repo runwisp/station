@@ -38,7 +38,7 @@
          * page's header, where the service's controls aren't the subject.
          */
         compact?: boolean;
-        more?: { label: string; icon?: Component; onClick: () => void }[];
+        more?: { label: string; icon?: Component; onClick: () => void; danger?: boolean }[];
     }
 
     let {
