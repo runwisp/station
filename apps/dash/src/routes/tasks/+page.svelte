@@ -5,8 +5,7 @@
     import { errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { ErrorState } from "@runwisp/ui";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { taskRef } from "@runwisp/station-common";
+    import { startRuns } from "#lib/start-runs.js";
     import { untrack } from "svelte";
     import { CursorPages, TasksListPage, type TaskRow } from "@runwisp/station-ui";
     import { sameTableQuery, writeTableQuery, type TableQuery } from "#lib/table-state.js";
@@ -199,29 +198,7 @@
     // Starts one run per task and stays on the list; reports its own outcome.
     async function handleRunMany(list: TaskRow[]) {
         if (!user?.activeOrgId) return;
-        const orgId = user.activeOrgId;
-        const results = await Promise.allSettled(
-            list.map((t) => dispatchTask(orgId, t.runnerId, t.id)),
-        );
-        let started = 0;
-        let queued = false;
-        const failures: string[] = [];
-        list.forEach((t, i) => {
-            const r = results[i];
-            if (r.status === "fulfilled") {
-                started++;
-                queued ||= t.runnerOnline === false;
-            } else {
-                failures.push(`${taskRef(t.runnerId, t.displayName)} (${errorMessage(r.reason)})`);
-            }
-        });
-        if (started > 0) {
-            toast.success(
-                `Started ${started} run${started === 1 ? "" : "s"}` +
-                    (queued ? ". Runs for offline runners are queued until they reconnect." : ""),
-            );
-        }
-        if (failures.length > 0) toast.warning(`Couldn't start ${failures.join(", ")}.`);
+        await startRuns(user.activeOrgId, list);
         await loadData(true);
     }
 </script>
