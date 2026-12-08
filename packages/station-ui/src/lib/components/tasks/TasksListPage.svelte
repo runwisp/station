@@ -44,6 +44,7 @@
         showRemoved = $bindable(false),
         onCreate,
         canConnectRunner = false,
+        canEdit = false,
         onEdit,
         onDuplicate,
         onDelete,
@@ -74,6 +75,8 @@
         onCreate?: (runnerId?: string) => void;
         /** Shows the empty state's Connect runner button (runners.manage.create + .tokens). */
         canConnectRunner?: boolean;
+        /** Labels the row's open action "Edit configuration" over "View configuration". */
+        canEdit?: boolean;
         onEdit: (task: TaskRow) => void;
         /** Opens New task as a copy of the task. */
         onDuplicate?: (task: TaskRow) => void;
@@ -318,7 +321,7 @@
                       },
                   ]),
             {
-                label: onDelete ? "Edit configuration" : "View configuration",
+                label: canEdit ? "Edit configuration" : "View configuration",
                 icon: SquarePen,
                 onClick: () => onEdit(row),
             },

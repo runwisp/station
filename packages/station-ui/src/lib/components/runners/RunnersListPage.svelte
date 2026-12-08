@@ -40,6 +40,7 @@
         runners = [] as Runner[],
         pages,
         onCreate,
+        canEdit = false,
         onEdit,
         onDelete,
         onToggle,
@@ -60,6 +61,8 @@
          * failure toasts; the page only shows progress.
          */
         onCreate?: () => void;
+        /** Labels the row's open action "Edit configuration" over "View runner". */
+        canEdit?: boolean;
         onEdit: (runner: Runner) => void;
         onDelete?: (ids: string[]) => Promise<void>;
         onToggle?: (runner: Runner) => Promise<void>;
@@ -299,17 +302,21 @@
         triggerLabel="Actions for {row.id}"
         items={[
             {
-                label: onDelete ? "Edit configuration" : "View runner",
+                label: canEdit ? "Edit configuration" : "View runner",
                 icon: SquarePen,
                 onClick: () => onEdit(row),
             },
-            ...(onToggle && onDelete
+            ...(onToggle
                 ? [
                       {
                           label: row.enabled ? "Disable runner" : "Enable runner",
                           icon: row.enabled ? Pause : Play,
                           onClick: () => handleToggle(row),
                       },
+                  ]
+                : []),
+            ...(onDelete
+                ? [
                       { divider: true },
                       {
                           label: "Delete",

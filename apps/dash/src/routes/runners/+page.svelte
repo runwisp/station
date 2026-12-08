@@ -230,6 +230,7 @@
             {pages}
             {loading}
             onCreate={canConnect ? handleNavigateCreate : undefined}
+            {canEdit}
             onEdit={handleNavigateEdit}
             onDelete={canDelete ? handleDelete : undefined}
             onToggle={canEdit ? handleToggle : undefined}

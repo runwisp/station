@@ -19,6 +19,7 @@
     let perms = $derived(user?.permissions ?? []);
     let canCreate = $derived(can(perms, "tasks.manage.create"));
     // Offered when some grant allows it; the station refuses the other tasks.
+    let canEdit = $derived(canSomeTasks(perms, "tasks.manage.edit"));
     let canDelete = $derived(canSomeTasks(perms, "tasks.manage.delete"));
     let canStart = $derived(canSomeTasks(perms, "tasks.run.start"));
     let canConnectRunner = $derived(!missingToConnectRunner(perms));
@@ -233,6 +234,7 @@
             bind:showRemoved
             onCreate={canCreate ? handleNavigateCreate : undefined}
             {canConnectRunner}
+            {canEdit}
             onEdit={handleNavigateEdit}
             onDuplicate={canCreate ? (t: TaskRow) => goto(`/tasks/new?from=${t.id}`) : undefined}
             onDelete={canDelete ? handleDelete : undefined}
