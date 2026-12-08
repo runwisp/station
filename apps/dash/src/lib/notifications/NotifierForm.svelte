@@ -167,7 +167,7 @@
             } else {
                 const created = await createNotifier(orgId, input);
                 toast.success(
-                    "Channel created. Add a routing rule on the Routing tab to send events to it.",
+                    "Channel created. Add a rule on the Rules tab to send events to it.",
                     { action: { label: "Send test", onClick: () => void sendTest(created) } },
                 );
             }

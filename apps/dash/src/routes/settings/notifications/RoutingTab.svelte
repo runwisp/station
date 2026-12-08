@@ -1,17 +1,20 @@
 <script lang="ts">
     import { untrack } from "svelte";
     import { CursorPager, CursorPages, savedPageSize } from "@runwisp/station-ui";
-    import { AlertDialog, Badge, Button, EmptyState, ErrorState, Spinner } from "@runwisp/ui";
+    import { AlertDialog, Button, EmptyState, ErrorState, Spinner, Toggle } from "@runwisp/ui";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { MailCheck, Pencil, Plus, Trash } from "@lucide/svelte";
     import { errorMessage, toastError } from "#lib/api/errors.js";
     import RouteForm from "#lib/notifications/RouteForm.svelte";
     import {
         deleteRoute,
+        isFailureKinds,
         kindPhrase,
         listNotifiers,
         listRoutes,
+        routeInput,
         SEVERITIES,
+        updateRoute,
         type NotifierDTO,
         type RouteDTO,
     } from "#lib/api/notifications.js";
@@ -89,6 +92,18 @@
         routeFormOpen = true;
     }
 
+    // A rule is paused and resumed from its row; the switch shows the change
+    // at once and flips back if the save fails.
+    async function setEnabled(r: RouteDTO, on: boolean) {
+        r.enabled = on;
+        try {
+            await updateRoute(orgId, r.id, { ...routeInput(r), enabled: on });
+        } catch (err) {
+            r.enabled = !on;
+            toastError(err, "Couldn't save the rule.");
+        }
+    }
+
     let deletingRoute = $state<RouteDTO | null>(null);
     let deleteOpen = $state(false);
 
@@ -151,13 +166,14 @@
     });
 </script>
 
-<!-- One sentence per rule: "When a run fails or a run times out on all tasks → Inbox, Slack". -->
+<!-- One sentence per rule: "When anything fails on prod-1 → In-app inbox, Slack". -->
 {#snippet rule(r: RouteDTO)}
     {@const kinds = r.kinds ?? []}
-    {#if !r.enabled}<Badge size="sm" class="mr-1">Disabled</Badge>{/if}
     When
     {#if kinds.length === 0}
         <span class="font-medium text-on-surface">anything</span> happens
+    {:else if isFailureKinds(kinds)}
+        <span class="font-medium text-on-surface">anything fails</span>
     {:else}
         {@const groups = kindGroups(kinds)}
         {#each groups as g, i (g)}{i === 0 ? "" : i === groups.length - 1 ? " or " : ", "}<span
@@ -172,10 +188,11 @@
             ).toLowerCase()}</span
         >
     {/if}
-    {#if r.taskGlob && r.taskGlob !== "*"}
-        on tasks matching <code class="font-medium text-on-surface">{r.taskGlob}</code>
-    {:else if mentionsTasks(r)}
-        on <span class="font-medium text-on-surface">all tasks</span>
+    {#if r.taskGlob && r.taskGlob !== "*" && mentionsTasks(r)}
+        in tasks matching <code class="font-medium text-on-surface">{r.taskGlob}</code>
+    {/if}
+    {#if r.runnerId}
+        on <span class="font-medium text-on-surface">{r.runnerId}</span>
     {/if}
     →
     <span class="font-medium text-on-surface"
@@ -184,7 +201,7 @@
 {/snippet}
 
 <div class="mb-4 flex items-center justify-between">
-    <span class="text-sm text-on-surface-muted">Which events go to which channels.</span>
+    <span class="text-sm text-on-surface-muted">Which events reach which channels.</span>
     {#if canManage}
         <Button variant="primary" size="sm" onclick={addRoute}>
             {#snippet icon()}<Plus size={16} />{/snippet}
@@ -194,25 +211,35 @@
 </div>
 
 {#if loadError}
-    <ErrorState title="Couldn't load routing rules" message={loadError} onRetry={load} />
+    <ErrorState title="Couldn't load rules" message={loadError} onRetry={load} />
 {:else if routesLoading && routes.length === 0}
     <div class="flex justify-center py-12"><Spinner /></div>
 {:else if routes.length === 0}
     <EmptyState
         icon={MailCheck}
-        title="No routing rules"
-        description="Add a rule to match events by kind, severity, and task, then deliver them to channels."
+        title="No rules"
+        description="Add a rule to send failures, or any other events, to a channel."
     />
 {:else}
     <ul class="space-y-3">
         {#each routes as r (r.id)}
             <li class="rounded-[3px] bg-surface-raised px-4 py-3 shadow-card">
-                <div class="flex items-start gap-3">
-                    <p class="min-w-0 flex-1 text-sm text-on-surface-muted">
+                <div class="flex items-center gap-3">
+                    <p
+                        class="min-w-0 flex-1 text-sm text-on-surface-muted"
+                        class:opacity-50={!r.enabled}
+                    >
                         {@render rule(r)}
                     </p>
                     {#if canManage}
                         <div class="flex shrink-0 items-center gap-1">
+                            <Toggle
+                                size="sm"
+                                checked={r.enabled}
+                                label="Enabled"
+                                class="mr-1 [&>div]:sr-only"
+                                onchange={(on) => setEnabled(r, on)}
+                            />
                             <button
                                 type="button"
                                 class="flex h-8 w-8 items-center justify-center rounded-[3px] text-on-surface-faint hover:text-on-surface hover:bevel-neutral"

@@ -282,6 +282,31 @@ export const NOTIFICATION_KINDS: { value: string; label: string; phrase: string 
     },
 ];
 
+// Everything that went wrong: the "Failures" choice, and what a new org's
+// rule sends to its inbox (notifymgmt defaults.go).
+export const FAILURE_KINDS = [
+    "run.failed",
+    "run.timeout",
+    "run.crashed",
+    "run.missed",
+    "run.queue_full",
+    "service.fatal",
+    "service.degraded",
+    "runner.offline",
+    "runner.token_expiring",
+];
+
+/** Whether kinds is exactly the Failures set, in any order. */
+export function isFailureKinds(kinds: string[]): boolean {
+    return kinds.length === FAILURE_KINDS.length && FAILURE_KINDS.every((k) => kinds.includes(k));
+}
+
+/** A channel's name, with its type when the name doesn't already say it. */
+export function channelName(n: NotifierDTO): string {
+    const type = channelLabel(n.type);
+    return n.displayName === type ? type : `${n.displayName} (${type})`;
+}
+
 // System kinds are raised by the backend (never user-routable, so kept out of
 // NOTIFICATION_KINDS) but still surface in the inbox and want a friendly label.
 const SYSTEM_KIND_LABELS: Record<string, string> = {
@@ -377,7 +402,20 @@ export interface RouteInput {
     kinds: string[];
     minSeverity: "" | "info" | "warn" | "error";
     taskGlob: string;
+    runnerId: string;
     notifierIds: string[];
+}
+
+/** A rule's fields as the API takes them back, for saving it with one change. */
+export function routeInput(r: RouteDTO): RouteInput {
+    return {
+        enabled: r.enabled,
+        kinds: r.kinds ?? [],
+        minSeverity: (r.minSeverity ?? "") as RouteInput["minSeverity"],
+        taskGlob: r.taskGlob ?? "",
+        runnerId: r.runnerId ?? "",
+        notifierIds: r.notifierIds ?? [],
+    };
 }
 
 /** One page of the org's routing rules, in id (creation) order. */

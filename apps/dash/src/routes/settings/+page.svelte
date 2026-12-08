@@ -300,12 +300,9 @@
                 <Card padding="lg">
                     <div class="flex items-center justify-between gap-4">
                         <div>
-                            <h2 class="text-sm font-semibold text-on-surface">
-                                Notification delivery
-                            </h2>
+                            <h2 class="text-sm font-semibold text-on-surface">Notifications</h2>
                             <p class="text-sm text-on-surface-muted">
-                                Channels such as Slack and email, and the rules that send events to
-                                them.
+                                What you're told about, and where: the inbox, Slack, email.
                             </p>
                         </div>
                         <LinkButton variant="secondary" href="/settings/notifications"

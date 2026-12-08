@@ -62,13 +62,6 @@ export function makeNavigation(
                     active: pathname.startsWith("/runs") || runFromRuns,
                     requiredPermission: "tasks.read",
                 },
-                {
-                    label: "Notifications",
-                    href: "/notifications",
-                    icon: Bell,
-                    active: pathname.startsWith("/notifications"),
-                    requiredPermission: "notifications.read",
-                },
             ],
         },
         {
@@ -140,7 +133,8 @@ const routeTitles: Record<string, string> = {
     "/profile": "Profile",
     "/logs/search": "Log search",
     "/tasks/new": "New task",
-    "/settings/notifications": "Notification delivery",
+    "/settings/notifications": "Notifications",
+    "/notifications": "Notifications",
     "/runners/connect": "Connect runner",
     "/members/invite": "Invite member",
     "/roles/create": "New role",

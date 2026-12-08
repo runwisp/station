@@ -8,7 +8,7 @@ test.describe("Notifications", () => {
         await test.step("Open the Channels tab", async () => {
             await page.goto("/settings/notifications");
             await expect(
-                page.getByRole("heading", { name: "Notification delivery", level: 1 }),
+                page.getByRole("heading", { name: "Notifications", level: 1 }),
             ).toBeVisible();
             await page.getByRole("tab", { name: "Channels" }).click();
             // A new org starts with an in-app inbox channel.

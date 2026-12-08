@@ -206,12 +206,12 @@
     <EmptyState
         icon={Bell}
         title="No notifications yet"
-        description="Failed runs, offline runners and other events land here, as routing rules send them to the in-app inbox."
+        description="Failed runs and offline runners show up here."
     >
         {#snippet actions()}
             {#if canManage}
-                <LinkButton variant="secondary" href="/settings/notifications?tab=routing"
-                    >Review routing</LinkButton
+                <LinkButton variant="secondary" href="/settings/notifications"
+                    >Review rules</LinkButton
                 >
             {/if}
         {/snippet}

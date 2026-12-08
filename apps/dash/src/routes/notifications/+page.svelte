@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Send } from "@lucide/svelte";
+    import { Settings } from "@lucide/svelte";
     import { PageTitle } from "@runwisp/station-ui";
     import { LinkButton, PageContainer } from "@runwisp/ui";
     import { can } from "#lib/auth/permissions.js";
@@ -9,10 +9,10 @@
 
     let { data }: { data: PageData } = $props();
     let user = $derived(data.user);
-    // Setting up delivery is mostly routing; "Review routing" leads there too.
+    // The empty inbox offers the rules to those who can change them.
     let canManage = $derived(can(user?.permissions ?? [], "notifications.manage.rules"));
     // The only way in for custom roles without org.read, whose sidebar has
-    // no Settings; the delivery page shows them read-only.
+    // no Settings; the settings page shows them read-only.
     let canRead = $derived(can(user?.permissions ?? [], "notifications.read"));
 </script>
 
@@ -22,8 +22,8 @@
             {#snippet actions()}
                 {#if canRead}
                     <LinkButton variant="secondary" size="sm" href="/settings/notifications">
-                        {#snippet icon()}<Send size={16} />{/snippet}
-                        {canManage ? "Set up delivery" : "Delivery settings"}</LinkButton
+                        {#snippet icon()}<Settings size={16} />{/snippet}
+                        Settings</LinkButton
                     >
                 {/if}
             {/snippet}

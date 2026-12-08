@@ -154,7 +154,7 @@
             case "notifier":
                 return "/settings/notifications?tab=channels";
             case "notification_route":
-                return "/settings/notifications?tab=routing";
+                return "/settings/notifications";
             case "org":
                 return "/settings";
         }

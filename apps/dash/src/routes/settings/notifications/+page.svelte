@@ -15,13 +15,14 @@
     let canManageChannels = $derived(can(user?.permissions ?? [], "notifications.manage.channels"));
     let canManageRules = $derived(can(user?.permissions ?? [], "notifications.manage.rules"));
 
+    // Rules first: they say what you'll hear about; channels are set up once.
     const tabs = [
+        { id: "routing", label: "Rules", icon: MailCheck },
         { id: "channels", label: "Channels", icon: Radio },
-        { id: "routing", label: "Routing", icon: MailCheck },
     ];
-    // The tab lives in ?tab= so Routing can be linked to and survives a reload.
+    // The tab lives in ?tab= so Channels can be linked to and survives a reload.
     let activeTab = $derived(
-        page.url.searchParams.get("tab") === "routing" ? "routing" : "channels",
+        page.url.searchParams.get("tab") === "channels" ? "channels" : "routing",
     );
     // The load's data for the tab the page opened on; a tab opened later
     // loads its own.
@@ -29,7 +30,7 @@
     function setTab(id: string) {
         initial = { channels: null, routing: null };
         const url = new URL(page.url.href);
-        if (id === "channels") url.searchParams.delete("tab");
+        if (id === "routing") url.searchParams.delete("tab");
         else url.searchParams.set("tab", id);
         void goto(url, { replace: true, reset: false });
     }
@@ -37,10 +38,7 @@
 
 <RequireOrg {user}>
     <PageContainer>
-        <PageTitle
-            title="Notification delivery"
-            parents={[{ label: "Settings", href: "/settings" }]}
-        />
+        <PageTitle title="Notifications" parents={[{ label: "Settings", href: "/settings" }]} />
 
         <Tabs {tabs} {activeTab} onChange={setTab} class="mb-5" />
 
