@@ -1,20 +1,12 @@
 <script lang="ts">
+    import { ChevronRight } from "@lucide/svelte";
     import { PageTitle } from "@runwisp/station-ui";
     import { refreshAll } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { can } from "#lib/auth/permissions.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import {
-        AlertDialog,
-        Button,
-        Card,
-        Input,
-        Link,
-        LinkButton,
-        PageContainer,
-        Select,
-    } from "@runwisp/ui";
+    import { AlertDialog, Button, Card, Input, Link, PageContainer, Select } from "@runwisp/ui";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
@@ -27,6 +19,25 @@
     let canReadAudit = $derived(can(user?.permissions ?? [], "org.manage.audit"));
     let canReadNotifications = $derived(can(user?.permissions ?? [], "notifications.read"));
     let canManageTokens = $derived(can(user?.permissions ?? [], "org.manage.tokens"));
+    const links = $derived(
+        [
+            canReadNotifications && {
+                href: "/settings/notifications",
+                title: "Notifications",
+                text: "What you're told about, and where: the inbox, Slack, email.",
+            },
+            canManageTokens && {
+                href: "/settings/api-tokens",
+                title: "API tokens",
+                text: "For scripts and CI calling the Station API.",
+            },
+            canReadAudit && {
+                href: "/settings/audit-log",
+                title: "Audit log",
+                text: "Who changed or ran what, and when.",
+            },
+        ].filter((l) => !!l),
+    );
     let isOwner = $derived((user?.permissions ?? []).includes("*"));
     // The org's only owner can't leave; their own membership says so.
     let lastOwner = $derived(data.lastOwner);
@@ -282,48 +293,25 @@
                 </form>
             {/if}
 
-            {#if canReadAudit}
-                <Card padding="lg">
-                    <div class="flex items-center justify-between gap-4">
-                        <div>
-                            <h2 class="text-sm font-semibold text-on-surface">Audit log</h2>
-                            <p class="mt-1 text-sm text-on-surface-muted">
-                                Who changed tasks, runners, members, roles, tokens and settings, and
-                                who ran or stopped what.
-                            </p>
-                        </div>
-                        <LinkButton variant="secondary" href="/settings/audit-log">View</LinkButton>
-                    </div>
-                </Card>
-            {/if}
-
-            {#if canReadNotifications}
-                <Card padding="lg">
-                    <div class="flex items-center justify-between gap-4">
-                        <div>
-                            <h2 class="text-sm font-semibold text-on-surface">Notifications</h2>
-                            <p class="text-sm text-on-surface-muted">
-                                What you're told about, and where: the inbox, Slack, email.
-                            </p>
-                        </div>
-                        <LinkButton variant="secondary" href="/settings/notifications"
-                            >Open</LinkButton
-                        >
-                    </div>
-                </Card>
-            {/if}
-
-            {#if canManageTokens}
-                <Card padding="lg">
-                    <div class="flex items-center justify-between gap-4">
-                        <div>
-                            <h2 class="text-sm font-semibold text-on-surface">API tokens</h2>
-                            <p class="mt-1 text-sm text-on-surface-muted">
-                                For scripts and CI calling the Station API.
-                            </p>
-                        </div>
-                        <LinkButton variant="secondary" href="/settings/api-tokens">Open</LinkButton
-                        >
+            <!-- The org's other settings pages, one row each. -->
+            {#if links.length > 0}
+                <Card padding="none" class="overflow-hidden">
+                    <div class="divide-y divide-outline-faint">
+                        {#each links as l (l.href)}
+                            <a
+                                href={l.href}
+                                class="group flex items-center gap-4 px-6 py-4 hover:bg-surface-sunken/60"
+                            >
+                                <div class="min-w-0 flex-1">
+                                    <h2 class="text-sm font-semibold text-on-surface">{l.title}</h2>
+                                    <p class="mt-0.5 text-sm text-on-surface-muted">{l.text}</p>
+                                </div>
+                                <ChevronRight
+                                    size={16}
+                                    class="shrink-0 text-on-surface-faint group-hover:text-on-surface"
+                                />
+                            </a>
+                        {/each}
                     </div>
                 </Card>
             {/if}
