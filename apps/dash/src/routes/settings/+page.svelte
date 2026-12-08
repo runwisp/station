@@ -26,6 +26,7 @@
     let canManage = $derived(can(user?.permissions ?? [], "org.manage.settings"));
     let canReadAudit = $derived(can(user?.permissions ?? [], "org.manage.audit"));
     let canReadNotifications = $derived(can(user?.permissions ?? [], "notifications.read"));
+    let canManageTokens = $derived(can(user?.permissions ?? [], "org.manage.tokens"));
     let isOwner = $derived((user?.permissions ?? []).includes("*"));
     // The org's only owner can't leave; their own membership says so.
     let lastOwner = $derived(data.lastOwner);
@@ -307,6 +308,21 @@
                         </div>
                         <LinkButton variant="secondary" href="/settings/notifications"
                             >Open</LinkButton
+                        >
+                    </div>
+                </Card>
+            {/if}
+
+            {#if canManageTokens}
+                <Card padding="lg">
+                    <div class="flex items-center justify-between gap-4">
+                        <div>
+                            <h2 class="text-sm font-semibold text-on-surface">API tokens</h2>
+                            <p class="mt-1 text-sm text-on-surface-muted">
+                                For scripts and CI calling the Station API.
+                            </p>
+                        </div>
+                        <LinkButton variant="secondary" href="/settings/api-tokens">Open</LinkButton
                         >
                     </div>
                 </Card>

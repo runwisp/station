@@ -150,7 +150,7 @@
             case "role":
                 return `/roles/${e.targetId}`;
             case "api_token":
-                return "/api-tokens";
+                return "/settings/api-tokens";
             case "notifier":
                 return "/settings/notifications?tab=channels";
             case "notification_route":

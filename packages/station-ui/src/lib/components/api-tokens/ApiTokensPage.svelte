@@ -241,7 +241,7 @@
 {/snippet}
 
 <PageContainer>
-    <PageTitle title="API tokens">
+    <PageTitle title="API tokens" parents={[{ label: "Settings", href: "/settings" }]}>
         {#snippet actions()}
             <Button
                 size="sm"

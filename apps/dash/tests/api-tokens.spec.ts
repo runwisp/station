@@ -20,7 +20,7 @@ test.describe("API tokens", () => {
                 })
                 .then((r) => r.status());
 
-        await page.goto("/api-tokens");
+        await page.goto("/settings/api-tokens");
         await expect(page.getByRole("heading", { name: "API tokens", level: 1 })).toBeVisible();
 
         const token = await test.step("Create a token", async () => {

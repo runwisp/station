@@ -1,7 +1,6 @@
 import {
     Bell,
     HardDrive,
-    KeyRound,
     LayoutDashboard,
     ListTodo,
     Play,
@@ -17,7 +16,8 @@ type NavItem = {
     href: string;
     icon: typeof Bell;
     active?: boolean;
-    requiredPermission?: string;
+    /** Any one of them shows the item. */
+    requiredPermission?: string | string[];
 };
 
 // The sidebar's groups, with the items the user may open and the current one
@@ -82,18 +82,13 @@ export function makeNavigation(
                     requiredPermission: "org.manage.roles",
                 },
                 {
-                    label: "API tokens",
-                    href: "/api-tokens",
-                    icon: KeyRound,
-                    active: pathname.startsWith("/api-tokens"),
-                    requiredPermission: "org.manage.tokens",
-                },
-                {
                     label: "Settings",
                     href: "/settings",
                     icon: Settings,
                     active: pathname.startsWith("/settings"),
-                    requiredPermission: "org.read",
+                    // API tokens live under Settings; a custom role that may
+                    // manage them but not read the org still needs the way in.
+                    requiredPermission: ["org.read", "org.manage.tokens"],
                 },
             ],
         },
@@ -120,7 +115,7 @@ export function makeNavigation(
                 const req = i.requiredPermission;
                 // Tasks and Runs list what scoped task grants cover.
                 if (req === "tasks.read") return canSomeTasks(perms, req);
-                return !req || can(perms, req);
+                return !req || [req].flat().some((p) => can(perms, p));
             }),
         }))
         .filter((g) => g.items.length > 0);
@@ -134,6 +129,7 @@ const routeTitles: Record<string, string> = {
     "/logs/search": "Log search",
     "/tasks/new": "New task",
     "/settings/notifications": "Notifications",
+    "/settings/api-tokens": "API tokens",
     "/notifications": "Notifications",
     "/runners/connect": "Connect runner",
     "/members/invite": "Invite member",
