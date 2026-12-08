@@ -131,52 +131,62 @@
 
 {#snippet notificationCell(n: NotificationDTO)}
     {@const href = notificationHref(n)}
-    <div class="flex items-start gap-3">
-        <span
-            class="mt-1.5 h-2 w-2 shrink-0 rounded-full"
-            class:bg-danger={n.severity === "error"}
-            class:bg-warning={n.severity === "warn"}
-            class:bg-outline-hover={n.severity !== "error" && n.severity !== "warn"}
-            class:opacity-30={!!n.readAt}
-            aria-hidden="true"
-        ></span>
-        <div class="min-w-0 flex-1">
-            <!-- A real link, so the row opens from the keyboard and in a new tab.
-                 The row click still opens it with the mouse; the link stops
-                 that click so it doesn't navigate twice, and marks it read. -->
-            {#if href}
-                <a
-                    {href}
-                    class="block truncate text-sm text-on-surface hover:underline"
-                    class:font-semibold={!n.readAt}
-                    title={n.title}
-                    onclick={(e: MouseEvent) => {
-                        e.stopPropagation();
-                        markOpened(n);
-                    }}>{@render titleText(n)}</a
-                >
-            {:else}
-                <span
-                    class="block truncate text-sm text-on-surface"
-                    class:font-semibold={!n.readAt}
-                    title={n.title}>{@render titleText(n)}</span
-                >
-            {/if}
-            {#if n.body}
-                <!-- The body is the detail and the exit code; the title already
-                     names the event. -->
-                <span class="mt-0.5 block truncate text-xs text-on-surface-muted" title={n.body}
-                    >{n.body}</span
-                >
-            {/if}
-            <span class="mt-1 flex flex-wrap items-center gap-2 text-xs text-on-surface-faint">
-                <span>{formatTime(n.lastOccurredAt)}</span>
-                {#if n.count > 1}
-                    <span class="rounded-[3px] bg-surface-sunken px-1 text-on-surface-muted"
-                        >×{n.count}</span
+    <!-- A minmax(0,1fr) grid has no minimum width, so on a phone the table
+         stays on screen and a long title truncates. -->
+    <div class="grid grid-cols-[minmax(0,1fr)]">
+        <div class="flex items-start gap-3">
+            <span
+                class="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                class:bg-danger={n.severity === "error"}
+                class:bg-warning={n.severity === "warn"}
+                class:bg-outline-hover={n.severity !== "error" && n.severity !== "warn"}
+                class:opacity-30={!!n.readAt}
+                aria-hidden="true"
+            ></span>
+            <div class="min-w-0 flex-1">
+                <!-- Two lines: the event and its time, then the detail. -->
+                <div class="flex items-baseline gap-3">
+                    <!-- A real link, so the row opens from the keyboard and in a new tab.
+                     The row click still opens it with the mouse; the link stops
+                     that click so it doesn't navigate twice, and marks it read. -->
+                    {#if href}
+                        <a
+                            {href}
+                            class="relative min-w-0 flex-1 truncate text-sm text-on-surface hover:underline"
+                            class:font-semibold={!n.readAt}
+                            title={n.title}
+                            onclick={(e: MouseEvent) => {
+                                e.stopPropagation();
+                                markOpened(n);
+                            }}>{@render titleText(n)}</a
+                        >
+                    {:else}
+                        <span
+                            class="relative min-w-0 flex-1 truncate text-sm text-on-surface"
+                            class:font-semibold={!n.readAt}
+                            title={n.title}>{@render titleText(n)}</span
+                        >
+                    {/if}
+                    <span class="shrink-0 text-xs text-on-surface-faint tabular-nums"
+                        >{formatTime(n.lastOccurredAt)}</span
                     >
+                </div>
+                {#if n.body || n.count > 1}
+                    <!-- The body is the detail and the exit code; the title already
+                     names the event. -->
+                    <span
+                        class="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-on-surface-muted"
+                    >
+                        {#if n.body}<span class="truncate" title={n.body}>{n.body}</span>{/if}
+                        {#if n.count > 1}
+                            <span
+                                class="shrink-0 rounded-[3px] bg-surface-sunken px-1"
+                                title="Happened {n.count} times">×{n.count}</span
+                            >
+                        {/if}
+                    </span>
                 {/if}
-            </span>
+            </div>
         </div>
     </div>
 {/snippet}
@@ -230,7 +240,7 @@
         {#snippet rowAction(n)}
             <button
                 type="button"
-                class="shrink-0 text-xs text-on-surface-muted hover:text-on-surface"
+                class="shrink-0 text-xs text-on-surface-muted hover:text-on-surface focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100"
                 onclick={(e) => {
                     e.stopPropagation();
                     void toggleRead(n);

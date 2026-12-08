@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Send } from "@lucide/svelte";
     import { PageTitle } from "@runwisp/station-ui";
     import { LinkButton, PageContainer } from "@runwisp/ui";
     import { can } from "#lib/auth/permissions.js";
@@ -20,8 +21,9 @@
         <PageTitle title="Notifications">
             {#snippet actions()}
                 {#if canRead}
-                    <LinkButton variant="secondary" size="sm" href="/settings/notifications"
-                        >{canManage ? "Set up delivery" : "Delivery settings"}</LinkButton
+                    <LinkButton variant="secondary" size="sm" href="/settings/notifications">
+                        {#snippet icon()}<Send size={16} />{/snippet}
+                        {canManage ? "Set up delivery" : "Delivery settings"}</LinkButton
                     >
                 {/if}
             {/snippet}

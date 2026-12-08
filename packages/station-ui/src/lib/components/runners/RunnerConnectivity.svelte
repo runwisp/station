@@ -9,7 +9,7 @@
 -->
 
 <script lang="ts">
-    import { Server, Wifi, WifiOff, SquareTerminal } from "@lucide/svelte";
+    import { Server, WifiOff, SquareTerminal } from "@lucide/svelte";
     import { Card, Button, TickingNow } from "@runwisp/ui";
     import RunnerTokenList from "./RunnerTokenList.svelte";
     import ConnectDaemonModal from "./ConnectDaemonModal.svelte";
@@ -130,33 +130,15 @@
                 {/if}
             </dl>
 
-            <div class="border-outline-faint bg-surface/50 rounded-[3px] border p-3">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div
-                        class="text-on-surface-muted flex min-w-0 items-center gap-2 text-xs break-words"
-                    >
-                        <Wifi size={14} class="text-success shrink-0" />
-                        The daemon authenticates with an access token.
-                    </div>
-                    {#if onCreateToken && onRevokeToken}
-                        <div class="flex min-w-0 flex-wrap items-center gap-2">
-                            <RunnerTokenList
-                                {tokens}
-                                onCreate={onCreateToken}
-                                onRevoke={onRevokeToken}
-                            />
-                            <Button
-                                variant="secondary"
-                                size="sm"
-                                onclick={() => (connectOpen = true)}
-                            >
-                                {#snippet icon()}<SquareTerminal size={14} />{/snippet}
-                                Connect command
-                            </Button>
-                        </div>
-                    {/if}
+            {#if onCreateToken && onRevokeToken}
+                <div class="flex flex-wrap items-center gap-2">
+                    <RunnerTokenList {tokens} onCreate={onCreateToken} onRevoke={onRevokeToken} />
+                    <Button variant="secondary" size="sm" onclick={() => (connectOpen = true)}>
+                        {#snippet icon()}<SquareTerminal size={14} />{/snippet}
+                        Connect command
+                    </Button>
                 </div>
-            </div>
+            {/if}
         </div>
     </Card>
 {:else if !lastSeenAt}

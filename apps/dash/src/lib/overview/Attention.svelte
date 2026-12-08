@@ -28,7 +28,7 @@
     // Down runners fold into one row: the Runners card below lists them each.
     const offline = $derived(offlineRunners.filter((r) => r.lastSeen));
     const fresh = $derived(offlineRunners.filter((r) => !r.lastSeen));
-    const count = $derived((offlineRunners.length ? 1 : 0) + failures.length);
+    const count = $derived(offlineRunners.length + failures.length);
 
     const runnersTitle = $derived(
         [
@@ -60,7 +60,7 @@
             : f.reason
               ? getEndReasonText(f.reason)
               : "failed";
-        return f.count > 1 ? `${f.count} failures · last ${head}` : head;
+        return f.count > 1 ? `${f.count} failures · ${head}` : head;
     }
 </script>
 
@@ -122,53 +122,49 @@
         </section>
     </div>
 {:else if count > 0}
-    <div class="lift relative rounded-[3px]">
-        <section class="rounded-[3px] bg-surface-raised px-4 pt-6 pb-4 shadow-card md:px-6">
-            <div class="flex items-center justify-between gap-3">
-                <Heading level={2} size="sm">Needs attention</Heading>
-                <Badge variant="danger">{count}</Badge>
-            </div>
-            <ul class="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-                {#if offlineRunners.length === 1}
-                    {@const r = offlineRunners[0]}
-                    <!-- Same words and colours as the runners list: Offline is red, a
+    <!-- No card around it: the tinted keys carry the alarm themselves. -->
+    <section>
+        <h2 class="sr-only">Needs attention</h2>
+        <ul class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {#if offlineRunners.length === 1}
+                {@const r = offlineRunners[0]}
+                <!-- Same words and colours as the runners list: Offline is red, a
                      runner that never connected is a neutral setup step. -->
-                    {@render item(
-                        r.lastSeen ? "crit" : "setup",
-                        `/runners/${r.id}`,
-                        r.lastSeen ? `${r.id} is offline` : `${r.id} is not connected yet`,
-                        r.queued > 0
-                            ? `${r.queued} queued ${r.queued === 1 ? "run" : "runs"} waiting`
-                            : `${plural(r.taskCount, "task")} assigned`,
-                        r.lastSeen ? `last seen ${relShort(r.lastSeen, true)}` : "",
-                    )}
-                {:else if offlineRunners.length > 1}
-                    {@render item(
-                        offline.length ? "crit" : "setup",
-                        "/runners",
-                        runnersTitle,
-                        runnersDetail,
-                        "",
-                    )}
-                {/if}
-                {#each failures as f (f.id)}
-                    {#snippet title()}
-                        <TaskRef runnerId={f.runnerId} name={f.name} />
-                        <span class="shrink-0"
-                            >{f.count > 1 ? "keeps failing" : `${f.number} failed`}</span
-                        >
-                    {/snippet}
-                    {@render item(
-                        "crit",
-                        `/tasks/${f.taskId}/runs/${f.id}`,
-                        title,
-                        failureCause(f),
-                        relShort(f.at),
-                    )}
-                {/each}
-            </ul>
-        </section>
-    </div>
+                {@render item(
+                    r.lastSeen ? "crit" : "setup",
+                    `/runners/${r.id}`,
+                    r.lastSeen ? `${r.id} is offline` : `${r.id} is not connected yet`,
+                    r.queued > 0
+                        ? `${r.queued} queued ${r.queued === 1 ? "run" : "runs"} waiting`
+                        : `${plural(r.taskCount, "task")} assigned`,
+                    r.lastSeen ? `last seen ${relShort(r.lastSeen, true)}` : "",
+                )}
+            {:else if offlineRunners.length > 1}
+                {@render item(
+                    offline.length ? "crit" : "setup",
+                    "/runners",
+                    runnersTitle,
+                    runnersDetail,
+                    "",
+                )}
+            {/if}
+            {#each failures as f (f.id)}
+                {#snippet title()}
+                    <TaskRef runnerId={f.runnerId} name={f.name} />
+                    <span class="shrink-0"
+                        >{f.count > 1 ? "keeps failing" : `${f.number} failed`}</span
+                    >
+                {/snippet}
+                {@render item(
+                    "crit",
+                    `/tasks/${f.taskId}/runs/${f.id}`,
+                    title,
+                    failureCause(f),
+                    relShort(f.at),
+                )}
+            {/each}
+        </ul>
+    </section>
 {/if}
 
 {#snippet item(

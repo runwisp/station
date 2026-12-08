@@ -328,18 +328,22 @@
                     onchange={(e) => refilter({ caseSensitive: e.currentTarget.checked })}
                 />
             </div>
-            <p class="text-on-surface-faint text-xs leading-5">
-                Terms match whole words, all on one line: <code class="text-on-surface-muted"
-                    >timeout</code
-                >
-                won't find <code class="text-on-surface-muted">timeouts</code>.
-                <code class="text-on-surface-muted">*</code> matches anything:
-                <code class="text-on-surface-muted">*Exception</code>,
-                <code class="text-on-surface-muted">a1b2c3d*</code>. Quotes keep spaces:
-                <code class="text-on-surface-muted">"connection refused"</code>. A query needs a
-                word of 3 or more letters or digits.
-                <Link href="/docs/log-search">More about search</Link>
-            </p>
+            <!-- The syntax helps until a search finds something; then the
+                 results need the room. -->
+            {#if results.hitCount === 0 && results.status !== "searching"}
+                <p class="text-on-surface-faint text-xs leading-5">
+                    Terms match whole words, all on one line: <code class="text-on-surface-muted"
+                        >timeout</code
+                    >
+                    won't find <code class="text-on-surface-muted">timeouts</code>.
+                    <code class="text-on-surface-muted">*</code> matches anything:
+                    <code class="text-on-surface-muted">*Exception</code>,
+                    <code class="text-on-surface-muted">a1b2c3d*</code>. Quotes keep spaces:
+                    <code class="text-on-surface-muted">"connection refused"</code>. A query needs a
+                    word of 3 or more letters or digits.
+                    <Link href="/docs/log-search">More about search</Link>
+                </p>
+            {/if}
         </form>
     </Card>
 
