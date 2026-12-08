@@ -1521,7 +1521,7 @@ export interface paths {
         };
         /**
          * List tasks
-         * @description One page of the org's tasks, as the task list shows them; get one task for its script, env and settings.
+         * @description One page of the org's tasks, as the task list shows them; get one task for its script, env and settings. The list pages by task: a name on several runners is one task, and a page holds each of its copies (one item per runner, in runner order) that the filters keep. limit and the total count tasks, not items.
          */
         get: operations["tasks-list"];
         put?: never;

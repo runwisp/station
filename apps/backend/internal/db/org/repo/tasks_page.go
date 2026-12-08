@@ -17,13 +17,17 @@ import (
 // snapshot stay behind, they hold up to hundreds of KB a task.
 const taskPageColumns = `id, runner_id, name, task_display_name(org_id, runner_id, id, name, compose_service), task_group, description, kind, distribution, sync, enabled, deleted_at, desired_state, updated_at, manual_trigger, input_definition, input_values`
 
-// ListTaskPage reads one page of the task list. Like the run list it is
-// hand-built rather than sqlc: the order and the keyset bound differ per
-// sort, and a bound left out of the text (first page) is cheaper to plan than
-// one switched off by an argument. Only fixed fragments are interpolated.
+// ListTaskPage reads one page of the task list: every copy f matches of the
+// first f.Limit tasks after f.After, a task being one list key (a name, or a
+// group and name). Like the run list it is hand-built rather than sqlc: the
+// order and the keyset bound differ per sort, and a bound left out of the text
+// (first page) is cheaper to plan than one switched off by an argument. Only
+// fixed fragments are interpolated.
 //
-// The orders are served by idx_tasks_list_group and idx_tasks_list_name, so a
-// page costs a seek past the cursor plus the rows it filters out.
+// The keys come from idx_tasks_list_group and idx_tasks_list_name, so a page
+// costs a seek past the cursor plus the rows it filters out; the copies are
+// then read by key.
+// ponytail: a page reads every copy of its names, bounded by the org's task cap.
 func (r *Repo) ListTaskPage(ctx context.Context, f domain.TaskListFilter) ([]domain.Task, error) {
 	query, args := taskPageQuery(r.orgID, f)
 	rows, err := r.rawDB().QueryContext(ctx, query, args...)
@@ -45,20 +49,29 @@ func (r *Repo) ListTaskPage(ctx context.Context, f domain.TaskListFilter) ([]dom
 func taskPageQuery(orgID string, f domain.TaskListFilter) (string, []any) {
 	var p params
 	where := taskPageWhere(&p, orgID, f)
+	keys := strings.Join(taskSortKeys(f.Sort), ", ")
+	order := taskPageOrder(f)
+	return "SELECT " + taskPageColumns + " FROM tasks WHERE " + where +
+		" AND (" + keys + ") IN (" + taskKeyQuery(&p, where, f) + ")" +
+		" ORDER BY " + order + ", runner_id", p.args
+}
+
+// taskKeyQuery selects the page's list keys: the first f.Limit after f.After.
+func taskKeyQuery(p *params, where string, f domain.TaskListFilter) string {
 	keys := taskSortKeys(f.Sort)
-	dir, cmp := " ASC", ">"
+	cmp := ">"
 	if f.Desc {
-		dir, cmp = " DESC", "<"
+		cmp = "<"
 	}
 	if a := f.After; a != nil {
 		var vals []any
 		switch f.Sort {
 		case domain.TaskSortName:
-			vals = []any{a.Name, a.ID}
+			vals = []any{a.Name}
 		case domain.TaskSortFailing:
-			vals = []any{!a.Failing, a.Name, a.ID}
+			vals = []any{!a.Failing, a.Name}
 		default:
-			vals = []any{a.Ungrouped, a.Group, a.Name, a.ID}
+			vals = []any{a.Ungrouped, a.Group, a.Name}
 		}
 		ph := make([]string, len(vals))
 		for i, v := range vals {
@@ -66,21 +79,32 @@ func taskPageQuery(orgID string, f domain.TaskListFilter) (string, []any) {
 		}
 		where += " AND (" + strings.Join(keys, ", ") + ") " + cmp + " (" + strings.Join(ph, ", ") + ")"
 	}
+	return "SELECT DISTINCT " + strings.Join(keys, ", ") + " FROM tasks WHERE " + where +
+		" ORDER BY " + taskPageOrder(f) + " LIMIT " + p.add(int64(f.Limit))
+}
+
+func taskPageOrder(f domain.TaskListFilter) string {
+	dir := " ASC"
+	if f.Desc {
+		dir = " DESC"
+	}
+	keys := taskSortKeys(f.Sort)
 	order := make([]string, len(keys))
 	for i, k := range keys {
 		order[i] = k + dir
 	}
-	return "SELECT " + taskPageColumns + " FROM tasks WHERE " + where +
-		" ORDER BY " + strings.Join(order, ", ") + " LIMIT " + p.add(int64(f.Limit)), p.args
+	return strings.Join(order, ", ")
 }
 
-// CountTaskPage counts the tasks f matches, ignoring its cursor, up to limit.
+// CountTaskPage counts the tasks (list keys) f matches, ignoring its cursor,
+// up to limit.
 func (r *Repo) CountTaskPage(ctx context.Context, f domain.TaskListFilter, limit int) (int, error) {
 	var p params
 	where := taskPageWhere(&p, r.orgID, f)
 	var n int
 	err := r.rawDB().QueryRowContext(ctx,
-		"SELECT count(*) FROM (SELECT 1 FROM tasks WHERE "+where+" LIMIT "+p.add(int64(limit))+") AS matched",
+		"SELECT count(*) FROM (SELECT DISTINCT "+strings.Join(taskSortKeys(f.Sort), ", ")+
+			" FROM tasks WHERE "+where+" LIMIT "+p.add(int64(limit))+") AS matched",
 		p.args...).Scan(&n)
 	return n, err
 }
@@ -113,16 +137,17 @@ const taskNotFailing = `COALESCE((SELECT e.status FROM executions e
 	WHERE e.org_id = tasks.org_id AND e.task_id = tasks.id AND e.deleted_at IS NULL
 	ORDER BY e.id DESC LIMIT 1) NOT IN ('err', 'timeout', 'crashed'), true)`
 
-// taskSortKeys is the order of each sort, matching its index column for
-// column (the failing order has none); an unknown sort is the group order.
+// taskSortKeys is the list key of each sort, in order, matching its index
+// column for column (the failing order has none); an unknown sort is the
+// group order. The copies of one task share a key.
 func taskSortKeys(sort string) []string {
 	switch sort {
 	case domain.TaskSortName:
-		return []string{"name", "id"}
+		return []string{"name"}
 	case domain.TaskSortFailing:
-		return []string{taskNotFailing, "name", "id"}
+		return []string{taskNotFailing, "name"}
 	}
-	return []string{"(task_group IS NULL)", "COALESCE(task_group, '')", "name", "id"}
+	return []string{"(task_group IS NULL)", "COALESCE(task_group, '')", "name"}
 }
 
 func taskPageWhere(p *params, orgID string, f domain.TaskListFilter) string {

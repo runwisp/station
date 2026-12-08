@@ -97,7 +97,7 @@ func (s *Service) ListTaskPage(ctx context.Context, orgID string, f domain.TaskL
 		if err != nil {
 			return err
 		}
-		tasks, more := pagecursor.Trim(tasks, limit)
+		tasks, more := domain.TrimTaskPage(tasks, f.Sort, limit)
 		ids := make([]string, len(tasks))
 		for i, t := range tasks {
 			ids[i] = t.ID

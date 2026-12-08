@@ -65,7 +65,9 @@ func registerList(api huma.API, deps Deps) {
 		Method:      http.MethodGet,
 		Path:        "/api/v1/orgs/{orgId}/tasks",
 		Summary:     "List tasks",
-		Description: "One page of the org's tasks, as the task list shows them; get one task for its script, env and settings.",
+		Description: "One page of the org's tasks, as the task list shows them; get one task for its script, env and settings. " +
+			"The list pages by task: a name on several runners is one task, and a page holds each of its copies (one item per runner, in runner order) " +
+			"that the filters keep. limit and the total count tasks, not items.",
 		Tags:        []string{"tasks"},
 		Metadata: map[string]any{
 			middleware.MetaPermissions: []string{"tasks.read"},
@@ -88,11 +90,11 @@ func registerList(api huma.API, deps Deps) {
 			var err error
 			switch in.Sort {
 			case domain.TaskSortName:
-				err = pagecursor.Decode(in.After, sort, &k.Name, &k.ID)
+				err = pagecursor.Decode(in.After, sort, &k.Name)
 			case domain.TaskSortFailing:
-				err = pagecursor.Decode(in.After, sort, &k.Failing, &k.Name, &k.ID)
+				err = pagecursor.Decode(in.After, sort, &k.Failing, &k.Name)
 			default:
-				err = pagecursor.Decode(in.After, sort, &k.Ungrouped, &k.Group, &k.Name, &k.ID)
+				err = pagecursor.Decode(in.After, sort, &k.Ungrouped, &k.Group, &k.Name)
 			}
 			if err != nil {
 				return nil, huma.Error400BadRequest("after is not a cursor of this list and sort.")
@@ -131,14 +133,14 @@ func registerList(api huma.API, deps Deps) {
 			k := last.ListKey()
 			switch in.Sort {
 			case domain.TaskSortName:
-				out.Body.NextCursor = pagecursor.Encode(sort, k.Name, k.ID)
+				out.Body.NextCursor = pagecursor.Encode(sort, k.Name)
 			case domain.TaskSortFailing:
 				// The page's own newest run, read just after the page: a run
 				// ending in between shifts at most this task across the split.
 				lr, ok := page.LastRun[last.ID]
-				out.Body.NextCursor = pagecursor.Encode(sort, ok && lr.Status.Failed(), k.Name, k.ID)
+				out.Body.NextCursor = pagecursor.Encode(sort, ok && lr.Status.Failed(), k.Name)
 			default:
-				out.Body.NextCursor = pagecursor.Encode(sort, k.Ungrouped, k.Group, k.Name, k.ID)
+				out.Body.NextCursor = pagecursor.Encode(sort, k.Ungrouped, k.Group, k.Name)
 			}
 		}
 		return out, nil

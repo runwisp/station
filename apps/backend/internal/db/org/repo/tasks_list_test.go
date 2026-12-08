@@ -40,10 +40,7 @@ func walkTaskPages(t *testing.T, r *Repo, f domain.TaskListFilter, size int) []d
 		if err != nil {
 			t.Fatal(err)
 		}
-		more := len(page) > size
-		if more {
-			page = page[:size]
-		}
+		page, more := domain.TrimTaskPage(page, f.Sort, size)
 		all = append(all, page...)
 		if !more {
 			return all
@@ -56,8 +53,9 @@ func walkTaskPages(t *testing.T, r *Repo, f domain.TaskListFilter, size int) []d
 	}
 }
 
-// Every sort walks every task once, in order, page after page; the list
-// leaves script and env out; filters and the count agree.
+// Every sort walks every copy once, in order (a task's copies by runner),
+// page after page; the list leaves script and env out; filters and the count
+// agree.
 func TestListTaskPageWalksEveryOrder(t *testing.T) {
 	r := openOrgSchemaRepo(t)
 	ctx := context.Background()
@@ -68,9 +66,9 @@ func TestListTaskPageWalksEveryOrder(t *testing.T) {
 		if t.Group == "" {
 			u = "1"
 		}
-		return u + "\x00" + t.Group + "\x00" + t.Name + "\x00" + t.ID
+		return u + "\x00" + t.Group + "\x00" + t.Name
 	}
-	nameKey := func(t domain.Task) string { return t.Name + "\x00" + t.ID }
+	nameKey := func(t domain.Task) string { return t.Name }
 	for _, c := range []struct {
 		sort string
 		desc bool
@@ -86,10 +84,14 @@ func TestListTaskPageWalksEveryOrder(t *testing.T) {
 			t.Fatalf("%s desc=%v walked %d tasks, want 250", c.sort, c.desc, len(got))
 		}
 		ok := slices.IsSortedFunc(got, func(a, b domain.Task) int {
+			n := strings.Compare(c.key(a), c.key(b))
 			if c.desc {
-				a, b = b, a
+				n = -n
 			}
-			return strings.Compare(c.key(a), c.key(b))
+			if n == 0 {
+				return strings.Compare(a.RunnerID, b.RunnerID)
+			}
+			return n
 		})
 		if !ok {
 			t.Errorf("%s desc=%v is out of order", c.sort, c.desc)
@@ -128,8 +130,8 @@ func TestListTaskPageWalksEveryOrder(t *testing.T) {
 	}
 }
 
-// A later page seeks its index past the cursor: no sort, no scan from the
-// org's first task.
+// A later page's keys seek their index past the cursor: no sort, no scan from
+// the org's first task.
 func TestListTaskPageSeeksItsIndex(t *testing.T) {
 	r := openOrgSchemaRepo(t)
 	ctx := context.Background()
@@ -153,9 +155,10 @@ func TestListTaskPageSeeksItsIndex(t *testing.T) {
 		{domain.TaskSortName, "idx_tasks_list_name", true},
 	} {
 		f := domain.TaskListFilter{Sort: c.sort, Desc: c.desc, Limit: 20,
-			After: &domain.TaskListKey{Group: "g1", Name: "task-050", ID: "T0050"}}
-		query, args := taskPageQuery(dbtest.OrgID, f)
-		rows, err := conn.QueryContext(ctx, "EXPLAIN "+query, args...)
+			After: &domain.TaskListKey{Group: "g1", Name: "task-050"}}
+		var p params
+		query := taskKeyQuery(&p, taskPageWhere(&p, dbtest.OrgID, f), f)
+		rows, err := conn.QueryContext(ctx, "EXPLAIN "+query, p.args...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -172,6 +175,43 @@ func TestListTaskPageSeeksItsIndex(t *testing.T) {
 		if !strings.Contains(text, c.index) || strings.Contains(text, "Sort") || !strings.Contains(text, "Index Cond") {
 			t.Errorf("%s desc=%v plan:\n%s", c.sort, c.desc, text)
 		}
+	}
+}
+
+// A page holds every copy of the names it lists: by name, each page of 10
+// tasks is their 20 copies on r1 and r2, and the count counts names.
+func TestListTaskPageKeepsCopiesTogether(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	seedTaskPages(t, r)
+	f := domain.TaskListFilter{Sort: domain.TaskSortName, Limit: 11}
+	pages := 0
+	for {
+		rows, err := r.ListTaskPage(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, more := domain.TrimTaskPage(rows, f.Sort, 10)
+		pages++
+		if more && len(page) != 20 {
+			t.Fatalf("page %d holds %d copies, want 20", pages, len(page))
+		}
+		for i := 0; i < len(page); i += 2 {
+			if page[i].Name != page[i+1].Name || page[i].RunnerID != "r1" || page[i+1].RunnerID != "r2" {
+				t.Fatalf("page %d splits %s from its copy", pages, page[i].Name)
+			}
+		}
+		if !more {
+			break
+		}
+		k := page[len(page)-1].ListKey()
+		f.After = &k
+	}
+	if pages != 13 {
+		t.Fatalf("walked %d pages, want 13 for 125 names", pages)
+	}
+	if n, err := r.CountTaskPage(ctx, domain.TaskListFilter{Sort: domain.TaskSortName}, 1000); err != nil || n != 125 {
+		t.Fatalf("CountTaskPage = %d (err %v), want 125 names", n, err)
 	}
 }
 
@@ -244,8 +284,7 @@ func TestListTaskPageFailingFirst(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		more := len(page) > 3
-		page = page[:min(len(page), 3)]
+		page, more := domain.TrimTaskPage(page, f.Sort, 3)
 		got = append(got, page...)
 		if !more {
 			break

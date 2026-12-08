@@ -164,13 +164,13 @@ func (r *fakeRepo) ListTaskPage(_ context.Context, f domain.TaskListFilter) ([]d
 	key := func(t domain.Task) string {
 		k := t.ListKey()
 		if f.Sort == domain.TaskSortName {
-			return k.Name + "\x00" + k.ID
+			return k.Name
 		}
-		return fmt.Sprintf("%t\x00%s\x00%s\x00%s", k.Ungrouped, k.Group, k.Name, k.ID)
+		return fmt.Sprintf("%t\x00%s\x00%s", k.Ungrouped, k.Group, k.Name)
 	}
 	var after string
 	if f.After != nil {
-		after = key(domain.Task{Group: f.After.Group, Name: f.After.Name, ID: f.After.ID})
+		after = key(domain.Task{Group: f.After.Group, Name: f.After.Name})
 	}
 	out := make([]domain.Task, 0)
 	for _, t := range r.s.tasks {
@@ -180,9 +180,21 @@ func (r *fakeRepo) ListTaskPage(_ context.Context, f domain.TaskListFilter) ([]d
 		}
 		out = append(out, t)
 	}
-	sort.Slice(out, func(i, j int) bool { return key(out[i]) < key(out[j]) })
-	if len(out) > f.Limit {
-		out = out[:f.Limit]
+	// Every copy of the first f.Limit keys, a key's copies by runner.
+	sort.Slice(out, func(i, j int) bool {
+		if key(out[i]) != key(out[j]) {
+			return key(out[i]) < key(out[j])
+		}
+		return out[i].RunnerID < out[j].RunnerID
+	})
+	keys := 0
+	for i, t := range out {
+		if i == 0 || key(t) != key(out[i-1]) {
+			keys++
+		}
+		if keys > f.Limit {
+			return out[:i], nil
+		}
 	}
 	return out, nil
 }
@@ -194,7 +206,13 @@ func (r *fakeRepo) ListUpcoming(context.Context, *domain.TaskScope, int) ([]doma
 func (r *fakeRepo) CountTaskPage(ctx context.Context, f domain.TaskListFilter, limit int) (int, error) {
 	f.After, f.Limit = nil, limit
 	tasks, err := r.ListTaskPage(ctx, f)
-	return len(tasks), err
+	n := 0
+	for i, t := range tasks {
+		if i == 0 || t.ListKey() != tasks[i-1].ListKey() {
+			n++
+		}
+	}
+	return n, err
 }
 
 func (r *fakeRepo) TaskRefsByID(_ context.Context, ids []string) (map[string]string, error) {
