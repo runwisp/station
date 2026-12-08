@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sync"
 
 	"github.com/coder/websocket"
 
@@ -34,8 +33,10 @@ type channel struct {
 	ws *websocket.Conn
 	// mu keeps the send counter and the socket's frame order the same: a
 	// nonce used twice, or frames sent out of counter order, would break the
-	// channel. Every write after the handshake goes through write.
-	mu   sync.Mutex
+	// channel. Every write after the handshake goes through write. A
+	// one-slot channel, not a sync.Mutex, so a waiting writer gives up when
+	// its ctx ends: the bounded goodbye must not queue behind a slow write.
+	mu   chan struct{}
 	send *runnerpsk.Counter
 	// recv is used by one reader at a time: readHello, then readLoop.
 	recv *runnerpsk.Counter
@@ -50,13 +51,17 @@ func newChannel(ws *websocket.Conn, reply msg.RunnerAuthReply) (*channel, error)
 	if err != nil {
 		return nil, err
 	}
-	return &channel{ws: ws, send: send, recv: recv}, nil
+	return &channel{ws: ws, mu: make(chan struct{}, 1), send: send, recv: recv}, nil
 }
 
 // write encrypts frame and sends it.
 func (c *channel) write(ctx context.Context, frame []byte) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	select {
+	case c.mu <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-c.mu }()
 	return c.ws.Write(ctx, websocket.MessageBinary, c.send.Seal(frame))
 }
 

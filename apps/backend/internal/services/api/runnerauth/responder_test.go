@@ -296,3 +296,21 @@ func TestAuthorize_DeletedOrgRefused(t *testing.T) {
 		t.Error("cached decision kept")
 	}
 }
+
+// Naming a token's hash with another org, live or deleted, must not evict
+// the token's cached decision: the hash is no secret.
+func TestAuthorize_WrongOrgKeepsCache(t *testing.T) {
+	m := mint(t, "org-1", "rnr-1", testNow.Add(time.Hour))
+	cache := memstate.NewRunnerAuthCache(nil)
+	_ = cache.Set(context.Background(), m.hash, cachedEntry(m, "org-1", testNow.Add(time.Hour)), time.Hour)
+	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{}}, cache, timex.NewFakeAt(testNow))
+	r.gone.Store("org-gone", struct{}{})
+	for _, org := range []string{"org-2", "org-gone"} {
+		if got := r.authorize(t.Context(), request(t, org, m.token)); got.Authorized {
+			t.Fatalf("%s: authorized %+v", org, got)
+		}
+		if _, ok, _ := cache.Get(context.Background(), m.hash); !ok {
+			t.Fatalf("%s: cached decision evicted", org)
+		}
+	}
+}

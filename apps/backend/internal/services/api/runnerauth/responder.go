@@ -135,7 +135,11 @@ func (r *Responder) authorize(ctx context.Context, req msg.RunnerAuthRequest) ms
 	hash := req.TokenHash
 	now := r.clock.Now().UTC()
 	if _, gone := r.gone.Load(req.OrgID); gone {
-		r.cacheDel(ctx, hash)
+		// Drop only the gone org's own entry: the request names the org, so
+		// an unchecked delete would let anyone evict any token's entry.
+		if e, ok := r.cacheGet(ctx, hash); ok && e.OrgID == req.OrgID {
+			r.cacheDel(ctx, hash)
+		}
 		return msg.RunnerAuthReply{Authorized: false, Reason: ReasonUnknownToken}
 	}
 	var keys runnerpsk.Keys
@@ -185,8 +189,10 @@ func (r *Responder) tokenEntry(ctx context.Context, orgID, hash string, now time
 	// DB blip. Expiry is re-checked here (the entry can outlast a token
 	// that expires mid-window); an expired hit is invalidated and falls
 	// through to the authoritative lookup.
-	if entry, ok := r.cacheGet(ctx, hash); ok {
-		if entry.OrgID == orgID && entry.ExpiresAt.After(now) {
+	// A hit for another org falls through untouched: deleting it would let
+	// anyone who names a token's hash with the wrong org evict its entry.
+	if entry, ok := r.cacheGet(ctx, hash); ok && entry.OrgID == orgID {
+		if entry.ExpiresAt.After(now) {
 			return entry, verify(entry)
 		}
 		r.cacheDel(ctx, hash)

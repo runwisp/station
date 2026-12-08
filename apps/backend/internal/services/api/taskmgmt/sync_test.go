@@ -477,3 +477,23 @@ func TestNormalizeSyncTaskStoredScriptUnbounded(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A TOML service turned into a plain task under the same name becomes a
+// task again, so it can be run.
+func TestSyncRunnerTasksServiceBackToTask(t *testing.T) {
+	svc, repo, _ := newService()
+	seedRunner(t, repo, "org-1", "runner-a")
+	for _, kind := range []domain.TaskKind{domain.KindService, domain.KindTask} {
+		if _, err := svc.SyncRunnerTasks(context.Background(), "org-1", "runner-a", SyncRunnerTasksInput{
+			SyncID: "sync-" + string(kind),
+			Tasks:  []SyncTaskInput{{Name: "web", Kind: kind}},
+		}); err != nil {
+			t.Fatalf("sync %s: %v", kind, err)
+		}
+	}
+	store, _, _ := repo.Open(context.Background(), "org-1")
+	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	if len(tasks) != 1 || tasks[0].Kind != domain.KindTask {
+		t.Fatalf("tasks = %+v, want one plain task", tasks)
+	}
+}

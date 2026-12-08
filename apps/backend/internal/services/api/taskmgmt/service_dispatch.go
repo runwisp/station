@@ -67,6 +67,12 @@ func (s *Service) ControlService(ctx context.Context, orgID, taskID, action stri
 	}); err != nil {
 		return msg.ServiceControlCmd{}, err
 	}
+	// The control goes straight to the daemon, past any apply still queued in
+	// the runner's ordered service stream (a reconnect's reapply, an edit),
+	// whose Running was fixed when published and would undo it. Queue one
+	// more apply so that stream ends on this choice; applies are idempotent.
+	t.DesiredState = desired
+	s.publishServiceApply(ctx, orgID, t)
 	s.recordTask(ctx, orgID, "service."+action, t, nil)
 	return msg.ServiceControlCmd{OrgID: orgID, RunnerID: t.RunnerID, Service: t.ServiceRef(), Action: action}, nil
 }
