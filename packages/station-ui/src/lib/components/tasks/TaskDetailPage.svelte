@@ -357,7 +357,7 @@
         {lastRunText}
         {nextRunText}
         {nextRunClock}
-        healthText={isService ? "" : runHealthLine(health, clock.now)}
+        healthText={isService ? "" : runHealthLine(health, clock.now, task.lastRunAt)}
         dirty={canSave && pageState.hasUnsavedChanges}
         saving={pageState.isSaving}
         onSave={() => void handleSave()}

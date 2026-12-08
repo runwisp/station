@@ -20,4 +20,14 @@ test("run health line", () => {
         runHealthLine({ lastSuccessAt: null, successRate: null, medianSuccessMs: null }, now),
     ).toBe("");
     expect(runHealthLine(null, now)).toBe("");
+    // The last run is the success: the page already says when it ran.
+    const h = {
+        lastSuccessAt: new Date("2026-01-02T09:00:05Z"),
+        successRate: 1,
+        medianSuccessMs: null,
+    };
+    expect(runHealthLine(h, now, new Date("2026-01-02T09:00:00Z"))).toBe("100% over 7 days");
+    expect(runHealthLine(h, now, new Date("2026-01-02T10:00:00Z"))).toBe(
+        "Last success 2 hours ago · 100% over 7 days",
+    );
 });
