@@ -8,7 +8,9 @@
         lineNumbers,
         highlightActiveLine,
         highlightActiveLineGutter,
+        keymap,
     } from "@codemirror/view";
+    import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
     import { EditorState, Compartment } from "@codemirror/state";
     import { oneDark } from "@codemirror/theme-one-dark";
     import { json } from "@codemirror/lang-json";
@@ -65,6 +67,10 @@
             state: EditorState.create({
                 doc: value ?? "",
                 extensions: [
+                    // Without a keymap, Enter and undo fell to the browser's
+                    // contenteditable, which mangles blank lines at the end.
+                    history(),
+                    keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
                     lineNumbers(),
                     highlightActiveLine(),
                     highlightActiveLineGutter(),

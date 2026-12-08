@@ -391,7 +391,11 @@ export function serializeTaskPayload(
         retentionInterval: task.retentionInterval ?? undefined,
         retentionRuns: task.retentionRuns ?? undefined,
         priority: task.priority,
-        script,
+        // The editor keeps blank lines at the end while typing; they go on save.
+        script:
+            typeof script?.script === "string"
+                ? { ...script, script: script.script.trimEnd() }
+                : script,
         inputValues,
         schedules,
     };
