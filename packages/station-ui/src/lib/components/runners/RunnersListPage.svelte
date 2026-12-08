@@ -182,6 +182,11 @@
     // Each row's name link; clicking it lets the app's router take the row click.
     const rowLinks: Record<string, HTMLAnchorElement | undefined> = $state({});
 
+    // The list's own width (beside the sidebar a laptop window is narrow);
+    // 0 until measured, read as wide.
+    let listWidth = $state(0);
+    const wide = $derived(listWidth === 0 || listWidth >= 760);
+
     const onlineFirst = $derived(
         [...runners].sort(
             (a: Runner, b: Runner) => Number(b.status === "active") - Number(a.status === "active"),
@@ -324,7 +329,7 @@
         {/snippet}
     </PageTitle>
 
-    <div class="flex flex-col space-y-4">
+    <div class="flex flex-col space-y-4" bind:clientWidth={listWidth}>
         <CrudToolbar
             selectedCount={selectedRows.length}
             onClearSelection={() => (selectedRows = [])}
@@ -379,9 +384,19 @@
                     width: "120px",
                     render: runnerStatusCell,
                 },
-                { key: "system.host", label: "Host", render: runnerHostCell },
-                { key: "taskCount", label: "Tasks", align: "right" },
-                { key: "system.cpuUsage", label: "CPU / Memory", render: runnerLoadCell },
+                // A narrow list keeps name, state and last seen; the runner's
+                // page has the machine details.
+                ...(wide
+                    ? [
+                          { key: "system.host", label: "Host", render: runnerHostCell },
+                          { key: "taskCount", label: "Tasks", align: "right" as const },
+                          {
+                              key: "system.cpuUsage",
+                              label: "CPU / Memory",
+                              render: runnerLoadCell,
+                          },
+                      ]
+                    : []),
                 {
                     key: "lastSeenAt",
                     label: "Last seen",
