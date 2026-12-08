@@ -463,10 +463,20 @@ export interface InboxPage {
     nextCursor: string;
 }
 
-export async function listInbox(orgId: string, after?: string): Promise<InboxPage> {
+/** One task's or one runner's notifications (a runner's include its tasks'). */
+export interface InboxFilter {
+    taskId?: string;
+    runnerId?: string;
+}
+
+export async function listInbox(
+    orgId: string,
+    after?: string,
+    filter: InboxFilter = {},
+): Promise<InboxPage> {
     const res = unwrap(
         await apiClient.GET("/api/v1/orgs/{orgId}/notifications", {
-            params: { path: { orgId }, query: after ? { after } : {} },
+            params: { path: { orgId }, query: { ...filter, ...(after ? { after } : {}) } },
         }),
     );
     return {
@@ -507,4 +517,28 @@ export async function markAllNotificationsRead(orgId: string): Promise<void> {
             params: { path: { orgId } },
         }),
     );
+}
+
+export type MuteKind = "task" | "runner";
+
+/** Whether a task's or runner's notifications are off. */
+export async function isMuted(orgId: string, kind: MuteKind, id: string): Promise<boolean> {
+    const res = unwrap(
+        await apiClient.GET("/api/v1/orgs/{orgId}/notification-mutes", {
+            params: { path: { orgId } },
+        }),
+    );
+    return (res.mutes ?? []).some((m) => m.kind === kind && m.targetId === id);
+}
+
+/** Turns a task's or runner's notifications off (muted) or back on. */
+export async function setMuted(
+    orgId: string,
+    kind: MuteKind,
+    id: string,
+    muted: boolean,
+): Promise<void> {
+    const params = { params: { path: { orgId, kind, targetId: id } } };
+    const path = "/api/v1/orgs/{orgId}/notification-mutes/{kind}/{targetId}";
+    unwrapVoid(muted ? await apiClient.PUT(path, params) : await apiClient.DELETE(path, params));
 }

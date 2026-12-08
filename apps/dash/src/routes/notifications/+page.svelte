@@ -3,7 +3,7 @@
     import { PageContainer } from "@runwisp/ui";
     import { can } from "#lib/auth/permissions.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
-    import InboxTab from "./InboxTab.svelte";
+    import InboxTab from "#lib/notifications/InboxTab.svelte";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();

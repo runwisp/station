@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
-    import { onMount, untrack } from "svelte";
+    import { onMount, untrack, type Snippet } from "svelte";
     import { alreadyReported, isLongRunningTask } from "@runwisp/station-common";
     import { Tabs, Card, PageContainer, AlertDialog, TickingNow } from "@runwisp/ui";
 
@@ -15,6 +15,7 @@
     import { setTaskOverrides } from "./overrides.js";
 
     import {
+        Bell,
         CalendarClock,
         FileCode,
         SlidersHorizontal,
@@ -81,6 +82,7 @@
         onTriggersChange,
         initialTab,
         onTabChange,
+        notifications,
     } = $props<{
         task: Task;
         runners: TaskRunner[];
@@ -131,6 +133,8 @@
         initialTab?: string;
         /** Called on every tab switch, so the page can keep it in the URL. */
         onTabChange?: (tabId: string) => void;
+        /** The Notifications tab's content; no tab without it. */
+        notifications?: Snippet;
     }>();
 
     const isService = $derived(task.kind === "service");
@@ -230,7 +234,8 @@
         if (isServiceForm && activeEditTab === "scheduling") activeEditTab = "definition";
         if (activeEditTab === "live" && !(isLongRunning && !isService)) activeEditTab = "history";
         // A stale or mistyped ?tab= would leave the page blank.
-        if (!["live", "history", "definition", "scheduling", "runtime"].includes(activeEditTab))
+        const known = ["live", "history", "definition", "scheduling", "runtime", "notifications"];
+        if (!known.includes(activeEditTab) || (activeEditTab === "notifications" && !notifications))
             activeEditTab = "history";
     });
 
@@ -380,6 +385,7 @@
                 icon: SlidersHorizontal,
                 dirty: pageState.getSectionDirty("runtime"),
             },
+            ...(notifications ? [{ id: "notifications", label: "Notifications", icon: Bell }] : []),
         ]}
         bind:activeTab={activeEditTab}
         onChange={onTabChange}
@@ -426,6 +432,8 @@
                                   : "Press Run now above to start one."}
                         />
                     </Card>
+                {:else if tabId === "notifications"}
+                    {@render notifications?.()}
                 {:else if !pageState.loaded}
                     <!-- The form fills in from an effect after the first render;
                          the editors below bind to its fields, so wait for it

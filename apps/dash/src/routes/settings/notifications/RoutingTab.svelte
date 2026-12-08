@@ -6,14 +6,12 @@
     import { MailCheck, Pencil, Plus, Trash } from "@lucide/svelte";
     import { errorMessage, toastError } from "#lib/api/errors.js";
     import RouteForm from "#lib/notifications/RouteForm.svelte";
+    import RuleSentence from "#lib/notifications/RuleSentence.svelte";
     import {
         deleteRoute,
-        isFailureKinds,
-        kindPhrase,
         listNotifiers,
         listRoutes,
         routeInput,
-        SEVERITIES,
         updateRoute,
         type NotifierDTO,
         type RouteDTO,
@@ -123,30 +121,6 @@
         }
     }
 
-    function notifierName(id: string): string {
-        return notifiers.find((n) => n.id === id)?.displayName ?? "(deleted channel)";
-    }
-
-    // "a run fails", "a run times out" → "a run fails or times out": one
-    // phrase per subject (its first two words), in the rule's order.
-    function kindGroups(kinds: string[]): string[] {
-        const bySubject: Record<string, string[]> = {};
-        for (const k of kinds) {
-            const words = kindPhrase(k).split(" ");
-            (bySubject[words.slice(0, 2).join(" ")] ??= []).push(words.slice(2).join(" "));
-        }
-        return Object.entries(bySubject).map(([subject, verbs]) => `${subject} ${orList(verbs)}`);
-    }
-    const orList = (xs: string[]) =>
-        xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`;
-
-    // Runner events have no task, so a rule only about runners leaves the
-    // task scope out of its sentence.
-    function mentionsTasks(r: RouteDTO): boolean {
-        const kinds = r.kinds ?? [];
-        return kinds.length === 0 || kinds.some((k) => !k.startsWith("runner."));
-    }
-
     // Another org or page size starts over from the first page.
     $effect(() => {
         void [orgId, pageSize];
@@ -165,47 +139,6 @@
         });
     });
 </script>
-
-<!-- One sentence per rule: "When anything fails on prod-1 → In-app inbox, Slack". -->
-{#snippet rule(r: RouteDTO)}
-    {@const kinds = r.kinds ?? []}
-    When
-    {#if kinds.length === 0}
-        <span class="font-medium text-on-surface">anything</span> happens
-    {:else if isFailureKinds(kinds)}
-        <span class="font-medium text-on-surface">anything fails</span>
-    {:else}
-        {@const groups = kindGroups(kinds)}
-        {#each groups as g, i (g)}{i === 0 ? "" : i === groups.length - 1 ? " or " : ", "}<span
-                class="font-medium text-on-surface">{g}</span
-            >{/each}
-    {/if}
-    {#if r.minSeverity}
-        with severity
-        <span class="font-medium text-on-surface"
-            >{(
-                SEVERITIES.find((s) => s.value === r.minSeverity)?.label ?? r.minSeverity
-            ).toLowerCase()}</span
-        >
-    {/if}
-    {@const globs = (r.taskGlob ?? "")
-        .split(",")
-        .map((g) => g.trim())
-        .filter((g) => g && g !== "*")}
-    {#if globs.length > 0 && mentionsTasks(r)}
-        in tasks matching
-        {#each globs as g, i (g)}{i === 0 ? "" : i === globs.length - 1 ? " or " : ", "}<code
-                class="font-medium text-on-surface">{g}</code
-            >{/each}
-    {/if}
-    {#if r.runnerIds?.length}
-        on <span class="font-medium text-on-surface">{orList(r.runnerIds)}</span>
-    {/if}
-    →
-    <span class="font-medium text-on-surface"
-        >{(r.notifierIds ?? []).map(notifierName).join(", ") || "no channels"}</span
-    >
-{/snippet}
 
 <div class="mb-4 flex items-center justify-between">
     <span class="text-sm text-on-surface-muted">Which events reach which channels.</span>
@@ -236,7 +169,7 @@
                         class="min-w-0 flex-1 text-sm text-on-surface-muted"
                         class:opacity-50={!r.enabled}
                     >
-                        {@render rule(r)}
+                        <RuleSentence route={r} {notifiers} />
                     </p>
                     {#if canManage}
                         <div class="flex shrink-0 items-center gap-1">

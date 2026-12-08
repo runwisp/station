@@ -93,6 +93,14 @@ Failures with that runner picked. The switch on a rule's row pauses it.
 A notification that matches several rules reaches each channel once.
 Disabled rules and channels are skipped.
 
+## Per task and per runner
+
+Every task and runner page has a **Notifications** tab. It lists the rules
+that send its events, with a button to add one just for it, and the inbox
+entries about it. Its switch turns notifications for that task or runner
+off: while it's off, nothing about it is sent anywhere or added to the inbox.
+Switching a runner off silences its tasks too.
+
 ## Repeats
 
 A task that fails every minute doesn't send 60 messages an hour. Within 5

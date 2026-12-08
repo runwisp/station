@@ -41,6 +41,7 @@
     import { runBulk, runListParams, sameRunQuery, writeRunQuery } from "#lib/run-query.js";
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
+    import EntityNotifications from "#lib/notifications/EntityNotifications.svelte";
 
     let { data }: { data: PageData } = $props();
     let user = $derived(data.user);
@@ -52,6 +53,8 @@
     let canStart = $derived(allowed("tasks.run.start"));
     let bulkOps = $derived(allowedBulkOps(allowed));
     let canReadRunners = $derived(can(user?.permissions ?? [], "runners.read"));
+    let canReadNotifications = $derived(can(user?.permissions ?? [], "notifications.read"));
+    let canManageRules = $derived(can(user?.permissions ?? [], "notifications.manage.rules"));
     let taskId = $derived(page.params.id);
 
     let task = $state<Task | null>(null);
@@ -432,7 +435,18 @@
         {triggerTargets}
         onSearchTriggerTargets={searchTriggerTargets}
         onTriggersChange={canEdit ? handleTriggersChange : undefined}
+        notifications={canReadNotifications ? notificationsTab : undefined}
     />
+    {#snippet notificationsTab()}
+        <EntityNotifications
+            orgId={user!.activeOrgId!}
+            kind="task"
+            id={task!.id}
+            noun={task!.kind === "service" ? "service" : "task"}
+            task={{ runnerId: task!.runnerId, name: task!.name }}
+            canManage={canManageRules}
+        />
+    {/snippet}
 {:else if loadError}
     <div class="p-8">
         <ErrorState title="Couldn't open this task" message={loadError} onRetry={() => loadTask()}>

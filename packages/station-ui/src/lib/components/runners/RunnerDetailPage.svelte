@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
-    import { onMount, untrack } from "svelte";
+    import { onMount, untrack, type Snippet } from "svelte";
     import { Tabs, PageContainer, Card, AlertDialog } from "@runwisp/ui";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
     import type { HeaderMetaItem } from "../EntityDetailHeader.svelte";
@@ -9,7 +9,7 @@
     import RunHistory from "../tasks/RunHistory.svelte";
     import type { TaskRun, RunQuery } from "../tasks/types.js";
 
-    import { Zap, Server, Pause, Play, RotateCw, RotateCcwClock } from "@lucide/svelte";
+    import { Bell, Zap, Server, Pause, Play, RotateCw, RotateCcwClock } from "@lucide/svelte";
     import StatusDotIcon from "./StatusDotIcon.svelte";
     import type {
         Runner,
@@ -48,6 +48,7 @@
         onToggle,
         initialTab,
         onTabChange,
+        notifications,
         onDelete,
         onRestartAgent,
         onCreateToken,
@@ -79,6 +80,8 @@
         /** Tab to open first ("overview", "runs"), e.g. from ?tab=. */
         initialTab?: string;
         onTabChange?: (tabId: string) => void;
+        /** The Notifications tab's content; no tab without it. */
+        notifications?: Snippet;
         /** Reports its own failure toast. */
         onDelete?: (id: string) => Promise<void>;
         onRestartAgent?: () => Promise<void> | void;
@@ -101,7 +104,11 @@
     });
 
     // Settings is one field, so it sits on Overview instead of a tab of its own.
-    const TAB_IDS = ["overview", "runs"];
+    const TAB_IDS = [
+        "overview",
+        "runs",
+        ...(untrack(() => notifications) ? ["notifications"] : []),
+    ];
     // Seeded once; later tab changes come from the user, not the URL.
     const firstTab = untrack(() => initialTab);
     let activeEditTab = $state(firstTab && TAB_IDS.includes(firstTab) ? firstTab : "overview");
@@ -229,6 +236,7 @@
         tabs={[
             { id: "overview", label: "Overview", icon: Zap },
             { id: "runs", label: "Runs", icon: RotateCcwClock },
+            ...(notifications ? [{ id: "notifications", label: "Notifications", icon: Bell }] : []),
         ]}
         bind:activeTab={activeEditTab}
         onChange={onTabChange}
@@ -264,6 +272,8 @@
                             />
                         {/snippet}
                     </RunnerOverview>
+                {:else if tabId === "notifications"}
+                    {@render notifications?.()}
                 {:else if tabId === "runs"}
                     <Card padding="none">
                         <RunHistory

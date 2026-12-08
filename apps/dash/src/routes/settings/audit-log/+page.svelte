@@ -203,6 +203,8 @@
         "notification_route.create": "Added a routing rule",
         "notification_route.update": "Changed a routing rule",
         "notification_route.delete": "Deleted a routing rule",
+        "notification.mute": "Turned notifications off",
+        "notification.unmute": "Turned notifications back on",
         "org.update": "Changed the organization",
         "settings.update": "Changed settings",
     };

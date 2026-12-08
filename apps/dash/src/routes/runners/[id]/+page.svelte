@@ -1,6 +1,7 @@
 <script lang="ts">
     import { pageTitle } from "#lib/page-title.svelte.js";
-    import { canRunner, canSomeTasks } from "#lib/auth/permissions.js";
+    import { can, canRunner, canSomeTasks } from "#lib/auth/permissions.js";
+    import EntityNotifications from "#lib/notifications/EntityNotifications.svelte";
     import { page } from "$app/state";
     import { apiClient } from "#lib/api/client.js";
     import { ApiError, errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
@@ -385,7 +386,19 @@
         onDelete={canDelete ? handleDelete : undefined}
         onRunTask={canRun ? handleRunTask : undefined}
         onOpenTask={handleOpenTask}
+        notifications={can(user?.permissions ?? [], "notifications.read")
+            ? notificationsTab
+            : undefined}
     />
+    {#snippet notificationsTab()}
+        <EntityNotifications
+            orgId={user!.activeOrgId!}
+            kind="runner"
+            id={runner!.id}
+            noun="runner"
+            canManage={can(user?.permissions ?? [], "notifications.manage.rules")}
+        />
+    {/snippet}
 {:else if loadError}
     <div class="p-8">
         <ErrorState

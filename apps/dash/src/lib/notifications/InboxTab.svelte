@@ -13,6 +13,7 @@
     import {
         listInbox,
         markAllNotificationsRead,
+        type InboxFilter,
         markNotificationRead,
         markNotificationUnread,
         type InboxPage,
@@ -26,9 +27,12 @@
         canManage: boolean;
         /** The first page, when the page's load brought it. */
         initial?: InboxPage | null;
+        /** One task's or runner's notifications only, as its page lists them;
+         * the unread count and Mark all read are then left out. */
+        filter?: InboxFilter;
     }
 
-    let { orgId, canManage, initial }: Props = $props();
+    let { orgId, canManage, initial, filter }: Props = $props();
 
     let notifications = $state<NotificationDTO[]>([]);
     let nextCursor = $state("");
@@ -41,7 +45,7 @@
         inboxLoading = true;
         loadError = null;
         try {
-            const page = await listInbox(orgId);
+            const page = await listInbox(orgId, undefined, filter);
             notifications = page.notifications;
             nextCursor = page.nextCursor;
             inbox.unreadCount = page.unreadCount;
@@ -56,7 +60,7 @@
         if (!nextCursor) return;
         loadingMore = true;
         try {
-            const page = await listInbox(orgId, nextCursor);
+            const page = await listInbox(orgId, nextCursor, filter);
             notifications = [...notifications, ...page.notifications];
             nextCursor = page.nextCursor;
         } catch (err) {
@@ -206,10 +210,12 @@
     <EmptyState
         icon={Bell}
         title="No notifications yet"
-        description="Failed runs and offline runners show up here."
+        description={filter
+            ? "Events the rules send to the inbox show up here."
+            : "Failed runs and offline runners show up here."}
     >
         {#snippet actions()}
-            {#if canManage}
+            {#if canManage && !filter}
                 <LinkButton variant="secondary" href="/settings/notifications"
                     >Review rules</LinkButton
                 >
@@ -226,24 +232,24 @@
     </div>
 {/snippet}
 
-<div class="mb-4 flex items-center justify-between gap-2">
-    <span class="text-sm whitespace-nowrap text-on-surface-muted">
-        {inbox.unreadCount > 0 ? `${inbox.unreadCount} unread` : "All caught up"}
-    </span>
-    <div class="flex items-center gap-2">
-        {#if inbox.unreadCount > 0}
-            <Button variant="secondary" size="sm" class="whitespace-nowrap" onclick={markAll}
-                >Mark all read</Button
-            >
-        {/if}
-        <!-- Also the way in for custom roles without org.read, whose sidebar
+{#if !filter}<div class="mb-4 flex items-center justify-between gap-2">
+        <span class="text-sm whitespace-nowrap text-on-surface-muted">
+            {inbox.unreadCount > 0 ? `${inbox.unreadCount} unread` : "All caught up"}
+        </span>
+        <div class="flex items-center gap-2">
+            {#if inbox.unreadCount > 0}
+                <Button variant="secondary" size="sm" class="whitespace-nowrap" onclick={markAll}
+                    >Mark all read</Button
+                >
+            {/if}
+            <!-- Also the way in for custom roles without org.read, whose sidebar
              has no Settings; the settings page shows them read-only. -->
-        <LinkButton variant="secondary" size="sm" href="/settings/notifications">
-            {#snippet icon()}<Settings size={14} />{/snippet}
-            <span class="max-sm:sr-only">Notification settings</span></LinkButton
-        >
-    </div>
-</div>
+            <LinkButton variant="secondary" size="sm" href="/settings/notifications">
+                {#snippet icon()}<Settings size={14} />{/snippet}
+                <span class="max-sm:sr-only">Notification settings</span></LinkButton
+            >
+        </div>
+    </div>{/if}
 
 {#if loadError}
     <ErrorState title="Couldn't load notifications" message={loadError} onRetry={loadInbox} />

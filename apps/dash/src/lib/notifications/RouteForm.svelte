@@ -32,10 +32,12 @@
         orgId: string;
         route?: RouteDTO | null;
         notifiers: NotifierDTO[];
+        /** A new rule's runners and tasks, as a task's or runner's page fills them. */
+        preset?: { runnerIds?: string[]; taskGlob?: string };
         onSaved: () => void;
     }
 
-    let { open = $bindable(), orgId, route = null, notifiers, onSaved }: Props = $props();
+    let { open = $bindable(), orgId, route = null, notifiers, preset, onSaved }: Props = $props();
 
     let isEdit = $derived(!!route);
 
@@ -90,8 +92,8 @@
                 about = "failures";
                 kinds = [];
                 minSeverity = "";
-                runnerIds = [];
-                taskGlob = "";
+                runnerIds = [...(preset?.runnerIds ?? [])];
+                taskGlob = preset?.taskGlob ?? "";
                 // With a single channel there is nothing to choose.
                 notifierIds = notifiers.length === 1 ? [notifiers[0].id] : [];
             }
