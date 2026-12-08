@@ -19,6 +19,7 @@
         CodeBlock,
         CopyFeedback,
         DataGrid,
+        EmptyState,
         Input,
         Link,
         Modal,
@@ -255,22 +256,34 @@
         {/snippet}
     </PageTitle>
 
-    <DataGrid
-        footer={pagerVisible(pages, tokens.length) ? pager : undefined}
-        emptyMessage="No API tokens yet."
-        columns={[
-            { key: "name", label: "Token", render: nameCell },
-            { key: "permissions", label: "Permissions", render: permsCell },
-            { key: "lastUsedAt", label: "Last used", width: "180px", render: lastUsedCell },
-            { key: "expiresAt", label: "Expires", width: "130px", render: expiresCell },
-        ]}
-        data={tokens}
-        rowKey="id"
-    >
-        {#snippet rowAction(t)}
-            {#if canManage}{@render revokeAction(t)}{/if}
-        {/snippet}
-    </DataGrid>
+    <!-- No tokens: say what one is for instead of an empty table. -->
+    {#if tokens.length === 0 && pages.index === 0}
+        <EmptyState
+            icon={Key}
+            title="No API tokens yet"
+            description="A token lets a script or CI job call the Station API: start a run, read its result."
+        >
+            {#snippet actions()}
+                <Link href="/api-docs/" variant="muted">API reference</Link>
+            {/snippet}
+        </EmptyState>
+    {:else}
+        <DataGrid
+            footer={pagerVisible(pages, tokens.length) ? pager : undefined}
+            columns={[
+                { key: "name", label: "Token", render: nameCell },
+                { key: "permissions", label: "Permissions", render: permsCell },
+                { key: "lastUsedAt", label: "Last used", width: "180px", render: lastUsedCell },
+                { key: "expiresAt", label: "Expires", width: "130px", render: expiresCell },
+            ]}
+            data={tokens}
+            rowKey="id"
+        >
+            {#snippet rowAction(t)}
+                {#if canManage}{@render revokeAction(t)}{/if}
+            {/snippet}
+        </DataGrid>
+    {/if}
 </PageContainer>
 
 <Modal
