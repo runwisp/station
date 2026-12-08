@@ -459,10 +459,12 @@
         </div>
 
         <!-- Details scrolls in its own pane: a page scrollbar would shift the
-         header (and its tabs) sideways on switching views. -->
+         header (and its tabs) sideways on switching views. Page grey, so its
+         cards stand off it; `isolate` keeps their `lift` drops above this
+         pane's background instead of under it (theme.css `lift`). -->
         {#if activeView === "details"}
             <div
-                class="bg-surface-raised min-h-0 flex-1 overflow-y-auto"
+                class="bg-surface isolate min-h-0 flex-1 overflow-y-auto"
                 style:padding-top="{chromeHeight}px"
             >
                 <RunDetails
