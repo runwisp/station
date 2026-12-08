@@ -124,6 +124,9 @@
             (runnerTotal === 0 || taskTotal === 0),
     );
 
+    // Something in Needs attention (when the checklist isn't showing instead).
+    const triage = $derived(!needsSetup && offlineRunners.length + failures.length > 0);
+
     // Terse relative time ("just now", "4m ago") that ticks with `now`; `exact`
     // counts seconds instead, since an offline runner was never seen "just now".
     function relShort(date: Date, exact = false): string {
@@ -249,17 +252,22 @@
             <RunStats {summary} {serviceTotal} offlineCount={offlineRunners.length} {relShort} />
         {/if}
 
-        <Attention {offlineRunners} {failures} {relShort} {needsSetup} {setupSteps} />
-
         <!-- Every card sits in a cell that casts its lift (theme.css `lift`), so
-             no card's shadow falls on its neighbour. -->
-        <div class="grid gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+             no card's shadow falls on its neighbour. Dense flow: the triage keys
+             take the right column's top cell, Recent runs spans down beside them
+             and the right column fills in below; on a phone they stay first. -->
+        <div class="grid gap-5 lg:grid-flow-row-dense lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+            {#if needsSetup || triage}
+                <div class={needsSetup ? "lg:col-span-2" : "lg:col-start-2"}>
+                    <Attention {offlineRunners} {failures} {relShort} {needsSetup} {setupSteps} />
+                </div>
+            {/if}
             <!-- While the Get started checklist shows, its steps are the call to
                  action; empty cards repeating "connect a runner" are noise. -->
             <!-- A failed first load already has its alert; "No runs yet" under
                  it would be false. -->
             {#if canReadTasks && !(needsSetup && runs.length === 0) && !(loadError && loadedAt === null)}
-                <div class="lg:flex lg:flex-col">
+                <div class={["lg:flex lg:flex-col", triage && "lg:row-span-2"]}>
                     <RecentRuns
                         runs={recent}
                         {loading}

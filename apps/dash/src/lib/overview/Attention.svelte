@@ -67,8 +67,10 @@
 <!-- What needs the operator, in priority order: the first-run checklist for a
      new org, otherwise offline runners (work blocked) then recent failures.
      Renders nothing when there is nothing to act on. Entries are bevel keys,
-     as on the daemon overview: an alarm carries the danger tint, a setup step
-     stays neutral; state lives in the entry, never a coloured edge. -->
+     as on the daemon overview: an alarm carries the danger tint, a runner that
+     never connected the warning tint; state lives in the entry, never a
+     coloured edge. The page puts the checklist full width and the triage keys
+     at the top of its right column. -->
 {#if needsSetup}
     <div class="lift relative rounded-[3px]">
         <section class="rounded-[3px] bg-surface-raised px-4 pt-6 pb-4 shadow-card md:px-6">
@@ -125,13 +127,14 @@
     <!-- No card around it: the tinted keys carry the alarm themselves. -->
     <section>
         <h2 class="sr-only">Needs attention</h2>
-        <ul class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+        <!-- One column: beside Recent runs on a wide screen, full width below. -->
+        <ul class="grid gap-2">
             {#if offlineRunners.length === 1}
                 {@const r = offlineRunners[0]}
-                <!-- Same words and colours as the runners list: Offline is red, a
-                     runner that never connected is a neutral setup step. -->
+                <!-- Same words as the runners list: Offline is red, a runner that
+                     never connected is a yellow setup step. -->
                 {@render item(
-                    r.lastSeen ? "crit" : "setup",
+                    r.lastSeen ? "crit" : "warn",
                     `/runners/${r.id}`,
                     r.lastSeen ? `${r.id} is offline` : `${r.id} is not connected yet`,
                     r.queued > 0
@@ -141,7 +144,7 @@
                 )}
             {:else if offlineRunners.length > 1}
                 {@render item(
-                    offline.length ? "crit" : "setup",
+                    offline.length ? "crit" : "warn",
                     "/runners",
                     runnersTitle,
                     runnersDetail,
@@ -168,7 +171,7 @@
 {/if}
 
 {#snippet item(
-    tone: "crit" | "setup",
+    tone: "crit" | "warn",
     href: string,
     title: string | Snippet,
     detail: string,
@@ -179,7 +182,7 @@
             {href}
             class="group flex h-full items-start gap-3 rounded-[3px] p-3 {tone === 'crit'
                 ? 'bevel-danger-soft-text hover:bevel-danger-surface'
-                : 'bevel-neutral hover:bevel-primary'}"
+                : 'bevel-warning-soft-text hover:bevel-warning-surface'}"
         >
             <div class="min-w-0 flex-1">
                 <p class="flex min-w-0 gap-1.5 text-sm font-medium text-on-surface">
@@ -192,7 +195,7 @@
                 <p
                     class="mt-0.5 truncate font-mono text-xs {tone === 'crit'
                         ? 'text-danger-soft-text'
-                        : 'text-on-surface-muted'}"
+                        : 'text-warning-soft-text'}"
                     title={detail}
                 >
                     {detail}{#if when}<span class="text-on-surface-faint"> · {when}</span>{/if}
