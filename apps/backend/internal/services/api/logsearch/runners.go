@@ -305,6 +305,7 @@ func (rs *runnerSearch) admit(ctx context.Context, ev msg.LogGrepEvent) {
 		}
 		hits = append(hits, Hit{
 			RunID: h.ExecutionID, TaskID: run.TaskID, TaskName: run.TaskName, RunnerID: run.RunnerID,
+			TaskCounter: run.TaskCounter, StartedAt: run.StartedAt,
 			Line: h.Line, Before: h.Before, After: h.After,
 		})
 	}

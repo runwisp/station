@@ -356,6 +356,9 @@ type RunTask struct {
 	TaskID   string
 	TaskName string
 	RunnerID string
+	// TaskCounter is the run's number within its task; 0 when it has none.
+	TaskCounter int64
+	StartedAt   *time.Time
 }
 
 // ExecutionSummaryWindow is how far back the summary's outcome counts reach.

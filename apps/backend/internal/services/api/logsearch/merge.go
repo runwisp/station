@@ -3,6 +3,7 @@ package logsearch
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/runwisp/station-backend/internal/msg"
 )
@@ -36,13 +37,16 @@ const DefaultMaxHits = 500
 
 // Hit is one matching line of a run the caller may read, with its context.
 type Hit struct {
-	RunID    string        `json:"runId"`
-	TaskID   string        `json:"taskId"`
-	TaskName string        `json:"taskName"`
-	RunnerID string        `json:"runnerId"`
-	Line     msg.LogLine   `json:"line"`
-	Before   []msg.LogLine `json:"before"`
-	After    []msg.LogLine `json:"after"`
+	RunID    string `json:"runId"`
+	TaskID   string `json:"taskId"`
+	TaskName string `json:"taskName"`
+	RunnerID string `json:"runnerId"`
+	// TaskCounter is the run's number within its task, 0 when it has none.
+	TaskCounter int64         `json:"taskCounter,omitempty"`
+	StartedAt   *time.Time    `json:"startedAt,omitempty"`
+	Line        msg.LogLine   `json:"line"`
+	Before      []msg.LogLine `json:"before"`
+	After       []msg.LogLine `json:"after"`
 }
 
 // SourceEvent is where one source stands. RunnerID and Name are set for a

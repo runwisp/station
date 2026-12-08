@@ -2,7 +2,9 @@ package orgrepo
 
 import (
 	"context"
+	"reflect"
 	"testing"
+	"time"
 
 	"github.com/runwisp/station-backend/internal/db/dbtest"
 	"github.com/runwisp/station-backend/internal/domain"
@@ -90,11 +92,12 @@ func TestRunTasksAndRunnerIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	at := func(ms int64) *time.Time { return nullableEpochMS(&ms) }
 	want := map[string]domain.RunTask{
-		"e1": {TaskID: "t1", TaskName: "t1", RunnerID: "r1"},
-		"e2": {TaskID: "t2", TaskName: "t2", RunnerID: "r2"},
+		"e1": {TaskID: "t1", TaskName: "t1", RunnerID: "r1", TaskCounter: 1, StartedAt: at(1000)},
+		"e2": {TaskID: "t2", TaskName: "t2", RunnerID: "r2", TaskCounter: 1, StartedAt: at(2000)},
 	}
-	if len(got) != len(want) || got["e1"] != want["e1"] || got["e2"] != want["e2"] {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("RunTasks = %+v, want %+v", got, want)
 	}
 	ids, err := r.RunnerIDs(ctx)

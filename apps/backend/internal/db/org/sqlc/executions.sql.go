@@ -1221,7 +1221,7 @@ func (q *Queries) ListPendingDue(ctx context.Context, arg ListPendingDueParams) 
 }
 
 const listRunTasksByIDs = `-- name: ListRunTasksByIDs :many
-SELECT e.id, e.task_id, e.runner_id,
+SELECT e.id, e.task_id, e.runner_id, e.task_counter, e.started_at,
     task_display_name(t.org_id, t.runner_id, t.id, t.name, t.compose_service)::text AS task_name
 FROM executions e
 JOIN tasks t ON t.org_id = e.org_id AND t.id = e.task_id
@@ -1235,13 +1235,15 @@ type ListRunTasksByIDsParams struct {
 }
 
 type ListRunTasksByIDsRow struct {
-	ID       string
-	TaskID   string
-	RunnerID string
-	TaskName string
+	ID          string
+	TaskID      string
+	RunnerID    string
+	TaskCounter int64
+	StartedAt   *int64
+	TaskName    string
 }
 
-// Task, task display name and runner of each listed run that is not
+// Task, task display name, runner, number and start of each listed run that is not
 // soft-deleted (ids_json is a JSON array of execution IDs): org-wide log
 // search checks and labels a batch of hits with one read.
 func (q *Queries) ListRunTasksByIDs(ctx context.Context, arg ListRunTasksByIDsParams) ([]ListRunTasksByIDsRow, error) {
@@ -1257,6 +1259,8 @@ func (q *Queries) ListRunTasksByIDs(ctx context.Context, arg ListRunTasksByIDsPa
 			&i.ID,
 			&i.TaskID,
 			&i.RunnerID,
+			&i.TaskCounter,
+			&i.StartedAt,
 			&i.TaskName,
 		); err != nil {
 			return nil, err

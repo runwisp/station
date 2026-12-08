@@ -335,7 +335,10 @@ func (x *indexSearch) grepBlock(ctx context.Context, e logindex.Entry, b loginde
 		return nil, err
 	}
 	defer rc.Close()
-	g := blockGrep{q: x.req.Query, hit: Hit{RunID: e.RunID, TaskID: run.TaskID, TaskName: run.TaskName, RunnerID: run.RunnerID}}
+	g := blockGrep{q: x.req.Query, hit: Hit{
+		RunID: e.RunID, TaskID: run.TaskID, TaskName: run.TaskName, RunnerID: run.RunnerID,
+		TaskCounter: run.TaskCounter, StartedAt: run.StartedAt,
+	}}
 	sc := logquery.NewLineScanner(logindex.OpenBlock(rc, b))
 	budget := int64(maxBlockScanBytes)
 	for n := b.FirstLine; sc.Scan(); n++ {

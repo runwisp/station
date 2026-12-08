@@ -58,6 +58,10 @@ export interface LogSearchRun {
     taskId: string;
     taskName: string;
     runnerId: string;
+    /** The run's number within its task, when it has one. */
+    taskCounter?: number;
+    /** When the run started, ISO. */
+    startedAt?: string;
     sources: LogSearchSourceKind[];
     hits: LogSearchHit[];
 }
