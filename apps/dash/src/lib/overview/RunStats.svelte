@@ -8,23 +8,19 @@
         summary,
         serviceTotal,
         offlineCount,
-        runnersOnline,
-        runnersEnabled,
         relShort,
     }: {
         summary: RunSummary;
         /** Running services, counted out of summary.active. */
         serviceTotal: number;
         offlineCount: number;
-        runnersOnline: number;
-        /** Enabled runners, the ring's whole. */
-        runnersEnabled: number;
         /** Terse relative time; reads the page clock so it ticks. */
         relShort: (date: Date) => string;
     } = $props();
 
     // The day at a glance: a headline count over a quiet hourly bar chart,
-    // and beside it two rings, each next to the number it draws. Successes
+    // and beside it a success ring next to the number it draws (the Runners
+    // card below has the runners). Successes
     // are the calm teal, failures the one red thing. Pointing at an hour dims
     // the others and the headline and legend read that hour.
     type Counts = Pick<RunHour, "succeeded" | "failed" | "other">;
@@ -122,7 +118,7 @@
                     </p>
                 </div>
                 <ul
-                    class="flex items-center gap-4 pb-0.5 font-mono text-xs text-on-surface-muted tabular-nums"
+                    class="flex flex-wrap items-center gap-x-4 gap-y-1 pb-0.5 font-mono text-xs text-on-surface-muted tabular-nums"
                 >
                     {#each LEGEND as part (part.key)}
                         <li class="flex items-center gap-1.5">
@@ -250,20 +246,6 @@
                     successPct == null ? "" : "%",
                     "runs succeeded",
                     successTone,
-                )}
-                {@render ring(
-                    [
-                        { label: "online", value: runnersOnline, color: SUCCEEDED.color },
-                        {
-                            label: "not online",
-                            value: runnersEnabled - runnersOnline,
-                            color: offlineCount > 0 ? FAILED.color : OTHER.color,
-                        },
-                    ],
-                    runnersEnabled > 0 ? String(runnersOnline) : "—",
-                    runnersEnabled > 0 ? `/${runnersEnabled}` : "",
-                    "runners online",
-                    offlineCount > 0 ? "text-danger-soft-text" : "text-on-surface",
                 )}
             </div>
             <p

@@ -246,14 +246,7 @@
         <!-- An org with no runs has no stats: "no failures" and "backlog clear"
              would be true but meaningless there. -->
         {#if summary && (summary.total > 0 || summary.active > 0 || summary.pending > 0)}
-            <RunStats
-                {summary}
-                {serviceTotal}
-                offlineCount={offlineRunners.length}
-                runnersOnline={onlineTotal}
-                runnersEnabled={onlineTotal + offlineTotal}
-                {relShort}
-            />
+            <RunStats {summary} {serviceTotal} offlineCount={offlineRunners.length} {relShort} />
         {/if}
 
         <Attention {offlineRunners} {failures} {relShort} {needsSetup} {setupSteps} />

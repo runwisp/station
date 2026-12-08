@@ -32,13 +32,11 @@
         const sorted = runners
             .toSorted((a, b) => rank(a.statusLabel) - rank(b.statusLabel) || b.queued - a.queued)
             .slice(0, LIMIT);
-        const out: { label: string; rows: RunnerRow[]; queued: number }[] = [];
+        const out: { label: string; rows: RunnerRow[] }[] = [];
         for (const r of sorted) {
             let g = out.at(-1);
-            if (g?.label !== r.statusLabel)
-                out.push((g = { label: r.statusLabel, rows: [], queued: 0 }));
+            if (g?.label !== r.statusLabel) out.push((g = { label: r.statusLabel, rows: [] }));
             g.rows.push(r);
-            g.queued += r.queued;
         }
         return out;
     });
@@ -78,12 +76,8 @@
                     <div class="pt-3">
                         <p class="mb-1 flex gap-1.5 px-2.5 font-mono text-xs text-on-surface-faint">
                             {g.label}
+                            <!-- Queued runs show on each runner's chip, not again here. -->
                             <span class="font-mono tabular-nums">· {g.rows.length}</span>
-                            {#if g.queued > 0}
-                                <span class="ml-auto font-mono text-warning-soft-text tabular-nums"
-                                    >{g.queued} queued</span
-                                >
-                            {/if}
                         </p>
                         <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
                             {#each g.rows as r (r.id)}

@@ -29,6 +29,9 @@
     } = $props();
 
     const folds = $derived(foldRuns(runs));
+    // Enough rows to fill the right column's height; fewer keep their own
+    // height rather than leave a tall empty card.
+    const fill = $derived(folds.length >= 10);
     // Keyed by the fold's newest run: a new run starts a new fold, which
     // starts collapsed.
     const open = new SvelteSet<string>();
@@ -145,7 +148,7 @@
     </button>
 {/snippet}
 
-<div class={["lift relative flex flex-col rounded-[3px]", runs.length > 0 && "lg:flex-1"]}>
+<div class={["lift relative flex flex-col rounded-[3px]", fill && "lg:flex-1"]}>
     <section
         class="flex flex-1 flex-col overflow-hidden rounded-[3px] bg-surface-raised shadow-card"
     >
@@ -164,13 +167,17 @@
                 {/if}
             </div>
         {:else}
-            <!-- Wide: absolute, so the list adds no height and the card takes the
-             right column's. Rows that don't fit wrap into a second column,
-             clipped off the right edge, so none is cut in half. The min height
-             keeps 10 rows when the right column is short. -->
-            <div class="relative flex-1 lg:min-h-[35rem]">
+            <!-- Wide and full: absolute, so the list adds no height and the card
+             takes the right column's. Rows that don't fit wrap into a second
+             column, clipped off the right edge, so none is cut in half. The
+             min height keeps 10 rows when the right column is short. -->
+            <div class={["relative flex-1", fill && "lg:min-h-[35rem]"]}>
                 <div
-                    class="px-2.5 pb-2.5 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:flex-wrap lg:overflow-hidden lg:[&>*]:w-full max-lg:[&>*:nth-child(n+11)]:hidden"
+                    class={[
+                        "px-2.5 pb-2.5 max-lg:[&>*:nth-child(n+11)]:hidden",
+                        fill &&
+                            "lg:absolute lg:inset-0 lg:flex lg:flex-col lg:flex-wrap lg:overflow-hidden lg:[&>*]:w-full",
+                    ]}
                 >
                     {#each folds as { head, rest } (head.id)}
                         {#if rest.length === 0}
@@ -184,14 +191,6 @@
                             {/if}
                         {/if}
                     {/each}
-                    <!-- Last in the wrap, so it only shows when every row fits:
-                     says why the list ends there. -->
-                    <p class="px-2.5 py-3 text-xs text-on-surface-faint">
-                        That's the last {runs.length}
-                        {runs.length === 1 ? "run" : "runs"}.
-                        <a href="/runs" class="text-on-surface-muted hover:text-primary">View all</a
-                        >
-                    </p>
                 </div>
             </div>
         {/if}
