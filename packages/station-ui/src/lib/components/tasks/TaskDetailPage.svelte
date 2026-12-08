@@ -394,7 +394,9 @@
         <OverriddenFieldsBanner fields={task.overriddenFields} onClear={resetOverrides} />
     {/if}
 
-    <!-- Phones drop the tab icons and scroll the row rather than the page. -->
+    <!-- Phones drop the tab icons and scroll the row rather than the page. The
+         scrollbar is hidden, so the row fades out at its right edge to show
+         there is more; the padding lets the last tab scroll clear of the fade. -->
     <Tabs
         tabs={[
             ...(isLongRunning && !isService ? [{ id: "live", label: "Live", icon: Radio }] : []),
@@ -428,7 +430,7 @@
         onChange={onTabChange}
         variant="underline"
         scrollable
-        class="w-full max-sm:[&_nav_button]:px-3 max-sm:[&_nav_svg]:hidden [&>.overflow-x-auto]:[scrollbar-width:none]"
+        class="w-full max-sm:[&_[role=tablist]]:pr-8 max-sm:[&_nav_button]:px-3 max-sm:[&_nav_svg]:hidden [&>.overflow-x-auto]:[scrollbar-width:none] max-sm:[&>.overflow-x-auto]:[mask-image:linear-gradient(to_right,black_calc(100%_-_2rem),transparent)]"
     >
         {#snippet children(tabId)}
             <div>
