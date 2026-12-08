@@ -10,7 +10,10 @@
 
     let { data }: { data: PageData } = $props();
 
-    const invite = getPendingInvite();
+    // Only the invite page's "Create account to accept" carries ?invite=; a
+    // plain signup ignores whatever invite this browser saved earlier.
+    const inviteParam = page.url.searchParams.get("invite") ?? undefined;
+    const invite = getPendingInvite(inviteParam);
 
     let error = $state<string | undefined>(undefined);
     let busy = $state(false);
@@ -21,16 +24,10 @@
         !!authConfig?.needsSetup && !page.url.searchParams.get("setup"),
     );
 
-    function resolveInviteToken(): string | undefined {
-        const fromQuery = page.url.searchParams.get("invite");
-        if (fromQuery) return fromQuery;
-        return invite?.token;
-    }
-
     // The provider creates the account where signup allows it, so the
     // button carries the invite or setup token like the form does.
     function startSso() {
-        const inviteToken = resolveInviteToken();
+        const inviteToken = inviteParam;
         window.location.href = oidcStartUrl({
             invite: inviteToken,
             setup: page.url.searchParams.get("setup"),
@@ -42,7 +39,7 @@
         busy = true;
         error = undefined;
         try {
-            const inviteToken = resolveInviteToken();
+            const inviteToken = inviteParam;
             // The first account's link (logged by the station at boot) carries ?setup=.
             const setupToken = page.url.searchParams.get("setup") ?? undefined;
             const result = await signup(email, password, name, inviteToken, setupToken);
@@ -81,7 +78,8 @@
             : authConfig?.needsSetup
               ? "Create the owner account for this station"
               : undefined}
-        onLogin={() => goto("/login")}
+        onLogin={() =>
+            goto(inviteParam ? `/login?invite=${encodeURIComponent(inviteParam)}` : "/login")}
         ssoName={authConfig?.oidc.name}
         onSso={authConfig?.oidc.enabled && !authConfig.oidc.needsLicense ? startSso : undefined}
         passwordSignup={authConfig?.passwordLogin ?? true}

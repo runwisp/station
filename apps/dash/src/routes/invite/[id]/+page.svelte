@@ -56,7 +56,7 @@
                     name: info.name,
                 });
             } else if (!mismatch) {
-                if (getPendingInvite()?.token === t) void accept(t);
+                if (getPendingInvite(t)) void accept(t);
                 else confirm = true;
             }
         });
@@ -199,7 +199,15 @@
                     >
                         Accept invitation
                     </Button>
-                    <Button variant="ghost" fullWidth disabled={busy} onclick={() => goto("/")}>
+                    <Button
+                        variant="ghost"
+                        fullWidth
+                        disabled={busy}
+                        onclick={() => {
+                            clearPendingInvite();
+                            goto("/");
+                        }}
+                    >
                         Not now
                     </Button>
                 </div>

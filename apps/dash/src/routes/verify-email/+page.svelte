@@ -3,7 +3,7 @@
     import { page } from "$app/state";
     import { afterNavigate, goto } from "$app/navigation";
     import { verifyEmail } from "#lib/auth/session.js";
-    import { getPendingInvite } from "#lib/pending-invite.js";
+    import { freshPendingInvite } from "#lib/pending-invite.js";
     import { EmailVerification } from "@runwisp/station-ui";
 
     let status = $state<"loading" | "success" | "error">("loading");
@@ -32,10 +32,8 @@
             status = "success";
             // Verifying doesn't sign in: send them to sign in, then on to a
             // pending invite.
-            const pendingInvite = getPendingInvite();
-            const next = pendingInvite
-                ? `?next=${encodeURIComponent(`/invite/${pendingInvite.token}`)}`
-                : "";
+            const pendingInvite = freshPendingInvite();
+            const next = pendingInvite ? `?invite=${encodeURIComponent(pendingInvite.token)}` : "";
             setTimeout(() => goto(`/login${next}`), 1500);
         } catch (e: unknown) {
             status = "error";

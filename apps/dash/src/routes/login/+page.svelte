@@ -3,14 +3,17 @@
     import { page } from "$app/state";
     import { ApiError, login, resendVerification } from "#lib/auth/session.js";
     import { goto } from "$app/navigation";
-    import { getPendingInvite } from "#lib/pending-invite.js";
+    import { clearPendingInvite, getPendingInvite } from "#lib/pending-invite.js";
     import { oidcErrorMessage, oidcStartUrl } from "#lib/auth/oidc.js";
     import { Login, SetupNeeded } from "@runwisp/station-ui";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
 
-    const invite = getPendingInvite();
+    // Only the invite page's "Sign in to accept" carries ?invite=; a plain
+    // sign-in ignores whatever invite this browser saved earlier.
+    const inviteParam = page.url.searchParams.get("invite");
+    const invite = getPendingInvite(inviteParam);
 
     // Undefined when the station is unreachable: offer every link, as before.
     const authConfig = $derived(data.authConfig);
@@ -18,7 +21,10 @@
     const passwordLogin = $derived(authConfig?.passwordLogin ?? true);
     const canSignUp = $derived(
         passwordLogin &&
-            (!authConfig || authConfig.signupMode === "open" || authConfig.needsSetup || !!invite),
+            (!authConfig ||
+                authConfig.signupMode === "open" ||
+                authConfig.needsSetup ||
+                !!inviteParam),
     );
 
     // Set by the root layout when a session this browser held stopped working.
@@ -39,12 +45,9 @@
         ),
     );
 
-    function inviteToken(): string | null {
-        return invite?.token ?? page.url.searchParams.get("invite");
-    }
-
     function startSso() {
-        const token = inviteToken();
+        const token = inviteParam;
+        if (!token) clearPendingInvite();
         window.location.href = oidcStartUrl({
             invite: token,
             next: token ? `/invite/${token}` : page.url.searchParams.get("next"),
@@ -69,11 +72,10 @@
         try {
             await login(email, password);
 
-            const token = inviteToken();
-
-            if (token) {
-                window.location.href = `/invite/${token}`;
+            if (inviteParam) {
+                window.location.href = `/invite/${inviteParam}`;
             } else {
+                clearPendingInvite();
                 // Back to the deep link that sent us here. Force reload to refresh session in layout.
                 window.location.href = sameOriginPath(page.url.searchParams.get("next"));
             }
@@ -106,7 +108,12 @@
             : sessionEnded
               ? "Your session ended. Sign in again."
               : undefined}
-        onSignUp={canSignUp ? () => goto("/signup") : undefined}
+        onSignUp={canSignUp
+            ? () =>
+                  goto(
+                      inviteParam ? `/signup?invite=${encodeURIComponent(inviteParam)}` : "/signup",
+                  )
+            : undefined}
         onForgotPassword={passwordLogin ? () => goto("/forgot-password") : undefined}
         ssoName={sso?.name}
         onSso={sso && !ssoPaused ? startSso : undefined}
