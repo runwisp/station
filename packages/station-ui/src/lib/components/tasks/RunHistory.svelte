@@ -20,7 +20,7 @@
     import type { TaskRun, RunQuery, RunBulkOp } from "./types.js";
     import { formatDuration, formatFullDateTime } from "@runwisp/ui/utils/format.js";
     import { RUN_STATUS, TRIGGER_DISPLAY, triggerLabel } from "./status-display.js";
-    import { STATION_RUN_STATUSES, runNumber } from "@runwisp/station-common";
+    import { STATION_RUN_STATUSES, formatRunTime, runNumber } from "@runwisp/station-common";
 
     interface Props {
         runs?: TaskRun[];
@@ -287,22 +287,23 @@
     {@const ago = wide
         ? formatRelativeTime(row.startedAt, clock.now)
         : `${formatRelativeCompact(row.startedAt, clock.now)} ago`}
-    <!-- One line, the exact time on hover: a second line would double every row. -->
-    {#if href}
-        <!-- A real link, so keyboard, middle-click and "open in new tab" work;
-             stopPropagation keeps the row's own click from navigating twice. -->
-        <a
-            {href}
-            class="text-on-surface text-sm whitespace-nowrap hover:underline"
-            title={formatFullDateTime(row.startedAt)}
-            onclick={(e) => e.stopPropagation()}>{ago}</a
-        >
-    {:else}
-        <span
-            class="text-on-surface text-sm whitespace-nowrap"
-            title={formatFullDateTime(row.startedAt)}>{ago}</span
-        >
-    {/if}
+    <!-- How long ago, then the wall-clock time under it in the viewer's zone. -->
+    <div class="leading-tight whitespace-nowrap" title={formatFullDateTime(row.startedAt)}>
+        {#if href}
+            <!-- A real link, so keyboard, middle-click and "open in new tab" work;
+                 stopPropagation keeps the row's own click from navigating twice. -->
+            <a
+                {href}
+                class="text-on-surface text-sm hover:underline"
+                onclick={(e) => e.stopPropagation()}>{ago}</a
+            >
+        {:else}
+            <span class="text-on-surface text-sm">{ago}</span>
+        {/if}
+        <div class="text-on-surface-faint text-xs tabular-nums">
+            {formatRunTime(row.startedAt, clock.now)}
+        </div>
+    </div>
 {/snippet}
 
 {#snippet statusCell(row: TaskRun)}
