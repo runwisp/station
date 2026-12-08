@@ -2,10 +2,9 @@
     import { goto, refreshAll } from "$app/navigation";
     import { page } from "$app/state";
     import { apiClient } from "#lib/api/client.js";
-    import { errorMessage, toastError, unwrap } from "#lib/api/errors.js";
+    import { toastError, unwrap } from "#lib/api/errors.js";
     import { pageTitle } from "#lib/page-title.svelte.js";
     import { ErrorState } from "@runwisp/ui";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { serializeSchedules, serializeTaskPayload } from "#lib/api/mappers.js";
     import { listTaskRunners } from "#lib/api/runners.js";
     import { parseJsonRecord, parseJsonStringRecord } from "#lib/utils.js";
@@ -16,7 +15,6 @@
         type TaskSchedule,
     } from "@runwisp/station-ui";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
-    import { nameList } from "@runwisp/station-common";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
@@ -70,49 +68,32 @@
         const schedules = serializeSchedules(task.taskSchedules);
         const body = serializeTaskPayload(task, parsedScript, parsedInput, schedules);
 
-        // One task per runner: names are unique per runner, not per org.
-        const results = await Promise.allSettled(
-            task.runnerIds.map(async (runnerId) =>
-                unwrap(
-                    await apiClient.POST("/api/v1/orgs/{orgId}/tasks", {
-                        params: { path: { orgId } },
-                        body: {
-                            ...body,
-                            runnerId,
-                            enabled: true,
-                            inputDefinition: task.inputDefinition,
-                        },
-                    }),
-                ),
-            ),
-        );
-        const failed = task.runnerIds.flatMap((runnerId, i) => {
-            const r = results[i];
-            return r.status === "rejected" ? [{ runnerId, err: r.reason as unknown }] : [];
-        });
-
-        // Rethrow so TaskCreatePage keeps the form instead of looking created.
-        if (failed.length === results.length) {
-            toastError(failed[0].err, "Couldn't create the task.");
-            throw failed[0].err;
-        }
-        // Stay on the form with only the failed runners picked, to retry them.
-        if (failed.length > 0) {
-            const created = task.runnerIds.filter((_, i) => results[i].status === "fulfilled");
-            toast.error(
-                `Created ${task.name} on ${nameList(created)}, but not on ${failed
-                    .map((f) => `${f.runnerId} (${errorMessage(f.err)})`)
-                    .join(", ")}. Those runners are still picked to try again.`,
+        // One copy per runner, all or none: a runner that refuses fails the
+        // whole create, and the error names it.
+        let created;
+        try {
+            created = unwrap(
+                await apiClient.POST("/api/v1/orgs/{orgId}/tasks", {
+                    params: { path: { orgId } },
+                    body: {
+                        ...body,
+                        runnerIds: task.runnerIds,
+                        enabled: true,
+                        inputDefinition: task.inputDefinition,
+                    },
+                }),
             );
-            return failed.map((f) => f.runnerId);
+        } catch (err) {
+            // Rethrow so TaskCreatePage keeps the form instead of looking created.
+            toastError(err, "Couldn't create the task.");
+            throw err;
         }
 
         // Land on the new task: running it or checking its schedule is next.
         // Several copies land on the list, filtered to them.
-        const first = results[0];
         goto(
-            results.length === 1 && first.status === "fulfilled"
-                ? `/tasks/${first.value.task.task.id}`
+            created.tasks.length === 1
+                ? `/tasks/${created.tasks[0].task.id}`
                 : `/tasks?q=${encodeURIComponent(task.name)}`,
         );
     }

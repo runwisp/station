@@ -641,9 +641,14 @@ components:
         retryDelay:
           format: int64
           type: integer
-        runnerId:
-          minLength: 1
-          type: string
+        runnerIds:
+          description: the runners to create the task on, one copy each; all or none are created
+          items:
+            type: string
+          maxItems: 200
+          minItems: 1
+          type: array
+          uniqueItems: true
         schedules:
           items:
             $ref: "#/components/schemas/ScheduleInputDTO"
@@ -657,7 +662,7 @@ components:
             $ref: "#/components/schemas/TriggerInputDTO"
           type: array
       required:
-        - runnerId
+        - runnerIds
         - name
         - kind
       type: object
@@ -671,10 +676,12 @@ components:
           format: uri
           readOnly: true
           type: string
-        task:
-          $ref: "#/components/schemas/TaskWithChildrenDTO"
+        tasks:
+          items:
+            $ref: "#/components/schemas/TaskWithChildrenDTO"
+          type: array
       required:
-        - task
+        - tasks
       type: object
     DaemonResultDTO:
       additionalProperties: false

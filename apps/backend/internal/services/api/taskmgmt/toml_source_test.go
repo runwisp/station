@@ -181,7 +181,7 @@ func TestTOMLTaskGuards(t *testing.T) {
 	if _, err := svc.UpdateTask(ctx, "org-1", id, UpdateTaskInput{Enabled: &enabled}); !errors.Is(err, ErrTaskTrashed) {
 		t.Fatalf("edit trashed = %v, want ErrTaskTrashed", err)
 	}
-	if _, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{RunnerID: "runner-a", Name: "a", Kind: domain.KindTask}); !errors.Is(err, ErrNameInTrash) {
+	if _, err := createOne(svc, ctx, "org-1", CreateTaskInput{RunnerIDs: []string{"runner-a"}, Name: "a", Kind: domain.KindTask}); !errors.Is(err, ErrNameInTrash) {
 		t.Fatalf("create over trashed name = %v, want ErrNameInTrash", err)
 	}
 	if err := svc.DeleteTask(ctx, "org-1", id); err != nil {
@@ -192,8 +192,8 @@ func TestTOMLTaskGuards(t *testing.T) {
 func TestStationTaskRejectsConfigScript(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "runner-a")
-	_, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "copy", Kind: domain.KindTask, Script: configScript("a"),
+	_, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "copy", Kind: domain.KindTask, Script: configScript("a"),
 	})
 	if !errors.Is(err, ErrInvalid) {
 		t.Fatalf("CreateTask = %v, want ErrInvalid", err)

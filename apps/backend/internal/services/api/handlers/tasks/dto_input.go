@@ -12,7 +12,7 @@ import (
 func toCreateInput(in *CreateTaskInput) taskmgmt.CreateTaskInput {
 	body := in.Body
 	input := taskmgmt.CreateTaskInput{
-		RunnerID:            body.RunnerID,
+		RunnerIDs:           body.RunnerIDs,
 		Name:                body.Name,
 		Group:               body.Group,
 		Description:         body.Description,

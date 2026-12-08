@@ -22,8 +22,8 @@ func TestScheduleChangesBumpWake(t *testing.T) {
 	seedRunner(t, repo, "org-1", "r")
 	ctx := context.Background()
 
-	created, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{
-		RunnerID: "r", Name: "n", Kind: domain.KindTask,
+	created, err := createOne(svc, ctx, "org-1", CreateTaskInput{
+		RunnerIDs: []string{"r"}, Name: "n", Kind: domain.KindTask,
 		Schedules: &[]ScheduleInput{{Cron: "* * * * *", Timezone: "UTC"}},
 	})
 	if err != nil {

@@ -233,7 +233,9 @@
                 return;
             }
             created = true;
-            toast.success(runnerIds.length > 1 ? "Tasks created" : "Task created");
+            toast.success(
+                runnerIds.length > 1 ? `Created on ${runnerIds.length} runners` : "Task created",
+            );
         } catch {
             // onCreate reported it; the form stays as it was.
         } finally {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
@@ -26,15 +27,42 @@ type TaskWithChildren struct {
 	LastRun *domain.TaskLatestRun
 }
 
-// CreateTask inserts a task plus its (optional) schedules and triggers in a
-// single transaction. Publishes events.schedule.{orgID}.upsert when at least
-// one schedule was attached.
-func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInput) (TaskWithChildren, error) {
-	if in.RunnerID == "" {
-		return TaskWithChildren{}, fmt.Errorf("%w: runnerId required", ErrUnknownRunner)
+// RunnerError is an error on one runner of a request that spans several, so
+// the caller can say which runner refused.
+type RunnerError struct {
+	RunnerID string
+	Err      error
+}
+
+func (e *RunnerError) Error() string { return "runner " + e.RunnerID + ": " + e.Err.Error() }
+func (e *RunnerError) Unwrap() error { return e.Err }
+
+// maxCreateRunners caps the runners one create spans.
+const maxCreateRunners = 200
+
+// CreateTask inserts the task, with its (optional) schedules and triggers, on
+// each of in.RunnerIDs, all in one transaction: a runner that refuses rolls
+// back every copy. Returns the copies in RunnerIDs order. Publishes
+// events.schedule.{orgID}.upsert for each copy with a schedule.
+func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInput) ([]TaskWithChildren, error) {
+	if len(in.RunnerIDs) == 0 {
+		return nil, fmt.Errorf("%w: runnerId required", ErrUnknownRunner)
+	}
+	if len(in.RunnerIDs) > maxCreateRunners {
+		return nil, fmt.Errorf("%w: a task is created on at most %d runners at once", ErrInvalid, maxCreateRunners)
+	}
+	seen := make(map[string]bool, len(in.RunnerIDs))
+	for _, id := range in.RunnerIDs {
+		if id == "" {
+			return nil, fmt.Errorf("%w: runnerId required", ErrUnknownRunner)
+		}
+		if seen[id] {
+			return nil, fmt.Errorf("%w: runner %s is listed twice", ErrInvalid, id)
+		}
+		seen[id] = true
 	}
 	if in.Name == "" {
-		return TaskWithChildren{}, fmt.Errorf("taskmgmt: name required")
+		return nil, fmt.Errorf("taskmgmt: name required")
 	}
 	if in.Distribution == "" {
 		in.Distribution = domain.DistributionLoadBalanced
@@ -66,22 +94,21 @@ func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInp
 		InputDefinition:     &in.InputDefinition,
 		Failures:            &in.Failures,
 	}); err != nil {
-		return TaskWithChildren{}, err
+		return nil, err
 	}
 	if err := validateInputValues(in.InputDefinition, in.InputValues); err != nil {
-		return TaskWithChildren{}, err
+		return nil, err
 	}
 	if in.Kind.IsService() && in.Schedules != nil && len(*in.Schedules) > 0 {
-		return TaskWithChildren{}, ErrServiceSchedules
+		return nil, ErrServiceSchedules
 	}
 	// A TOML task comes from the runner's sync; a Station copy referencing one
 	// would be a second, unmanaged duplicate of it.
 	if domain.IsConfigScript(in.Script) {
-		return TaskWithChildren{}, fmt.Errorf("%w: a Station task can't reference a runwisp.toml task", ErrInvalid)
+		return nil, fmt.Errorf("%w: a Station task can't reference a runwisp.toml task", ErrInvalid)
 	}
 
 	now := s.clock.Now().UTC()
-	taskID := util.NewULID()
 	priority := 0
 	if in.Priority != nil {
 		priority = *in.Priority
@@ -92,8 +119,6 @@ func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInp
 	}
 
 	task := domain.Task{
-		ID:                  taskID,
-		RunnerID:            in.RunnerID,
 		Name:                in.Name,
 		Group:               in.Group,
 		Description:         in.Description,
@@ -131,70 +156,86 @@ func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInp
 		RetentionInterval:   in.RetentionInterval,
 		UpdatedAt:           now,
 	}
+	// Minted outside the transaction so a retried attempt reuses them.
+	ids := make([]string, len(in.RunnerIDs))
+	for i := range ids {
+		ids[i] = util.NewULID()
+	}
 
-	var (
-		out      TaskWithChildren
-		hadSched bool
-	)
+	var out []TaskWithChildren
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		return repo.RunInTx(ctx, func(tx Repo) error {
-			out, hadSched = TaskWithChildren{}, false // reset on a retried attempt
-			runner, err := tx.GetRunnerByID(ctx, in.RunnerID)
-			if err != nil {
-				if errors.Is(err, core.ErrNotFound) {
-					return ErrUnknownRunner
-				}
-				return err
-			}
-			// The daemon would reject every dispatch of it.
-			if runner.StationDispatch != nil && !*runner.StationDispatch {
-				return ErrStationDispatchOff
-			}
-			if err := checkNameFree(ctx, tx, in.RunnerID, in.Name); err != nil {
-				return err
-			}
+			out = make([]TaskWithChildren, 0, len(in.RunnerIDs)) // reset on a retried attempt
 			if n, err := tx.CountTasks(ctx); err != nil {
 				return err
-			} else if n >= maxOrgTasks {
+			} else if n+int64(len(in.RunnerIDs)) > maxOrgTasks {
 				return fmt.Errorf("%w: the organization already holds %d tasks, trashed ones included (at most %d)", ErrInvalid, n, maxOrgTasks)
 			}
-
-			created, err := tx.InsertTask(ctx, task)
-			if err != nil {
-				return fmt.Errorf("insert task: %w", err)
-			}
-			out.Task = created
-
-			if in.Schedules != nil {
-				schedules, err := insertSchedules(ctx, tx, created.ID, *in.Schedules, false, now)
+			for i, runnerID := range in.RunnerIDs {
+				t := task
+				t.ID, t.RunnerID = ids[i], runnerID
+				created, err := createOnRunner(ctx, tx, t, in, now)
 				if err != nil {
+					if len(in.RunnerIDs) > 1 {
+						return &RunnerError{RunnerID: runnerID, Err: err}
+					}
 					return err
 				}
-				out.Schedules = schedules
-				hadSched = len(schedules) > 0
-			}
-			if in.Triggers != nil {
-				triggers, err := insertTriggers(ctx, tx, created.ID, *in.Triggers)
-				if err != nil {
-					return err
-				}
-				out.Triggers = triggers
+				out = append(out, created)
 			}
 			return nil
 		})
 	}); err != nil {
-		return TaskWithChildren{}, err
+		return nil, err
 	}
 
-	if hadSched {
-		s.publishSchedule(ctx, msg.TopicScheduleUpsert(orgID), msg.ScheduleEvent{OrgID: orgID, TaskID: out.Task.ID})
+	for _, c := range out {
+		if len(c.Schedules) > 0 {
+			s.publishSchedule(ctx, msg.TopicScheduleUpsert(orgID), msg.ScheduleEvent{OrgID: orgID, TaskID: c.Task.ID})
+		}
+		// Declare the service on its runner's daemon; its desired state was
+		// seeded from Autostart.
+		if c.Task.Kind.IsService() {
+			s.publishServiceApply(ctx, orgID, c.Task)
+		}
+		s.recordTask(ctx, orgID, "task.create", c.Task, nil)
 	}
-	// Declare the service on its runner's daemon; its desired state was seeded
-	// from Autostart.
-	if out.Task.Kind.IsService() {
-		s.publishServiceApply(ctx, orgID, out.Task)
+	return out, nil
+}
+
+// createOnRunner inserts one runner's copy of a new task, inside CreateTask's
+// transaction.
+func createOnRunner(ctx context.Context, tx Repo, task domain.Task, in CreateTaskInput, now time.Time) (TaskWithChildren, error) {
+	var out TaskWithChildren
+	runner, err := tx.GetRunnerByID(ctx, task.RunnerID)
+	if err != nil {
+		if errors.Is(err, core.ErrNotFound) {
+			return out, ErrUnknownRunner
+		}
+		return out, err
 	}
-	s.recordTask(ctx, orgID, "task.create", out.Task, nil)
+	// The daemon would reject every dispatch of it.
+	if runner.StationDispatch != nil && !*runner.StationDispatch {
+		return out, ErrStationDispatchOff
+	}
+	if err := checkNameFree(ctx, tx, task.RunnerID, task.Name); err != nil {
+		return out, err
+	}
+	created, err := tx.InsertTask(ctx, task)
+	if err != nil {
+		return out, fmt.Errorf("insert task: %w", err)
+	}
+	out.Task = created
+	if in.Schedules != nil {
+		if out.Schedules, err = insertSchedules(ctx, tx, created.ID, *in.Schedules, false, now); err != nil {
+			return out, err
+		}
+	}
+	if in.Triggers != nil {
+		if out.Triggers, err = insertTriggers(ctx, tx, created.ID, *in.Triggers); err != nil {
+			return out, err
+		}
+	}
 	return out, nil
 }
 

@@ -21,7 +21,7 @@ func TestUpdateTaskRecordsAudit(t *testing.T) {
 	audit := &auditSink{}
 	svc.SetAudit(audit)
 	seedRunner(t, repo, "org-1", "r")
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{RunnerID: "r", Name: "backup", Kind: domain.KindTask})
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "backup", Kind: domain.KindTask})
 	if err != nil {
 		t.Fatal(err)
 	}

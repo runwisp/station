@@ -17,13 +17,13 @@ func TestListTasksExposesNextRun(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerId": "r", "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"}))
 	var created struct {
 		Task struct {
 			Task struct{ ID string } `json:"task"`
 		} `json:"task"`
 	}
-	decode(t, createRes, &created)
+	decodeCreated(t, createRes, &created)
 	taskID := created.Task.Task.ID
 
 	// Seed a schedule with a known next-run so the list DTO can surface it.
@@ -65,13 +65,13 @@ func TestListTasksExposesLastRun(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerId": "r", "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"}))
 	var created struct {
 		Task struct {
 			Task struct{ ID string } `json:"task"`
 		} `json:"task"`
 	}
-	decode(t, createRes, &created)
+	decodeCreated(t, createRes, &created)
 	taskID := created.Task.Task.ID
 
 	// Seed two executions; the newer id (later ULID) is the "latest run".
@@ -192,7 +192,7 @@ func TestNestedListsReturnFreshShape(t *testing.T) {
 
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
 		testutil.MustJSON(t, map[string]any{
-			"runnerId":  "r",
+			"runnerIds": []string{"r"},
 			"name":      "n",
 			"kind":      "task",
 			"schedules": []map[string]any{{"cron": "* * * * *", "timezone": "UTC"}},
@@ -202,7 +202,7 @@ func TestNestedListsReturnFreshShape(t *testing.T) {
 			Task struct{ ID string } `json:"task"`
 		} `json:"task"`
 	}
-	decode(t, createRes, &created)
+	decodeCreated(t, createRes, &created)
 	id := created.Task.Task.ID
 
 	// A task's schedules and triggers come with the task; an empty list is
@@ -232,13 +232,13 @@ func TestListExecutionsByTask(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerId": "r", "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"}))
 	var created struct {
 		Task struct {
 			Task struct{ ID string } `json:"task"`
 		} `json:"task"`
 	}
-	decode(t, createRes, &created)
+	decodeCreated(t, createRes, &created)
 	id := created.Task.Task.ID
 
 	repo, _, _ := h.repo.Open(context.Background(), "org-1")
@@ -318,7 +318,7 @@ func TestTaskListPagesByCursor(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 	for _, name := range []string{"a", "b", "c"} {
 		res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-			testutil.MustJSON(t, map[string]any{"runnerId": "r", "name": name, "kind": "task"}))
+			testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": name, "kind": "task"}))
 		res.Body.Close()
 	}
 	type page struct {

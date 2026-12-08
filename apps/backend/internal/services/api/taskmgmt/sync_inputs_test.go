@@ -139,11 +139,11 @@ func TestSyncRunnerTasksAdoptionClearsFailures(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "runner-a")
 	ctx := context.Background()
-	created, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{
-		RunnerID: "runner-a",
-		Name:     "backup",
-		Kind:     domain.KindTask,
-		Failures: []string{"failed", "timeout"},
+	created, err := createOne(svc, ctx, "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"},
+		Name:      "backup",
+		Kind:      domain.KindTask,
+		Failures:  []string{"failed", "timeout"},
 	})
 	if err != nil {
 		t.Fatalf("CreateTask: %v", err)

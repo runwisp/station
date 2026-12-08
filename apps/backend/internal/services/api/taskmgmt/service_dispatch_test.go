@@ -82,8 +82,8 @@ func TestCreateServiceTaskPublishesApplyWithAutostart(t *testing.T) {
 	svc, repo, pub, _ := newServiceWithCapture()
 	seedRunner(t, repo, "org-1", "runner-a")
 	insts := 2
-	out, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID:  "runner-a",
+	out, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"},
 		Name:      "svc",
 		Kind:      domain.KindService,
 		Instances: &insts,
@@ -110,8 +110,8 @@ func TestCreateServiceTaskAutostartFalseNotForced(t *testing.T) {
 	svc, repo, pub, _ := newServiceWithCapture()
 	seedRunner(t, repo, "org-1", "runner-a")
 	insts := 1
-	if _, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
+	if _, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "svc", Kind: domain.KindService, Instances: &insts,
 		Autostart: false, Script: serviceScript(),
 	}); err != nil {
 		t.Fatal(err)
@@ -125,8 +125,8 @@ func TestCreateServiceTaskAutostartFalseNotForced(t *testing.T) {
 func TestCreateNonServiceTaskPublishesNoApply(t *testing.T) {
 	svc, repo, pub, _ := newServiceWithCapture()
 	seedRunner(t, repo, "org-1", "runner-a")
-	if _, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "plain", Kind: domain.KindTask,
+	if _, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "plain", Kind: domain.KindTask,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -139,8 +139,8 @@ func TestUpdateServiceTaskKeepsOperatorStop(t *testing.T) {
 	svc, repo, pub, _ := newServiceWithCapture()
 	seedRunner(t, repo, "org-1", "runner-a")
 	insts := 1
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "svc", Kind: domain.KindService, Instances: &insts,
 		Autostart: true, Script: serviceScript(),
 	})
 	if err != nil {
@@ -173,8 +173,8 @@ func TestDeleteServiceTaskPublishesRemove(t *testing.T) {
 	svc, repo, pub, _ := newServiceWithCapture()
 	seedRunner(t, repo, "org-1", "runner-a")
 	insts := 1
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "svc", Kind: domain.KindService, Instances: &insts,
 		Script: serviceScript(),
 	})
 	if err != nil {
@@ -203,8 +203,8 @@ func TestRemoveDroppedServicesRemovesServiceDeletedWhileDaemonAway(t *testing.T)
 	seedRunner(t, repo, "org-1", "runner-a")
 	insts := 1
 	create := func(name string) string {
-		created, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{
-			RunnerID: "runner-a", Name: name, Kind: domain.KindService, Instances: &insts,
+		created, err := createOne(svc, ctx, "org-1", CreateTaskInput{
+			RunnerIDs: []string{"runner-a"}, Name: name, Kind: domain.KindService, Instances: &insts,
 			Script: serviceScript(),
 		})
 		if err != nil {
@@ -308,8 +308,8 @@ func TestAdoptedDeclaredServiceRemovedByID(t *testing.T) {
 	svc, repo, pub, _ := newServiceWithCapture()
 	seedRunner(t, repo, "org-1", "runner-a")
 	insts := 1
-	created, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "web", Kind: domain.KindService, Instances: &insts, Script: serviceScript(),
+	created, err := createOne(svc, ctx, "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "web", Kind: domain.KindService, Instances: &insts, Script: serviceScript(),
 	})
 	if err != nil {
 		t.Fatal(err)

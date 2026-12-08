@@ -409,3 +409,12 @@ func (r *fakeRepo) ListLogPathsByTask(_ context.Context, taskID string) ([]strin
 	}
 	return out, nil
 }
+
+// createOne creates a task on its one runner and returns that copy.
+func createOne(svc *Service, ctx context.Context, orgID string, in CreateTaskInput) (TaskWithChildren, error) {
+	out, err := svc.CreateTask(ctx, orgID, in)
+	if err != nil {
+		return TaskWithChildren{}, err
+	}
+	return out[0], nil
+}

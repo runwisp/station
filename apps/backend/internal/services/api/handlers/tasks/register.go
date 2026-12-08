@@ -3,8 +3,10 @@ package taskshandlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -163,7 +165,10 @@ func registerCreate(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		resp := &CreateTaskOutput{}
-		resp.Body.Task = toTaskWithChildrenDTO(out)
+		resp.Body.Tasks = make([]TaskWithChildrenDTO, len(out))
+		for i, t := range out {
+			resp.Body.Tasks[i] = toTaskWithChildrenDTO(t)
+		}
 		return resp, nil
 	})
 }
@@ -275,6 +280,10 @@ func requireRunnableTargets(ctx context.Context, deps Deps, orgID, sourceTaskID 
 }
 
 func mapErr(err error) error {
+	// A refusal on one runner of several says which runner refused.
+	if re, ok := errors.AsType[*taskmgmt.RunnerError](err); ok {
+		return prefixRunner(re.RunnerID, mapErr(re.Err))
+	}
 	switch {
 	case errors.Is(err, taskmgmt.ErrTaskNotFound):
 		return huma.Error404NotFound("Task not found.")
@@ -307,4 +316,17 @@ func mapErr(err error) error {
 	default:
 		return err
 	}
+}
+
+// prefixRunner puts "On runner X: " before a mapped error's message.
+func prefixRunner(runnerID string, err error) error {
+	var se huma.StatusError
+	if !errors.As(err, &se) {
+		return fmt.Errorf("runner %s: %w", runnerID, err)
+	}
+	msg := se.Error()
+	if msg != "" {
+		msg = strings.ToLower(msg[:1]) + msg[1:]
+	}
+	return huma.NewError(se.GetStatus(), "On runner "+runnerID+": "+msg)
 }

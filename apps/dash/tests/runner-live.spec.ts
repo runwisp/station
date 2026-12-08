@@ -62,10 +62,15 @@ test.describe("Real runner: live tail and schedules", () => {
 
     async function createTask(page: Page, orgId: string, runnerId: string, extra: object) {
         const res = await page.request.post(`/api/v1/orgs/${orgId}/tasks`, {
-            data: { runnerId, name: `live-${randomUUID().slice(0, 8)}`, kind: "task", ...extra },
+            data: {
+                runnerIds: [runnerId],
+                name: `live-${randomUUID().slice(0, 8)}`,
+                kind: "task",
+                ...extra,
+            },
         });
         expect(res.ok(), `create task failed: ${res.status()} ${await res.text()}`).toBeTruthy();
-        return ((await res.json()) as { task: { task: { id: string } } }).task.task.id;
+        return ((await res.json()) as { tasks: { task: { id: string } }[] }).tasks[0].task.id;
     }
 
     function runs(page: Page, orgId: string, taskId: string) {

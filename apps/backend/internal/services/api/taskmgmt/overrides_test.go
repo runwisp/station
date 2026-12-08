@@ -115,8 +115,8 @@ func TestUpdateTaskNoOverridesOnStationAuthoredTask(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "runner-a")
 
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "station-job", Kind: domain.KindTask,
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "station-job", Kind: domain.KindTask,
 	})
 	if err != nil {
 		t.Fatalf("CreateTask: %v", err)

@@ -29,7 +29,8 @@ type TriggerInput struct {
 
 // CreateTaskInput is the user-facing payload for CreateTask.
 type CreateTaskInput struct {
-	RunnerID            string
+	// RunnerIDs are the runners to create the task on, one copy each.
+	RunnerIDs           []string
 	Name                string
 	Group               string
 	Description         string

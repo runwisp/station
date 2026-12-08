@@ -154,10 +154,10 @@ func TestSyncRunnerTasksLeavesStationAuthoredTasks(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "runner-a")
 
-	if _, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a",
-		Name:     "station-task",
-		Kind:     domain.KindTask,
+	if _, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"},
+		Name:      "station-task",
+		Kind:      domain.KindTask,
 	}); err != nil {
 		t.Fatalf("CreateTask: %v", err)
 	}
@@ -197,8 +197,8 @@ func TestSyncRunnerTasksConfirmsStationService(t *testing.T) {
 	seedRunner(t, repo, "org-1", "runner-a")
 
 	insts := 2
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "my-api", Kind: domain.KindService,
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "my-api", Kind: domain.KindService,
 		Instances: &insts, Autostart: true, Script: serviceScript(),
 	})
 	if err != nil {
@@ -259,8 +259,8 @@ func TestSyncRunnerTasksDroppedStationServiceStaysPresent(t *testing.T) {
 	seedRunner(t, repo, "org-1", "runner-a")
 
 	insts := 1
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "my-api", Kind: domain.KindService,
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "my-api", Kind: domain.KindService,
 		Instances: &insts, Autostart: true, Script: serviceScript(),
 	})
 	if err != nil {

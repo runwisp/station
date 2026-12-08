@@ -56,7 +56,7 @@ type ListUpcomingOutput struct {
 type CreateTaskInput struct {
 	OrgID string `path:"orgId"`
 	Body  struct {
-		RunnerID            string                 `json:"runnerId"            minLength:"1"`
+		RunnerIDs           []string               `json:"runnerIds" minItems:"1" maxItems:"200" uniqueItems:"true" doc:"the runners to create the task on, one copy each; all or none are created"`
 		Name                string                 `json:"name"                minLength:"1"`
 		Group               string                 `json:"group,omitempty"     maxLength:"100"`
 		Description         string                 `json:"description,omitempty"`
@@ -96,10 +96,10 @@ type CreateTaskInput struct {
 	}
 }
 
-// CreateTaskOutput returns the new task with its children.
+// CreateTaskOutput returns the new task's copies, in runnerIds order.
 type CreateTaskOutput struct {
 	Body struct {
-		Task TaskWithChildrenDTO `json:"task"`
+		Tasks []TaskWithChildrenDTO `json:"tasks"`
 	}
 }
 

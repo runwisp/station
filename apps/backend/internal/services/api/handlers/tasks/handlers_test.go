@@ -84,6 +84,19 @@ func decode(t *testing.T, res *http.Response, v any) {
 	}
 }
 
+// decodeCreated decodes a create response's one copy as {"task": copy}.
+func decodeCreated(t *testing.T, res *http.Response, v any) {
+	t.Helper()
+	var out struct{ Tasks []json.RawMessage }
+	decode(t, res, &out)
+	if len(out.Tasks) != 1 {
+		t.Fatalf("created %d copies, want 1", len(out.Tasks))
+	}
+	if err := json.Unmarshal([]byte(`{"task":`+string(out.Tasks[0])+`}`), v); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+}
+
 func do(t *testing.T, c *http.Client, method, url, body string) *http.Response {
 	t.Helper()
 	var req *http.Request
@@ -121,7 +134,7 @@ func TestTasksUnauthenticatedReturns401(t *testing.T) {
 func TestTasksMissingPermissionReturns403(t *testing.T) {
 	h := newHarness(t)
 	c := h.authedClient(t, "org-1", "tasks.read")
-	body := testutil.MustJSON(t, map[string]any{"runnerId": "r", "name": "n", "kind": "task"})
+	body := testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"})
 	res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks", body)
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusForbidden {
@@ -133,7 +146,7 @@ func TestCreateTaskUnknownRunnerReturns404(t *testing.T) {
 	h := newHarness(t)
 	c := h.authedClient(t, "org-1", "*")
 	res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerId": "missing", "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"missing"}, "name": "n", "kind": "task"}))
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", res.StatusCode)
@@ -149,7 +162,7 @@ func TestCreateTaskExplicitKindTask(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerId": "runner-a", "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"runner-a"}, "name": "n", "kind": "task"}))
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", res.StatusCode)
@@ -161,9 +174,7 @@ func TestCreateTaskExplicitKindTask(t *testing.T) {
 			} `json:"task"`
 		} `json:"task"`
 	}
-	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
+	decodeCreated(t, res, &body)
 	if body.Task.Task.Kind != "task" {
 		t.Fatalf("kind = %q, want %q", body.Task.Task.Kind, "task")
 	}
@@ -175,9 +186,9 @@ func TestCreateTaskHappyPathWithSchedule(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	body := testutil.MustJSON(t, map[string]any{
-		"runnerId": "runner-a",
-		"name":     "hello",
-		"kind":     "task",
+		"runnerIds": []string{"runner-a"},
+		"name":      "hello",
+		"kind":      "task",
 		"schedules": []map[string]any{
 			{"cron": "*/5 * * * *", "timezone": "UTC"},
 		},
@@ -200,7 +211,7 @@ func TestCreateTaskHappyPathWithSchedule(t *testing.T) {
 			Triggers []any `json:"triggers"`
 		} `json:"task"`
 	}
-	decode(t, res, &created)
+	decodeCreated(t, res, &created)
 	if created.Task.Task.ID == "" || created.Task.Task.Name != "hello" || created.Task.Task.RunnerID != "runner-a" {
 		t.Fatalf("unexpected task: %+v", created.Task.Task)
 	}
@@ -224,7 +235,7 @@ func TestTaskCRUDLifecycle(t *testing.T) {
 
 	// Create
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerId": "r", "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"}))
 	if createRes.StatusCode != http.StatusOK {
 		t.Fatalf("create status = %d", createRes.StatusCode)
 	}
@@ -233,7 +244,7 @@ func TestTaskCRUDLifecycle(t *testing.T) {
 			Task struct{ ID string } `json:"task"`
 		} `json:"task"`
 	}
-	decode(t, createRes, &created)
+	decodeCreated(t, createRes, &created)
 	taskID := created.Task.Task.ID
 
 	// List
@@ -286,13 +297,13 @@ func TestUpdateTaskRunnerIDImmutableReturns400(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerId": "r", "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"}))
 	var created struct {
 		Task struct {
 			Task struct{ ID string } `json:"task"`
 		} `json:"task"`
 	}
-	decode(t, createRes, &created)
+	decodeCreated(t, createRes, &created)
 
 	patchRes := do(t, c, http.MethodPatch, h.srv.URL+"/api/v1/orgs/org-1/tasks/"+created.Task.Task.ID,
 		testutil.MustJSON(t, map[string]any{"runnerId": "r2"}))
@@ -334,12 +345,12 @@ func TestTriggerTargetNeedsRunPermission(t *testing.T) {
 			} `json:"task"`
 		}
 		if res.StatusCode == http.StatusOK {
-			decode(t, res, &out)
+			decodeCreated(t, res, &out)
 		}
 		return res, out.Task.Task.ID
 	}
-	_, src := create(admin, map[string]any{"runnerId": "r", "name": "src", "kind": "task"})
-	_, other := create(admin, map[string]any{"runnerId": "r", "name": "other", "kind": "task"})
+	_, src := create(admin, map[string]any{"runnerIds": []string{"r"}, "name": "src", "kind": "task"})
+	_, other := create(admin, map[string]any{"runnerIds": []string{"r"}, "name": "other", "kind": "task"})
 
 	scoped := h.authedClient(t, "org-1", "tasks.["+src+"].manage", "tasks.["+src+"].run")
 	res := do(t, scoped, http.MethodPatch, h.srv.URL+"/api/v1/orgs/org-1/tasks/"+src,
@@ -361,5 +372,18 @@ func TestTriggerTargetNeedsRunPermission(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("scoped edit of existing chain: status = %d, want 200", res.StatusCode)
+	}
+}
+
+func TestCreateTaskOnSeveralRunnersNamesTheOneThatRefuses(t *testing.T) {
+	h := newHarness(t)
+	h.seedRunner("org-1", "r")
+	c := h.authedClient(t, "org-1", "*")
+	res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r", "missing"}, "name": "n", "kind": "task"}))
+	var body struct{ Detail string }
+	decode(t, res, &body)
+	if res.StatusCode != http.StatusNotFound || body.Detail != "On runner missing: runner not found." {
+		t.Fatalf("status = %d, detail = %q", res.StatusCode, body.Detail)
 	}
 }

@@ -2064,7 +2064,8 @@ export interface components {
             retryBackoff?: "linear" | "exponential";
             /** Format: int64 */
             retryDelay?: number;
-            runnerId: string;
+            /** @description the runners to create the task on, one copy each; all or none are created */
+            runnerIds: string[];
             schedules?: components["schemas"]["ScheduleInputDTO"][];
             script?: unknown;
             /** Format: int64 */
@@ -2078,7 +2079,7 @@ export interface components {
              * @example https://example.com/schemas/CreateTaskOutputBody.json
              */
             readonly $schema?: string;
-            task: components["schemas"]["TaskWithChildrenDTO"];
+            tasks: components["schemas"]["TaskWithChildrenDTO"][];
         };
         DaemonResultDTO: {
             code?: string;

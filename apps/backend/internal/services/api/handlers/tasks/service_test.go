@@ -13,7 +13,7 @@ func (h *harness) createService(t *testing.T, c *http.Client, name string) strin
 	t.Helper()
 	res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
 		testutil.MustJSON(t, map[string]any{
-			"runnerId":  "r",
+			"runnerIds": []string{"r"},
 			"name":      name,
 			"kind":      "service",
 			"instances": 2,
@@ -27,7 +27,7 @@ func (h *harness) createService(t *testing.T, c *http.Client, name string) strin
 			Task struct{ ID string } `json:"task"`
 		} `json:"task"`
 	}
-	decode(t, res, &created)
+	decodeCreated(t, res, &created)
 	return created.Task.Task.ID
 }
 
@@ -60,13 +60,13 @@ func TestGetServiceStatusOnNonServiceReturns400(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerId": "r", "name": "plain", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "plain", "kind": "task"}))
 	var created struct {
 		Task struct {
 			Task struct{ ID string } `json:"task"`
 		} `json:"task"`
 	}
-	decode(t, createRes, &created)
+	decodeCreated(t, createRes, &created)
 
 	res := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/tasks/"+created.Task.Task.ID+"/service/status", "")
 	defer res.Body.Close()

@@ -221,7 +221,7 @@ async function ensureTasks(orgId) {
       ok(`task ${t.name} exists (${id})`);
     } else {
       const body = {
-        runnerId: t.runner,
+        runnerIds: [t.runner],
         name: t.name,
         kind: "task",
         script: scriptDef,
@@ -229,7 +229,7 @@ async function ensureTasks(orgId) {
       };
       if (t.cron) body.schedules = [{ cron: t.cron, timezone: "UTC" }];
       const resp = await apiPost(`/api/v1/orgs/${orgId}/tasks`, body);
-      id = resp.task?.task?.id;
+      id = resp.tasks?.[0]?.task?.id;
       if (!id) fail(`empty taskId creating ${t.name}`);
       ok(`created task ${t.name} (${id})`);
     }

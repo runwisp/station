@@ -28,10 +28,10 @@ func seedRunner(t *testing.T, repo *fakeRepoFor, orgID, runnerID string) {
 func TestCreateTaskMinimal(t *testing.T) {
 	svc, repo, pub := newService()
 	seedRunner(t, repo, "org-1", "runner-a")
-	out, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a",
-		Name:     "hello",
-		Kind:     domain.KindTask,
+	out, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"},
+		Name:      "hello",
+		Kind:      domain.KindTask,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -48,8 +48,8 @@ func TestCreateTaskWithSchedulePublishesEvent(t *testing.T) {
 	svc, repo, pub := newService()
 	seedRunner(t, repo, "org-1", "runner-a")
 	enabled := true
-	out, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID:  "runner-a",
+	out, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"},
 		Name:      "hello",
 		Kind:      domain.KindTask,
 		Schedules: &[]ScheduleInput{{Cron: "*/1 * * * *", Timezone: "UTC", Enabled: &enabled}},
@@ -70,10 +70,10 @@ func TestCreateTaskWithSchedulePublishesEvent(t *testing.T) {
 
 func TestCreateTaskUnknownRunner(t *testing.T) {
 	svc, _, _ := newService()
-	_, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "missing",
-		Name:     "x",
-		Kind:     domain.KindTask,
+	_, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"missing"},
+		Name:      "x",
+		Kind:      domain.KindTask,
 	})
 	if !errors.Is(err, ErrUnknownRunner) {
 		t.Fatalf("err = %v, want ErrUnknownRunner", err)
@@ -83,8 +83,8 @@ func TestCreateTaskUnknownRunner(t *testing.T) {
 func TestCreateTaskInvalidCron(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "r")
-	_, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID:  "r",
+	_, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"r"},
 		Name:      "x",
 		Kind:      domain.KindTask,
 		Schedules: &[]ScheduleInput{{Cron: "this is not a cron", Timezone: "UTC"}},
@@ -97,8 +97,8 @@ func TestCreateTaskInvalidCron(t *testing.T) {
 func TestCreateTaskInvalidTimezone(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "r")
-	_, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID:  "r",
+	_, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"r"},
 		Name:      "x",
 		Kind:      domain.KindTask,
 		Schedules: &[]ScheduleInput{{Cron: "* * * * *", Timezone: "Mars/Olympus_Mons"}},
@@ -113,8 +113,8 @@ func TestCreateTaskRetentionRoundTrip(t *testing.T) {
 	seedRunner(t, repo, "org-1", "r")
 	runs := 5
 	interval := 30 * 24 * time.Hour
-	out, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID:          "r",
+	out, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs:         []string{"r"},
 		Name:              "x",
 		Kind:              domain.KindTask,
 		RetentionRuns:     &runs,
@@ -135,8 +135,8 @@ func TestCreateTaskInvalidRetentionRuns(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "r")
 	zero := 0
-	_, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID:      "r",
+	_, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs:     []string{"r"},
 		Name:          "x",
 		Kind:          domain.KindTask,
 		RetentionRuns: &zero,
@@ -150,8 +150,8 @@ func TestCreateTaskInvalidRetentionInterval(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "r")
 	zero := time.Duration(0)
-	_, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID:          "r",
+	_, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs:         []string{"r"},
 		Name:              "x",
 		Kind:              domain.KindTask,
 		RetentionInterval: &zero,
@@ -164,7 +164,7 @@ func TestCreateTaskInvalidRetentionInterval(t *testing.T) {
 func TestUpdateTaskRunnerImmutable(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "r")
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{RunnerID: "r", Name: "n", Kind: domain.KindTask})
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "n", Kind: domain.KindTask})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestUpdateTaskRunnerImmutable(t *testing.T) {
 func TestUpdateTaskRejectsSelfTrigger(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "r")
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{RunnerID: "r", Name: "n", Kind: domain.KindTask})
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "n", Kind: domain.KindTask})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,8 +192,8 @@ func TestUpdateTaskRejectsSelfTrigger(t *testing.T) {
 func TestUpdateTaskRemoveSchedulesPublishesDelete(t *testing.T) {
 	svc, repo, pub := newService()
 	seedRunner(t, repo, "org-1", "r")
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID:  "r",
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"r"},
 		Name:      "n",
 		Kind:      domain.KindTask,
 		Schedules: &[]ScheduleInput{{Cron: "* * * * *", Timezone: "UTC"}},
@@ -218,7 +218,7 @@ func TestUpdateTaskRemoveSchedulesPublishesDelete(t *testing.T) {
 func TestDeleteTaskPublishesDelete(t *testing.T) {
 	svc, repo, pub := newService()
 	seedRunner(t, repo, "org-1", "r")
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{RunnerID: "r", Name: "n", Kind: domain.KindTask})
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "n", Kind: domain.KindTask})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestDeleteTaskPurgesLogArchives(t *testing.T) {
 	archives := &recordingArchives{}
 	svc.SetArchives(archives)
 	seedRunner(t, repo, "org-1", "r")
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{RunnerID: "r", Name: "n", Kind: domain.KindTask})
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "n", Kind: domain.KindTask})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestDeleteTaskKeepsTaskWhenArchiveDeleteFails(t *testing.T) {
 	svc, repo, _ := newService()
 	svc.SetArchives(&recordingArchives{err: errors.New("disk gone")})
 	seedRunner(t, repo, "org-1", "r")
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{RunnerID: "r", Name: "n", Kind: domain.KindTask})
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "n", Kind: domain.KindTask})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,10 +291,10 @@ func TestServiceNeverGetsSchedulesOrTriggers(t *testing.T) {
 	ctx := context.Background()
 	sched := &[]ScheduleInput{{Cron: "*/5 * * * *", Timezone: "UTC"}}
 
-	if _, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{RunnerID: "r", Name: "svc", Kind: domain.KindService, Schedules: sched}); !errors.Is(err, ErrServiceSchedules) {
+	if _, err := createOne(svc, ctx, "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "svc", Kind: domain.KindService, Schedules: sched}); !errors.Is(err, ErrServiceSchedules) {
 		t.Fatalf("create service with schedules: err = %v", err)
 	}
-	cron, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{RunnerID: "r", Name: "cron", Kind: domain.KindTask, Schedules: sched})
+	cron, err := createOne(svc, ctx, "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "cron", Kind: domain.KindTask, Schedules: sched})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +305,7 @@ func TestServiceNeverGetsSchedulesOrTriggers(t *testing.T) {
 	if _, err := svc.UpdateTask(ctx, "org-1", cron.Task.ID, UpdateTaskInput{Kind: &service, Schedules: &[]ScheduleInput{}}); err != nil {
 		t.Fatalf("turn into service dropping schedules: %v", err)
 	}
-	if _, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{RunnerID: "r", Name: "src", Kind: domain.KindTask,
+	if _, err := createOne(svc, ctx, "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "src", Kind: domain.KindTask,
 		Triggers: &[]TriggerInput{{TargetTaskID: cron.Task.ID}}}); !errors.Is(err, ErrServiceTriggerTarget) {
 		t.Fatalf("trigger a service: err = %v", err)
 	}

@@ -12,15 +12,15 @@ func TestControlServiceValidatesActionAndKind(t *testing.T) {
 	svc, repo, pub, _ := newServiceWithCapture()
 	seedRunner(t, repo, "org-1", "runner-a")
 	insts := 1
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "svc", Kind: domain.KindService, Instances: &insts,
 		Script: serviceScript(),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "plain", Kind: domain.KindTask,
+	plain, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "plain", Kind: domain.KindTask,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -60,8 +60,8 @@ func TestControlServicePersistsDesiredState(t *testing.T) {
 	svc, repo, _, _ := newServiceWithCapture()
 	seedRunner(t, repo, "org-1", "runner-a")
 	insts := 1
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "svc", Kind: domain.KindService, Instances: &insts,
 		Autostart: true, Script: serviceScript(),
 	})
 	if err != nil {
@@ -108,8 +108,8 @@ func TestGetServiceStatus(t *testing.T) {
 	svc, repo, _, status := newServiceWithCapture()
 	seedRunner(t, repo, "org-1", "runner-a")
 	insts := 2
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "svc", Kind: domain.KindService, Instances: &insts,
 		Script: serviceScript(),
 	})
 	if err != nil {
@@ -134,7 +134,7 @@ func TestGetServiceStatus(t *testing.T) {
 	}
 
 	// Non-service task → ErrInvalidService.
-	plain, _ := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{RunnerID: "runner-a", Name: "plain", Kind: domain.KindTask})
+	plain, _ := createOne(svc, context.Background(), "org-1", CreateTaskInput{RunnerIDs: []string{"runner-a"}, Name: "plain", Kind: domain.KindTask})
 	if _, _, err := svc.GetServiceStatus(context.Background(), "org-1", plain.Task.ID); !errors.Is(err, ErrInvalidService) {
 		t.Fatalf("non-service status err = %v, want ErrInvalidService", err)
 	}
@@ -149,8 +149,8 @@ func TestReapplyServicesReassertsEnabledServicesOnly(t *testing.T) {
 
 	// An enabled, autostart (desired=running) service: re-applied with
 	// autostart=true so it comes back up after a daemon bounce / on a new runner.
-	runningTask, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "svc-on", Kind: domain.KindService, Instances: &insts,
+	runningTask, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "svc-on", Kind: domain.KindService, Instances: &insts,
 		Autostart: true, Script: serviceScript(), Enabled: &enabled,
 	})
 	if err != nil {
@@ -158,24 +158,24 @@ func TestReapplyServicesReassertsEnabledServicesOnly(t *testing.T) {
 	}
 	// An enabled, NON-autostart (desired=stopped) service: re-applied with
 	// autostart=false so an operator's manual stop survives restart + reconnect.
-	stoppedTask, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "svc-stopped", Kind: domain.KindService, Instances: &insts,
+	stoppedTask, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "svc-stopped", Kind: domain.KindService, Instances: &insts,
 		Autostart: false, Script: serviceScript(), Enabled: &enabled,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A disabled service, not re-applied, but told to stop.
-	offTask, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "svc-off", Kind: domain.KindService, Instances: &insts,
+	offTask, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "svc-off", Kind: domain.KindService, Instances: &insts,
 		Script: serviceScript(), Enabled: &disabled,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A plain task: should be skipped.
-	if _, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "plain", Kind: domain.KindTask, Enabled: &enabled,
+	if _, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "plain", Kind: domain.KindTask, Enabled: &enabled,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -215,8 +215,8 @@ func TestDisablingServiceStopsIt(t *testing.T) {
 	svc, repo, pub, _ := newServiceWithCapture()
 	seedRunner(t, repo, "org-1", "runner-a")
 	insts := 1
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "svc", Kind: domain.KindService, Instances: &insts,
 		Autostart: true, Script: serviceScript(),
 	})
 	if err != nil {
@@ -245,8 +245,8 @@ func TestControlServiceQueuesApplyWithChoice(t *testing.T) {
 	svc, repo, pub, _ := newServiceWithCapture()
 	seedRunner(t, repo, "org-1", "runner-a")
 	insts := 1
-	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
+	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "svc", Kind: domain.KindService, Instances: &insts,
 		Autostart: true, Script: serviceScript(),
 	})
 	if err != nil {

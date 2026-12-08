@@ -24,12 +24,12 @@ func TestTaskSizeAndCountBounded(t *testing.T) {
 		"script":      {Script: script},
 		"env":         {Env: map[string]string{"K": big[:maxTaskEnv]}},
 	} {
-		in.RunnerID, in.Name, in.Kind = "r", name, domain.KindTask
-		if _, err := svc.CreateTask(ctx, "org-1", in); !errors.Is(err, ErrInvalid) {
+		in.RunnerIDs, in.Name, in.Kind = []string{"r"}, name, domain.KindTask
+		if _, err := createOne(svc, ctx, "org-1", in); !errors.Is(err, ErrInvalid) {
 			t.Errorf("create with oversized %s: err = %v, want ErrInvalid", name, err)
 		}
 	}
-	ok, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{RunnerID: "r", Name: "ok", Kind: domain.KindTask})
+	ok, err := createOne(svc, ctx, "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "ok", Kind: domain.KindTask})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestTaskSizeAndCountBounded(t *testing.T) {
 		id := fmt.Sprint("seed", i)
 		store.tasks[id] = domain.Task{ID: id, RunnerID: "other", Name: id}
 	}
-	if _, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{RunnerID: "r", Name: "one-more", Kind: domain.KindTask}); !errors.Is(err, ErrInvalid) {
+	if _, err := createOne(svc, ctx, "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "one-more", Kind: domain.KindTask}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("create past maxOrgTasks: err = %v, want ErrInvalid", err)
 	}
 }
@@ -74,10 +74,10 @@ func TestTaskScheduleAndTriggerCountBounded(t *testing.T) {
 		scheds[i] = ScheduleInput{Cron: fmt.Sprintf("%d * * * *", i%60)}
 	}
 	trigs := make([]TriggerInput, maxTaskTriggers+1)
-	if _, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{RunnerID: "r", Name: "s", Kind: domain.KindTask, Schedules: &scheds}); !errors.Is(err, ErrInvalid) {
+	if _, err := createOne(svc, ctx, "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "s", Kind: domain.KindTask, Schedules: &scheds}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("create with too many schedules: err = %v, want ErrInvalid", err)
 	}
-	if _, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{RunnerID: "r", Name: "t", Kind: domain.KindTask, Triggers: &trigs}); !errors.Is(err, ErrInvalid) {
+	if _, err := createOne(svc, ctx, "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "t", Kind: domain.KindTask, Triggers: &trigs}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("create with too many triggers: err = %v, want ErrInvalid", err)
 	}
 	if err := normalizeSyncTask(&SyncTaskInput{Name: "s", Schedules: scheds}); !errors.Is(err, ErrInvalid) {
