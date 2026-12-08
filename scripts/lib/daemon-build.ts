@@ -1,4 +1,4 @@
-// daemon-build.ts: build the runwisp daemon from origin/station into a
+// daemon-build.ts: build the runwisp daemon from origin/main into a
 // dedicated worktree at tmp/connect-daemon/runwisp, cached across runs. Used by
 // connect-daemon.ts and readme-screenshot.ts.
 
@@ -45,12 +45,10 @@ export function buildDaemon(rebuild = false): string {
   }
   const src = daemonSrc();
   mkdirSync(CACHE_DIR, { recursive: true });
-  log(
-    "fetching origin/station and building the daemon (headless, no UI build)",
-  );
-  git(["-C", src, "fetch", "origin", "station"]);
+  log("fetching origin/main and building the daemon (headless, no UI build)");
+  git(["-C", src, "fetch", "origin", "main"]);
   if (existsSync(join(WORKTREE, ".git")))
-    git(["-C", WORKTREE, "checkout", "--force", "--detach", "origin/station"]);
+    git(["-C", WORKTREE, "checkout", "--force", "--detach", "origin/main"]);
   else
     git([
       "-C",
@@ -60,7 +58,7 @@ export function buildDaemon(rebuild = false): string {
       "--force",
       "--detach",
       WORKTREE,
-      "origin/station",
+      "origin/main",
     ]);
   const build = spawnSync("bash", ["scripts/build.sh"], {
     cwd: join(WORKTREE, "apps", "runwisp"),

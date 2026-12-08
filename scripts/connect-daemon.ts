@@ -17,7 +17,7 @@
 //      connect (the Station then drives the cron schedules); nothing is created in the
 //      Station database directly;
 //   4. builds the daemon from github.com/runwisp/runwisp's up-to-date
-//      origin/station (in a dedicated git worktree, so your RUNWISP_DIR
+//      origin/main (in a dedicated git worktree, so your RUNWISP_DIR
 //      checkout is left untouched);
 //   5. starts the daemon against the station's port (:8787), which serves the
 //      dashboard, the API and the daemon WebSocket. Once the daemon syncs, it

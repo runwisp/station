@@ -14,7 +14,7 @@
 //   E2E_EMAIL, E2E_PASSWORD account to log in as (default the dev account;
 //                           signed up with RUNWISP_SETUP_TOKEN if missing)
 //   RUNWISP_DAEMON_BIN      daemon binary to use; otherwise built from
-//                           origin/station (scripts/lib/daemon-build.ts)
+//                           origin/main (scripts/lib/daemon-build.ts)
 //   E2E_STATION_CMD         shell command that runs a station serving
 //                           RUNWISP_API_BASE: the script then starts it, and
 //                           restarts it for the station-restart scenario
