@@ -34,6 +34,12 @@
         license?.kind === "early_access" &&
             within(license.earlyAccessEndsAt, latestVersion ? 30 : 14),
     );
+    // A paid key (Early Access has its own notice above) two weeks before it ends.
+    let paidExpiring = $derived(
+        !!license?.kind &&
+            !["community", "early_access"].includes(license.kind) &&
+            within(license.expiresAt, 14),
+    );
 </script>
 
 {#if license?.over && operator}
@@ -63,5 +69,11 @@
         <Link href="https://github.com/runwisp/station/releases/latest" external
             >{latestVersion ? `Get ${latestVersion}` : "Releases"}</Link
         >
+    </Alert>
+{:else if paidExpiring}
+    <Alert variant="warning" title="The license key is expiring" class="m-4 mb-0 md:m-6 md:mb-0">
+        Your license key expires on {date(license?.expiresAt)}. Renew it before then; after that the
+        Station goes back to Community.
+        <Link href="/station">Open the Station page</Link>
     </Alert>
 {/if}

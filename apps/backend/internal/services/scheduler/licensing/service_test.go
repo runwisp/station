@@ -212,6 +212,24 @@ func TestUnlimitedKeyIsNeverOver(t *testing.T) {
 	}
 }
 
+func TestExpiringPaidKeyWarnsOnceADay(t *testing.T) {
+	var logs strings.Builder
+	r := leased(t, fleet(1), Key{Licensee: "Acme", Expires: time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC), Kind: KindPro})
+	r.svc.logger = slog.New(slog.NewTextHandler(&logs, nil))
+	r.hours(48)
+	if n := strings.Count(logs.String(), "expires soon"); n != 2 {
+		t.Fatalf("want one warning a day over two days, got %d:\n%s", n, logs.String())
+	}
+
+	logs.Reset()
+	r = leased(t, fleet(1), Key{Licensee: "Acme", Expires: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Kind: KindPro})
+	r.svc.logger = slog.New(slog.NewTextHandler(&logs, nil))
+	r.hours(48)
+	if strings.Contains(logs.String(), "expires soon") {
+		t.Fatalf("a key a month out warned:\n%s", logs.String())
+	}
+}
+
 func TestExpiredKeyFallsBackToCommunityKeepingTheMeter(t *testing.T) {
 	r := leased(t, fleet(11), Key{Licensee: "Acme", Machines: 50, Expires: time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC), Kind: KindPro})
 	r.hours(40)
