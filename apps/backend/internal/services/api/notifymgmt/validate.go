@@ -215,8 +215,11 @@ func validateRoute(r domain.NotificationRoute) error {
 		return fmt.Errorf("%w: %q", ErrInvalidSeverity, r.MinSeverity)
 	}
 	if r.TaskGlob != "" {
-		if _, err := path.Match(r.TaskGlob, ""); err != nil {
-			return fmt.Errorf("%w: task pattern %q is not a valid glob", ErrInvalidField, r.TaskGlob)
+		// Comma-separated globs: any one matching is enough.
+		for g := range strings.SplitSeq(r.TaskGlob, ",") {
+			if _, err := path.Match(strings.TrimSpace(g), ""); err != nil {
+				return fmt.Errorf("%w: task pattern %q is not a valid glob", ErrInvalidField, strings.TrimSpace(g))
+			}
 		}
 	}
 	return nil

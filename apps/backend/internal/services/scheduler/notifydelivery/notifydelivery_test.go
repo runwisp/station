@@ -77,10 +77,17 @@ func TestMatchRoute(t *testing.T) {
 		if !matchRoute(r, failKind, domain.SevError, "web-api", "r1") {
 			t.Fatal("glob match did not match")
 		}
+		r.TaskGlob = "db-*, web-*"
+		if !matchRoute(r, failKind, domain.SevError, "web-api", "r1") {
+			t.Fatal("second of two globs did not match")
+		}
+		if matchRoute(r, failKind, domain.SevError, "cron", "r1") {
+			t.Fatal("neither glob should match")
+		}
 	})
 	t.Run("runner", func(t *testing.T) {
 		r := base
-		r.RunnerID = "r1"
+		r.RunnerIDs = []string{"r0", "r1"}
 		if matchRoute(r, failKind, domain.SevError, "web", "r2") {
 			t.Fatal("another runner's event matched")
 		}

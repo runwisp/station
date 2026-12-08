@@ -15,7 +15,7 @@ type RouteInput struct {
 	Kinds       []string
 	MinSeverity string
 	TaskGlob    string
-	RunnerID    string
+	RunnerIDs   []string
 	NotifierIDs []string
 }
 
@@ -34,7 +34,7 @@ func (s *Service) CreateRoute(ctx context.Context, in RouteInput) (domain.Notifi
 		Kinds:       normalizeList(in.Kinds),
 		MinSeverity: in.MinSeverity,
 		TaskGlob:    in.TaskGlob,
-		RunnerID:    in.RunnerID,
+		RunnerIDs:   normalizeList(in.RunnerIDs),
 		NotifierIDs: normalizeList(in.NotifierIDs),
 		CreatedAt:   s.now(),
 		UpdatedAt:   s.now(),
@@ -73,7 +73,7 @@ func (s *Service) UpdateRoute(ctx context.Context, in RouteInput) (domain.Notifi
 	existing.Kinds = normalizeList(in.Kinds)
 	existing.MinSeverity = in.MinSeverity
 	existing.TaskGlob = in.TaskGlob
-	existing.RunnerID = in.RunnerID
+	existing.RunnerIDs = normalizeList(in.RunnerIDs)
 	existing.NotifierIDs = normalizeList(in.NotifierIDs)
 	existing.UpdatedAt = s.now()
 	if err := validateRoute(existing); err != nil {

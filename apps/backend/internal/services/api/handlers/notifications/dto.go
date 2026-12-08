@@ -62,7 +62,7 @@ type RouteDTO struct {
 	Kinds       []string  `json:"kinds"`
 	MinSeverity string    `json:"minSeverity"`
 	TaskGlob    string    `json:"taskGlob"`
-	RunnerID    string    `json:"runnerId"`
+	RunnerIDs   []string  `json:"runnerIds"`
 	NotifierIDs []string  `json:"notifierIds"`
 	CreatedAt   time.Time `json:"createdAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
@@ -77,13 +77,17 @@ func toRouteDTO(r domain.NotificationRoute) RouteDTO {
 	if ids == nil {
 		ids = []string{}
 	}
+	runners := r.RunnerIDs
+	if runners == nil {
+		runners = []string{}
+	}
 	return RouteDTO{
 		ID:          r.ID,
 		Enabled:     r.Enabled,
 		Kinds:       kinds,
 		MinSeverity: r.MinSeverity,
 		TaskGlob:    r.TaskGlob,
-		RunnerID:    r.RunnerID,
+		RunnerIDs:   runners,
 		NotifierIDs: ids,
 		CreatedAt:   r.CreatedAt,
 		UpdatedAt:   r.UpdatedAt,
@@ -154,8 +158,8 @@ type routeBody struct {
 	Enabled     bool     `json:"enabled" doc:"Whether the rule is active"`
 	Kinds       []string `json:"kinds,omitempty" doc:"Event kinds to match; empty = all"`
 	MinSeverity string   `json:"minSeverity,omitempty" enum:",info,warn,error" doc:"Minimum severity; empty = all"`
-	TaskGlob    string   `json:"taskGlob,omitempty" doc:"Task-name glob to match; empty = all"`
-	RunnerID    string   `json:"runnerId,omitempty" maxLength:"128" doc:"Runner whose events to match; empty = all runners"`
+	TaskGlob    string   `json:"taskGlob,omitempty" doc:"Task-name globs to match, comma-separated; empty = all"`
+	RunnerIDs   []string `json:"runnerIds,omitempty" maxItems:"200" doc:"Runners whose events to match; empty = all runners"`
 	NotifierIDs []string `json:"notifierIds" doc:"Notifier ids to fire when the predicate matches"`
 }
 

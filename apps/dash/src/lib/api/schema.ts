@@ -2988,17 +2988,7 @@ export interface components {
              * @description Channel type
              * @enum {string}
              */
-            type:
-                | "inapp"
-                | "webhook"
-                | "slack"
-                | "telegram"
-                | "discord"
-                | "ntfy"
-                | "gotify"
-                | "pushover"
-                | "smtp"
-                | "sendmail";
+            type: "inapp" | "webhook" | "slack" | "telegram" | "discord" | "ntfy" | "gotify" | "pushover" | "smtp" | "sendmail";
         };
         NotifierDTO: {
             config: {
@@ -3144,8 +3134,8 @@ export interface components {
             minSeverity?: "" | "info" | "warn" | "error";
             /** @description Notifier ids to fire when the predicate matches */
             notifierIds: string[];
-            /** @description Runner whose events to match; empty = all runners */
-            runnerId?: string;
+            /** @description Runners whose events to match; empty = all runners */
+            runnerIds?: string[];
             /** @description Task-name glob to match; empty = all */
             taskGlob?: string;
         };
@@ -3157,7 +3147,7 @@ export interface components {
             kinds: string[];
             minSeverity: string;
             notifierIds: string[];
-            runnerId: string;
+            runnerIds: string[];
             taskGlob: string;
             /** Format: date-time */
             updatedAt: string;
@@ -3240,17 +3230,7 @@ export interface components {
             /** Format: date-time */
             startedAt?: string;
             /** @enum {string} */
-            status:
-                | "pending"
-                | "dispatched"
-                | "running"
-                | "ok"
-                | "err"
-                | "stopping"
-                | "stopped"
-                | "skip"
-                | "timeout"
-                | "crashed";
+            status: "pending" | "dispatched" | "running" | "ok" | "err" | "stopping" | "stopped" | "skip" | "timeout" | "crashed";
             /** @description the user who asked to stop it */
             stoppedByUserId?: string;
             /** @description single-run read only: that user's name; absent when the user no longer exists */
@@ -4098,25 +4078,7 @@ export interface components {
              */
             catchUp?: "latest" | "all" | "skip";
             /** @description optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field */
-            clear?: (
-                | "concurrencyLimit"
-                | "maxQueueSize"
-                | "retryDelay"
-                | "retryBackoff"
-                | "maxRetries"
-                | "timeout"
-                | "gracefulStop"
-                | "logMaxSize"
-                | "maxCatchUpRuns"
-                | "jitter"
-                | "instances"
-                | "restartDelay"
-                | "restartBackoff"
-                | "backoffResetAfter"
-                | "retentionRuns"
-                | "retentionInterval"
-                | "failures"
-            )[];
+            clear?: ("concurrencyLimit" | "maxQueueSize" | "retryDelay" | "retryBackoff" | "maxRetries" | "timeout" | "gracefulStop" | "logMaxSize" | "maxCatchUpRuns" | "jitter" | "instances" | "restartDelay" | "restartBackoff" | "backoffResetAfter" | "retentionRuns" | "retentionInterval" | "failures")[];
             /** @enum {string} */
             concurrencyBehavior?: "queue" | "skip" | "terminate";
             /** Format: int64 */
