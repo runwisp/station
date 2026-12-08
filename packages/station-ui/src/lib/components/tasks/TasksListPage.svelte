@@ -4,7 +4,6 @@
     import { untrack } from "svelte";
     import { nameList, taskRef } from "@runwisp/station-common";
     import {
-        Dropdown,
         Button,
         PageContainer,
         DataGrid,
@@ -19,21 +18,19 @@
         EmptyState,
         LinkButton,
         TickingNow,
-        Spinner,
     } from "@runwisp/ui";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
 
-    import { Plus, SquarePen, Trash, Play, Zap, Server, Trash2, Copy } from "@lucide/svelte";
+    import { Plus, Trash, Play, Zap, Server, Trash2 } from "@lucide/svelte";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { formatFullDateTime } from "@runwisp/ui/utils/format.js";
-    import { formatRelativeTime } from "@runwisp/ui";
     import type { SelectOption } from "@runwisp/ui/components/Select.svelte";
     import type { TaskRow } from "./types.js";
-    import { getStatusDisplay, MANUAL_TRIGGER_OFF } from "./status-display.js";
     import TaskScheduleCell from "./TaskScheduleCell.svelte";
     import TaskNameCell from "./TaskNameCell.svelte";
+    import TaskLastRunCell from "./TaskLastRunCell.svelte";
+    import TaskRowActions from "./TaskRowActions.svelte";
 
     let {
         tasks = [] as TaskRow[],
@@ -302,83 +299,19 @@
 {/snippet}
 
 {#snippet taskLastRunCell(row: TaskRow)}
-    <div class="flex items-center gap-2">
-        {#if startingId === row.id}
-            <Spinner size="xs" label="" class="text-primary" />
-            <span class="text-on-surface-muted text-sm">Starting…</span>
-        {:else if row.lastRunStatus}
-            {@const status = getStatusDisplay(row.lastRunStatus)}
-            <div
-                class="h-2 w-2 shrink-0 rounded-full {status.dotColor}"
-                title={wide ? undefined : status.label}
-            ></div>
-            <!-- A narrow list keeps only the dot: the name needs the width. -->
-            <div class={["flex flex-col text-sm whitespace-nowrap", !wide && "sr-only"]}>
-                {#if row.lastRunId}
-                    <a
-                        href="/tasks/{row.id}/runs/{row.lastRunId}"
-                        class="{status.textColor} hover:underline">{status.label}</a
-                    >
-                {:else}
-                    <span class={status.textColor}>{status.label}</span>
-                {/if}
-                <span
-                    class="text-on-surface-muted text-xs"
-                    title={row.lastRunAt ? formatFullDateTime(row.lastRunAt) : undefined}
-                >
-                    {row.lastRunAt ? formatRelativeTime(row.lastRunAt, clock.now) : "—"}
-                </span>
-            </div>
-        {:else}
-            <span class="text-on-surface-faint text-sm">—</span>
-        {/if}
-    </div>
+    <TaskLastRunCell {row} starting={startingId === row.id} {wide} now={clock.now} />
 {/snippet}
 
 {#snippet taskAction(row: TaskRow)}
-    <Dropdown
-        items={[
-            // A service is always-on and driven from its page header (start/stop/
-            // restart), never dispatched as a one-off run, so omit "Run now" for it.
-            ...(row.kind === "service" || !onRunNow
-                ? []
-                : [
-                      {
-                          label: "Run now",
-                          icon: Play,
-                          disabled:
-                              row.deletedAt != null ||
-                              startingId != null ||
-                              row.manualTrigger === false,
-                          title: row.manualTrigger === false ? MANUAL_TRIGGER_OFF : undefined,
-                          onClick: () => requestRunNow(row),
-                      },
-                  ]),
-            {
-                label: canEdit ? "Edit configuration" : "View configuration",
-                icon: SquarePen,
-                onClick: () => onEdit(row),
-            },
-            ...(onDuplicate
-                ? [{ label: "Duplicate", icon: Copy, onClick: () => onDuplicate(row) }]
-                : []),
-            ...(onDelete
-                ? [
-                      { divider: true },
-                      {
-                          label: row.deletedAt ? "Delete permanently" : "Delete",
-                          icon: Trash,
-                          danger: true,
-                          disabled: !deletable(row),
-                          title: deletable(row)
-                              ? undefined
-                              : "Defined in the runner's runwisp.toml. Disable it instead, or remove it from the TOML.",
-                          onClick: () => listPromptDelete([row.id]),
-                      },
-                  ]
-                : []),
-        ]}
-        triggerLabel="Actions for {taskRef(row.runnerId, row.displayName)}"
+    <TaskRowActions
+        {row}
+        starting={startingId != null}
+        deletable={deletable(row)}
+        onRunNow={onRunNow ? () => requestRunNow(row) : undefined}
+        {canEdit}
+        onEdit={() => onEdit(row)}
+        onDuplicate={onDuplicate ? () => onDuplicate(row) : undefined}
+        onDelete={onDelete ? () => listPromptDelete([row.id]) : undefined}
     />
 {/snippet}
 
