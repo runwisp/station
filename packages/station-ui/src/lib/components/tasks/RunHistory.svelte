@@ -338,7 +338,8 @@
 {/snippet}
 
 {#snippet durationCell(row: TaskRun)}
-    {#if row.status !== "pending" && row.status !== "skip"}
+    <!-- A run that never started has no duration: "0ms" would read as a real one. -->
+    {#if row.hasStarted !== false && row.status !== "pending" && row.status !== "skip"}
         <span class="text-on-surface-muted font-mono text-xs whitespace-nowrap">
             {formatDuration(row.duration)}
         </span>
