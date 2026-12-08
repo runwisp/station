@@ -229,6 +229,9 @@
     $effect(() => {
         if (isServiceForm && activeEditTab === "scheduling") activeEditTab = "definition";
         if (activeEditTab === "live" && !(isLongRunning && !isService)) activeEditTab = "history";
+        // A stale or mistyped ?tab= would leave the page blank.
+        if (!["live", "history", "definition", "scheduling", "runtime"].includes(activeEditTab))
+            activeEditTab = "history";
     });
 
     // Ticks "Last run" and "Next run" without a refetch.
