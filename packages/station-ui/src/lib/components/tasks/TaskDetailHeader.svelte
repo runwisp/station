@@ -98,7 +98,8 @@
     titlePrefixHref="/runners/{task.runnerId}"
     breadcrumbItems={[
         { label: "Tasks & Services", href: "/tasks" },
-        { label: taskRef(task.runnerId, task.displayName) },
+        // The strip under the trail links the runner, so the trail names the task alone.
+        { label: task.displayName },
     ]}
     icon={isService ? InfinityIcon : task.scheduleSummary ? CalendarClock : Zap}
     meta={[
