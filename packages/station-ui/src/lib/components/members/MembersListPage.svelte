@@ -2,6 +2,7 @@
     import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
+    import { MediaQuery } from "svelte/reactivity";
     import {
         Dropdown,
         Button,
@@ -183,6 +184,8 @@
             isListLoading = false;
         }
     }
+    // A phone has no room for bulk selection; each row's menu still acts on it.
+    const notPhone = new MediaQuery("min-width: 640px");
 </script>
 
 {#snippet memberNameCell(row: MemberRow)}
@@ -331,7 +334,7 @@
                 },
             ]}
             data={members}
-            selectable={canRemove}
+            selectable={notPhone.current && canRemove}
             bind:selectedRows
             stickyHeader
             loading={isListLoading}

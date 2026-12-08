@@ -2,6 +2,7 @@
     import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
+    import { MediaQuery } from "svelte/reactivity";
     import {
         Dropdown,
         Button,
@@ -144,26 +145,27 @@
             isListLoading = false;
         }
     }
+    // A phone has no room for bulk selection (each row's menu still acts on
+    // it) or the permissions column.
+    const notPhone = new MediaQuery("min-width: 640px");
 </script>
 
 {#snippet roleNameCell(row: Role)}
-    <!-- w-0 min-w-full: fills the column and truncates a long description
-         instead of widening the table. -->
     <button
         type="button"
-        class="block w-0 min-w-full cursor-pointer text-left hover:opacity-75"
+        class="block w-full cursor-pointer text-left hover:opacity-75"
         onclick={() => onEdit(row)}
     >
-        <div class="min-w-0">
-            <div class="flex items-center gap-2">
-                <div class="text-on-surface shrink-0 font-medium">{row.name}</div>
-                {#if userRoleIds.includes(row.id)}
-                    <Badge variant="info" size="sm">My role</Badge>
-                {/if}
-            </div>
-
-            <div class="text-on-surface-muted truncate text-xs">{row.description}</div>
+        <div class="flex items-center gap-2 whitespace-nowrap">
+            <span class="text-on-surface font-medium">{row.name}</span>
+            {#if userRoleIds.includes(row.id)}
+                <Badge variant="info" size="sm">My role</Badge>
+            {/if}
         </div>
+        <!-- w-0 min-w-full: the description fills the column and truncates
+             instead of widening the table; the name line above sets the
+             column's minimum. -->
+        <div class="text-on-surface-muted w-0 min-w-full truncate text-xs">{row.description}</div>
     </button>
 {/snippet}
 
@@ -261,11 +263,14 @@
                     width: "100%",
                     render: roleNameCell,
                 },
-                { key: "permissions", label: "Permissions", render: permissionsCell },
+                // On a phone the description says what the role can do.
+                ...(notPhone.current
+                    ? [{ key: "permissions", label: "Permissions", render: permissionsCell }]
+                    : []),
                 { key: "memberCount", label: "Members", render: membersCell },
             ]}
             data={roles}
-            selectable={canManage}
+            selectable={notPhone.current && canManage}
             bind:selectedRows
             stickyHeader
             loading={isListLoading}
