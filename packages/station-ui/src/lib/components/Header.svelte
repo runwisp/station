@@ -66,9 +66,10 @@
                 <!-- The last crumb is the page itself: it reads as the title.
                      Under lg a detail page keeps just its parent, as a back
                      arrow (the name stays for screen readers), and itself, so
-                     the title gets the width. -->
+                     the title gets the width; a title too long still ends in
+                     an ellipsis rather than a clipped word. -->
                 <div
-                    class="min-w-0 [scrollbar-width:none] overflow-x-auto [&_li:last-child]:font-bold max-lg:[&_li:not(:nth-last-child(-n+2))]:hidden max-lg:[&_li:nth-last-child(2)_a]:before:content-['←'] max-lg:[&_li:nth-last-child(2)_span]:sr-only max-lg:[&_li>svg]:hidden [&_ol]:w-max"
+                    class="min-w-0 [scrollbar-width:none] overflow-x-auto [&_li:last-child]:font-bold max-lg:[&_li:last-child]:min-w-0 max-lg:[&_li:last-child_span_span]:truncate max-lg:[&_li:last-child>span]:min-w-0 max-lg:[&_li:not(:nth-last-child(-n+2))]:hidden max-lg:[&_li:nth-last-child(2)_a]:before:content-['←'] max-lg:[&_li:nth-last-child(2)_span]:sr-only max-lg:[&_li>svg]:hidden lg:[&_ol]:w-max"
                 >
                     <Breadcrumb items={pageTrail.items} />
                 </div>
