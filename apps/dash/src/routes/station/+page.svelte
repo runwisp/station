@@ -54,22 +54,41 @@
     };
     const date = (iso?: string) => (iso ? formatCalendarDate(iso) : "—");
 
-    let settings = $derived(
+    // Each setting changes through environment variables; href is the docs
+    // section that says which.
+    type Setting = { label: string; value: string; href: string; note?: string };
+    let settings = $derived<Setting[]>(
         instance
             ? [
-                  ["Sign-up", SIGNUP[instance.signupMode] ?? instance.signupMode],
-                  ["Email (SMTP)", instance.emailEnabled ? "Configured" : "Not configured"],
-                  [
-                      "Single sign-on",
-                      !instance.oidcEnabled
+                  {
+                      label: "Sign-up",
+                      value: SIGNUP[instance.signupMode] ?? instance.signupMode,
+                      href: "/docs/sign-in#who-can-sign-up",
+                  },
+                  {
+                      label: "Email (SMTP)",
+                      value: instance.emailEnabled ? "Configured" : "Not configured",
+                      href: "/docs/sign-in#email",
+                      note: instance.emailEnabled
+                          ? undefined
+                          : "Nothing is mailed: no emailed invites, password resets or email notifications.",
+                  },
+                  {
+                      label: "Single sign-on",
+                      value: !instance.oidcEnabled
                           ? "Off"
                           : instance.oidcNeedsLicense
                             ? "Paused: this provider needs a license key"
                             : instance.oidcOnly
                               ? "On, password sign-in off"
                               : "On",
-                  ],
-                  ["Update check", instance.updateCheckEnabled ? "On" : "Off"],
+                      href: "/docs/sign-in#single-sign-on-openid-connect",
+                  },
+                  {
+                      label: "Update check",
+                      value: instance.updateCheckEnabled ? "On" : "Off",
+                      href: "/docs/monitoring#update-check",
+                  },
               ]
             : [],
     );
@@ -134,11 +153,17 @@
     </div>
 {/snippet}
 
-{#snippet facts(rows: string[][])}
-    <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
-        {#each rows as [label, value] (label)}
-            <dt class="text-on-surface-muted">{label}</dt>
-            <dd class="text-on-surface">{value}</dd>
+{#snippet facts(rows: Setting[])}
+    <dl class="grid grid-cols-[max-content_1fr_auto] gap-x-6 gap-y-2 text-sm">
+        {#each rows as row (row.label)}
+            <dt class="text-on-surface-muted">{row.label}</dt>
+            <dd class="text-on-surface">
+                {row.value}
+                {#if row.note}
+                    <span class="block text-xs text-on-surface-muted">{row.note}</span>
+                {/if}
+            </dd>
+            <dd><Link href={row.href} variant="muted" class="text-xs">How to change</Link></dd>
         {/each}
     </dl>
 {/snippet}
