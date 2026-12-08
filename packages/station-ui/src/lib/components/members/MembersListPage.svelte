@@ -7,7 +7,6 @@
         Button,
         Badge,
         Avatar,
-        StatusIndicator,
         PageContainer,
         DataGrid,
         isBlank,
@@ -200,6 +199,10 @@
         <div class="min-w-0">
             <div class="text-on-surface flex items-center gap-2 truncate font-medium">
                 {row.user?.name ?? row.invitedName ?? "Invited member"}
+                <!-- Active is the norm; only a pending invite is marked. -->
+                {#if row.status === "invited"}
+                    <Badge variant="warning" size="sm">Invited</Badge>
+                {/if}
             </div>
             <div class="text-on-surface-muted truncate text-xs">
                 {row.user?.email ?? row.invitedEmail}
@@ -219,18 +222,6 @@
             <Badge variant="warning" size="sm" dot>Custom</Badge>
         {/if}
     </div>
-{/snippet}
-
-{#snippet memberStatusCell(row: MemberRow)}
-    <StatusIndicator
-        status={row.status === "active"
-            ? "success"
-            : row.status === "invited"
-              ? "pending"
-              : "paused"}
-        label={row.status.charAt(0).toUpperCase() + row.status.slice(1)}
-        size="sm"
-    />
 {/snippet}
 
 {#snippet memberRowAction(row: MemberRow)}
@@ -337,12 +328,6 @@
                     label: "Roles",
                     render: memberRolesCell,
                     width: "300px",
-                },
-                {
-                    key: "status",
-                    label: "Status",
-                    render: memberStatusCell,
-                    width: "120px",
                 },
             ]}
             data={members}
