@@ -55,7 +55,7 @@
         type="button"
         aria-label="Close navigation"
         tabindex="-1"
-        class="fixed inset-0 z-30 bg-black/40 md:hidden"
+        class="scrim fixed inset-0 z-30 md:hidden"
         onclick={onclose}
     ></button>
 {/if}
@@ -63,7 +63,7 @@
 <aside
     aria-label="Primary"
     inert={!open && !desktop.current}
-    class="bg-surface-raised fixed inset-y-0 left-0 z-40 flex w-64 flex-col transition-transform duration-150 ease-out md:static md:translate-x-0 md:bg-transparent {open
+    class="bg-surface-raised fixed inset-y-0 left-0 isolate z-40 flex w-64 flex-col transition-transform duration-150 ease-out md:relative md:isolation-auto md:z-auto md:translate-x-0 md:bg-transparent {open
         ? 'translate-x-0'
         : '-translate-x-full'} {className}"
 >
@@ -72,12 +72,22 @@
          header, sticky at the top of the nav scroller so the nav scrolls
          under it; the scrollbar stays hidden, as a lone track would read as a
          grey stripe with no border beside it. -->
-    <div class="flex flex-1 [scrollbar-width:none] flex-col overflow-y-auto">
+    <!-- An opaque card backing under the scroller, where the brand sits:
+         through the glass it shows as a plain card, and nav that scrolls in
+         passes over it and shows blurred. It also casts the brand's lift,
+         which the scroller would clip at the sidebar's edge. -->
+    <div
+        aria-hidden="true"
+        class="bg-surface-raised md:lift absolute inset-x-2 top-2 -z-10 hidden h-[52px] rounded-[3px] md:z-auto md:block"
+    ></div>
+    <div
+        class="relative z-10 flex flex-1 [scrollbar-width:none] flex-col overflow-y-auto md:[--rw-shadow-card:var(--rw-shadow-card-edge)]"
+    >
         <div class="sticky top-0 z-10 md:px-2 md:pt-2">
             <!-- Brand lockup: teal mark + wordmark in body sans (the deliberate
                  sans exception in an otherwise mono chrome). -->
             <div
-                class="frost flex h-[52px] items-center gap-[9px] border-b px-5 md:rounded-[3px] md:border md:px-3"
+                class="frost frost-sidebar md:shadow-card flex h-[52px] items-center gap-[9px] border-b px-5 md:rounded-[3px] md:border-0 md:px-3"
             >
                 <a href="/" class="flex flex-1 items-center gap-[9px]">
                     <Logo size="md" />
@@ -95,12 +105,12 @@
         </div>
 
         {#if header}
-            <div class="px-3 pt-4">
+            <div class="px-2 pt-4">
                 {@render header()}
             </div>
         {/if}
 
-        <div class="px-3 pt-4 pb-6">
+        <div class="px-2 pt-4 pb-6">
             {#each navigation as group, groupIndex (groupIndex)}
                 {#if group.label}
                     <div

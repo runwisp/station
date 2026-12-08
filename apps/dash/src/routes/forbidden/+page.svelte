@@ -18,7 +18,7 @@
 
 <div class="flex min-h-full items-center justify-center p-8">
     <div
-        class="flex max-w-md flex-col items-center gap-4 rounded-[3px] border border-outline bg-surface-raised p-8 text-center shadow-sm"
+        class="flex max-w-md flex-col items-center gap-4 rounded-[3px] bg-surface-raised p-8 text-center shadow-card"
     >
         <div
             class="flex h-12 w-12 items-center justify-center rounded-full text-warning-soft-text bevel-warning-soft-text"

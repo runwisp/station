@@ -146,61 +146,61 @@
     </button>
 {/snippet}
 
-<section
-    class={[
-        "flex flex-col overflow-hidden rounded-[3px] border border-outline bg-surface-raised",
-        runs.length > 0 && "lg:flex-1",
-    ]}
->
-    <div class="flex items-center gap-2 border-b border-outline-faint px-4 py-3">
-        <h2 class="flex-1 text-sm text-on-surface">Recent runs</h2>
-        <a
-            href="/runs"
-            class="flex items-center gap-1 text-xs text-on-surface-muted hover:text-primary"
-        >
-            View all <ArrowRight size={12} />
-        </a>
-    </div>
-    {#if loading && runs.length === 0}
-        <p class="px-4 py-10 text-center text-sm text-on-surface-faint">Loading runs…</p>
-    {:else if runs.length === 0}
-        <div class="space-y-3 px-4 py-10 text-center">
-            <p class="text-sm text-on-surface-faint">No runs yet. Run a task to see it here.</p>
-            {#if canCreate}
-                <Button variant="secondary" size="sm" onclick={() => goto("/tasks/new")}>
-                    New task
-                </Button>
-            {/if}
+<div class={["lift relative flex flex-col rounded-[3px]", runs.length > 0 && "lg:flex-1"]}>
+    <section
+        class="flex flex-1 flex-col overflow-hidden rounded-[3px] bg-surface-raised shadow-card"
+    >
+        <div class="flex items-center gap-2 border-b border-outline-faint px-4 py-3">
+            <h2 class="flex-1 text-sm text-on-surface">Recent runs</h2>
+            <a
+                href="/runs"
+                class="flex items-center gap-1 text-xs text-on-surface-muted hover:text-primary"
+            >
+                View all <ArrowRight size={12} />
+            </a>
         </div>
-    {:else}
-        <!-- Wide: absolute, so the list adds no height and the card takes the
+        {#if loading && runs.length === 0}
+            <p class="px-4 py-10 text-center text-sm text-on-surface-faint">Loading runs…</p>
+        {:else if runs.length === 0}
+            <div class="space-y-3 px-4 py-10 text-center">
+                <p class="text-sm text-on-surface-faint">No runs yet. Run a task to see it here.</p>
+                {#if canCreate}
+                    <Button variant="secondary" size="sm" onclick={() => goto("/tasks/new")}>
+                        New task
+                    </Button>
+                {/if}
+            </div>
+        {:else}
+            <!-- Wide: absolute, so the list adds no height and the card takes the
              right column's. Rows that don't fit wrap into a second column,
              clipped off the right edge, so none is cut in half. The min height
              keeps 10 rows when the right column is short. -->
-        <div class="relative flex-1 lg:min-h-[35rem]">
-            <div
-                class="divide-y divide-outline-faint lg:absolute lg:inset-0 lg:flex lg:flex-col lg:flex-wrap lg:overflow-hidden lg:[&>*]:w-full max-lg:[&>*:nth-child(n+11)]:hidden"
-            >
-                {#each folds as { head, rest } (head.id)}
-                    {#if rest.length === 0}
-                        {@render runRow(head)}
-                    {:else}
-                        {@render foldRow(head, rest)}
-                        {#if open.has(head.id)}
-                            {#each [head, ...rest] as row (row.id)}
-                                {@render runRow(row, true)}
-                            {/each}
+            <div class="relative flex-1 lg:min-h-[35rem]">
+                <div
+                    class="divide-y divide-outline-faint lg:absolute lg:inset-0 lg:flex lg:flex-col lg:flex-wrap lg:overflow-hidden lg:[&>*]:w-full max-lg:[&>*:nth-child(n+11)]:hidden"
+                >
+                    {#each folds as { head, rest } (head.id)}
+                        {#if rest.length === 0}
+                            {@render runRow(head)}
+                        {:else}
+                            {@render foldRow(head, rest)}
+                            {#if open.has(head.id)}
+                                {#each [head, ...rest] as row (row.id)}
+                                    {@render runRow(row, true)}
+                                {/each}
+                            {/if}
                         {/if}
-                    {/if}
-                {/each}
-                <!-- Last in the wrap, so it only shows when every row fits:
+                    {/each}
+                    <!-- Last in the wrap, so it only shows when every row fits:
                      says why the list ends there. -->
-                <p class="px-4 py-3 text-xs text-on-surface-faint">
-                    That's the last {runs.length}
-                    {runs.length === 1 ? "run" : "runs"}.
-                    <a href="/runs" class="text-on-surface-muted hover:text-primary">View all</a>
-                </p>
+                    <p class="px-4 py-3 text-xs text-on-surface-faint">
+                        That's the last {runs.length}
+                        {runs.length === 1 ? "run" : "runs"}.
+                        <a href="/runs" class="text-on-surface-muted hover:text-primary">View all</a
+                        >
+                    </p>
+                </div>
             </div>
-        </div>
-    {/if}
-</section>
+        {/if}
+    </section>
+</div>

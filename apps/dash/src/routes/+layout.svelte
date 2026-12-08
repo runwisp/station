@@ -311,19 +311,33 @@
         />
     </div>
 {:else if showShell}
+    <!-- `isolate`: every card's lift (theme.css `lift`) is cast into this
+         root's bottom layer, under every card in the shell. -->
     <div
-        class="flex h-screen w-full overflow-hidden bg-surface-sunken font-sans text-on-surface antialiased selection:bg-primary-soft selection:text-primary-soft-text"
+        class="isolate flex h-screen w-full overflow-hidden bg-surface-sunken font-sans text-on-surface antialiased selection:bg-primary-soft selection:text-primary-soft-text"
     >
         <AppSidebar user={user!} {navigation} bind:open={sidebarOpen} bind:selectedOrgId />
 
         <!-- The page is cards on the page tone. The header floats over the
              page scroller (DESIGN.md "App shell"): the scroller runs the full
              height and pads its top by the header's height, so the page
-             scrolls up under the frosted glass. -->
-        <div
-            class="grid min-w-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden md:mr-2"
-        >
-            <div bind:clientHeight={chromeHeight} class="z-20 col-start-1 row-start-1 md:pt-2">
+             scrolls up under the frosted glass. Nothing here clips a card's
+             lift: the scroller runs to the window edge on the right and 2rem
+             under the sidebar on the left (the sidebar's nav is above it), so
+             a card flush with the sidebar still casts to its left. -->
+        <div class="grid min-w-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:-ml-8">
+            <!-- Under the page scroller, where the header sits: an opaque card
+                 backing, so the header glass reads as a plain card until the
+                 page scrolls under it. It casts the header's lift, which the
+                 header can't (its z-index wrapper would trap it). -->
+            <div
+                aria-hidden="true"
+                class="relative col-start-1 row-start-1 hidden h-[52px] self-start rounded-[3px] bg-surface-raised md:lift md:mt-2 md:mr-2 md:ml-8 md:block"
+            ></div>
+            <div
+                bind:clientHeight={chromeHeight}
+                class="z-20 col-start-1 row-start-1 md:mr-2 md:ml-8 md:pt-2"
+            >
                 <AppHeader
                     user={user!}
                     {busy}
@@ -342,7 +356,7 @@
                 bind:this={mainEl}
                 aria-busy={!!navigating.to &&
                     navigating.to.url.pathname !== navigating.from?.url.pathname}
-                class="col-start-1 row-span-2 row-start-1 [scrollbar-gutter:stable] overflow-y-auto has-[.page-fill]:[scrollbar-gutter:auto]"
+                class="col-start-1 row-span-2 row-start-1 [scrollbar-gutter:stable] overflow-y-auto has-[.page-fill]:[scrollbar-gutter:auto] md:pr-2 md:pl-8"
                 style:padding-top="{chromeHeight}px"
                 style:scroll-padding-top="{chromeHeight}px"
                 style:--rw-chrome-h="{chromeHeight}px"

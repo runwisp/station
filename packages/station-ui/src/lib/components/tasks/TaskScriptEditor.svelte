@@ -276,7 +276,7 @@
         </Alert>
     {/if}
 
-    <div class="border-outline bg-surface-raised rounded-[3px] border p-4 shadow-sm">
+    <div class="bg-surface-raised shadow-card rounded-[3px] p-4">
         <!-- Not the shared Tabs: a greyed-out type here stays hoverable and
              clickable, so it can say why it's off (tooltip, then a dialog). -->
         <div

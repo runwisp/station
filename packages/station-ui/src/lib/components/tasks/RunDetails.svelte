@@ -115,7 +115,9 @@
         ].filter((c) => c.rows.length),
     );
 
-    const card = "border-outline bg-surface-raised overflow-hidden rounded-[3px] border shadow-sm";
+    // `lift`: the columns sit side by side, so each card casts its drop from
+    // under every card instead of onto its neighbour (theme.css `lift`).
+    const card = "bg-surface-raised relative rounded-[3px] shadow-card lift";
     const cardTitle =
         "text-on-surface-muted border-outline border-b px-4 py-2.5 text-xs font-semibold tracking-wide uppercase";
 </script>
@@ -130,14 +132,14 @@
             {#if row.href}
                 <a
                     class="text-primary truncate hover:underline {row.mono
-                        ? 'font-mono text-[13px]'
+                        ? 'font-mono text-[13px] leading-5'
                         : ''}"
                     href={row.href}>{row.value}</a
                 >
             {:else}
                 <span
                     class="truncate {row.tone ?? 'text-on-surface'} {row.mono
-                        ? 'font-mono text-[13px]'
+                        ? 'font-mono text-[13px] leading-5'
                         : ''}">{row.value}</span
                 >
             {/if}

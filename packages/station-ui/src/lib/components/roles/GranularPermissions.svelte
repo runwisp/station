@@ -173,7 +173,7 @@
 <div in:fly={{ y: 10, duration: 300, delay: 100 }} class="space-y-8">
     {#if !readOnly}
         <!-- 1. Add New Granular Permission -->
-        <div class="border-outline bg-surface-raised rounded-[3px] border p-6 shadow-sm">
+        <div class="bg-surface-raised shadow-card rounded-[3px] p-6">
             <h3 class="text-on-surface mb-4 flex items-center gap-2 text-sm font-semibold">
                 <Plus size={16} />
                 Add granular permission

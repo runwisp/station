@@ -324,7 +324,7 @@
 <div class="page-fill h-full md:py-2">
     <PageContainer
         variant="flush"
-        class="border-outline relative overflow-hidden bg-[var(--rw-con-bg)] md:rounded-[3px] md:border"
+        class="md:shadow-card relative overflow-hidden bg-[var(--rw-con-bg)] md:rounded-[3px]"
     >
         <!-- The run's header floats over the log as a frosted card, the
          daemon's run panel: the log scrolls up under it. -->
@@ -334,7 +334,7 @@
         >
             <!-- Only a run that needs a look washes the glass in its outcome colour. -->
             <div
-                class="frost overflow-hidden rounded-[3px] border [&>:last-child]:border-b-0"
+                class="frost shadow-float overflow-hidden rounded-[3px] [&>:last-child]:border-b-0"
                 style:--rw-frost-wash={story.tone === "danger"
                     ? "var(--color-danger-surface)"
                     : story.tone === "warn"

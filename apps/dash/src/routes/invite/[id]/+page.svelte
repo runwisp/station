@@ -111,7 +111,7 @@
 {/snippet}
 
 {#snippet panel(icon: typeof MailOpen, tone: "primary" | "warning", title: string, body: Snippet)}
-    <Card padding="lg" shadow="md">
+    <Card padding="lg">
         <div class="space-y-6">
             {@render header(icon, tone, title)}
             {@render body()}

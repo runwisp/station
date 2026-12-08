@@ -303,6 +303,8 @@
             />
         {/if}
 
+        <!-- Every card sits in a cell that casts its lift (theme.css `lift`), so
+             no card's shadow falls on its neighbour. -->
         <div class="grid gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
             <!-- While the Get started checklist shows, its steps are the call to
                  action; empty cards repeating "connect a runner" are noise. -->
@@ -341,26 +343,28 @@
                 {/if}
 
                 {#if loadedAt !== null && canReadTasks && !needsSetup}
-                    <section
-                        class="overflow-hidden rounded-[3px] border border-outline bg-surface-raised"
-                    >
-                        {@render panelHead("Up next", "/tasks")}
-                        {#if upcomingLive.length === 0}
-                            <p class="px-4 py-8 text-center text-sm text-on-surface-faint">
-                                {upcoming.length
-                                    ? "Everything scheduled waits for an offline runner."
-                                    : "Nothing scheduled."}
-                            </p>
-                        {:else}
-                            <div class="divide-y divide-outline-faint">
-                                <!-- A task shows once per schedule, and two can fire at once, so
+                    <div class="lift relative rounded-[3px]">
+                        <section
+                            class="overflow-hidden rounded-[3px] bg-surface-raised shadow-card"
+                        >
+                            {@render panelHead("Up next", "/tasks")}
+                            {#if upcomingLive.length === 0}
+                                <p class="px-4 py-8 text-center text-sm text-on-surface-faint">
+                                    {upcoming.length
+                                        ? "Everything scheduled waits for an offline runner."
+                                        : "Nothing scheduled."}
+                                </p>
+                            {:else}
+                                <div class="divide-y divide-outline-faint">
+                                    <!-- A task shows once per schedule, and two can fire at once, so
                                      neither taskId nor the time is unique. -->
-                                {#each upcomingLive as row, i (i)}
-                                    {@render upcomingRow(row)}
-                                {/each}
-                            </div>
-                        {/if}
-                    </section>
+                                    {#each upcomingLive as row, i (i)}
+                                        {@render upcomingRow(row)}
+                                    {/each}
+                                </div>
+                            {/if}
+                        </section>
+                    </div>
                 {/if}
             </div>
         </div>

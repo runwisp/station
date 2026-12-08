@@ -165,9 +165,7 @@
         <div class="space-y-6">
             <div class="sticky top-28 space-y-6">
                 <!-- Info Card -->
-                <section
-                    class="border-outline bg-surface-raised rounded-[3px] border p-6 shadow-sm"
-                >
+                <section class="bg-surface-raised shadow-card rounded-[3px] p-6">
                     <div class="border-outline-faint mb-4 flex items-center gap-2 border-b pb-2">
                         <LayoutGrid size={18} class="text-on-surface-muted" />
                         <h2 class="text-on-surface font-semibold">Role details</h2>
@@ -230,9 +228,7 @@
 
         <!-- Right Column: Permissions -->
         <div class="min-w-0">
-            <section
-                class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border shadow-sm"
-            >
+            <section class="bg-surface-raised shadow-card overflow-hidden rounded-[3px]">
                 <div
                     class="border-outline-faint bg-surface-sunken flex items-center justify-between border-b px-6 py-4"
                 >

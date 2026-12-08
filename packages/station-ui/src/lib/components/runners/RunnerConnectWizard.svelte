@@ -106,7 +106,7 @@
     }
 </script>
 
-<div class="border-outline bg-surface-raised rounded-[3px] border shadow-sm">
+<div class="bg-surface-raised shadow-card rounded-[3px]">
     <!-- Header / Stepper -->
     <div class="border-outline-faint border-b p-6">
         <!-- Stepper -->

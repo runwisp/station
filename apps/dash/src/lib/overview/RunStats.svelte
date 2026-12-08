@@ -68,7 +68,7 @@
 
 <!-- Two clocks, two halves: what the window added up to, and what is live
      right now. Five equal tiles flattened that into one row of numbers. -->
-<section class="rounded-[3px] border border-outline bg-surface-raised">
+<section class="lift relative rounded-[3px] bg-surface-raised shadow-card">
     <div class="grid lg:grid-cols-[minmax(0,1fr)_auto]">
         <div class="min-w-0 p-4 lg:px-5">
             <p class="text-xs text-on-surface-muted">Last {summary.windowHours}h</p>

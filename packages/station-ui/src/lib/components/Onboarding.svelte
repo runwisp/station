@@ -130,7 +130,7 @@
 <div class="bg-surface flex min-h-screen items-center justify-center p-6 {className}">
     <div class="w-full max-w-md">
         <div in:fade={{ duration: 300, delay: 150 }} out:fade={{ duration: 150 }}>
-            <Card padding="lg" shadow="md">
+            <Card padding="lg">
                 <div class="space-y-6">
                     <!-- Header -->
                     <div class="space-y-2">

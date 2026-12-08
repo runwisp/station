@@ -64,7 +64,7 @@
 
 <div class="flex min-h-screen items-center justify-center bg-surface p-6">
     <div class="w-full max-w-md" in:fade={{ duration: 300, delay: 150 }}>
-        <Card padding="lg" shadow="md">
+        <Card padding="lg">
             <div class="space-y-6">
                 <!-- Header -->
                 <div class="flex flex-col items-center space-y-2 text-center">

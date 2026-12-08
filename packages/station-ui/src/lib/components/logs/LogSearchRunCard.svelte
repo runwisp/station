@@ -35,7 +35,7 @@
     }
 </script>
 
-<li class="border-outline-faint bg-surface-raised overflow-hidden rounded-[3px] border">
+<li class="bg-surface-raised shadow-card overflow-hidden rounded-[3px]">
     <div class="border-outline-faint bg-surface-sunken flex items-center gap-3 border-b px-3 py-2">
         <TaskRef
             runnerId={run.runnerId}

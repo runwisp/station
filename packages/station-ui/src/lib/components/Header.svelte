@@ -42,9 +42,10 @@
 
 <!-- A frosted card (DESIGN.md "App shell"): the layout floats it over the
      page scroller, so the page scrolls up under the glass. Flush with a
-     bottom hairline on phones, a card inset from the window edges from md. -->
+     bottom hairline on phones, a borderless card inset from the window edges
+     from md; the layout's backing under it casts its lift. -->
 <header
-    class="frost frost-raised flex h-[52px] shrink-0 items-center justify-between gap-4 border-b px-4 md:rounded-[3px] md:border lg:px-6 {className}"
+    class="frost frost-raised md:shadow-card-edge flex h-[52px] shrink-0 items-center justify-between gap-4 border-b px-4 md:rounded-[3px] md:border-0 lg:px-6 {className}"
 >
     <!-- Left: mobile menu + section -->
     <div class="flex min-w-0 items-center gap-3">

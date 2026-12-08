@@ -192,7 +192,7 @@
 {:else}
     <ul class="space-y-3">
         {#each routes as r (r.id)}
-            <li class="rounded-[3px] border border-outline bg-surface-raised px-4 py-3">
+            <li class="rounded-[3px] bg-surface-raised px-4 py-3 shadow-card">
                 <div class="flex items-start gap-3">
                     <p class="min-w-0 flex-1 text-sm text-on-surface-muted">
                         {@render rule(r)}

@@ -84,7 +84,7 @@
 
     <main class="flex min-w-0 flex-1 gap-8">
         <article
-            class="min-w-0 flex-1 rounded-[3px] border border-outline bg-surface-raised px-5 py-8 shadow-sm sm:px-10 sm:py-10 lg:px-14"
+            class="min-w-0 flex-1 rounded-[3px] bg-surface-raised px-5 py-8 shadow-card sm:px-10 sm:py-10 lg:px-14"
         >
             {#if section}<p class="eyebrow mb-3">{section}</p>{/if}
             {#if data.doc.plain}

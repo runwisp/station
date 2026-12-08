@@ -13,7 +13,7 @@
 
 <div class="bg-surface flex min-h-screen items-center justify-center p-6">
     <div class="w-full max-w-md" in:fade={{ duration: 300, delay: 150 }}>
-        <Card padding="lg" shadow="md">
+        <Card padding="lg">
             <div class="space-y-6">
                 <div class="flex flex-col items-center space-y-4 text-center">
                     <div class="flex items-center gap-2">
