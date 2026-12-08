@@ -114,6 +114,20 @@
 
     // Runner events have no task, so a rule only about runners leaves the
     // task scope out of its sentence.
+    // "a run fails", "a run times out" → "a run fails or times out": one
+    // phrase per subject (its first two words), in the rule's order.
+    function kindGroups(kinds: string[]): string[] {
+        const bySubject = new Map<string, string[]>();
+        for (const k of kinds) {
+            const words = kindPhrase(k).split(" ");
+            const subject = words.slice(0, 2).join(" ");
+            bySubject.set(subject, [...(bySubject.get(subject) ?? []), words.slice(2).join(" ")]);
+        }
+        return [...bySubject].map(([subject, verbs]) => `${subject} ${orList(verbs)}`);
+    }
+    const orList = (xs: string[]) =>
+        xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`;
+
     function mentionsTasks(r: RouteDTO): boolean {
         const kinds = r.kinds ?? [];
         return kinds.length === 0 || kinds.some((k) => !k.startsWith("runner."));
@@ -146,8 +160,9 @@
     {#if kinds.length === 0}
         <span class="font-medium text-on-surface">anything</span> happens
     {:else}
-        {#each kinds as k, i (k)}{i === 0 ? "" : i === kinds.length - 1 ? " or " : ", "}<span
-                class="font-medium text-on-surface">{kindPhrase(k)}</span
+        {@const groups = kindGroups(kinds)}
+        {#each groups as g, i (g)}{i === 0 ? "" : i === groups.length - 1 ? " or " : ", "}<span
+                class="font-medium text-on-surface">{g}</span
             >{/each}
     {/if}
     {#if r.minSeverity}
