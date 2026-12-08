@@ -5,10 +5,15 @@
     import { errorMessage, unwrap } from "#lib/api/errors.js";
     import { loadInstanceOrgs, loadInstanceUsers } from "#lib/api/instance.js";
     import { untrack } from "svelte";
+    import { MediaQuery } from "svelte/reactivity";
     import { gotoForbidden } from "#lib/auth/permissions.js";
     import PagedList from "./PagedList.svelte";
-    import { Alert, Card, ErrorState, Link, PageContainer, type Column } from "@runwisp/ui";
-    import { formatCalendarDate, formatDateTime } from "@runwisp/ui/utils/format.js";
+    import { Alert, Badge, Card, ErrorState, Link, PageContainer, type Column } from "@runwisp/ui";
+    import {
+        formatCalendarDate,
+        formatDateTime,
+        formatRelativeCompact,
+    } from "@runwisp/ui/utils/format.js";
     import type { PageData } from "./$types";
     import LicenseCard from "./LicenseCard.svelte";
 
@@ -47,7 +52,6 @@
         "invite-only": "Invite only",
         disabled: "Disabled",
     };
-    const yesNo = (v: boolean) => (v ? "Yes" : "No");
     const date = (iso?: string) => (iso ? formatCalendarDate(iso) : "—");
 
     let settings = $derived(
@@ -70,39 +74,64 @@
             : [],
     );
 
+    // A phone drops Created, so names have room to read.
+    const wide = new MediaQuery("min-width: 640px");
+    const fit = <T,>(c: Column<T>[]) => (wide.current ? c : c.filter((x) => x.key !== "createdAt"));
+
     // The station pages these in one order each: orgs by name, users by
     // sign-up time.
     const orgColumns: Column<Org>[] = [
-        { key: "name", label: "Name" },
+        { key: "name", label: "Name", width: "100%", render: orgNameCell },
         { key: "createdAt", label: "Created", render: orgCreatedCell },
         { key: "members", label: "Members", align: "right" },
         { key: "runners", label: "Runners", align: "right" },
     ];
     const userColumns: Column<User>[] = [
-        { key: "email", label: "Email" },
-        { key: "name", label: "Name" },
+        { key: "email", label: "User", width: "100%", render: userCell },
         { key: "createdAt", label: "Created", render: userCreatedCell },
         { key: "lastActiveAt", label: "Last active", render: lastActiveCell },
-        { key: "verified", label: "Verified", render: verifiedCell },
     ];
 </script>
 
+<!-- w-0 min-w-full: the name takes the room left over and truncates,
+     instead of wrapping a long one over three lines. -->
+{#snippet orgNameCell(o: Org)}
+    <span class="block w-0 min-w-full truncate text-sm text-on-surface" title={o.name}
+        >{o.name}</span
+    >
+{/snippet}
+
 {#snippet orgCreatedCell(o: Org)}
-    <span class="text-sm text-on-surface-muted">{date(o.createdAt)}</span>
+    <span class="text-sm whitespace-nowrap text-on-surface-muted">{date(o.createdAt)}</span>
 {/snippet}
 
 {#snippet userCreatedCell(u: User)}
-    <span class="text-sm text-on-surface-muted">{date(u.createdAt)}</span>
+    <span class="text-sm whitespace-nowrap text-on-surface-muted">{date(u.createdAt)}</span>
 {/snippet}
 
 {#snippet lastActiveCell(u: User)}
-    <span class="text-sm text-on-surface-muted">
-        {u.lastActiveAt ? formatDateTime(u.lastActiveAt) : "—"}
+    <span
+        class="text-sm whitespace-nowrap text-on-surface-muted"
+        title={u.lastActiveAt ? formatDateTime(u.lastActiveAt) : undefined}
+    >
+        {u.lastActiveAt ? `${formatRelativeCompact(u.lastActiveAt)} ago` : "—"}
     </span>
 {/snippet}
 
-{#snippet verifiedCell(u: User)}
-    <span class="text-sm text-on-surface-muted">{yesNo(u.verified)}</span>
+<!-- Name over email, as on the members list. Most accounts are verified;
+     only the exception is marked. -->
+{#snippet userCell(u: User)}
+    <div class="w-0 min-w-full text-sm">
+        <div class="flex items-center gap-2">
+            <span class="truncate font-medium text-on-surface">{u.name || u.email}</span>
+            {#if !u.verified}
+                <Badge variant="warning" size="sm" class="shrink-0">Unverified</Badge>
+            {/if}
+        </div>
+        {#if u.name}
+            <div class="truncate text-xs text-on-surface-muted" title={u.email}>{u.email}</div>
+        {/if}
+    </div>
 {/snippet}
 
 {#snippet facts(rows: string[][])}
@@ -129,7 +158,7 @@
                 <Link href="https://runwisp.com/licensing" external>About licensing</Link>
             </Alert>
         {/if}
-        <div class="grid gap-6 md:grid-cols-2">
+        <div class="grid gap-6 xl:grid-cols-2">
             <Card padding="lg">
                 <h2 class="mb-4 text-sm font-semibold text-on-surface">Settings</h2>
                 {@render facts(settings)}
@@ -142,14 +171,14 @@
         </div>
         <PagedList
             title="Organizations"
-            columns={orgColumns}
+            columns={fit(orgColumns)}
             placeholder="Search name or id"
             initial={data.orgs}
             load={loadInstanceOrgs}
         />
         <PagedList
             title="Users"
-            columns={userColumns}
+            columns={fit(userColumns)}
             placeholder="Search email or name"
             initial={data.users}
             load={loadInstanceUsers}
