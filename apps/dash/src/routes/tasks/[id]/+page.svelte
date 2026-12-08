@@ -51,6 +51,7 @@
     let canEdit = $derived(allowed("tasks.manage.edit"));
     let canDelete = $derived(allowed("tasks.manage.delete"));
     let canStart = $derived(allowed("tasks.run.start"));
+    let canChooseInputs = $derived(allowed("tasks.run.inputs"));
     let bulkOps = $derived(allowedBulkOps(allowed));
     let canReadRunners = $derived(can(user?.permissions ?? [], "runners.read"));
     let canReadNotifications = $derived(can(user?.permissions ?? [], "notifications.read"));
@@ -379,9 +380,9 @@
         triggers = toTriggers(res.task.triggers, next);
     }
 
-    async function handleRunNow(t: Task) {
+    async function handleRunNow(t: Task, inputValues?: Record<string, string>) {
         if (!user?.activeOrgId) return;
-        const runId = await dispatchTask(user.activeOrgId, t.runnerId, t.id);
+        const runId = await dispatchTask(user.activeOrgId, t.runnerId, t.id, inputValues);
         await goto(`/tasks/${t.id}/runs/${runId}`); // keeps Run now busy until it opens
     }
 
@@ -419,6 +420,7 @@
         bind:schedules
         onSave={canEdit ? handleSave : undefined}
         onRunNow={canStart ? handleRunNow : undefined}
+        {canChooseInputs}
         onDelete={canDelete ? handleDelete : undefined}
         onRunClick={(exec) => goto(`/tasks/${taskId}/runs/${exec.id}`)}
         {liveRun}

@@ -9,6 +9,8 @@
     import TaskEditTab from "./TaskEditTab.svelte";
     import ServiceStatusPanel from "./ServiceStatusPanel.svelte";
     import TaskDetailHeader from "./TaskDetailHeader.svelte";
+    import RunParamsDialog from "./RunParamsDialog.svelte";
+    import { paramDefaults, taskParams } from "./params.js";
     import { nextScheduledRun, zonedClock } from "./next-run.js";
     import { serviceListState } from "./status-display.js";
     import OverriddenFieldsBanner from "./OverriddenFieldsBanner.svelte";
@@ -64,6 +66,7 @@
         schedules = $bindable([]),
         onSave,
         onRunNow,
+        canChooseInputs = false,
         onDelete,
         onRunClick,
         runHref,
@@ -99,7 +102,10 @@
          * Without onSave the editors are read-only: no drafts, no leave guard.
          */
         onSave?: (updatedTask: Task & { taskSchedules: TaskSchedule[] }) => Promise<void>;
-        onRunNow?: (task: Task) => Promise<void>;
+        /** inputValues: the parameters set in the Run now form, absent for the defaults. */
+        onRunNow?: (task: Task, inputValues?: Record<string, string>) => Promise<void>;
+        /** May set parameter values (tasks.run.inputs); otherwise Run now takes the defaults. */
+        canChooseInputs?: boolean;
         onDelete?: (id: string) => Promise<void>;
         onRunClick?: (run: TaskRun) => void;
         /** A run's page; links each service instance to its run. */
@@ -307,12 +313,17 @@
         serviceListState(serviceStatusAvailable ? serviceStatus : null, runnerOffline),
     );
 
+    // A task with parameters asks for their values first, if the viewer may set them.
+    const params = $derived(canChooseInputs ? taskParams(task) : []);
+    let paramsOpen = $state(false);
+
     function requestRunNow() {
-        if (runnerOffline) offlineConfirmOpen = true;
+        if (params.length > 0) paramsOpen = true;
+        else if (runnerOffline) offlineConfirmOpen = true;
         else void handleRunNow();
     }
 
-    async function handleRunNow() {
+    async function handleRunNow(inputValues?: Record<string, string>) {
         if (isRunningTask) return;
         isRunningTask = true;
         try {
@@ -320,7 +331,7 @@
             // otherwise the user runs the old script without noticing.
             if (canSave && pageState.hasUnsavedChanges && !(await handleSave())) return;
             // No success toast: onRunNow opens the new run's page.
-            await onRunNow?.(task);
+            await onRunNow?.(task, inputValues);
         } catch (err) {
             if (!alreadyReported(err))
                 toast.error(extractErrorMessage(err, "Failed to start the run"));
@@ -464,7 +475,17 @@
     confirmLabel="Queue run"
     confirmVariant="primary"
     cancelLabel="Cancel"
-    onConfirm={handleRunNow}
+    onConfirm={() => handleRunNow()}
+/>
+
+<RunParamsDialog
+    bind:open={paramsOpen}
+    {params}
+    defaults={paramDefaults(task)}
+    note={runnerOffline
+        ? `${task.runnerId} is offline: the run waits until it reconnects.`
+        : undefined}
+    onRun={handleRunNow}
 />
 
 <AlertDialog

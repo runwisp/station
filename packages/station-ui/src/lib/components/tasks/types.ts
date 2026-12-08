@@ -226,10 +226,28 @@ export interface Task {
      */
     resolvedScript?: string;
     defaultInput: string;
+    /** The parameters the task declares (runwisp.toml `params`), keyed by name. */
+    inputDefinition?: Record<string, TaskParam>;
 
     /** Retention age clamp in milliseconds; null = keep forever. */
     retentionInterval: number | null;
     retentionRuns: number | null;
+}
+
+/** One declared task parameter; a run passes it a value or takes the default. */
+export interface TaskParam {
+    /** env, arg, option or flag (a flag is "true" or "false"). */
+    kind?: string;
+    /** "number" or "string" (the default). */
+    type?: string;
+    required?: boolean;
+    default?: string;
+    choices?: string[];
+    /** Choices are suggestions; any value goes. */
+    allowCustom?: boolean;
+    description?: string;
+    /** Declaration order; 0 sorts by name. */
+    order?: number;
 }
 
 export interface TaskRunner {

@@ -244,6 +244,7 @@ export function toTask(t: TaskDTO, pretty = false): Task {
         script: t.script ? stringify(t.script) : "",
         resolvedScript: t.resolvedScript ? stringify(t.resolvedScript) : undefined,
         defaultInput: stringify(t.inputValues),
+        inputDefinition: t.inputDefinition ?? {},
         // Getting one task carries its next and last run; a create or update
         // answer omits them, which maps to null.
         scheduleSummary: t.nextRunCron ?? null,
