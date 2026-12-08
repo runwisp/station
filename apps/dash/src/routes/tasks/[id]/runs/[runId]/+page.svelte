@@ -218,16 +218,15 @@
     });
 
     // Why a rerun can't start a run right now; the server would refuse it.
+    // A disabled task still runs by hand, so disabling doesn't block it.
     const rerunBlocked = $derived(
         taskInfo?.trashed
             ? "The task is in the trash"
             : taskInfo?.manualTrigger === false
               ? MANUAL_TRIGGER_OFF
-              : taskInfo && !taskInfo.enabled
-                ? "The task is disabled"
-                : chosenInputs && !canChooseInputs
-                  ? "This run used input values you can't choose"
-                  : null,
+              : chosenInputs && !canChooseInputs
+                ? "This run used input values you can't choose"
+                : null,
     );
 
     // Promote a not-yet-running row the moment the daemon proves the run is

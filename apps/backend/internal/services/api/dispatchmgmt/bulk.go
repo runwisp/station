@@ -47,8 +47,9 @@ type BulkItemResult struct {
 
 // BulkRerun re-enqueues each terminal execution as a fresh manual run reusing
 // its task, input values, and priority. Non-terminal rows, rows of a task
-// that can't start runs (disabled, out of sync, on a disabled runner) and rows
-// whose input values the task's parameters no longer accept are skipped. A
+// that can't start runs (a service, out of sync, on a disabled runner) and rows
+// whose input values the task's parameters no longer accept are skipped; a
+// disabled task still reruns, as a manual run of it starts. A
 // row whose values differ from the task's own is forbidden unless inputs (the
 // tasks a caller may choose input values for; nil: every task) covers its
 // task, as a manual run sending them would be. Returns one result per input
