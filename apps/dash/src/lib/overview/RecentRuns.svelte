@@ -6,6 +6,7 @@
     import type { StatusDotTone } from "@runwisp/ui";
     import { formatDuration } from "@runwisp/ui/utils/format.js";
     import { TaskRef, TRIGGER_DISPLAY } from "@runwisp/station-ui";
+    import { formatRunTime } from "@runwisp/station-common";
 
     import PanelHead from "./PanelHead.svelte";
     import type { RunRow } from "#lib/api/overview.js";
@@ -104,7 +105,7 @@
                 {/if}
             </p>
             <p class="text-xs text-on-surface-faint" title={row.startedAt.toLocaleString()}>
-                {relShort(row.startedAt)}
+                {relShort(row.startedAt)} · {formatRunTime(row.startedAt, new Date(now))}
             </p>
         </div>
     </a>
@@ -142,7 +143,7 @@
         <div class="shrink-0 text-right tabular-nums">
             <p class="font-mono text-sm text-on-surface">×{rest.length + 1}</p>
             <p class="text-xs text-on-surface-faint" title={head.startedAt.toLocaleString()}>
-                {relShort(head.startedAt)}
+                {relShort(head.startedAt)} · {formatRunTime(head.startedAt, new Date(now))}
             </p>
         </div>
     </button>
