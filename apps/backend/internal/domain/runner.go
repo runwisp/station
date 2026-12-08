@@ -16,7 +16,10 @@ type Runner struct {
 	// concurrency_behavior column; nothing reads it.)
 	ConcurrencyLimit *int
 	TaskNames        []string
-	UpdatedAt        time.Time
+	// Env is the runner's variables, managed in Station: merged under the env
+	// of each task whose env Station supplies (see Task.DaemonKnobs).
+	Env       map[string]string
+	UpdatedAt time.Time
 	// StationDispatch is whether the runner's daemon runs Station-authored
 	// scripts (RUNWISP_ALLOW=station-dispatch), as advertised by its newest
 	// connection. Nil until the runner has connected.

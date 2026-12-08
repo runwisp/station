@@ -1,6 +1,12 @@
 <script lang="ts">
     import { pageTitle } from "#lib/page-title.svelte.js";
-    import { allowedBulkOps, can, canRunner, canSomeTasks } from "#lib/auth/permissions.js";
+    import {
+        allowedBulkOps,
+        can,
+        canRunner,
+        canSomeTasks,
+        canTask,
+    } from "#lib/auth/permissions.js";
     import EntityNotifications from "#lib/notifications/EntityNotifications.svelte";
     import { canReadAudit } from "#lib/audit.js";
     import RecentChanges from "#lib/components/RecentChanges.svelte";
@@ -44,6 +50,9 @@
     let runnerId = $derived(page.params.id);
     // Checks on this runner, so a grant scoped to it counts.
     let canEdit = $derived(canRunner(perms, "runners.manage.edit", runnerId));
+    // Runner variables reach every task on the runner, so saving them also
+    // needs task edit there (the API checks the same).
+    let canEditEnv = $derived(canEdit && canTask(perms, "tasks.manage.edit", undefined, runnerId));
     let canDelete = $derived(canRunner(perms, "runners.manage.delete", runnerId));
     let canRestart = $derived(canRunner(perms, "runners.manage.restart", runnerId));
     let canManageTokens = $derived(canRunner(perms, "runners.manage.tokens", runnerId));
@@ -266,6 +275,23 @@
         await loadData();
     }
 
+    async function handleSaveEnv(env: Record<string, string>) {
+        if (!user?.activeOrgId || !runnerId) return;
+        try {
+            unwrapVoid(
+                await apiClient.PATCH("/api/v1/orgs/{orgId}/runners/{runnerId}", {
+                    params: { path: { orgId: user.activeOrgId, runnerId } },
+                    body: { env },
+                }),
+            );
+        } catch (err) {
+            toastError(err, "Couldn't save the runner variables.");
+            return;
+        }
+        toast.success("Runner variables saved");
+        await loadData();
+    }
+
     async function handleCreateToken(expiresInDays: number) {
         if (!user?.activeOrgId || !runnerId) throw new Error("No context");
         const orgId = user.activeOrgId;
@@ -414,6 +440,7 @@
         onRunClick={handleRunClick}
         onSave={canEdit ? handleSave : undefined}
         onToggle={canEdit ? handleToggle : undefined}
+        onSaveEnv={canEditEnv ? handleSaveEnv : undefined}
         initialTab={page.url.searchParams.get("tab") ?? undefined}
         onTabChange={setTab}
         onRestartAgent={canRestart ? handleRestartAgent : undefined}

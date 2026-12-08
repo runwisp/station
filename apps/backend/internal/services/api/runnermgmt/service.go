@@ -29,6 +29,7 @@ var (
 	ErrRunnerAlreadyExists  = errors.New("runnermgmt: runner already exists")
 	ErrRunnerLimit          = errors.New("runnermgmt: too many runners")
 	ErrTokenLimit           = errors.New("runnermgmt: too many runner tokens")
+	ErrInvalidEnv           = errors.New("runnermgmt: invalid env")
 )
 
 // Bounds on an org's runners and on one runner's unexpired tokens, far above

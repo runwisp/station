@@ -142,7 +142,6 @@ func validateTriggerInputs(in []TriggerInput) error {
 const (
 	maxTaskDescription = 16 << 10
 	maxTaskScript      = 256 << 10
-	maxTaskEnv         = 64 << 10 // keys and values together
 	maxTaskSchedules   = 100
 	maxTaskTriggers    = 100
 )
@@ -157,12 +156,8 @@ func validateTaskSize(desc *string, script *json.RawMessage, env *map[string]str
 		return fmt.Errorf("%w: script larger than %d bytes", ErrInvalid, maxTaskScript)
 	}
 	if env != nil {
-		n := 0
-		for k, v := range *env {
-			n += len(k) + len(v)
-		}
-		if n > maxTaskEnv {
-			return fmt.Errorf("%w: env larger than %d bytes", ErrInvalid, maxTaskEnv)
+		if err := domain.CheckEnvSize(*env); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalid, err)
 		}
 	}
 	return nil

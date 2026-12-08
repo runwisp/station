@@ -444,11 +444,12 @@ func (t Task) HasOverride(key string) bool { return slices.Contains(t.Overridden
 // script the station overrode (the daemon then builds the run from the
 // dispatch alone), sends them all. Env and Timeout are nil unless they are
 // sent: an empty env clears the TOML task's, a 0 timeout is none.
-func (t Task) DaemonKnobs() Task {
-	if len(t.Env) == 0 {
-		t.Env = nil
-	}
+//
+// Wherever Station supplies the env, runnerEnv (the runner's variables) is
+// merged under it; the task's own variables win.
+func (t Task) DaemonKnobs(runnerEnv map[string]string) Task {
 	if t.Sync == nil || t.HasOverride(OverrideScript) {
+		t.Env = MergeEnv(runnerEnv, t.Env)
 		return t
 	}
 	if !t.HasOverride(OverrideTimeout) {
@@ -458,7 +459,7 @@ func (t Task) DaemonKnobs() Task {
 	}
 	if !t.HasOverride(OverrideEnv) {
 		t.Env = nil
-	} else if t.Env == nil {
+	} else if t.Env = MergeEnv(runnerEnv, t.Env); t.Env == nil {
 		t.Env = map[string]string{}
 	}
 	if !t.HasOverride(OverrideGracefulStop) {

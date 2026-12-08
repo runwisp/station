@@ -8,6 +8,7 @@
     import type { HeaderMetaItem } from "../EntityDetailHeader.svelte";
     import RunnerOverview from "./RunnerOverview.svelte";
     import RunnerSettings from "./RunnerSettings.svelte";
+    import RunnerVariables from "./RunnerVariables.svelte";
     import RunHistory from "../tasks/RunHistory.svelte";
     import type { TaskRun, RunQuery, RunBulkOp } from "../tasks/types.js";
 
@@ -60,6 +61,7 @@
         runsBulkOps,
         onRunClick,
         onSave,
+        onSaveEnv,
         onToggle,
         initialTab,
         onTabChange,
@@ -95,6 +97,8 @@
         onRunClick?: (run: TaskRun) => void;
         /** Write actions; omit for read-only members to hide their controls. */
         onSave?: (updatedRunner: Runner) => Promise<void>;
+        /** Saves the runner's variables; omit to show them read-only. */
+        onSaveEnv?: (env: Record<string, string>) => Promise<void>;
         /** Enable or disable the runner; reports its own toasts. */
         onToggle?: (enabled: boolean) => Promise<void>;
         /** Tab to open first ("overview", "runs"), e.g. from ?tab=. */
@@ -308,6 +312,9 @@
                             />
                         {/snippet}
                     </RunnerOverview>
+                    <div class="mt-6">
+                        <RunnerVariables env={runner.env} onSave={onSaveEnv} />
+                    </div>
                 {:else if tabId === "notifications"}
                     {@render notifications?.()}
                 {:else if tabId === "changes"}

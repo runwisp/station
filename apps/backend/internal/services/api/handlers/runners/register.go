@@ -152,6 +152,7 @@ func registerGet(api huma.API, deps Deps) {
 		}
 		out := &GetRunnerOutput{}
 		out.Body.Runner = toRunnerDTO(r)
+		out.Body.Runner.Env = r.Env
 		out.Body.Tasks = RunnerTasksDTO(counts)
 		return out, nil
 	})
@@ -172,6 +173,21 @@ func registerUpdate(api huma.API, deps Deps) {
 			Enabled:               in.Body.Enabled,
 			ConcurrencyLimit:      in.Body.ConcurrencyLimit,
 			ClearConcurrencyLimit: slices.Contains(in.Body.Clear, "concurrencyLimit"),
+			Env:                   in.Body.Env,
+		}
+		// The variables reach every Station task's runs on the runner, so
+		// they are a task edit there too.
+		if in.Body.Env != nil {
+			sess, ok := middleware.SessionFromContext(ctx)
+			param := func(name string) string {
+				if name == "runnerId" {
+					return in.RunnerID
+				}
+				return ""
+			}
+			if !ok || !middleware.Permitted(ctx, nil, nil, sess, "tasks.manage.edit", param) {
+				return nil, huma.Error403Forbidden("Setting a runner's variables also needs permission to edit its tasks.")
+			}
 		}
 		r, err := deps.Service.UpdateRunner(ctx, in.OrgID, in.RunnerID, patch)
 		if err != nil {
@@ -179,6 +195,7 @@ func registerUpdate(api huma.API, deps Deps) {
 		}
 		out := &UpdateRunnerOutput{}
 		out.Body.Runner = toRunnerDTO(r)
+		out.Body.Runner.Env = r.Env
 		return out, nil
 	})
 }
@@ -322,6 +339,8 @@ func mapErr(err error) error {
 		return huma.Error404NotFound("Runner not found.")
 	case errors.Is(err, runnermgmt.ErrRunnerAlreadyExists):
 		return huma.Error409Conflict("A runner with this ID already exists.")
+	case errors.Is(err, runnermgmt.ErrInvalidEnv):
+		return huma.Error400BadRequest(err.Error())
 	case errors.Is(err, runnermgmt.ErrRunnerLimit):
 		return huma.Error403Forbidden("This organization already has as many runners as it may.")
 	default:

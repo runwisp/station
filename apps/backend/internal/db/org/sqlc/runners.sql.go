@@ -79,7 +79,7 @@ func (q *Queries) DeleteRunner(ctx context.Context, arg DeleteRunnerParams) erro
 }
 
 const getRunnerByID = `-- name: GetRunnerByID :one
-SELECT runners.org_id, runners.id, runners.enabled, runners.type, runners.concurrency_limit, runners.concurrency_behavior, runners.task_names, runners.updated_at, runners.tasks_hash,
+SELECT runners.org_id, runners.id, runners.enabled, runners.type, runners.concurrency_limit, runners.concurrency_behavior, runners.task_names, runners.updated_at, runners.tasks_hash, runners.env,
     COALESCE((
         SELECT c.capabilities FROM runner_connections c
         WHERE c.org_id = runners.org_id AND c.runner_id = runners.id
@@ -128,6 +128,7 @@ func (q *Queries) GetRunnerByID(ctx context.Context, arg GetRunnerByIDParams) (G
 		&i.Runner.TaskNames,
 		&i.Runner.UpdatedAt,
 		&i.Runner.TasksHash,
+		&i.Runner.Env,
 		&i.LastCapabilities,
 		&i.LastSeenAt,
 		&i.LastCloseReason,
@@ -157,7 +158,7 @@ INSERT INTO runners (
 ) VALUES (
     $1, $2, $3, $4, $5, $6
 )
-RETURNING org_id, id, enabled, type, concurrency_limit, concurrency_behavior, task_names, updated_at, tasks_hash
+RETURNING org_id, id, enabled, type, concurrency_limit, concurrency_behavior, task_names, updated_at, tasks_hash, env
 `
 
 type InsertRunnerParams struct {
@@ -191,6 +192,7 @@ func (q *Queries) InsertRunner(ctx context.Context, arg InsertRunnerParams) (Run
 		&i.TaskNames,
 		&i.UpdatedAt,
 		&i.TasksHash,
+		&i.Env,
 	)
 	return i, err
 }
@@ -225,7 +227,7 @@ func (q *Queries) ListRunnerIDs(ctx context.Context, orgID string) ([]string, er
 }
 
 const listRunnerPage = `-- name: ListRunnerPage :many
-SELECT runners.org_id, runners.id, runners.enabled, runners.type, runners.concurrency_limit, runners.concurrency_behavior, runners.task_names, runners.updated_at, runners.tasks_hash,
+SELECT runners.org_id, runners.id, runners.enabled, runners.type, runners.concurrency_limit, runners.concurrency_behavior, runners.task_names, runners.updated_at, runners.tasks_hash, runners.env,
     (
         SELECT count(*) FROM tasks t
         WHERE t.org_id = runners.org_id AND t.runner_id = runners.id AND t.deleted_at IS NULL
@@ -308,6 +310,7 @@ func (q *Queries) ListRunnerPage(ctx context.Context, arg ListRunnerPageParams) 
 			&i.Runner.TaskNames,
 			&i.Runner.UpdatedAt,
 			&i.Runner.TasksHash,
+			&i.Runner.Env,
 			&i.TaskCount,
 			&i.QueuedCount,
 			&i.LastCapabilities,
@@ -392,9 +395,10 @@ UPDATE runners
 SET enabled              = $1,
     concurrency_limit    = $2,
     task_names           = $3,
-    updated_at           = $4
+    updated_at           = $4,
+    env                  = $7
 WHERE org_id = $6 AND id = $5
-RETURNING org_id, id, enabled, type, concurrency_limit, concurrency_behavior, task_names, updated_at, tasks_hash
+RETURNING org_id, id, enabled, type, concurrency_limit, concurrency_behavior, task_names, updated_at, tasks_hash, env
 `
 
 type UpdateRunnerParams struct {
@@ -404,6 +408,7 @@ type UpdateRunnerParams struct {
 	UpdatedAt        int64
 	ID               string
 	OrgID            string
+	Env              *string
 }
 
 func (q *Queries) UpdateRunner(ctx context.Context, arg UpdateRunnerParams) (Runner, error) {
@@ -414,6 +419,7 @@ func (q *Queries) UpdateRunner(ctx context.Context, arg UpdateRunnerParams) (Run
 		arg.UpdatedAt,
 		arg.ID,
 		arg.OrgID,
+		arg.Env,
 	)
 	var i Runner
 	err := row.Scan(
@@ -426,6 +432,7 @@ func (q *Queries) UpdateRunner(ctx context.Context, arg UpdateRunnerParams) (Run
 		&i.TaskNames,
 		&i.UpdatedAt,
 		&i.TasksHash,
+		&i.Env,
 	)
 	return i, err
 }

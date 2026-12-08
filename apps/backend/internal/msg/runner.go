@@ -20,6 +20,12 @@ type RunnerConnectedEvent struct {
 	ConnectedAt      time.Time `json:"connectedAt"`
 }
 
+// RunnerEnvChangedEvent is fired by API when a runner's variables change.
+type RunnerEnvChangedEvent struct {
+	OrgID    string `json:"orgId"`
+	RunnerID string `json:"runnerId"`
+}
+
 // RunnerDisconnectedEvent is fired by Hub when a daemon WS closes.
 type RunnerDisconnectedEvent struct {
 	OrgID          string    `json:"orgId"`

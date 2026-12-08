@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
@@ -25,6 +28,8 @@ type UpdateRunnerInput struct {
 	ConcurrencyLimit *int
 	// ClearConcurrencyLimit removes the limit; it wins over ConcurrencyLimit.
 	ClearConcurrencyLimit bool
+	// Env replaces the runner's variables (an empty map removes them all).
+	Env *map[string]string
 }
 
 // CreateRunner inserts a new runner row.
@@ -66,12 +71,22 @@ func (s *Service) CreateRunner(ctx context.Context, orgID string, in CreateRunne
 
 // UpdateRunner patches mutable fields on an existing runner row.
 func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in UpdateRunnerInput) (domain.Runner, error) {
+	if in.Env != nil {
+		if err := domain.CheckEnvKeys(*in.Env); err != nil {
+			return domain.Runner{}, fmt.Errorf("%w: %w", ErrInvalidEnv, err)
+		}
+		if err := domain.CheckEnvSize(*in.Env); err != nil {
+			return domain.Runner{}, fmt.Errorf("%w: %w", ErrInvalidEnv, err)
+		}
+	}
 	now := s.clock.Now().UTC()
 	var (
-		updated domain.Runner
-		wake    bool
+		updated    domain.Runner
+		wake       bool
+		envChanged bool
 	)
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		envChanged = false
 		existing, err := repo.GetRunnerByID(ctx, runnerID)
 		if err != nil {
 			return mapRunnerNotFound(err)
@@ -86,6 +101,13 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 		}
 		if in.ClearConcurrencyLimit {
 			existing.ConcurrencyLimit = nil
+		}
+		if in.Env != nil {
+			envChanged = !maps.Equal(existing.Env, *in.Env)
+			existing.Env = nil // none is NULL, not {}
+			if len(*in.Env) > 0 {
+				existing.Env = *in.Env
+			}
 		}
 		existing.UpdatedAt = now
 		out, err := repo.UpdateRunner(ctx, existing)
@@ -117,7 +139,20 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 		// Best-effort: on failure the rows still dispatch on the fallback.
 		_ = s.wake.Bump(ctx, orgID, now.UnixMilli())
 	}
-	s.recordRunner(ctx, orgID, "runner.update", runnerID, nil)
+	var details map[string]any
+	if envChanged {
+		// The names only: a value may be a secret.
+		details = map[string]any{"envKeys": slices.Sorted(maps.Keys(updated.Env))}
+		if s.publisher != nil {
+			ev := msg.RunnerEnvChangedEvent{OrgID: orgID, RunnerID: runnerID}
+			// Best-effort: a lost event leaves the services on their old env
+			// until the runner's next reconnect re-applies them.
+			if err := s.publisher.Publish(ctx, msg.TopicRunnerEnvChanged(orgID, runnerID), ev); err != nil {
+				slog.Warn("runnermgmt: publish env change failed", "err", err, "orgId", orgID, "runnerId", runnerID)
+			}
+		}
+	}
+	s.recordRunner(ctx, orgID, "runner.update", runnerID, details)
 	return updated, nil
 }
 

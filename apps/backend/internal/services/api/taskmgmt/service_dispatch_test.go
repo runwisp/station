@@ -356,3 +356,29 @@ func TestServiceApplyRestartPolicy(t *testing.T) {
 		}
 	}
 }
+
+// A service's apply carries its runner's variables under its own env, on
+// create and on a reapply.
+func TestServiceApplyCarriesRunnerEnv(t *testing.T) {
+	svc, repo, pub, _ := newServiceWithCapture()
+	r, _, _ := repo.Open(context.Background(), "org-1")
+	r.(*fakeRepo).s.runners["runner-a"] = domain.Runner{ID: "runner-a", Enabled: true, Env: map[string]string{"DOMAIN": "a.example", "A": "runner"}}
+	if _, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "svc", Kind: domain.KindService, Autostart: true,
+		Script: serviceScript(), Env: map[string]string{"A": "task"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ReapplyServices(context.Background(), "org-1", "runner-a", ""); err != nil {
+		t.Fatal(err)
+	}
+	applies := pub.applies()
+	if len(applies) != 2 {
+		t.Fatalf("apply cmds = %d, want 2", len(applies))
+	}
+	for _, a := range applies {
+		if a.Env["DOMAIN"] != "a.example" || a.Env["A"] != "task" {
+			t.Errorf("apply env = %v, want the runner's DOMAIN and the task's A", a.Env)
+		}
+	}
+}

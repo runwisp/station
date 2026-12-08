@@ -2,6 +2,7 @@ package taskmgmt
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/runwisp/station-backend/internal/core"
@@ -147,18 +148,35 @@ func (s *Service) ServiceTaskKey(ctx context.Context, orgID, taskID string) (str
 // The apply carries the service's whole desired state, so the daemon runs it
 // exactly when it is enabled and its persisted desired_state is running.
 func (s *Service) publishServiceApply(ctx context.Context, orgID string, t domain.Task) {
-	s.publishServiceApplyTo(ctx, orgID, "", t)
+	if s.publisher == nil || !t.Kind.IsService() || t.RunnerID == "" || t.NoManualTrigger {
+		return
+	}
+	var env map[string]string
+	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		r, err := repo.GetRunnerByID(ctx, t.RunnerID)
+		env = r.Env
+		return err
+	}); err != nil && !errors.Is(err, core.ErrNotFound) {
+		// Without the runner's variables the apply would strip them from the
+		// service; the next reconnect re-asserts it instead.
+		if s.logger != nil {
+			s.logger.Warn("taskmgmt: service apply skipped: runner read failed", "err", err, "orgId", orgID, "taskId", t.ID)
+		}
+		return
+	}
+	s.publishServiceApplyTo(ctx, orgID, "", t, env)
 }
 
 // publishServiceApplyTo is publishServiceApply limited to one of the runner's
-// daemons (connID; empty means all of them).
-func (s *Service) publishServiceApplyTo(ctx context.Context, orgID, connID string, t domain.Task) {
+// daemons (connID; empty means all of them), with the runner's variables at
+// hand (runnerEnv).
+func (s *Service) publishServiceApplyTo(ctx context.Context, orgID, connID string, t domain.Task, runnerEnv map[string]string) {
 	// manual_trigger = false locks a service to its runwisp.toml: its daemon
 	// refuses every apply.
 	if s.publisher == nil || !t.Kind.IsService() || t.RunnerID == "" || t.NoManualTrigger {
 		return
 	}
-	knobs := t.DaemonKnobs()
+	knobs := t.DaemonKnobs(runnerEnv)
 	cmd := msg.ServiceApplyCmd{
 		OrgID:        orgID,
 		RunnerID:     t.RunnerID,
@@ -213,8 +231,16 @@ func (s *Service) ReapplyServices(ctx context.Context, orgID, runnerID, connID s
 	if runnerID == "" {
 		return nil
 	}
-	var tasks []domain.Task
+	var (
+		tasks []domain.Task
+		env   map[string]string
+	)
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		r, err := repo.GetRunnerByID(ctx, runnerID)
+		if err != nil && !errors.Is(err, core.ErrNotFound) {
+			return err
+		}
+		env = r.Env
 		got, err := repo.ListTasksByRunnerID(ctx, runnerID)
 		if err != nil {
 			return err
@@ -238,7 +264,7 @@ func (s *Service) ReapplyServices(ctx context.Context, orgID, runnerID, connID s
 			s.publishServiceControlTo(ctx, orgID, t.RunnerID, connID, t.ServiceRef(), "stop")
 			continue
 		}
-		s.publishServiceApplyTo(ctx, orgID, connID, t)
+		s.publishServiceApplyTo(ctx, orgID, connID, t, env)
 	}
 	return nil
 }

@@ -2965,6 +2965,11 @@ components:
           type: integer
         enabled:
           type: boolean
+        env:
+          additionalProperties:
+            type: string
+          description: the runner's variables, merged under the env of each task whose env Station supplies (the task's own variables win); on the runner's own endpoint
+          type: object
         expiredTokenAt:
           description: when a daemon last tried to connect with an expired token of the runner, if since lastSeenAt, on the runner's own endpoint
           format: date-time
@@ -3019,6 +3024,11 @@ components:
           type: integer
         enabled:
           type: boolean
+        env:
+          additionalProperties:
+            type: string
+          description: the runner's variables, merged under the env of each task whose env Station supplies (the task's own variables win); on the runner's own endpoint
+          type: object
         expiredTokenAt:
           description: when a daemon last tried to connect with an expired token of the runner, if since lastSeenAt, on the runner's own endpoint
           format: date-time
@@ -4140,6 +4150,11 @@ components:
           type: integer
         enabled:
           type: boolean
+        env:
+          additionalProperties:
+            type: string
+          description: replaces the runner's variables; {} removes them all. Needs tasks.manage.edit on the runner too, since they reach its tasks' runs
+          type: object
       type: object
     UpdateRunnerOutputBody:
       additionalProperties: false

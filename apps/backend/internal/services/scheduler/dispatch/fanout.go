@@ -23,7 +23,7 @@ func (d *Dispatcher) publishDispatchCmd(ctx context.Context, orgID string, runne
 	if d.dispatchPublisher == nil {
 		return
 	}
-	knobs := task.DaemonKnobs()
+	knobs := task.DaemonKnobs(runner.Env)
 	cmd := msg.ExecutionDispatchCmd{
 		OrgID:        orgID,
 		RunnerID:     runner.ID,

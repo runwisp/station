@@ -22,7 +22,7 @@ func TestTaskSizeAndCountBounded(t *testing.T) {
 	for name, in := range map[string]CreateTaskInput{
 		"description": {Description: big[:maxTaskDescription+1]},
 		"script":      {Script: script},
-		"env":         {Env: map[string]string{"K": big[:maxTaskEnv]}},
+		"env":         {Env: map[string]string{"K": big[:domain.MaxEnvBytes]}},
 	} {
 		in.RunnerIDs, in.Name, in.Kind = []string{"r"}, name, domain.KindTask
 		if _, err := createOne(svc, ctx, "org-1", in); !errors.Is(err, ErrInvalid) {

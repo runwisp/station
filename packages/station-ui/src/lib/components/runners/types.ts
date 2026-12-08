@@ -26,6 +26,8 @@ export interface Runner {
     taskCount?: number;
     /** Host snapshot of the newest live connection; null while offline. */
     system?: RunnerSystemStats | null;
+    /** The runner's variables (its own page only). */
+    env?: Record<string, string> | null;
 }
 
 export type RunnerCloseReason =

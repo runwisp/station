@@ -303,9 +303,13 @@ func (f *fakeLive) ListForOrg(_ context.Context, _, _ string) ([]domain.RunnerCo
 
 func (r *fakeRepo) ListLogPathsByRunner(context.Context, string) ([]string, error) { return nil, nil }
 
-type capturePublisher struct{ cmds []msg.RunnerDisconnectCmd }
+type capturePublisher struct {
+	cmds   []msg.RunnerDisconnectCmd
+	topics []string
+}
 
-func (p *capturePublisher) Publish(_ context.Context, _ string, payload any) error {
+func (p *capturePublisher) Publish(_ context.Context, topic string, payload any) error {
+	p.topics = append(p.topics, topic)
 	if cmd, ok := payload.(msg.RunnerDisconnectCmd); ok {
 		p.cmds = append(p.cmds, cmd)
 	}

@@ -347,3 +347,34 @@ func TestRunnerSubResourcesMissingRunnerReturn404(t *testing.T) {
 		res.Body.Close()
 	}
 }
+
+// A runner's variables reach its tasks' runs, so setting them needs
+// tasks.manage.edit on the runner on top of runners.manage.edit.
+func TestRunnerEnvNeedsTaskEdit(t *testing.T) {
+	h := newHarness(t)
+	admin := h.authedClient(t, "org-1", "*")
+	res := do(t, admin, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/runners", testutil.MustJSON(t, map[string]any{"id": "r"}))
+	res.Body.Close()
+	env := testutil.MustJSON(t, map[string]any{"env": map[string]string{"DOMAIN": "a.example"}})
+
+	runnerOnly := h.authedClient(t, "org-1", "runners.read", "runners.manage.edit")
+	res = do(t, runnerOnly, http.MethodPatch, h.srv.URL+"/api/v1/orgs/org-1/runners/r", env)
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("env without tasks.manage.edit: status = %d, want 403", res.StatusCode)
+	}
+	scoped := h.authedClient(t, "org-1", "runners.read", "runners.manage.edit", "runners.[r].tasks.manage.edit")
+	res = do(t, scoped, http.MethodPatch, h.srv.URL+"/api/v1/orgs/org-1/runners/r", env)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("env with a runner-scoped task grant: status = %d, want 200", res.StatusCode)
+	}
+	res = do(t, admin, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/runners/r", "")
+	var got struct {
+		Runner struct{ Env map[string]string } `json:"runner"`
+	}
+	decode(t, res, &got)
+	if got.Runner.Env["DOMAIN"] != "a.example" {
+		t.Fatalf("runner env = %v", got.Runner.Env)
+	}
+}

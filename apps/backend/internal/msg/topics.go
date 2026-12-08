@@ -239,6 +239,16 @@ func TopicRunnerDisconnected(orgID, runnerID string) string {
 	return fmt.Sprintf("events.runner.%s.%s.disconnected", orgID, runnerID)
 }
 
+// TopicRunnerEnvChanged is published by API when a runner's variables
+// change. The servicereconcile consumer re-applies the runner's services so
+// they pick the new env up; pending runs need nothing, dispatch reads the
+// runner each pass.
+//
+//	events.runner.{orgID}.{runnerID}.env_changed
+func TopicRunnerEnvChanged(orgID, runnerID string) string {
+	return fmt.Sprintf("events.runner.%s.%s.env_changed", orgID, runnerID)
+}
+
 // TopicRunnerInventory is published by Hub when a daemon lists the
 // executions it still owns in the hello that opens a connection.
 // Scheduler crashes the active rows it no longer has.

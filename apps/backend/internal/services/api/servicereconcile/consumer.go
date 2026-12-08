@@ -67,8 +67,8 @@ func (c *Consumer) Run(ctx context.Context) error {
 	return err
 }
 
-// handle re-applies services on a .connected event and removes dropped ones
-// on an .inventory event. The events.runner.> filter also carries other
+// handle re-applies services on a .connected or .env_changed event and
+// removes dropped ones on an .inventory event. The events.runner.> filter also carries other
 // runner events, which are acked and ignored: there is nothing to re-assert
 // when a runner goes away. An error redelivers the event.
 func (c *Consumer) handle(ctx context.Context, m core.InboundMessage) error {
@@ -81,6 +81,18 @@ func (c *Consumer) handle(ctx context.Context, m core.InboundMessage) error {
 		}
 		if err := c.reapplier.RemoveDroppedServices(ctx, ev.OrgID, ev.RunnerID, ev.ConnectionID, ev.Services); err != nil {
 			c.logger.Warn("servicereconcile: remove dropped services failed", "orgId", ev.OrgID, "runnerId", ev.RunnerID, "err", err)
+			return err
+		}
+	case strings.HasSuffix(m.Topic, ".env_changed"):
+		// The runner's variables changed: every daemon of it re-applies its
+		// services with the new env.
+		var ev msg.RunnerEnvChangedEvent
+		if err := wire.Decode(m.Data, &ev); err != nil {
+			c.logger.Warn("servicereconcile: decode runner.env_changed", "topic", m.Topic, "err", err)
+			return nil
+		}
+		if err := c.reapplier.ReapplyServices(ctx, ev.OrgID, ev.RunnerID, ""); err != nil {
+			c.logger.Warn("servicereconcile: reapply services failed", "orgId", ev.OrgID, "runnerId", ev.RunnerID, "err", err)
 			return err
 		}
 	case strings.HasSuffix(m.Topic, ".connected"):

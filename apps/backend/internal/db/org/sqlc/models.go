@@ -172,6 +172,7 @@ type Runner struct {
 	TaskNames           *string
 	UpdatedAt           int64
 	TasksHash           *string
+	Env                 *string
 }
 
 type RunnerConnection struct {

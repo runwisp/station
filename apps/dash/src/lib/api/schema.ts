@@ -3416,6 +3416,10 @@ export interface components {
             /** Format: int64 */
             concurrencyLimit?: number;
             enabled: boolean;
+            /** @description the runner's variables, merged under the env of each task whose env Station supplies (the task's own variables win); on the runner's own endpoint */
+            env?: {
+                [key: string]: string;
+            };
             /**
              * Format: date-time
              * @description when a daemon last tried to connect with an expired token of the runner, if since lastSeenAt, on the runner's own endpoint
@@ -3454,6 +3458,10 @@ export interface components {
             /** Format: int64 */
             concurrencyLimit?: number;
             enabled: boolean;
+            /** @description the runner's variables, merged under the env of each task whose env Station supplies (the task's own variables win); on the runner's own endpoint */
+            env?: {
+                [key: string]: string;
+            };
             /**
              * Format: date-time
              * @description when a daemon last tried to connect with an expired token of the runner, if since lastSeenAt, on the runner's own endpoint
@@ -4125,6 +4133,10 @@ export interface components {
             /** Format: int64 */
             concurrencyLimit?: number;
             enabled?: boolean;
+            /** @description replaces the runner's variables; {} removes them all. Needs tasks.manage.edit on the runner too, since they reach its tasks' runs */
+            env?: {
+                [key: string]: string;
+            };
         };
         UpdateRunnerOutputBody: {
             /**

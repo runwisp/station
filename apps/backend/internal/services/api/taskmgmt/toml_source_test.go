@@ -261,7 +261,7 @@ func TestFailuresEmptyPinsAndClearResets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdateTask: %v", err)
 	}
-	if !hasOverride(got.Task, overrideFailures) || got.Task.Failures == nil || got.Task.DaemonKnobs().Failures == nil {
+	if !hasOverride(got.Task, overrideFailures) || got.Task.Failures == nil || got.Task.DaemonKnobs(nil).Failures == nil {
 		t.Fatalf("after []: overrides %v failures %#v, want a pinned, sent []", got.Task.OverriddenFields, got.Task.Failures)
 	}
 	got, err = svc.UpdateTask(context.Background(), "org-1", synced.ID, UpdateTaskInput{Clear: []string{"failures"}})

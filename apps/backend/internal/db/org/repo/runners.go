@@ -36,8 +36,13 @@ func (r *Repo) UpdateRunner(ctx context.Context, runner domain.Runner) (domain.R
 	if err != nil {
 		return domain.Runner{}, fmt.Errorf("encode task_names: %w", err)
 	}
+	envJSON, err := mapToJSONString(runner.Env)
+	if err != nil {
+		return domain.Runner{}, fmt.Errorf("encode env: %w", err)
+	}
 	row, err := r.q.UpdateRunner(ctx, orgsqlc.UpdateRunnerParams{
 		OrgID:            r.orgID,
+		Env:              envJSON,
 		Enabled:          boolToInt64(runner.Enabled),
 		ConcurrencyLimit: nullableIntToInt64(runner.ConcurrencyLimit),
 		TaskNames:        taskNamesJSON,
@@ -155,7 +160,12 @@ func toDomainRunner(row orgsqlc.Runner) (domain.Runner, error) {
 	if err != nil {
 		return domain.Runner{}, fmt.Errorf("decode task_names: %w", err)
 	}
+	env, err := jsonStringToMap(row.Env)
+	if err != nil {
+		return domain.Runner{}, fmt.Errorf("decode env: %w", err)
+	}
 	return domain.Runner{
+		Env:              env,
 		ID:               row.ID,
 		Enabled:          int64ToBool(row.Enabled),
 		ConcurrencyLimit: nullableInt64ToInt(row.ConcurrencyLimit),

@@ -132,3 +132,20 @@ func TestRun_FleetReconnectReappliesEveryRunner(t *testing.T) {
 }
 
 func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+// An .env_changed event re-applies the runner's services on all its daemons.
+func TestHandle_EnvChangedReappliesOnEveryDaemon(t *testing.T) {
+	re := &recReapplier{}
+	c := New(nil, re, nil)
+
+	data := mustEncode(t, msg.RunnerEnvChangedEvent{OrgID: "org-1", RunnerID: "rnr-1"})
+	if err := c.handle(t.Context(), core.InboundMessage{Topic: msg.TopicRunnerEnvChanged("org-1", "rnr-1"), Data: data}); err != nil {
+		t.Fatal(err)
+	}
+
+	re.mu.Lock()
+	defer re.mu.Unlock()
+	if len(re.calls) != 1 || re.calls[0] != [3]string{"org-1", "rnr-1", ""} {
+		t.Fatalf("calls = %+v, want one (org-1, rnr-1, all daemons)", re.calls)
+	}
+}
