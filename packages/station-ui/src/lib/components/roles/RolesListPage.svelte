@@ -147,14 +147,16 @@
 </script>
 
 {#snippet roleNameCell(row: Role)}
+    <!-- w-0 min-w-full: fills the column and truncates a long description
+         instead of widening the table. -->
     <button
         type="button"
-        class="block min-w-0 cursor-pointer text-left hover:opacity-75"
+        class="block w-0 min-w-full cursor-pointer text-left hover:opacity-75"
         onclick={() => onEdit(row)}
     >
         <div class="min-w-0">
             <div class="flex items-center gap-2">
-                <div class="text-on-surface truncate font-medium">{row.name}</div>
+                <div class="text-on-surface shrink-0 font-medium">{row.name}</div>
                 {#if userRoleIds.includes(row.id)}
                     <Badge variant="info" size="sm">My role</Badge>
                 {/if}
@@ -256,20 +258,11 @@
                 {
                     key: "name",
                     label: "Role",
+                    width: "100%",
                     render: roleNameCell,
                 },
-                {
-                    key: "permissions",
-                    label: "Permissions",
-                    render: permissionsCell,
-                    width: "200px",
-                },
-                {
-                    key: "memberCount",
-                    label: "Members",
-                    render: membersCell,
-                    width: "160px",
-                },
+                { key: "permissions", label: "Permissions", render: permissionsCell },
+                { key: "memberCount", label: "Members", render: membersCell },
             ]}
             data={roles}
             selectable={canManage}
