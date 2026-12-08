@@ -151,6 +151,7 @@ var reasonEndReason = map[daemon.EndReason]domain.EndReason{
 	daemon.EndReasonCrashed:       domain.EndReasonCrashed,
 	daemon.EndReasonLogOverflow:   domain.EndReasonLogOverflow,
 	daemon.EndReasonUnhealthy:     domain.EndReasonUnhealthy,
+	daemon.EndReasonContainerDown: domain.EndReasonContainerDown,
 	daemon.EndReasonDaemonStopped: domain.EndReasonDaemonStopped,
 	daemon.EndReasonMissed:        domain.EndReasonMissed,
 	daemon.EndReasonDstSkipped:    domain.EndReasonDSTSkipped,
