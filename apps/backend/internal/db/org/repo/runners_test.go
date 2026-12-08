@@ -133,7 +133,7 @@ func TestRunnerPageAndTaskCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (domain.RunnerTaskCounts{Total: 3, Disabled: 1, Failing: 1}); got != want {
+	if want := (domain.RunnerTaskCounts{Total: 3, Disabled: 1, Failing: 1, Queued: 1}); got != want {
 		t.Errorf("RunnerTaskCounts = %+v, want %+v", got, want)
 	}
 }

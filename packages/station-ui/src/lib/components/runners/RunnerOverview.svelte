@@ -178,6 +178,7 @@
                 {onCreateToken}
                 {onRevokeToken}
                 {stationUrl}
+                queued={taskCounts?.queued ?? 0}
                 queuedHref="/runners/{runner.id}?tab=runs&status=pending"
             />
             {@render capacityCard()}

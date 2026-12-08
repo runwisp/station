@@ -35,7 +35,8 @@
         onCreateToken?: (expiresInDays: number) => Promise<string>;
         onRevokeToken?: (hash: string) => Promise<void>;
         stationUrl?: string;
-        /** The runner's queued runs, linked from the offline card. */
+        /** The runner's queued runs, linked from the offline card when there are any. */
+        queued?: number;
         queuedHref?: string;
     }
 
@@ -49,6 +50,7 @@
         onCreateToken,
         onRevokeToken,
         stationUrl,
+        queued = 0,
         queuedHref,
     }: Props = $props();
 
@@ -89,6 +91,15 @@
             : [],
     );
 </script>
+
+<!-- Only when runs are waiting: they can be cancelled from the Runs tab. -->
+{#snippet waiting()}
+    {#if queued > 0 && queuedHref}
+        <Link href={queuedHref} variant="primary" class="mt-2 text-sm"
+            >{queued} {queued === 1 ? "run" : "runs"} waiting</Link
+        >
+    {/if}
+{/snippet}
 
 {#if connected}
     <!-- Its own height: stretched to the vitals card it left a blank band. -->
@@ -159,9 +170,7 @@
                 Run the connect command on the machine. This page updates as soon as the daemon
                 connects.
             </p>
-            {#if queuedHref}
-                <Link href={queuedHref} variant="muted" class="mt-2 text-sm">Waiting runs</Link>
-            {/if}
+            {@render waiting()}
             {#if onCreateToken}
                 <Button variant="primary" class="mt-5" onclick={() => (connectOpen = true)}>
                     {#snippet icon()}<SquareTerminal size={16} />{/snippet}
@@ -188,9 +197,7 @@
                     The daemon isn't connected. Runs due meanwhile wait for it, one per task by
                     default. Run the connect command on the machine to bring it online.
                 </p>
-                {#if queuedHref}
-                    <Link href={queuedHref} variant="muted" class="mt-2 text-sm">Waiting runs</Link>
-                {/if}
+                {@render waiting()}
                 {#if onCreateToken}
                     <Button variant="primary" class="mt-5" onclick={() => (connectOpen = true)}>
                         {#snippet icon()}<Server size={16} />{/snippet}

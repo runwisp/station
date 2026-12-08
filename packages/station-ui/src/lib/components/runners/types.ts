@@ -80,6 +80,8 @@ export interface RunnerTaskCounts {
     failing: number;
     /** Services with an instance up. */
     runningServices: number;
+    /** Runs waiting to be sent to the runner. */
+    queued: number;
 }
 
 export interface RunnerTask {

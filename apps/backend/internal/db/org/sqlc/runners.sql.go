@@ -325,7 +325,13 @@ SELECT count(*)::bigint AS total,
         SELECT e.status FROM executions e
         WHERE e.org_id = t.org_id AND e.task_id = t.id AND e.deleted_at IS NULL
         ORDER BY e.id DESC LIMIT 1
-    ) IN ('err', 'timeout', 'crashed'))::bigint AS failing
+    ) IN ('err', 'timeout', 'crashed'))::bigint AS failing,
+    -- Its pending runs, on idx_executions_runner_pending (as in the runner list).
+    (
+        SELECT count(*) FROM executions e
+        WHERE e.org_id = $1::text AND e.runner_id = $2::text
+          AND e.status = 'pending'
+    )::bigint AS queued
 FROM tasks t
 WHERE t.org_id = $1::text AND t.runner_id = $2::text
   AND t.deleted_at IS NULL
@@ -340,6 +346,7 @@ type RunnerTaskCountsRow struct {
 	Total    int64
 	Disabled int64
 	Failing  int64
+	Queued   int64
 }
 
 // The runner's live tasks: how many, how many disabled, and how many whose
@@ -348,7 +355,12 @@ type RunnerTaskCountsRow struct {
 func (q *Queries) RunnerTaskCounts(ctx context.Context, arg RunnerTaskCountsParams) (RunnerTaskCountsRow, error) {
 	row := q.db.QueryRowContext(ctx, runnerTaskCounts, arg.OrgID, arg.RunnerID)
 	var i RunnerTaskCountsRow
-	err := row.Scan(&i.Total, &i.Disabled, &i.Failing)
+	err := row.Scan(
+		&i.Total,
+		&i.Disabled,
+		&i.Failing,
+		&i.Queued,
+	)
 	return i, err
 }
 

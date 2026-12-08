@@ -53,6 +53,7 @@ type RunnerTasksDTO struct {
 	Disabled        int `json:"disabled"`
 	Failing         int `json:"failing" doc:"tasks whose newest run failed"`
 	RunningServices int `json:"runningServices" doc:"services with an instance up, from the live registry"`
+	Queued          int `json:"queued" doc:"runs waiting to be sent to the runner"`
 }
 
 // BackendCapabilityDTO is one execution backend a daemon advertised.

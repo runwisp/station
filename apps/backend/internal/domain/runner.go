@@ -66,10 +66,11 @@ type RunnerListFilter struct {
 }
 
 // RunnerTaskCounts sums up a runner's live (not trashed) tasks: all of them,
-// the disabled ones, and the ones whose newest run failed. RunningServices,
-// its services with an instance up, comes from the live registry.
+// the disabled ones, and the ones whose newest run failed; Queued, its runs
+// waiting to be sent. RunningServices, its services with an instance up,
+// comes from the live registry.
 type RunnerTaskCounts struct {
-	Total, Disabled, Failing, RunningServices int
+	Total, Disabled, Failing, RunningServices, Queued int
 }
 
 // BackendCapability is one entry in RunnerCapabilities, and the status of one

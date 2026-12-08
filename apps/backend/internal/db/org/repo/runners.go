@@ -108,7 +108,7 @@ func nonNil(ids []string) []string {
 // ones whose newest run failed.
 func (r *Repo) RunnerTaskCounts(ctx context.Context, runnerID string) (domain.RunnerTaskCounts, error) {
 	row, err := r.q.RunnerTaskCounts(ctx, orgsqlc.RunnerTaskCountsParams{OrgID: r.orgID, RunnerID: runnerID})
-	return domain.RunnerTaskCounts{Total: int(row.Total), Disabled: int(row.Disabled), Failing: int(row.Failing)}, err
+	return domain.RunnerTaskCounts{Total: int(row.Total), Disabled: int(row.Disabled), Failing: int(row.Failing), Queued: int(row.Queued)}, err
 }
 
 // withConnection maps a runner row plus what its newest connection tells:

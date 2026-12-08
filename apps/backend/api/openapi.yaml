@@ -3047,6 +3047,10 @@ components:
           description: tasks whose newest run failed
           format: int64
           type: integer
+        queued:
+          description: runs waiting to be sent to the runner
+          format: int64
+          type: integer
         runningServices:
           description: services with an instance up, from the live registry
           format: int64
@@ -3059,6 +3063,7 @@ components:
         - disabled
         - failing
         - runningServices
+        - queued
       type: object
     RunnerTokenDTO:
       additionalProperties: false

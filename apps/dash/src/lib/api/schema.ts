@@ -3490,6 +3490,11 @@ export interface components {
             failing: number;
             /**
              * Format: int64
+             * @description runs waiting to be sent to the runner
+             */
+            queued: number;
+            /**
+             * Format: int64
              * @description services with an instance up, from the live registry
              */
             runningServices: number;

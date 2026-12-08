@@ -91,7 +91,13 @@ SELECT count(*)::bigint AS total,
         SELECT e.status FROM executions e
         WHERE e.org_id = t.org_id AND e.task_id = t.id AND e.deleted_at IS NULL
         ORDER BY e.id DESC LIMIT 1
-    ) IN ('err', 'timeout', 'crashed'))::bigint AS failing
+    ) IN ('err', 'timeout', 'crashed'))::bigint AS failing,
+    -- Its pending runs, on idx_executions_runner_pending (as in the runner list).
+    (
+        SELECT count(*) FROM executions e
+        WHERE e.org_id = sqlc.arg(org_id)::text AND e.runner_id = sqlc.arg(runner_id)::text
+          AND e.status = 'pending'
+    )::bigint AS queued
 FROM tasks t
 WHERE t.org_id = sqlc.arg(org_id)::text AND t.runner_id = sqlc.arg(runner_id)::text
   AND t.deleted_at IS NULL;
