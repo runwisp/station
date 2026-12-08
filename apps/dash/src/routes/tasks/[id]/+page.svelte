@@ -11,21 +11,16 @@
         clearTaskOverrides,
     } from "#lib/api/client.js";
     import { watchServiceStatus } from "#lib/service-status.js";
-    import { ApiError, errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
+    import { ApiError, errorMessage, toastError, unwrap } from "#lib/api/errors.js";
     import { getTaskRunner } from "#lib/api/runners.js";
-    import { fetchTaskDetail, toTriggers } from "#lib/task-detail.js";
+    import { fetchTaskDetail } from "#lib/task-detail.js";
+    import { deleteTask, saveTask, saveTriggers, setTaskEnabled } from "#lib/task-edit.js";
     import { fetchRunHealth } from "#lib/api/run-health.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { ErrorState, LinkButton } from "@runwisp/ui";
-    import {
-        CLEARABLE,
-        serializeSchedules,
-        serializeTaskPayload,
-        toTaskRun,
-    } from "#lib/api/mappers.js";
+    import { toTaskRun } from "#lib/api/mappers.js";
     import { isLongRunningTask, isTerminalExecStatus } from "@runwisp/station-common";
     import { createRunLogStreaming } from "#lib/log-streaming.js";
-    import { parseJsonRecord, parseJsonStringRecord } from "#lib/utils.js";
     import {
         CursorPages,
         TaskDetailPage,
@@ -359,59 +354,19 @@
 
     async function handleSave(updatedTask: Task & { taskSchedules: TaskSchedule[] }) {
         if (!user?.activeOrgId || !task) return;
-        const orgId = user.activeOrgId;
-
-        // No script: a runwisp.toml task running its TOML's command; leave it be.
-        const parsedScript = updatedTask.script ? parseJsonRecord(updatedTask.script) : undefined;
-        // The form doesn't edit defaultInput; it round-trips from the loaded
-        // task so the saved input is kept.
-        const parsedInput = parseJsonStringRecord(updatedTask.defaultInput);
-        const schedules = serializeSchedules(updatedTask.taskSchedules);
-
-        // Throw on a non-2xx so TaskDetailPage's save flow reports the failure
-        // and keeps the unsaved-changes state instead of looking saved.
-        unwrapVoid(
-            await apiClient.PATCH("/api/v1/orgs/{orgId}/tasks/{taskId}", {
-                params: { path: { orgId, taskId: task.id } },
-                body: {
-                    ...serializeTaskPayload(updatedTask, parsedScript, parsedInput, schedules),
-                    enabled: updatedTask.enabled,
-                    // An omitted field is left unchanged, so an emptied input
-                    // has to be cleared by name.
-                    clear: CLEARABLE.filter((k) => updatedTask[k] == null),
-                },
-            }),
-        );
-
+        await saveTask(user.activeOrgId, task.id, updatedTask);
         await loadTask();
     }
 
-    // Only `enabled` goes out, so pending form edits are neither saved nor lost.
     async function handleSetEnabled(enabled: boolean) {
         if (!user?.activeOrgId || !task) return;
-        unwrapVoid(
-            await apiClient.PATCH("/api/v1/orgs/{orgId}/tasks/{taskId}", {
-                params: { path: { orgId: user.activeOrgId, taskId: task.id } },
-                body: { enabled },
-            }),
-        );
+        await setTaskEnabled(user.activeOrgId, task.id, enabled);
         await loadTask(true);
     }
 
     async function handleTriggersChange(next: TaskTrigger[]) {
         if (!user?.activeOrgId || !task) return;
-        const res = unwrap(
-            await apiClient.PATCH("/api/v1/orgs/{orgId}/tasks/{taskId}", {
-                params: { path: { orgId: user.activeOrgId, taskId: task.id } },
-                body: {
-                    triggers: next.map((t) => ({
-                        targetTaskId: t.targetTaskId,
-                        condition: t.condition,
-                    })),
-                },
-            }),
-        );
-        triggers = toTriggers(res.task.triggers, next);
+        triggers = await saveTriggers(user.activeOrgId, task.id, next);
     }
 
     async function handleRunNow(t: Task, inputValues?: Record<string, string>) {
@@ -422,17 +377,7 @@
 
     async function handleDelete(id: string) {
         if (!user?.activeOrgId) return;
-        try {
-            unwrapVoid(
-                await apiClient.DELETE("/api/v1/orgs/{orgId}/tasks/{taskId}", {
-                    params: { path: { orgId: user.activeOrgId, taskId: id } },
-                }),
-            );
-        } catch (err) {
-            // Surface the failure and re-throw so the confirm modal stays open.
-            toastError(err, "Couldn't delete the task.");
-            throw err;
-        }
+        await deleteTask(user.activeOrgId, id);
         goto("/tasks");
     }
 </script>
