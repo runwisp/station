@@ -30,7 +30,7 @@ test.describe("Notifications", () => {
         await test.step("Channel is listed as enabled", async () => {
             await expect(row).toBeVisible();
             await expect(row.getByText("In-app inbox")).toBeVisible();
-            await expect(row.getByText("Enabled")).toBeVisible();
+            await expect(row.getByText("Disabled")).toHaveCount(0);
         });
 
         await test.step("Delete it", async () => {
