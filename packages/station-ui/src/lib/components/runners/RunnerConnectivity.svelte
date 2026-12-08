@@ -88,7 +88,8 @@
 </script>
 
 {#if connected}
-    <Card padding="none" class="flex h-full flex-col">
+    <!-- Its own height: stretched to the vitals card it left a blank band. -->
+    <Card padding="none" class="flex flex-col self-start">
         <div class="flex items-baseline justify-between gap-3 px-5 pt-5">
             <h3 class="text-on-surface text-sm font-semibold">Connectivity &amp; access</h3>
         </div>

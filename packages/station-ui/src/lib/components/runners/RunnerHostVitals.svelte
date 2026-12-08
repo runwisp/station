@@ -7,9 +7,8 @@
 
 <script lang="ts">
     import type { Snippet } from "svelte";
-    import { Card, Progress, Separator, TickingNow } from "@runwisp/ui";
+    import { Card, Progress, Separator } from "@runwisp/ui";
     import { formatBytes } from "@runwisp/ui/utils/format.js";
-    import { formatRelativeCompact } from "@runwisp/ui";
     import type { RunnerSystemStats } from "./types.js";
 
     interface Props {
@@ -18,21 +17,11 @@
         runningNow: number;
         /** Services with an instance up; shown beside the runs when any. */
         runningServices?: number;
-        /** Epoch ms of the newest live heartbeat, the same source RunnerConnectivity shows. */
-        heartbeatAt?: number;
         /** The capacity-limit editor, shown under the running-now count it caps. */
         settings?: Snippet;
     }
 
-    let { stats, runningNow, runningServices = 0, heartbeatAt, settings }: Props = $props();
-
-    // 1s clock so "heartbeat Xs ago" counts up live, matching RunnerConnectivity.
-    const clock = new TickingNow(1000);
-    $effect(() => clock.start());
-    const heartbeatLabel = $derived.by(() => {
-        void clock.now;
-        return formatRelativeCompact(heartbeatAt ?? stats.reportedAt);
-    });
+    let { stats, runningNow, runningServices = 0, settings }: Props = $props();
 
     const cpuPct = $derived(Math.max(0, Math.min(100, stats.cpuUsage)));
     const memPct = $derived(Math.max(0, Math.min(100, stats.memUsage)));
@@ -45,9 +34,9 @@
 </script>
 
 <Card padding="none" class="flex h-full flex-col">
-    <div class="flex items-baseline justify-between gap-3 px-5 pt-5">
+    <!-- The heartbeat's age is in the Connectivity card beside this. -->
+    <div class="px-5 pt-5">
         <h3 class="text-on-surface text-sm font-semibold">Live vitals</h3>
-        <span class="text-on-surface-faint text-xs">heartbeat {heartbeatLabel} ago</span>
     </div>
     <div class="flex flex-col gap-5 px-5 pt-4 pb-5">
         <div>

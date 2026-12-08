@@ -164,13 +164,7 @@
                 {stationUrl}
             />
             {#if systemStats}
-                <RunnerHostVitals
-                    stats={systemStats}
-                    {runningNow}
-                    {runningServices}
-                    {heartbeatAt}
-                    {settings}
-                />
+                <RunnerHostVitals stats={systemStats} {runningNow} {runningServices} {settings} />
             {:else}
                 {@render capacityCard()}
             {/if}
