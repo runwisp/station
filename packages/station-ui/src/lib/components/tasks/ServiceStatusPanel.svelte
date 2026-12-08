@@ -13,6 +13,7 @@
     import { ArrowRight, TriangleAlert } from "@lucide/svelte";
     import { slide } from "svelte/transition";
     import { serviceCrashLoop } from "./status-display.js";
+    import InfoTip from "../InfoTip.svelte";
     import type { ServiceStatus, ServiceInstanceState } from "./types.js";
 
     interface Props {
@@ -90,39 +91,53 @@
 {#if available && status}
     <section class="space-y-3">
         {#if crashing}
+            {@const n = crashing.restarts}
             <div
                 transition:slide={{ duration: 200 }}
-                class="bevel-warning-soft-text flex items-start gap-3 rounded-[3px] border border-transparent px-4 py-3"
+                class="bevel-warning-soft-text flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[3px] px-4 py-2.5"
             >
-                <TriangleAlert size={20} class="text-warning-soft-text mt-0.5 shrink-0" />
-                <div class="min-w-0">
-                    <div class="text-warning-soft-text text-sm font-semibold">
-                        {crashing.exit === 0 ? "Exits too soon" : "Crashing"}: restarted {crashing.restarts}
-                        {crashing.restarts === 1 ? "time" : "times"}{crashing.exit != null
-                            ? `, last exit ${crashing.exit}`
-                            : ""}
-                    </div>
-                    <div class="text-on-surface-muted mt-0.5 text-xs">
-                        {#if crashing.exitText}{crashing.exitText}.{" "}{/if}
-                        {#if runHref && crashingRunId}
-                            <a class="text-primary hover:underline" href={runHref(crashingRunId)}
-                                >Open its last run</a
-                            >
-                        {/if}
-                    </div>
-                </div>
+                <TriangleAlert size={16} class="text-warning-soft-text shrink-0" />
+                <span class="text-warning-soft-text text-sm font-semibold"
+                    >{crashing.exit === 0 ? "Exits too soon" : "Crashing"}</span
+                >
+                <span class="text-on-surface-muted font-mono text-xs tabular-nums"
+                    >{crashing.streak
+                        ? `${n} failed ${n === 1 ? "start" : "starts"} in a row`
+                        : `restarted ${n}×`}{crashing.exit != null
+                        ? ` · exit ${crashing.exit}`
+                        : ""}</span
+                >
+                <InfoTip
+                    text={[
+                        crashing.exitText && `${crashing.exitText}.`,
+                        crashing.exit === 0
+                            ? "It exits before healthy_after, which counts as a failed start: a service must stay in the foreground."
+                            : "It stops before healthy_after, which counts as a failed start.",
+                        "The runner keeps restarting it until restart_attempts failed starts in a row.",
+                    ]
+                        .filter(Boolean)
+                        .join(" ")}
+                />
+                {#if runHref && crashingRunId}
+                    <a
+                        href={runHref(crashingRunId)}
+                        class="text-on-surface-muted hover:text-on-surface hover:bevel-neutral -mr-1.5 ml-auto flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 font-mono text-xs"
+                        >Last run <ArrowRight size={12} /></a
+                    >
+                {/if}
             </div>
         {/if}
 
         <div>
             <h3
-                class="text-on-surface-faint mb-2 text-[11px] font-medium tracking-wider uppercase"
+                data-rw-heading
+                class="text-on-surface-faint mb-2 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                 title="Reported {formatFullDateTime(status.reportedAt)}"
             >
                 Instances
             </h3>
             <div
-                class="border-outline bg-surface-raised divide-outline-faint divide-y overflow-hidden rounded-[3px] border"
+                class="bg-surface-raised shadow-card divide-outline-faint divide-y overflow-hidden rounded-[3px]"
             >
                 <!-- Keyed by position: two daemons can share a label (same
                      host or NAT address), and a duplicate key crashes the page. -->
@@ -134,7 +149,7 @@
                         this={href ? "a" : "div"}
                         {href}
                         class={[
-                            "flex items-center gap-3 px-4 py-3",
+                            "flex items-center gap-3 px-5 py-3",
                             href && "hover:bevel-neutral group",
                         ]}
                     >

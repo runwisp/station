@@ -383,7 +383,7 @@
         class="w-full"
     >
         {#snippet children(tabId)}
-            <div class="animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <div>
                 {#if tabId === "live"}
                     <TaskLiveLog
                         bind:this={liveLog}

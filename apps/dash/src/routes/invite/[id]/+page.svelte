@@ -1,9 +1,8 @@
 <script lang="ts">
     import type { Snippet } from "svelte";
-    import { fade } from "svelte/transition";
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
-    import { Button, Card, Logo, Spinner } from "@runwisp/ui";
+    import { Button, Logo, Spinner } from "@runwisp/ui";
     import { Wordmark } from "@runwisp/station-ui";
     import { MailOpen, MailX, UserX } from "@lucide/svelte";
     import { acceptInvite, logout } from "#lib/auth/session.js";
@@ -111,12 +110,12 @@
 {/snippet}
 
 {#snippet panel(icon: typeof MailOpen, tone: "primary" | "warning", title: string, body: Snippet)}
-    <Card padding="lg">
+    <div class="rounded-[3px] frost p-8 shadow-float frost-raised">
         <div class="space-y-6">
             {@render header(icon, tone, title)}
             {@render body()}
         </div>
-    </Card>
+    </div>
 {/snippet}
 
 {#snippet details(rows: [string, string][])}
@@ -130,8 +129,8 @@
     </dl>
 {/snippet}
 
-<div class="flex min-h-screen items-center justify-center bg-surface p-6">
-    <div class="w-full max-w-md" in:fade={{ duration: 300 }}>
+<div class="flex min-h-screen items-center justify-center p-6 auth-page">
+    <div class="w-full max-w-md">
         {#if invalid}
             {#snippet body()}
                 <p class="text-center text-sm text-on-surface-muted">

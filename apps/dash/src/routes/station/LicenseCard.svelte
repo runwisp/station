@@ -113,7 +113,7 @@
 </script>
 
 <Card padding="lg">
-    <h2 class="mb-4 text-lg font-semibold text-on-surface">License</h2>
+    <h2 class="mb-4 text-sm font-semibold text-on-surface">License</h2>
     <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
         {#each rows as [label, value, hint] (label)}
             <dt class="text-on-surface-muted">{label}</dt>

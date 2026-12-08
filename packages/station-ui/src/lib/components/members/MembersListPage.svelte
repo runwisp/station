@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
     import {
@@ -8,7 +9,6 @@
         Avatar,
         StatusIndicator,
         PageContainer,
-        PageHeader,
         DataGrid,
         isBlank,
         type FilterField,
@@ -277,13 +277,10 @@
 {/snippet}
 
 <PageContainer>
-    <PageHeader
-        class="mb-6"
-        title="Members"
-        subtitle="People in this organization and the roles they hold."
-    >
+    <PageTitle title="Members">
         {#snippet actions()}
             <Button
+                size="sm"
                 variant="primary"
                 onclick={onCreate}
                 disabled={!canInvite}
@@ -293,7 +290,7 @@
                 Invite member
             </Button>
         {/snippet}
-    </PageHeader>
+    </PageTitle>
 
     <div class="flex flex-col space-y-4">
         <CrudToolbar
@@ -348,7 +345,6 @@
             selectable={canRemove}
             bind:selectedRows
             stickyHeader
-            class="border-outline shadow-sm"
             loading={isListLoading}
         >
             {#snippet rowAction(row)}

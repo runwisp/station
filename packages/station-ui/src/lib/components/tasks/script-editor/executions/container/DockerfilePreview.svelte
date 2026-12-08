@@ -6,7 +6,7 @@
 </script>
 
 {#if dockerfile}
-    <AccordionItem variant="framed" class="shadow-sm">
+    <AccordionItem variant="framed">
         {#snippet title()}
             <span class="flex items-center justify-between gap-2">
                 <span class="flex items-center gap-2">

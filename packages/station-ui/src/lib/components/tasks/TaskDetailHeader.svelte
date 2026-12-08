@@ -182,6 +182,7 @@
                 serviceName={task.displayName}
                 disabledReason={task.enabled ? undefined : "Enable the service to start it"}
                 lockedReason={task.manualTrigger === false ? MANUAL_TRIGGER_OFF : undefined}
+                size="sm"
                 bind:inFlight={serviceInFlight}
             />
         {/if}

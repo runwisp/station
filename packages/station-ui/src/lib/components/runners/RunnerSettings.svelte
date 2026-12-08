@@ -25,7 +25,7 @@
 <div>
     <label
         for="runner-concurrency-limit"
-        class="text-on-surface-faint text-[11px] font-semibold tracking-wider uppercase"
+        class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
     >
         Max parallel runs
     </label>

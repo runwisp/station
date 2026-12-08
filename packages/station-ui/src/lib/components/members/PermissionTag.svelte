@@ -25,7 +25,7 @@
         ? 'text-warning-soft-text bevel-warning-soft-text border-transparent'
         : isWildcard
           ? 'text-primary-soft-text bevel-primary-soft-text border-transparent'
-          : 'border-outline bg-surface-raised text-on-surface shadow-sm'}
+          : 'border-outline bg-surface-raised text-on-surface'}
 "
 >
     {#if isWildcard}<Lock size={12} class="opacity-50" />{/if}

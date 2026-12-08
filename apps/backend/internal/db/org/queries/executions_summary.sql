@@ -43,3 +43,21 @@ SELECT
     END), 0)::bigint AS total_success_duration_ms
 FROM executions e
 WHERE e.org_id = sqlc.arg(org_id) AND e.id >= sqlc.arg(since_id) AND e.deleted_at IS NULL;
+
+-- name: CountExecutionsByHour :many
+-- Per-hour outcome counts behind the dashboard's 24h bar chart. Same bounded
+-- read and soft-delete rule as SummarizeExecutions: id >= since_id is a
+-- primary-key range on the ULID (minted at enqueue). A run lands in the UTC
+-- hour of its started_at, or of created_at while it has not started.
+-- Hours with no runs are absent; the caller fills them with zeros. "other" is
+-- every row in the hour that is neither a success nor a failure (stopped,
+-- skip, pending, in-flight), so the three counts sum to the hour's total.
+SELECT
+    (COALESCE(e.started_at, e.created_at) / 3600000 * 3600000)::bigint AS hour_start,
+    COALESCE(SUM(CASE WHEN e.status = 'ok' THEN 1 ELSE 0 END), 0)::bigint AS succeeded,
+    COALESCE(SUM(CASE WHEN e.status IN ('err', 'timeout', 'crashed') THEN 1 ELSE 0 END), 0)::bigint AS failed,
+    COALESCE(SUM(CASE WHEN e.status IN ('ok', 'err', 'timeout', 'crashed') THEN 0 ELSE 1 END), 0)::bigint AS other
+FROM executions e
+WHERE e.org_id = sqlc.arg(org_id) AND e.id >= sqlc.arg(since_id) AND e.deleted_at IS NULL
+GROUP BY 1
+ORDER BY 1;

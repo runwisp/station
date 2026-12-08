@@ -215,7 +215,7 @@
     {/if}
 
     <div
-        class="border-outline flex min-h-0 flex-1 flex-col overflow-hidden rounded-[3px] border bg-mist-950 shadow-sm"
+        class="border-outline flex min-h-0 flex-1 flex-col overflow-hidden rounded-[3px] border bg-mist-950"
         data-language={language}
     >
         <div

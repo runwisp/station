@@ -167,7 +167,7 @@
 
 <div class="space-y-5">
     <!-- Base image selection -->
-    <div class="border-outline bg-surface-raised rounded-[3px] border p-4 shadow-sm">
+    <div class="border-outline bg-surface-raised rounded-[3px] border p-4">
         <div class="text-on-surface text-sm font-semibold">Base image</div>
         <div class="text-on-surface-muted mt-0.5 text-sm">
             The foundation for your container environment.

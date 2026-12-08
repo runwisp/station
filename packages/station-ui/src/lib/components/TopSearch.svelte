@@ -188,7 +188,7 @@
         <div
             id="top-search-list"
             role="listbox"
-            class="frost absolute inset-x-3 top-full z-50 mt-1 max-h-[70vh] overflow-y-auto rounded-[3px] border py-1 shadow-lg md:inset-x-0"
+            class="frost shadow-float absolute inset-x-3 top-full z-50 mt-1 max-h-[70vh] overflow-y-auto rounded-[3px] border py-1 md:inset-x-0"
         >
             {#each groups as group (group.label)}
                 <div

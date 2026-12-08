@@ -18,7 +18,6 @@
     import type { FetchLogsFn, LogEvent } from "@runwisp/ui/log-console/types.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
-    import { serviceCrashLoop } from "./status-display.js";
     import { runStory } from "./run-story.js";
     import { runContext } from "./run-context.js";
     import RunLine from "./RunLine.svelte";
@@ -231,13 +230,6 @@
         const id = same.length === 1 ? same[0].runId : undefined;
         return id && id !== run.id ? id : null;
     });
-    // A failed instance run of a crash-looping service says so: one failure
-    // is noise, a loop is the problem.
-    const crashLoop = $derived(
-        isServiceRun && story.tone === "danger" && service?.status
-            ? serviceCrashLoop(service.status)
-            : null,
-    );
 
     let consoleWrap = $state(false);
     let activeView = $state<RunView>("output");
@@ -332,14 +324,10 @@
             bind:clientHeight={chromeHeight}
             class="pointer-events-none absolute inset-x-0 top-0 z-30 p-2 pb-0 *:pointer-events-auto"
         >
-            <!-- Only a run that needs a look washes the glass in its outcome colour. -->
+            <!-- Plain glass whatever the outcome: the headline's icon and words
+                 carry it (DESIGN.md "Tint is for alarms only"). -->
             <div
                 class="frost shadow-float overflow-hidden rounded-[3px] [&>:last-child]:border-b-0"
-                style:--rw-frost-wash={story.tone === "danger"
-                    ? "var(--color-danger-surface)"
-                    : story.tone === "warn"
-                      ? "var(--color-warning-surface)"
-                      : undefined}
             >
                 <RunLine
                     {run}
@@ -400,7 +388,6 @@
                     onRestore={onRestore ? handleRestore : undefined}
                     {restoring}
                     currentHref={currentRunId && runHref ? runHref(currentRunId) : null}
-                    crashRestarts={crashLoop?.restarts}
                 />
                 <!-- A state panel says it all itself; the strip would repeat it. -->
                 {#if story.body === "console" && !(currentRunId && runHref)}

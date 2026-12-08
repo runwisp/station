@@ -19,6 +19,8 @@ type fakeRepo struct {
 	recent []domain.Execution
 	exec   *domain.Execution // GetExecutionByID's row (nil: not found)
 	org    domain.LogStorage
+	hours  []domain.ExecutionHour // CountExecutionsByHour's rows
+	since  time.Time              // CountExecutionsByHour's last bound
 }
 
 func (f *fakeRepo) GetOrgLogStorage(context.Context) (domain.LogStorage, error) { return f.org, nil }
@@ -58,6 +60,10 @@ func (f *fakeRepo) CountExecutionsFiltered(_ context.Context, _ domain.Execution
 }
 func (f *fakeRepo) SummarizeExecutions(context.Context, time.Time) (domain.ExecutionSummary, error) {
 	return domain.ExecutionSummary{}, nil
+}
+func (f *fakeRepo) CountExecutionsByHour(_ context.Context, since time.Time) ([]domain.ExecutionHour, error) {
+	f.since = since
+	return f.hours, nil
 }
 func (f *fakeRepo) ListExecutionsByTaskID(context.Context, string, domain.ExecutionListFilter) ([]domain.Execution, error) {
 	return nil, nil

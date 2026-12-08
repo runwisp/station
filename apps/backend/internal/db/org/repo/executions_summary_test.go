@@ -9,6 +9,7 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"github.com/runwisp/station-backend/internal/db/dbtest"
+	"github.com/runwisp/station-backend/internal/domain"
 )
 
 // TestSummarizeExecutionsWindow: outcome counts cover only rows whose ULID id
@@ -78,5 +79,54 @@ func TestULIDLowerBoundOrdersByTime(t *testing.T) {
 	}
 	if !strings.HasSuffix(bound, strings.Repeat("0", 16)) {
 		t.Fatalf("bound %s must carry zero entropy", bound)
+	}
+}
+
+// TestCountExecutionsByHour: rows group by the UTC hour of started_at (or
+// created_at when unstarted), window-bounded by id, soft-deleted rows out.
+func TestCountExecutionsByHour(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	h0 := time.UnixMilli(1_800_000_000_000).UTC().Truncate(time.Hour)
+	if _, err := r.db.ExecContext(ctx, `INSERT INTO runners (org_id, id, updated_at) VALUES ($1, 'r1', 0)`, dbtest.OrgID); err != nil {
+		t.Fatal(err)
+	}
+	seed := func(enqueued time.Time, started *int64, status string, deleted bool) {
+		t.Helper()
+		var deletedAt *int64
+		if deleted {
+			deletedAt = new(int64)
+		}
+		dbtest.InsertExecution(t, r.db, map[string]any{
+			"id": ulid.MustNew(ulid.Timestamp(enqueued), ulid.DefaultEntropy()).String(), "runner_id": "r1",
+			"status": status, "started_at": started, "created_at": enqueued.UnixMilli(), "deleted_at": deletedAt,
+		})
+	}
+	ms := func(t time.Time) *int64 { v := t.UnixMilli(); return &v }
+	seed(h0.Add(-time.Minute), ms(h0.Add(time.Minute)), "ok", false) // enqueued before the bound: out
+	seed(h0.Add(time.Minute), ms(h0.Add(2*time.Minute)), "ok", false)
+	seed(h0.Add(time.Minute), ms(h0.Add(59*time.Minute)), "crashed", false)
+	seed(h0.Add(time.Minute), ms(h0.Add(3*time.Minute)), "ok", true) // soft-deleted
+	seed(h0.Add(50*time.Minute), ms(h0.Add(61*time.Minute)), "err", false)
+	seed(h0.Add(62*time.Minute), ms(h0.Add(63*time.Minute)), "stopped", false)
+	seed(h0.Add(3*time.Hour), nil, "pending", false) // unstarted: its enqueue hour
+
+	got, err := r.CountExecutionsByHour(ctx, h0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.ExecutionHour{
+		{Start: h0, Succeeded: 1, Failed: 1},
+		{Start: h0.Add(time.Hour), Failed: 1, Other: 1},
+		{Start: h0.Add(3 * time.Hour), Other: 1},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("hours = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		g, w := got[i], want[i]
+		if !g.Start.Equal(w.Start) || g.Succeeded != w.Succeeded || g.Failed != w.Failed || g.Other != w.Other {
+			t.Errorf("hours[%d] = %+v, want %+v", i, g, w)
+		}
 	}
 }

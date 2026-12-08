@@ -33,7 +33,7 @@
 
 <div class="space-y-3">
     <!-- Env Vars section -->
-    <div class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border shadow-sm">
+    <div class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border">
         <button
             type="button"
             class="hover:bevel-neutral flex w-full items-center justify-between px-4 py-3 text-left"
@@ -72,7 +72,7 @@
     </div>
 
     <!-- Volumes section -->
-    <div class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border shadow-sm">
+    <div class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border">
         <button
             type="button"
             class="hover:bevel-neutral flex w-full items-center justify-between px-4 py-3 text-left"
@@ -104,7 +104,7 @@
     </div>
 
     <!-- Ports section -->
-    <div class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border shadow-sm">
+    <div class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border">
         <button
             type="button"
             class="hover:bevel-neutral flex w-full items-center justify-between px-4 py-3 text-left"

@@ -86,7 +86,7 @@
     }
 </script>
 
-<PageContainer class="space-y-8">
+<PageContainer class="space-y-5">
     <EntityDetailHeader
         title="Invite member"
         breadcrumbItems={[{ label: "Members", href: "/members" }, { label: "Invite member" }]}

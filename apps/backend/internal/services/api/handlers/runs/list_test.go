@@ -245,10 +245,17 @@ func TestSummary_EmptyOrgNullsRateAndDuration(t *testing.T) {
 			SuccessRate          *float64 `json:"successRate"`
 			AvgSuccessDurationMs *int64   `json:"avgSuccessDurationMs"`
 			LastFailureAt        *string  `json:"lastFailureAt"`
+			Hours                []struct {
+				Start time.Time `json:"start"`
+			} `json:"hours"`
 		} `json:"summary"`
 	}
 	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
 		t.Fatalf("decode: %v", err)
+	}
+	// The chart always gets 24 hourly bars, gaps included, ending this hour.
+	if hs := out.Summary.Hours; len(hs) != 24 || time.Since(hs[23].Start) > time.Hour || hs[23].Start.Sub(hs[0].Start) != 23*time.Hour {
+		t.Errorf("hours = %+v, want 24 consecutive hours ending now", hs)
 	}
 	// No finished runs: rate/duration/last-failure must be null, not a misleading 0.
 	if out.Summary.Total != 0 || out.Summary.SuccessRate != nil || out.Summary.AvgSuccessDurationMs != nil || out.Summary.LastFailureAt != nil {

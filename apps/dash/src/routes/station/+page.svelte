@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { PageTitle } from "@runwisp/station-ui";
     import { apiClient } from "#lib/api/client.js";
     import type { components } from "#lib/api/schema.js";
     import { errorMessage, unwrap } from "#lib/api/errors.js";
@@ -6,15 +7,7 @@
     import { untrack } from "svelte";
     import { gotoForbidden } from "#lib/auth/permissions.js";
     import PagedList from "./PagedList.svelte";
-    import {
-        Alert,
-        Card,
-        ErrorState,
-        Link,
-        PageContainer,
-        PageHeader,
-        type Column,
-    } from "@runwisp/ui";
+    import { Alert, Card, ErrorState, Link, PageContainer, type Column } from "@runwisp/ui";
     import { formatCalendarDate, formatDateTime } from "@runwisp/ui/utils/format.js";
     import type { PageData } from "./$types";
     import LicenseCard from "./LicenseCard.svelte";
@@ -121,11 +114,8 @@
     </dl>
 {/snippet}
 
-<PageContainer class="space-y-6">
-    <PageHeader
-        title="Station"
-        subtitle="This installation's settings, license and accounts. Settings change through environment variables."
-    />
+<PageContainer class="space-y-5">
+    <PageTitle title="Station" />
     {#if loadError}
         <ErrorState title="Couldn't load the overview" message={loadError} onRetry={load} />
     {:else if instance}
@@ -141,7 +131,7 @@
         {/if}
         <div class="grid gap-6 md:grid-cols-2">
             <Card padding="lg">
-                <h2 class="mb-4 text-lg font-semibold text-on-surface">Settings</h2>
+                <h2 class="mb-4 text-sm font-semibold text-on-surface">Settings</h2>
                 {@render facts(settings)}
             </Card>
             <LicenseCard

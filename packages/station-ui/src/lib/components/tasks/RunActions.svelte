@@ -50,6 +50,11 @@
             service.status?.desiredInstances === 1 &&
             serviceActions(service.status, service.desiredState).includes("restart"),
     );
+    const restartRun = $derived(
+        canStop && isServiceRun && !restartsWholeService
+            ? [{ label: "Restart this run", icon: RotateCw, onClick: onStop }]
+            : [],
+    );
 </script>
 
 {#snippet stopIcon()}<Square size={14} />{/snippet}
@@ -65,6 +70,8 @@
         serviceName={taskName}
         noun="service"
         size="sm"
+        compact
+        more={restartRun}
         disabledReason={service.enabled ? undefined : "Enable the service to start it"}
         lockedReason={service.manualTrigger === false ? MANUAL_TRIGGER_OFF : undefined}
     />
@@ -86,11 +93,8 @@
         onclick={onRerun}>Rerun</Button
     >
 {/if}
-{#if canStop && isServiceRun && !restartsWholeService}
-    <Dropdown
-        items={[{ label: "Restart this run", icon: RotateCw, onClick: onStop }]}
-        triggerLabel="More actions"
-    >
+{#if restartRun.length && !service?.onControl}
+    <Dropdown items={restartRun} triggerLabel="More actions">
         {#snippet trigger()}<Ellipsis size={16} />{/snippet}
     </Dropdown>
 {/if}

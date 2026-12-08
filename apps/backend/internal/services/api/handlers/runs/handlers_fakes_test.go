@@ -147,6 +147,10 @@ func (r *fakeRepo) SummarizeExecutions(context.Context, time.Time) (domain.Execu
 	return s, nil
 }
 
+func (r *fakeRepo) CountExecutionsByHour(context.Context, time.Time) ([]domain.ExecutionHour, error) {
+	return nil, nil
+}
+
 func (r *fakeRepo) ListExecutionsByTaskID(_ context.Context, taskID string, f domain.ExecutionListFilter) ([]domain.Execution, error) {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()

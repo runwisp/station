@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
     import {
@@ -6,7 +7,6 @@
         Button,
         Badge,
         PageContainer,
-        PageHeader,
         DataGrid,
         type FilterField,
         type FilterValues,
@@ -218,13 +218,10 @@
 {/snippet}
 
 <PageContainer>
-    <PageHeader
-        class="mb-6"
-        title="Roles"
-        subtitle="A role is a named set of permissions you give to members."
-    >
+    <PageTitle title="Roles">
         {#snippet actions()}
             <Button
+                size="sm"
                 variant="primary"
                 onclick={onCreate}
                 disabled={!canManage || !licensed}
@@ -234,7 +231,7 @@
                 Create role
             </Button>
         {/snippet}
-    </PageHeader>
+    </PageTitle>
 
     <div class="flex flex-col space-y-4">
         <CrudToolbar
@@ -282,7 +279,6 @@
             selectable={canManage}
             bind:selectedRows
             stickyHeader
-            class="border-outline shadow-sm"
             loading={isListLoading}
         >
             {#snippet rowAction(row)}

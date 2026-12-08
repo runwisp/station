@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { PageContainer, PageHeader, Tabs } from "@runwisp/ui";
-    import { publishTrail } from "@runwisp/station-ui";
+    import { PageContainer, Tabs } from "@runwisp/ui";
+    import { PageTitle } from "@runwisp/station-ui";
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
     import { MailCheck, Radio } from "@lucide/svelte";
@@ -11,7 +11,6 @@
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
-    publishTrail(() => [{ label: "Settings", href: "/settings" }, { label: "Notifications" }]);
     let user = $derived(data.user);
     let canManageChannels = $derived(can(user?.permissions ?? [], "notifications.manage.channels"));
     let canManageRules = $derived(can(user?.permissions ?? [], "notifications.manage.rules"));
@@ -38,12 +37,12 @@
 
 <RequireOrg {user}>
     <PageContainer>
-        <PageHeader
+        <PageTitle
             title="Notification delivery"
-            subtitle="Where notifications go, and the rules that route events to them."
+            parents={[{ label: "Settings", href: "/settings" }]}
         />
 
-        <Tabs {tabs} {activeTab} onChange={setTab} class="mt-4 mb-6" />
+        <Tabs {tabs} {activeTab} onChange={setTab} class="mb-5" />
 
         {#if user?.activeOrgId}
             {#if activeTab === "channels"}

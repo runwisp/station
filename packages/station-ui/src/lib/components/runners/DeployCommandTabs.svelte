@@ -136,7 +136,7 @@ volumes:
     <div>
         <label
             for="deploy-station-url"
-            class="text-on-surface-faint mb-1.5 block text-xs font-semibold tracking-wider uppercase"
+            class="text-on-surface-faint mb-1.5 block font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
         >
             Station URL the runner connects to
         </label>

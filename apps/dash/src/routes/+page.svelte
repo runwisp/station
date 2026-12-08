@@ -1,9 +1,7 @@
 <script lang="ts">
     import { liveRefresh } from "#lib/live-refresh.js";
-    import { PageContainer, PageHeader, Alert, StatusDot } from "@runwisp/ui";
-    import { TaskRef } from "@runwisp/station-ui";
-    import type { StatusDotTone } from "@runwisp/ui";
-    import { ArrowRight } from "@lucide/svelte";
+    import { PageContainer, Alert } from "@runwisp/ui";
+    import { PageTitle, TaskRef } from "@runwisp/station-ui";
 
     import { errorMessage } from "#lib/api/errors.js";
     import { can, missingToConnectRunner } from "#lib/auth/permissions.js";
@@ -12,6 +10,7 @@
     import Services from "#lib/overview/Services.svelte";
     import RecentRuns from "#lib/overview/RecentRuns.svelte";
     import Runners from "#lib/overview/Runners.svelte";
+    import PanelHead from "#lib/overview/PanelHead.svelte";
     import {
         fetchOverview,
         type RunRow,
@@ -125,26 +124,6 @@
             (runnerTotal === 0 || taskTotal === 0),
     );
 
-    // The Needs attention card says what is wrong; a headline above it would
-    // only repeat it. So the headline speaks only when that card is absent:
-    // while loading, when the load failed, and for the all-clear.
-    const attention = $derived(needsSetup || offlineRunners.length > 0 || failures.length > 0);
-    const verdict = $derived.by(() => {
-        if (loadedAt === null) {
-            return {
-                tone: "info" as const,
-                title: loadError ? "Status unknown" : "Checking…",
-                sub: loadError ? "The overview couldn't be loaded." : "Loading your fleet status.",
-            };
-        }
-        if (attention) return null;
-        return {
-            tone: "ok" as const,
-            title: "All runners connected",
-            sub: "No task has an unresolved failure.",
-        };
-    });
-
     // Terse relative time ("just now", "4m ago") that ticks with `now`; `exact`
     // counts seconds instead, since an offline runner was never seen "just now".
     function relShort(date: Date, exact = false): string {
@@ -178,11 +157,6 @@
     const recent = $derived(
         runs.filter((r) => !(r.trigger === "service" && r.status === "running")),
     );
-
-    const verdictDot: Record<"ok" | "info", StatusDotTone> = {
-        ok: "success",
-        info: "primary",
-    };
 
     function clockTime(date: Date): string {
         return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -240,7 +214,7 @@
 {#snippet upcomingRow(row: UpcomingRow)}
     <a
         href={`/tasks/${row.taskId}`}
-        class="flex items-center gap-3 px-4 py-2.5 hover:bevel-neutral"
+        class="flex items-center gap-3 rounded-[3px] px-2.5 py-2 hover:bevel-neutral"
     >
         <TaskRef runnerId={row.runnerId} name={row.name} class="flex-1 text-sm text-on-surface" />
         <span
@@ -251,37 +225,17 @@
     </a>
 {/snippet}
 
-{#snippet panelHead(title: string, href: string, meta?: string)}
-    <div class="flex items-center gap-2 border-b border-outline-faint px-4 py-3">
-        <h2 class="flex-1 text-sm text-on-surface">{title}</h2>
-        {#if meta}
-            <span class="font-mono text-xs text-on-surface-faint tabular-nums">{meta}</span>
-        {/if}
-        <a {href} class="flex items-center gap-1 text-xs text-on-surface-muted hover:text-primary">
-            View all <ArrowRight size={12} />
-        </a>
-    </div>
-{/snippet}
-
 {#if user && user.activeOrgId}
     <PageContainer class="space-y-5">
-        <PageHeader title="Overview">
-            {#snippet subtitle()}
-                {#if verdict}
-                    <span class="flex items-center gap-2">
-                        <StatusDot tone={verdictDot[verdict.tone]} />
-                        <span class="font-medium text-on-surface">{verdict.title}</span>
-                        <span class="hidden text-on-surface-faint sm:inline">·</span>
-                        <span class="hidden sm:inline">{verdict.sub}</span>
-                    </span>
+        <PageTitle title="Overview">
+            {#snippet actions()}
+                {#if stale && loadedAt}
+                    <span class="hidden font-mono text-xs text-on-surface-faint sm:inline"
+                        >updated {relShort(new Date(loadedAt))}</span
+                    >
                 {/if}
             {/snippet}
-            {#snippet actions()}
-                <span class="hidden text-xs text-on-surface-faint sm:inline">
-                    {#if stale && loadedAt}updated {relShort(new Date(loadedAt))}{/if}
-                </span>
-            {/snippet}
-        </PageHeader>
+        </PageTitle>
 
         {#if loadError}
             <Alert variant="danger" title="Couldn't load the overview">
@@ -289,19 +243,20 @@
             </Alert>
         {/if}
 
-        <Attention {offlineRunners} {failures} {relShort} {needsSetup} {setupSteps} />
-
         <!-- An org with no runs has no stats: "no failures" and "backlog clear"
              would be true but meaningless there. -->
         {#if summary && (summary.total > 0 || summary.active > 0 || summary.pending > 0)}
             <RunStats
                 {summary}
-                {runs}
                 {serviceTotal}
                 offlineCount={offlineRunners.length}
+                runnersOnline={onlineTotal}
+                runnersEnabled={onlineTotal + offlineTotal}
                 {relShort}
             />
         {/if}
+
+        <Attention {offlineRunners} {failures} {relShort} {needsSetup} {setupSteps} />
 
         <!-- Every card sits in a cell that casts its lift (theme.css `lift`), so
              no card's shadow falls on its neighbour. -->
@@ -344,18 +299,18 @@
 
                 {#if loadedAt !== null && canReadTasks && !needsSetup}
                     <div class="lift relative rounded-[3px]">
-                        <section
-                            class="overflow-hidden rounded-[3px] bg-surface-raised shadow-card"
-                        >
-                            {@render panelHead("Up next", "/tasks")}
+                        <section class="rounded-[3px] bg-surface-raised shadow-card">
+                            <div class="px-5 pt-6 pb-2">
+                                <PanelHead title="Up next" href="/tasks" />
+                            </div>
                             {#if upcomingLive.length === 0}
-                                <p class="px-4 py-8 text-center text-sm text-on-surface-faint">
+                                <p class="px-5 pt-4 pb-8 text-center text-sm text-on-surface-faint">
                                     {upcoming.length
                                         ? "Everything scheduled waits for an offline runner."
                                         : "Nothing scheduled."}
                                 </p>
                             {:else}
-                                <div class="divide-y divide-outline-faint">
+                                <div class="px-2.5 pb-2.5">
                                     <!-- A task shows once per schedule, and two can fire at once, so
                                      neither taskId nor the time is unique. -->
                                     {#each upcomingLive as row, i (i)}

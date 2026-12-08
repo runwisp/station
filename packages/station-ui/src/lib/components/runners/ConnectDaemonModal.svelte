@@ -73,7 +73,9 @@
         <!-- Access token: generate inline (optional: the command is copyable
              with the placeholder either way). -->
         <div>
-            <p class="text-on-surface-faint mb-1.5 text-xs font-semibold tracking-wider uppercase">
+            <p
+                class="text-on-surface-faint mb-1.5 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
+            >
                 Access token
             </p>
             {#if generatedToken}

@@ -36,11 +36,12 @@
 
 <section class="space-y-4">
     <h3
-        class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+        data-rw-heading
+        class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
     >
         <Layers size={16} /> Concurrency &amp; Limits
     </h3>
-    <Card>
+    <Card padding="none">
         <div class="space-y-8 p-6">
             <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
                 <Overridable field="concurrencyLimit">

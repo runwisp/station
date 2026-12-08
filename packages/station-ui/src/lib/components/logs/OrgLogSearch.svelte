@@ -6,6 +6,7 @@
   to the run's log at that line.
 -->
 <script lang="ts">
+    import PageTitle from "../PageTitle.svelte";
     import { onMount, untrack } from "svelte";
     import { LoaderCircle, Lock, Search, SearchX, TextSearch } from "@lucide/svelte";
     import {
@@ -18,7 +19,6 @@
         Input,
         Link,
         PageContainer,
-        PageHeader,
         Progress,
         Select,
         formatBytes,
@@ -241,11 +241,7 @@
 </script>
 
 <PageContainer>
-    <PageHeader
-        class="mb-6"
-        title="Log search"
-        subtitle="Search the logs of runs across every runner and task."
-    />
+    <PageTitle title="Log search" />
 
     <Card class="mb-4">
         <form class="flex flex-col gap-3" onsubmit={submit}>

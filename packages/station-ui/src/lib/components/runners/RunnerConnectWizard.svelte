@@ -1,7 +1,7 @@
 <script lang="ts">
     import { Check, ArrowRight } from "@lucide/svelte";
     import { AccordionItem, Alert, Button, Input, LinkButton } from "@runwisp/ui";
-    import { fade, slide } from "svelte/transition";
+    import { slide } from "svelte/transition";
     import { formatCalendarDate } from "@runwisp/ui/utils/format.js";
     import RunnerDeployInstructions from "./RunnerDeployInstructions.svelte";
 
@@ -141,11 +141,7 @@
     <div class="p-6">
         {#if step === 1}
             <!-- A form, so Enter in the ID field creates the runner. -->
-            <form
-                in:fade={{ duration: 200 }}
-                class="mx-auto max-w-lg space-y-6"
-                onsubmit={handleSubmit}
-            >
+            <form class="mx-auto max-w-lg space-y-6" onsubmit={handleSubmit}>
                 <div class="text-center">
                     <h2 class="text-on-surface text-lg font-semibold">Name your runner</h2>
                     <p class="text-on-surface-muted text-sm">
@@ -212,7 +208,7 @@
                 </div>
             </form>
         {:else if step === 2 && result}
-            <div in:fade={{ duration: 200 }} class="mx-auto max-w-2xl text-center">
+            <div class="mx-auto max-w-2xl text-center">
                 <div
                     class="bevel-success-soft-text text-success-soft-text mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full"
                 >

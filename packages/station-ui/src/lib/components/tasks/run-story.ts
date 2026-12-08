@@ -268,8 +268,8 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
                         icon: CircleX,
                         why: ctx.service
                             ? run.exitCode === 0
-                                ? "It exited before it counted as healthy, so the runner stopped restarting it."
-                                : "It kept failing right after starting, so the runner stopped restarting it."
+                                ? "It exited before healthy_after, which counts as a failed start. A service must stay in the foreground. The runner restarts it until restart_attempts failed starts in a row."
+                                : "It stopped before healthy_after, which counts as a failed start. The runner restarts it until restart_attempts failed starts in a row."
                             : "The runner couldn't start the process.",
                         quote: true,
                         showExit: true,

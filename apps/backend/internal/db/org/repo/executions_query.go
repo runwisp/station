@@ -294,6 +294,20 @@ func (r *Repo) SummarizeExecutions(ctx context.Context, since time.Time) (domain
 	return s, nil
 }
 
+// CountExecutionsByHour returns per-UTC-hour outcome counts of executions
+// enqueued at or after since, oldest first. Hours without runs are absent.
+func (r *Repo) CountExecutionsByHour(ctx context.Context, since time.Time) ([]domain.ExecutionHour, error) {
+	rows, err := r.q.CountExecutionsByHour(ctx, orgsqlc.CountExecutionsByHourParams{OrgID: r.orgID, SinceID: ulidLowerBound(since)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.ExecutionHour, len(rows))
+	for i, row := range rows {
+		out[i] = domain.ExecutionHour{Start: epochMSToTime(row.HourStart), Succeeded: row.Succeeded, Failed: row.Failed, Other: row.Other}
+	}
+	return out, nil
+}
+
 func toDomainExecution(row orgsqlc.Execution) (domain.Execution, error) {
 	inputValues, err := jsonStringToMap(row.InputValues)
 	if err != nil {

@@ -381,6 +381,23 @@ type ExecutionSummary struct {
 	// AvgSuccessDurationMs is the mean wall-clock duration of successful runs,
 	// or nil when there are none.
 	AvgSuccessDurationMs *int64
+	// Hours is ExecutionSummaryHours consecutive UTC hours, oldest first, the
+	// last one the current (partial) hour. Empty hours carry zero counts.
+	Hours []ExecutionHour
+}
+
+// ExecutionSummaryHours is how many hourly buckets ExecutionSummary.Hours holds.
+const ExecutionSummaryHours = 24
+
+// ExecutionHour is one hour of the summary's breakdown: runs that started (or,
+// not started yet, were enqueued) in [Start, Start+1h). Succeeded and Failed
+// use the summary's buckets; Other is everything else (stopped, skip, pending,
+// in-flight).
+type ExecutionHour struct {
+	Start     time.Time
+	Succeeded int64
+	Failed    int64
+	Other     int64
 }
 
 // Automatic reports whether a scheduler path started the run on its own: a

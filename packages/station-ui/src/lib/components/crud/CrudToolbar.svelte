@@ -24,7 +24,7 @@
 <div class="relative min-h-[3.5rem] {className}">
     {#if selectedCount > 0}
         <div
-            class="animate-in fade-in slide-in-from-bottom-2 border-primary-soft-border bg-primary-soft text-primary-soft-text absolute inset-0 z-10 flex items-center justify-between rounded-[3px] border px-3 py-2 shadow-sm"
+            class="border-primary-soft-border bg-primary-soft text-primary-soft-text absolute inset-0 z-10 flex items-center justify-between rounded-[3px] border px-3 py-2"
         >
             <div class="flex items-center gap-4">
                 <div class="bg-primary/10 flex items-center gap-2 rounded-[3px] px-3 py-1.5">
@@ -52,9 +52,7 @@
             </div>
         </div>
     {:else}
-        <div
-            class="animate-in fade-in slide-in-from-top-2 flex flex-wrap items-center justify-between gap-3 py-2"
-        >
+        <div class="flex flex-wrap items-center justify-between gap-3 py-2">
             <div class="flex flex-wrap items-center gap-3">
                 {#if filters}
                     {@render filters()}

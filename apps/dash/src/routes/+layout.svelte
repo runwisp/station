@@ -202,6 +202,17 @@
     // ponytail: keyed by URL, so two history entries of the same URL share one
     // offset; key by history index if that ever matters.
     let mainEl: HTMLElement | undefined = $state();
+    // The header spans the scroller's scrollbar, so the page's right inset
+    // counts the bar: content then ends 24px in from the header's edge with
+    // classic (8px) and overlay (0px) scrollbars alike.
+    let mainScrollbar = $state(0);
+    $effect(() => {
+        const el = mainEl;
+        if (!el) return;
+        const ro = new ResizeObserver(() => (mainScrollbar = el.offsetWidth - el.clientWidth));
+        ro.observe(el);
+        return () => ro.disconnect();
+    });
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read only in callbacks, never rendered
     const scrollByUrl = new Map<string, number>();
     beforeNavigate(({ from }) => {
@@ -332,11 +343,14 @@
                  header can't (its z-index wrapper would trap it). -->
             <div
                 aria-hidden="true"
-                class="relative col-start-1 row-start-1 hidden h-[52px] self-start rounded-[3px] bg-surface-raised md:lift md:mt-2 md:mr-2 md:ml-8 md:block"
+                class="relative col-start-1 row-start-1 hidden self-start rounded-[3px] bg-surface-raised md:lift md:mt-2 md:mr-2 md:ml-8 md:block"
+                style:height="{Math.max(52, chromeHeight - 8)}px"
             ></div>
+            <!-- self-start: stretched to the row, it would keep the backing's
+                 height after a page's strip goes away, and never shrink. -->
             <div
                 bind:clientHeight={chromeHeight}
-                class="z-20 col-start-1 row-start-1 md:mr-2 md:ml-8 md:pt-2"
+                class="z-20 col-start-1 row-start-1 self-start md:mr-2 md:ml-8 md:pt-2"
             >
                 <AppHeader
                     user={user!}
@@ -356,10 +370,11 @@
                 bind:this={mainEl}
                 aria-busy={!!navigating.to &&
                     navigating.to.url.pathname !== navigating.from?.url.pathname}
-                class="col-start-1 row-span-2 row-start-1 [scrollbar-gutter:stable] overflow-y-auto has-[.page-fill]:[scrollbar-gutter:auto] md:pr-2 md:pl-8"
+                class="col-start-1 row-span-2 row-start-1 [scrollbar-gutter:stable] overflow-y-auto has-[.page-fill]:[scrollbar-gutter:auto] md:pr-[max(0px,8px-var(--rw-sb,0px))] md:pl-8"
                 style:padding-top="{chromeHeight}px"
                 style:scroll-padding-top="{chromeHeight}px"
                 style:--rw-chrome-h="{chromeHeight}px"
+                style:--rw-sb="{mainScrollbar}px"
             >
                 {#if can(user?.permissions ?? [], "org.manage.settings")}
                     <LicenseBanner latestVersion={user?.instance.latestVersion} />

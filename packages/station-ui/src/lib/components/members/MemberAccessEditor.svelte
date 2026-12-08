@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Button, Input, Separator } from "@runwisp/ui";
+    import { Button, Heading, Input, Separator } from "@runwisp/ui";
     import { Key } from "@lucide/svelte";
     import RoleCard from "./RoleCard.svelte";
     import PermissionTag from "./PermissionTag.svelte";
@@ -48,7 +48,7 @@
 
 <div class="space-y-8">
     <section>
-        <h4 class="text-on-surface mb-4 text-base font-semibold">Assigned roles</h4>
+        <Heading level={3} size="sm" class="mb-4">Assigned roles</Heading>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {#each availableRoles as role (role.id)}
                 <RoleCard {role} currentRoles={roles} onToggle={toggleRole} />
@@ -59,15 +59,13 @@
     <Separator />
 
     <section>
-        <h4 class="text-on-surface flex items-center gap-2 text-base font-semibold">
-            Effective permissions
-            <span
-                class="bg-surface-sunken text-on-surface-muted rounded-full px-2 py-0.5 text-xs font-normal"
-            >
+        <div class="flex items-baseline gap-3">
+            <Heading level={3} size="sm">Effective permissions</Heading>
+            <span class="text-on-surface-faint font-mono text-xs tabular-nums">
                 {effectivePermissions.length} active
             </span>
-        </h4>
-        <p class="text-on-surface-muted mb-4 text-sm">
+        </div>
+        <p class="text-on-surface-muted mt-1 mb-4 text-sm">
             Combined access from all roles and direct assignments.
         </p>
 
@@ -103,7 +101,7 @@
         {/if}
 
         <div
-            class="border-outline bg-surface/50 flex min-h-25 flex-wrap content-start gap-2 rounded-[3px] border p-4"
+            class="bg-surface-sunken flex min-h-16 flex-wrap content-start gap-2 rounded-[3px] p-3"
         >
             {#if effectivePermissions.length === 0}
                 <div class="text-on-surface-faint w-full py-4 text-center text-sm italic">

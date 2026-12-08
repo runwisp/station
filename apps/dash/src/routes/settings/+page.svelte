@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { PageTitle } from "@runwisp/station-ui";
     import { refreshAll } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
@@ -12,7 +13,6 @@
         Link,
         LinkButton,
         PageContainer,
-        PageHeader,
         Select,
     } from "@runwisp/ui";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
@@ -201,13 +201,13 @@
     <!-- PageContainer's own max-w-7xl beats a max-w class passed to it, so the
          form column is narrowed inside it. -->
     <PageContainer>
-        <div class="max-w-2xl space-y-6">
-            <PageHeader title="Settings" />
+        <div class="max-w-2xl space-y-5">
+            <PageTitle title="Settings" />
 
             <form onsubmit={handleSaveGeneral}>
                 <Card padding="lg">
                     <div class="space-y-5">
-                        <h2 class="text-lg font-semibold text-on-surface">General</h2>
+                        <h2 class="text-sm font-semibold text-on-surface">General</h2>
                         <Input
                             label="Name"
                             bind:value={name}
@@ -245,8 +245,8 @@
                     <Card padding="lg">
                         <div class="space-y-5">
                             <div>
-                                <h2 class="text-lg font-semibold text-on-surface">Retention</h2>
-                                <p class="text-sm text-on-surface-muted">
+                                <h2 class="text-sm font-semibold text-on-surface">Retention</h2>
+                                <p class="mt-1 text-sm text-on-surface-muted">
                                     Leave a field empty to follow this installation's default. 0
                                     keeps everything.
                                 </p>
@@ -285,8 +285,8 @@
                 <Card padding="lg">
                     <div class="flex items-center justify-between gap-4">
                         <div>
-                            <h2 class="text-lg font-semibold text-on-surface">Audit log</h2>
-                            <p class="text-sm text-on-surface-muted">
+                            <h2 class="text-sm font-semibold text-on-surface">Audit log</h2>
+                            <p class="mt-1 text-sm text-on-surface-muted">
                                 Who changed tasks, runners, members, roles, tokens and settings, and
                                 who ran or stopped what.
                             </p>
@@ -300,7 +300,7 @@
                 <Card padding="lg">
                     <div class="flex items-center justify-between gap-4">
                         <div>
-                            <h2 class="text-lg font-semibold text-on-surface">
+                            <h2 class="text-sm font-semibold text-on-surface">
                                 Notification delivery
                             </h2>
                             <p class="text-sm text-on-surface-muted">
@@ -317,18 +317,19 @@
 
             <section
                 aria-labelledby="danger-zone"
-                class="space-y-4 rounded-[3px] border border-danger/40 p-5"
+                class="space-y-4 rounded-[3px] bg-surface-raised p-6 shadow-card"
             >
                 <h2
                     id="danger-zone"
-                    class="text-sm font-semibold tracking-wide text-danger uppercase"
+                    data-rw-heading
+                    class="font-mono text-[11px] font-medium tracking-[0.14em] text-danger uppercase"
                 >
                     Danger zone
                 </h2>
                 <div class="flex items-center justify-between gap-4">
                     <div>
                         <h3 class="font-semibold text-on-surface">Leave organization</h3>
-                        <p class="text-sm text-on-surface-muted">
+                        <p class="mt-1 text-sm text-on-surface-muted">
                             {lastOwner
                                 ? "You're its only owner. Make someone else an owner on the Members page first, or delete the organization."
                                 : "You lose access right away, and your API tokens for it are revoked."}
@@ -349,7 +350,7 @@
                     >
                         <div>
                             <h3 class="font-semibold text-on-surface">Delete organization</h3>
-                            <p class="text-sm text-on-surface-muted">
+                            <p class="mt-1 text-sm text-on-surface-muted">
                                 Removes its runners, tasks, runs, log archives and members for good,
                                 and disconnects its runners.
                             </p>

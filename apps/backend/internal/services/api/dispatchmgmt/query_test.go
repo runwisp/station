@@ -9,6 +9,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/timex"
 )
 
 func kinds(evs []domain.ExecutionEvent) []domain.ExecutionEventKind {
@@ -73,5 +74,42 @@ func TestExecutionStatus_OtherRunnerNotFound(t *testing.T) {
 	}
 	if _, err := svc.ExecutionStatus(context.Background(), "org1", "r2", "e1"); !errors.Is(err, core.ErrNotFound) {
 		t.Fatalf("other runner: err = %v, want ErrNotFound", err)
+	}
+}
+
+// The summary's hours are 24 consecutive UTC hours ending with the current
+// one, the repo's sparse rows laid onto them and the gaps zero.
+func TestSummarizeExecutions_FillsHours(t *testing.T) {
+	now := time.Date(2026, 1, 2, 10, 30, 0, 0, time.UTC)
+	first := time.Date(2026, 1, 1, 11, 0, 0, 0, time.UTC)
+	repo := &fakeRepo{hours: []domain.ExecutionHour{
+		{Start: first.Add(-time.Hour), Succeeded: 9}, // before the range: dropped
+		{Start: first, Succeeded: 1, Failed: 2, Other: 3},
+		{Start: time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC), Failed: 4},
+	}}
+	svc := New(Deps{Repo: fakeRepoFor{repo: repo}, Clock: timex.NewFakeAt(now)})
+	s, err := svc.SummarizeExecutions(context.Background(), "org1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !repo.since.Equal(first) {
+		t.Errorf("hours bound = %v, want %v", repo.since, first)
+	}
+	if len(s.Hours) != domain.ExecutionSummaryHours {
+		t.Fatalf("len(hours) = %d, want %d", len(s.Hours), domain.ExecutionSummaryHours)
+	}
+	for i, h := range s.Hours {
+		if want := first.Add(time.Duration(i) * time.Hour); !h.Start.Equal(want) {
+			t.Fatalf("hours[%d].Start = %v, want %v", i, h.Start, want)
+		}
+	}
+	if h := s.Hours[0]; h.Succeeded != 1 || h.Failed != 2 || h.Other != 3 {
+		t.Errorf("hours[0] = %+v, want 1/2/3", h)
+	}
+	if h := s.Hours[23]; h.Succeeded != 0 || h.Failed != 4 || h.Other != 0 {
+		t.Errorf("hours[23] = %+v, want 0/4/0", h)
+	}
+	if h := s.Hours[12]; h.Succeeded+h.Failed+h.Other != 0 {
+		t.Errorf("hours[12] = %+v, want zeros", h)
 	}
 }

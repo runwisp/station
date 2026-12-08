@@ -100,13 +100,13 @@
 <!-- The limit is edited where it shows: beside the in-flight count it caps. -->
 {#snippet capacityCard()}
     <Card padding="none" class="flex h-full flex-col">
-        <div class="border-outline-faint border-b px-4 py-3">
+        <div class="px-5 pt-5">
             <h3 class="text-on-surface text-sm font-semibold">Capacity</h3>
         </div>
-        <div class="flex flex-col gap-5 p-4">
+        <div class="flex flex-col gap-5 px-5 pt-4 pb-5">
             <div>
                 <div
-                    class="text-on-surface-faint text-[11px] font-semibold tracking-wider uppercase"
+                    class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                 >
                     In flight / total slots
                 </div>
@@ -125,7 +125,7 @@
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <div
-                        class="text-on-surface-faint text-[11px] font-semibold tracking-wider uppercase"
+                        class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                     >
                         Tasks
                     </div>
@@ -140,7 +140,7 @@
                 </div>
                 <div>
                     <div
-                        class="text-on-surface-faint text-[11px] font-semibold tracking-wider uppercase"
+                        class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                     >
                         Disabled
                     </div>

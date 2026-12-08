@@ -65,11 +65,12 @@
 
 <section class="space-y-4">
     <h3
-        class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+        data-rw-heading
+        class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
     >
         <ShieldAlert size={16} /> Reliability
     </h3>
-    <Card>
+    <Card padding="none">
         <div class="space-y-6 p-6">
             <Overridable field="restartPolicy">
                 <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -117,7 +118,7 @@
 
             {#if restartPolicy !== "never"}
                 <div
-                    class="animate-in fade-in slide-in-from-top-2 border-outline-faint grid grid-cols-1 gap-4 border-t pt-4 sm:grid-cols-3"
+                    class="border-outline-faint grid grid-cols-1 gap-4 border-t pt-4 sm:grid-cols-3"
                 >
                     <Overridable field="maxRetries">
                         <Input

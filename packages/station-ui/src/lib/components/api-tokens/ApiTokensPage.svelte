@@ -5,6 +5,7 @@
 -->
 
 <script lang="ts">
+    import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
@@ -22,7 +23,6 @@
         Link,
         Modal,
         PageContainer,
-        PageHeader,
         Select,
     } from "@runwisp/ui";
     import { formatDateTime } from "@runwisp/ui/utils/format.js";
@@ -236,13 +236,10 @@
 {/snippet}
 
 <PageContainer>
-    <PageHeader class="mb-6" title="API tokens">
-        {#snippet subtitle()}
-            Let CI and scripts trigger runs and read data without a browser session. Every endpoint
-            is in the <Link href="/api-docs/" external>API reference</Link>.
-        {/snippet}
+    <PageTitle title="API tokens">
         {#snippet actions()}
             <Button
+                size="sm"
                 variant="primary"
                 onclick={openCreate}
                 disabled={!canManage}
@@ -252,7 +249,7 @@
                 Create token
             </Button>
         {/snippet}
-    </PageHeader>
+    </PageTitle>
 
     <DataGrid
         emptyMessage="No API tokens yet."
@@ -264,7 +261,6 @@
         ]}
         data={tokens}
         rowKey="id"
-        class="border-outline shadow-sm"
     >
         {#snippet rowAction(t)}
             {#if canManage}{@render revokeAction(t)}{/if}

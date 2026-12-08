@@ -40,7 +40,7 @@
                         savePageSize(pageSize);
                         pages.reset();
                     }}
-                    class="border-outline bg-surface-raised text-on-surface-muted hover:border-outline-hover focus:border-ring focus:ring-ring rounded-[3px] border py-1 pl-2 font-mono text-sm shadow-sm focus:ring-1 focus:outline-none"
+                    class="border-outline bg-surface-raised text-on-surface-muted hover:border-outline-hover focus:border-ring focus:ring-ring rounded-[3px] border py-1 pl-2 font-mono text-sm focus:ring-1 focus:outline-none"
                 >
                     {#each pageSizeOptions as size (size)}
                         <option value={size}>{size}</option>

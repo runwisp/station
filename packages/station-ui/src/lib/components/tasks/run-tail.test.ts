@@ -8,8 +8,14 @@ test("RunTail", () => {
 
     const t = new RunTail();
     t.note({
-        lines: { 0: "start", 1: "[ERR] \x1b[31mPermission denied\x1b[0m", 2: "aborting", 3: "" },
-        sizeLines: 4,
+        lines: {
+            40: "start",
+            41: "[ERR] \x1b[31mPermission denied\x1b[0m",
+            42: "aborting",
+            43: "[SYSTEM] Exited 1 after 2s",
+            44: "",
+        },
+        sizeLines: 45,
         finished: true,
     });
     equal(t.last, "Permission denied", "prefers the last stderr line");
@@ -17,6 +23,10 @@ test("RunTail", () => {
     t.reset();
     t.note({ lines: { 0: "[ERR] old warning", 99: "done" }, sizeLines: 100, finished: true });
     equal(t.last, "done", "ignores lines far from the end, falls back to last output");
+
+    t.reset();
+    t.note({ lines: { 0: "[ERR] boom", 1: "done" }, sizeLines: 2, finished: true });
+    equal(t.last, null, "a log that fits on screen isn't quoted");
 
     t.reset();
     equal(t.last, null);

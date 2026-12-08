@@ -13,19 +13,17 @@
         Link,
         LinkButton,
         PageContainer,
-        PageHeader,
         Select,
         type Column,
     } from "@runwisp/ui";
     import { formatDateTime } from "@runwisp/ui/utils/format.js";
-    import { publishTrail } from "@runwisp/station-ui";
+    import { PageTitle } from "@runwisp/station-ui";
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
 
     type AuditEvent = components["schemas"]["AuditEventDTO"];
 
     let { data }: { data: PageData } = $props();
-    publishTrail(() => [{ label: "Settings", href: "/settings" }, { label: "Audit log" }]);
     let user = $derived(data.user);
     let orgId = $derived(user?.activeOrgId ?? "");
     let unlicensed = $derived(data.unlicensed);
@@ -282,11 +280,7 @@
 
 <RequireOrg {user}>
     <PageContainer>
-        <PageHeader
-            class="mb-6"
-            title="Audit log"
-            subtitle="Who changed what in this organization, newest first."
-        />
+        <PageTitle title="Audit log" parents={[{ label: "Settings", href: "/settings" }]} />
         {#if unlicensed}
             <EmptyState
                 icon={Lock}

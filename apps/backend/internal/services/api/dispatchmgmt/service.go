@@ -57,6 +57,7 @@ type Repo interface {
 	ListExecutions(ctx context.Context, f domain.ExecutionListFilter) ([]domain.Execution, error)
 	CountExecutionsFiltered(ctx context.Context, f domain.ExecutionListFilter, limit int) (int, error)
 	SummarizeExecutions(ctx context.Context, since time.Time) (domain.ExecutionSummary, error)
+	CountExecutionsByHour(ctx context.Context, since time.Time) ([]domain.ExecutionHour, error)
 	ListExecutionsByTaskID(ctx context.Context, taskID string, f domain.ExecutionListFilter) ([]domain.Execution, error)
 	SoftDeleteExecution(ctx context.Context, id string, now time.Time) (bool, error)
 	RestoreExecution(ctx context.Context, id string, now time.Time) (bool, error)

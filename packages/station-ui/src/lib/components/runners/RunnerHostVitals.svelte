@@ -45,15 +45,15 @@
 </script>
 
 <Card padding="none" class="flex h-full flex-col">
-    <div class="border-outline-faint flex items-center justify-between border-b px-4 py-3">
+    <div class="flex items-baseline justify-between gap-3 px-5 pt-5">
         <h3 class="text-on-surface text-sm font-semibold">Live vitals</h3>
         <span class="text-on-surface-faint text-xs">heartbeat {heartbeatLabel} ago</span>
     </div>
-    <div class="flex flex-col gap-5 p-4">
+    <div class="flex flex-col gap-5 px-5 pt-4 pb-5">
         <div>
             <div class="mb-1 flex items-baseline justify-between">
                 <span
-                    class="text-on-surface-faint text-[11px] font-semibold tracking-wider uppercase"
+                    class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                 >
                     CPU · {stats.cpuCores} core{stats.cpuCores === 1 ? "" : "s"}
                 </span>
@@ -65,7 +65,7 @@
         <div>
             <div class="mb-1 flex items-baseline justify-between">
                 <span
-                    class="text-on-surface-faint text-[11px] font-semibold tracking-wider uppercase"
+                    class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                 >
                     Memory · {formatBytes(stats.memUsed)} / {formatBytes(stats.memTotal)}
                 </span>
@@ -79,7 +79,7 @@
         <div class="grid grid-cols-2 gap-3">
             <div>
                 <div
-                    class="text-on-surface-faint text-[11px] font-semibold tracking-wider uppercase"
+                    class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                 >
                     Daemon uptime
                 </div>
@@ -87,7 +87,7 @@
             </div>
             <div>
                 <div
-                    class="text-on-surface-faint text-[11px] font-semibold tracking-wider uppercase"
+                    class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
                 >
                     Running now
                 </div>

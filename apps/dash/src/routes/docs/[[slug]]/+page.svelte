@@ -6,6 +6,7 @@
     import { page } from "$app/state";
     import { tick } from "svelte";
     import { LinkButton, Logo } from "@runwisp/ui";
+    import { publishTrail } from "@runwisp/station-ui";
     import { docPages, docSections, docToc, renderDoc } from "#lib/docs.js";
     import type { PageData } from "./$types";
 
@@ -18,6 +19,13 @@
     const prev = $derived(docPages[index - 1]);
     const next = $derived(docPages[index + 1]);
     const signedOut = $derived(!page.data.user?.activeOrgId);
+
+    // Signed in, the app shell's top bar names the page.
+    publishTrail(() =>
+        index === 0
+            ? [{ label: "Docs" }]
+            : [{ label: "Docs", href: "/docs" }, { label: data.doc.title }],
+    );
 
     // Deep links (#first-boot) land before the page renders the markdown, and
     // before the web fonts: their swap reflows the text above the heading and
@@ -125,12 +133,12 @@
                 aria-label="On this page"
             >
                 <p class="eyebrow pb-2">On this page</p>
-                <ul class="flex flex-col border-l border-outline text-sm">
+                <ul class="-mx-2 flex flex-col text-sm">
                     {#each toc as h (h.id)}
                         <li>
                             <a
                                 href="#{h.id}"
-                                class="-ml-px block border-l border-transparent py-1 pl-3 text-on-surface-muted hover:border-primary hover:text-on-surface"
+                                class="block rounded-[3px] px-2 py-1 text-on-surface-muted hover:text-on-surface hover:bevel-neutral"
                             >
                                 <!-- eslint-disable-next-line svelte/no-at-html-tags -- headings of our own docs -->
                                 {@html h.html}
@@ -159,7 +167,6 @@
         border: 1px solid var(--rw-outline);
         border-radius: 3px;
         padding: 12px 16px;
-        transition: border-color 0.15s;
     }
     .pager:hover {
         border-color: var(--rw-primary);
@@ -255,7 +262,6 @@
         text-decoration-color: var(--rw-primary-soft-border);
         text-decoration-thickness: 1px;
         text-underline-offset: 3px;
-        transition: text-decoration-color 0.15s;
     }
     .doc :global(a:hover) {
         text-decoration-color: currentColor;
@@ -293,9 +299,10 @@
     .doc :global(blockquote) {
         margin: 1.4em 0;
         padding: 0.6em 1em;
-        border-left: 3px solid var(--rw-primary);
-        border-radius: 0 3px 3px 0;
-        background: var(--rw-primary-soft);
+        /* A note card, not a keyline: no coloured stripe down its edge. */
+        border: 1px solid var(--rw-outline-faint);
+        border-radius: 3px;
+        background: var(--rw-surface-sunken);
         color: var(--rw-on-surface);
     }
     .doc :global(blockquote > :first-child) {

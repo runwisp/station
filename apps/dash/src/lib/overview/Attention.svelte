@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { Circle, CircleCheck, CircleX, Server, WifiOff, ArrowRight } from "@lucide/svelte";
+    import { CircleCheck, ArrowRight } from "@lucide/svelte";
+    import { Badge, Heading } from "@runwisp/ui";
 
     import type { Snippet } from "svelte";
     import { TaskRef, getEndReasonText } from "@runwisp/station-ui";
@@ -65,42 +66,54 @@
 
 <!-- What needs the operator, in priority order: the first-run checklist for a
      new org, otherwise offline runners (work blocked) then recent failures.
-     Renders nothing when there is nothing to act on. -->
+     Renders nothing when there is nothing to act on. Entries are bevel keys,
+     as on the daemon overview: an alarm carries the danger tint, a setup step
+     stays neutral; state lives in the entry, never a coloured edge. -->
 {#if needsSetup}
     <div class="lift relative rounded-[3px]">
-        <section class="overflow-hidden rounded-[3px] bg-surface-raised shadow-card">
-            <h2 class="border-b border-outline-faint px-4 py-3 text-sm text-on-surface">
-                Get started
-            </h2>
-            <ol class="divide-y divide-outline-faint">
+        <section class="rounded-[3px] bg-surface-raised px-4 pt-6 pb-4 shadow-card md:px-6">
+            <div class="flex items-center justify-between gap-3">
+                <Heading level={2} size="sm">Get started</Heading>
+                <Badge variant="primary"
+                    >{setupSteps.filter((s) => s.done).length}/{setupSteps.length}</Badge
+                >
+            </div>
+            <ol class="mt-4 grid gap-2 md:grid-cols-3">
                 {#each setupSteps as step, i (step.label)}
                     <li>
                         <a
                             href={step.href}
-                            class="group flex items-center gap-3 px-4 py-3 hover:bevel-neutral"
+                            class="group flex h-full items-start gap-3 rounded-[3px] p-3 {step ===
+                            nextStep
+                                ? 'bevel-primary'
+                                : 'bevel-neutral hover:bevel-primary'}"
                         >
                             {#if step.done}
-                                <CircleCheck size={18} class="shrink-0 text-success-surface" />
+                                <CircleCheck size={16} class="mt-0.5 shrink-0 text-success" />
                             {:else}
-                                <Circle size={18} class="shrink-0 text-on-surface-faint" />
+                                <span
+                                    class="mt-px w-4 shrink-0 text-center font-mono text-sm text-on-surface-faint tabular-nums"
+                                    >{i + 1}</span
+                                >
                             {/if}
                             <div class="min-w-0 flex-1">
                                 <p
                                     class="text-sm font-medium {step.done
                                         ? 'text-on-surface-muted line-through'
-                                        : 'text-on-surface'}"
+                                        : step === nextStep
+                                          ? 'text-primary'
+                                          : 'text-on-surface'}"
                                 >
-                                    {i + 1}. {step.label}
+                                    {step.label}
                                 </p>
                                 {#if !step.done}
-                                    <p class="text-xs text-on-surface-muted">{step.detail}</p>
+                                    <p class="mt-0.5 text-xs text-on-surface-muted">
+                                        {step.detail}
+                                    </p>
                                 {/if}
                             </div>
                             {#if step === nextStep}
-                                <ArrowRight
-                                    size={16}
-                                    class="shrink-0 text-primary transition-transform group-hover:translate-x-0.5"
-                                />
+                                <ArrowRight size={14} class="mt-0.5 shrink-0 text-primary" />
                             {/if}
                         </a>
                     </li>
@@ -110,17 +123,12 @@
     </div>
 {:else if count > 0}
     <div class="lift relative rounded-[3px]">
-        <section class="overflow-hidden rounded-[3px] bg-surface-raised shadow-card">
-            <h2
-                class="flex items-center gap-2 border-b border-outline-faint px-4 py-3 text-sm text-on-surface"
-            >
-                Needs attention
-                <span
-                    class="rounded-[3px] px-1.5 font-mono text-xs text-danger-soft-text tabular-nums bevel-danger-soft-text"
-                    >{count}</span
-                >
-            </h2>
-            <ul class="divide-y divide-outline-faint">
+        <section class="rounded-[3px] bg-surface-raised px-4 pt-6 pb-4 shadow-card md:px-6">
+            <div class="flex items-center justify-between gap-3">
+                <Heading level={2} size="sm">Needs attention</Heading>
+                <Badge variant="danger">{count}</Badge>
+            </div>
+            <ul class="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                 {#if offlineRunners.length === 1}
                     {@const r = offlineRunners[0]}
                     <!-- Same words and colours as the runners list: Offline is red, a
@@ -151,7 +159,7 @@
                         >
                     {/snippet}
                     {@render item(
-                        "warn",
+                        "crit",
                         `/tasks/${f.taskId}/runs/${f.id}`,
                         title,
                         failureCause(f),
@@ -164,26 +172,19 @@
 {/if}
 
 {#snippet item(
-    tone: "crit" | "warn" | "setup",
+    tone: "crit" | "setup",
     href: string,
     title: string | Snippet,
     detail: string,
     when: string,
 )}
-    <li>
-        <a {href} class="group flex items-center gap-3 px-4 py-2.5 hover:bevel-neutral">
-            <span
-                class="grid h-7 w-7 shrink-0 place-items-center rounded-[3px] {tone === 'crit'
-                    ? 'text-danger-soft-text bevel-danger-soft-text'
-                    : tone === 'setup'
-                      ? 'text-on-surface-muted bevel-neutral'
-                      : 'text-warning-soft-text bevel-warning-soft-text'}"
-                aria-hidden="true"
-            >
-                {#if tone === "crit"}<WifiOff size={14} />{:else if tone === "setup"}<Server
-                        size={14}
-                    />{:else}<CircleX size={14} />{/if}
-            </span>
+    <li class="min-w-0">
+        <a
+            {href}
+            class="group flex h-full items-start gap-3 rounded-[3px] p-3 {tone === 'crit'
+                ? 'bevel-danger-soft-text hover:bevel-danger-surface'
+                : 'bevel-neutral hover:bevel-primary'}"
+        >
             <div class="min-w-0 flex-1">
                 <p class="flex min-w-0 gap-1.5 text-sm font-medium text-on-surface">
                     {#if typeof title === "string"}
@@ -192,14 +193,18 @@
                         {@render title()}
                     {/if}
                 </p>
-                <p class="truncate font-mono text-xs text-on-surface-muted" title={detail}>
-                    {detail}
+                <p
+                    class="mt-0.5 truncate font-mono text-xs {tone === 'crit'
+                        ? 'text-danger-soft-text'
+                        : 'text-on-surface-muted'}"
+                    title={detail}
+                >
+                    {detail}{#if when}<span class="text-on-surface-faint"> · {when}</span>{/if}
                 </p>
             </div>
-            <span class="shrink-0 text-xs text-on-surface-faint">{when}</span>
             <ArrowRight
                 size={14}
-                class="shrink-0 text-on-surface-faint transition-transform group-hover:translate-x-0.5 group-hover:text-on-surface"
+                class="mt-0.5 shrink-0 text-on-surface-faint group-hover:text-on-surface"
             />
         </a>
     </li>

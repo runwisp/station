@@ -1,6 +1,5 @@
 <script lang="ts">
     import { Input } from "@runwisp/ui";
-    import { fly } from "svelte/transition";
     import { Check, Search, Server, Shield, Activity } from "@lucide/svelte";
     import { type Permission, can, groupPermissions } from "@runwisp/station-common";
     import type { Component } from "svelte";
@@ -71,7 +70,7 @@
     };
 </script>
 
-<div class="space-y-8" in:fly={{ y: 10, duration: 300, delay: 100 }}>
+<div class="space-y-8">
     <!-- Search Bar -->
     <Input
         bind:value={searchQuery}
@@ -86,7 +85,7 @@
             <div class="mb-4 flex items-center justify-between">
                 <div class="text-on-surface flex items-center gap-2">
                     <div
-                        class="group-hover/section:text-on-surface border-outline-faint bg-surface-raised text-on-surface-muted group-hover/section:border-outline-hover flex h-8 w-8 items-center justify-center rounded-[3px] border shadow-sm"
+                        class="group-hover/section:text-on-surface border-outline-faint bg-surface-raised text-on-surface-muted group-hover/section:border-outline-hover flex h-8 w-8 items-center justify-center rounded-[3px] border"
                     >
                         <GroupIcon size={16} strokeWidth={2} />
                     </div>
@@ -117,7 +116,7 @@
                         class="group relative flex items-start gap-3 rounded-[3px] border p-3 text-left
                                     {isSelected
                             ? 'bevel-primary border-transparent'
-                            : 'border-outline bg-surface-raised hover:border-outline-hover hover:shadow-sm'}
+                            : 'border-outline bg-surface-raised hover:border-outline-hover'}
                                     {readOnly ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}"
                     >
                         <!-- Check Integration -->

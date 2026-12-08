@@ -65,7 +65,7 @@
 
 <section class="space-y-3">
     <div class="flex items-center justify-between gap-4">
-        <h2 class="text-lg font-semibold text-on-surface">
+        <h2 class="text-sm font-semibold text-on-surface">
             {title}{pages.total === undefined
                 ? ""
                 : ` (${pages.total.toLocaleString()}${pages.capped ? "+" : ""})`}

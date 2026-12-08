@@ -167,10 +167,10 @@
 {/snippet}
 
 <Card padding="none" class="overflow-hidden">
-    <div class="border-outline-faint flex items-center justify-between gap-3 border-b px-4 py-3">
+    <div class="flex items-center justify-between gap-3 px-5 pt-5 pb-4">
         <div>
             <h3 class="text-on-surface text-sm font-semibold">Task activity</h3>
-            <p class="text-on-surface-muted text-xs">
+            <p class="text-on-surface-muted mt-1 text-sm">
                 Latest run per task.{#if offline}
                     {" "}<span class="text-warning">The runner is offline, so runs are paused.</span
                     >
@@ -188,9 +188,11 @@
             </p>
         </div>
     {:else}
+        <!-- First column lines up with the card's title. -->
         <DataGrid
             bare
             compact
+            class="[&_td:first-child]:pl-5 [&_th:first-child]:pl-5"
             emptyMessage="No tasks yet. They appear when a daemon syncs its config, or when you create one under Tasks."
             rowKey="id"
             data={tasks}

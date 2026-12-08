@@ -214,7 +214,7 @@
     }
 </script>
 
-<PageContainer class="space-y-8">
+<PageContainer class="space-y-5">
     <EntityDetailHeader
         title="New task"
         breadcrumbItems={[{ label: "Tasks & Services", href: "/tasks" }, { label: "New task" }]}
@@ -254,9 +254,9 @@
 
     <details class="group max-w-4xl">
         <summary
-            class="text-on-surface-muted hover:text-on-surface flex cursor-pointer list-none items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+            class="text-on-surface-muted hover:text-on-surface flex cursor-pointer list-none items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
         >
-            <ChevronRight size={16} class="transition-transform group-open:rotate-90" />
+            <ChevronRight size={16} class="group-open:rotate-90" />
             More settings
             <span class="text-on-surface-faint text-xs font-normal tracking-normal normal-case">
                 {isService ? "Instances, restarts" : "Concurrency, retries"}, environment, logs,

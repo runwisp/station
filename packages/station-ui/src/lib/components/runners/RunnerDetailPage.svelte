@@ -184,7 +184,7 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<PageContainer class="space-y-8">
+<PageContainer class="space-y-5">
     <EntityDetailHeader
         title={currentRunner.id}
         breadcrumbItems={[{ label: "Runners", href: "/runners" }, { label: currentRunner.id }]}
@@ -236,7 +236,7 @@
         class="w-full"
     >
         {#snippet children(tabId)}
-            <div class="animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <div>
                 {#if tabId === "overview"}
                     <!-- The saved runner: capacity shouldn't move while the limit is typed. -->
                     <RunnerOverview

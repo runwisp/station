@@ -213,7 +213,8 @@
         <!-- Type: the leading decision; reshapes Scheduling + Runtime. -->
         <section class="space-y-4">
             <h3
-                class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+                data-rw-heading
+                class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
             >
                 <Shapes size={16} /> Type
             </h3>
@@ -257,11 +258,12 @@
         <!-- Details: what this task is called. -->
         <section class="space-y-4">
             <h3
-                class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+                data-rw-heading
+                class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
             >
                 <FileText size={16} /> Details
             </h3>
-            <Card>
+            <Card padding="none">
                 <div class="space-y-6 p-6">
                     <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
                         <Input
@@ -365,9 +367,9 @@
                         <Overridable field="distribution">
                             <div class="space-y-3">
                                 <div
-                                    class="text-on-surface flex items-center gap-2 text-sm font-medium"
+                                    class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium"
                                 >
-                                    <ArrowLeftRight size={15} /> Distribution
+                                    <ArrowLeftRight size={13} /> Distribution
                                 </div>
                                 <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                                     {#each distributions as option (option.value)}
@@ -415,7 +417,8 @@
     <!-- Script: the work itself, the centrepiece of the definition. -->
     <section class="space-y-4">
         <h3
-            class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
+            data-rw-heading
+            class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
         >
             <Terminal size={16} /> Script
         </h3>

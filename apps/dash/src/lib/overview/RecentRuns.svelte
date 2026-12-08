@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ArrowRight, ChevronRight } from "@lucide/svelte";
+    import { ChevronRight } from "@lucide/svelte";
     import { goto } from "$app/navigation";
     import { SvelteSet } from "svelte/reactivity";
     import { Button, StatusDot } from "@runwisp/ui";
@@ -7,6 +7,7 @@
     import { formatDuration } from "@runwisp/ui/utils/format.js";
     import { TaskRef, TRIGGER_DISPLAY } from "@runwisp/station-ui";
 
+    import PanelHead from "./PanelHead.svelte";
     import type { RunRow } from "#lib/api/overview.js";
     import { foldRuns } from "./fold.js";
 
@@ -62,8 +63,8 @@
     <a
         href={`/tasks/${row.taskId}/runs/${row.id}`}
         class={[
-            "flex items-center gap-3 py-2.5 pr-4 hover:bevel-neutral",
-            nested ? "bg-surface-sunken/30 pl-10" : "pl-4",
+            "flex items-center gap-3 rounded-[3px] py-2 pr-2.5 hover:bevel-neutral",
+            nested ? "pl-8" : "pl-2.5",
         ]}
     >
         <StatusDot size="md" tone={statusTone(row.status)} pulse={row.status === "running"} />
@@ -114,7 +115,7 @@
         type="button"
         onclick={() => toggle(head.id)}
         aria-expanded={expanded}
-        class="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bevel-neutral"
+        class="flex w-full items-center gap-3 rounded-[3px] px-2.5 py-2 text-left hover:bevel-neutral"
     >
         <StatusDot size="md" tone="success" />
         <div class="min-w-0 flex-1">
@@ -125,9 +126,7 @@
                 >
                 <ChevronRight
                     size={14}
-                    class="shrink-0 text-on-surface-faint transition-transform {expanded
-                        ? 'rotate-90'
-                        : ''}"
+                    class="shrink-0 text-on-surface-faint {expanded ? 'rotate-90' : ''}"
                 />
             </p>
             <p class="flex min-w-0 items-center gap-1.5 text-xs text-on-surface-muted">
@@ -150,14 +149,8 @@
     <section
         class="flex flex-1 flex-col overflow-hidden rounded-[3px] bg-surface-raised shadow-card"
     >
-        <div class="flex items-center gap-2 border-b border-outline-faint px-4 py-3">
-            <h2 class="flex-1 text-sm text-on-surface">Recent runs</h2>
-            <a
-                href="/runs"
-                class="flex items-center gap-1 text-xs text-on-surface-muted hover:text-primary"
-            >
-                View all <ArrowRight size={12} />
-            </a>
+        <div class="px-5 pt-6 pb-2">
+            <PanelHead title="Recent runs" href="/runs" />
         </div>
         {#if loading && runs.length === 0}
             <p class="px-4 py-10 text-center text-sm text-on-surface-faint">Loading runs…</p>
@@ -177,7 +170,7 @@
              keeps 10 rows when the right column is short. -->
             <div class="relative flex-1 lg:min-h-[35rem]">
                 <div
-                    class="divide-y divide-outline-faint lg:absolute lg:inset-0 lg:flex lg:flex-col lg:flex-wrap lg:overflow-hidden lg:[&>*]:w-full max-lg:[&>*:nth-child(n+11)]:hidden"
+                    class="px-2.5 pb-2.5 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:flex-wrap lg:overflow-hidden lg:[&>*]:w-full max-lg:[&>*:nth-child(n+11)]:hidden"
                 >
                     {#each folds as { head, rest } (head.id)}
                         {#if rest.length === 0}
@@ -193,7 +186,7 @@
                     {/each}
                     <!-- Last in the wrap, so it only shows when every row fits:
                      says why the list ends there. -->
-                    <p class="px-4 py-3 text-xs text-on-surface-faint">
+                    <p class="px-2.5 py-3 text-xs text-on-surface-faint">
                         That's the last {runs.length}
                         {runs.length === 1 ? "run" : "runs"}.
                         <a href="/runs" class="text-on-surface-muted hover:text-primary">View all</a

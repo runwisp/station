@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
     import {
@@ -7,7 +8,6 @@
         StatusDot,
         TickingNow,
         PageContainer,
-        PageHeader,
         DataGrid,
         isBlank,
         type FilterField,
@@ -179,6 +179,9 @@
     // ponytail: sorts only the loaded page. The backend pages by runner id and
     // online state lives in memory, so a server-side online-first order needs
     // a status-aware cursor; runner lists rarely span pages.
+    // Each row's name link; clicking it lets the app's router take the row click.
+    const rowLinks: Record<string, HTMLAnchorElement | undefined> = $state({});
+
     const onlineFirst = $derived(
         [...runners].sort(
             (a: Runner, b: Runner) => Number(b.status === "active") - Number(a.status === "active"),
@@ -187,10 +190,12 @@
 </script>
 
 {#snippet runnerNameCell(row: Runner)}
-    <!-- A real link, so middle-click and "open in new tab" work. -->
+    <!-- A real link, so middle-click and "open in new tab" work; a click
+         anywhere else on the row follows it too (onRowClick). -->
     <a
+        bind:this={rowLinks[row.id]}
         href="/runners/{row.id}"
-        class="flex cursor-pointer items-center gap-3 text-left hover:opacity-75"
+        class="flex cursor-pointer items-center gap-3 text-left"
     >
         <div
             class="border-outline bg-surface text-on-surface-muted flex h-9 w-9 items-center justify-center rounded-[3px] border"
@@ -313,16 +318,16 @@
 {/snippet}
 
 <PageContainer>
-    <PageHeader class="mb-6" title="Runners" subtitle="The RunWisp daemons that run your tasks.">
+    <PageTitle title="Runners">
         {#snippet actions()}
             {#if onCreate}
-                <Button variant="primary" onclick={onCreate}>
+                <Button size="sm" variant="primary" onclick={onCreate}>
                     {#snippet icon()}<Plus size={16} />{/snippet}
                     Connect runner
                 </Button>
             {/if}
         {/snippet}
-    </PageHeader>
+    </PageTitle>
 
     <div class="flex flex-col space-y-4">
         <CrudToolbar
@@ -386,10 +391,10 @@
                 },
             ]}
             data={onlineFirst}
+            onRowClick={(row) => rowLinks[row.id]?.click()}
             selectable={!!onDelete}
             bind:selectedRows
             stickyHeader
-            class="border-outline shadow-sm"
             loading={isListLoading || loading}
             emptyState={runners.length === 0 && pages.index === 0 && !filtering
                 ? runnersEmpty

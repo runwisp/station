@@ -192,6 +192,8 @@ export function serviceCrashLoop(
     now = Date.now(),
 ): {
     restarts: number;
+    /** restarts counts failed starts in a row (startFails), not every restart. */
+    streak: boolean;
     exit: number | null;
     exitText: string | undefined;
     instance: number;
@@ -202,6 +204,7 @@ export function serviceCrashLoop(
     const worst = hits.reduce((a, b) => (count(b) > count(a) ? b : a));
     return {
         restarts: count(worst),
+        streak: worst.startFails != null,
         exit: worst.lastExitCode ?? null,
         exitText: worst.lastSignal
             ? `Killed by ${worst.lastSignal}`

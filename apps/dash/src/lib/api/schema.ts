@@ -3267,6 +3267,25 @@ export interface components {
             readonly $schema?: string;
             events: components["schemas"]["RunEventDTO"][];
         };
+        RunHourDTO: {
+            /**
+             * Format: int64
+             * @description err + timeout + crashed
+             */
+            failed: number;
+            /**
+             * Format: int64
+             * @description every other run: stopped, skipped, pending or in flight
+             */
+            other: number;
+            /**
+             * Format: date-time
+             * @description the hour's start (UTC)
+             */
+            start: string;
+            /** Format: int64 */
+            succeeded: number;
+        };
         RunListPage: {
             /**
              * Format: uri
@@ -3295,6 +3314,8 @@ export interface components {
             avgSuccessDurationMs?: number;
             /** Format: int64 */
             failed: number;
+            /** @description 24 consecutive UTC hours, oldest first, the last one the current (partial) hour. A run counts in the hour it started, or was enqueued if it has not started yet. */
+            hours: components["schemas"]["RunHourDTO"][];
             /** Format: date-time */
             lastFailureAt?: string;
             /** Format: int64 */

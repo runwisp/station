@@ -144,7 +144,7 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<PageContainer class="space-y-8">
+<PageContainer class="space-y-5">
     <EntityDetailHeader
         title={pageState.form.name || "Loading…"}
         breadcrumbItems={[

@@ -5,7 +5,8 @@
 -->
 
 <script lang="ts">
-    import { Card, PageContainer, PageHeader } from "@runwisp/ui";
+    import PageTitle from "../PageTitle.svelte";
+    import { Card, PageContainer } from "@runwisp/ui";
     import type { SelectOption } from "@runwisp/ui/components/Select.svelte";
     import RunHistory from "./RunHistory.svelte";
     import type { RunBulkOp, RunQuery, TaskRun } from "./types.js";
@@ -40,7 +41,7 @@
 </script>
 
 <PageContainer>
-    <PageHeader class="mb-6" title="Runs" subtitle="Every run across all tasks and runners." />
+    <PageTitle title="Runs" />
     <Card padding="none">
         <RunHistory
             {runs}

@@ -89,10 +89,10 @@
 
 {#if connected}
     <Card padding="none" class="flex h-full flex-col">
-        <div class="border-outline-faint flex items-center justify-between border-b px-4 py-3">
+        <div class="flex items-baseline justify-between gap-3 px-5 pt-5">
             <h3 class="text-on-surface text-sm font-semibold">Connectivity &amp; access</h3>
         </div>
-        <div class="flex flex-col gap-4 p-4">
+        <div class="flex flex-col gap-4 px-5 pt-4 pb-5">
             <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
                 <dt class="text-on-surface-faint">Machine</dt>
                 <dd

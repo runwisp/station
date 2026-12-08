@@ -67,7 +67,7 @@
                     {overrideLabel(key)}
                     <button
                         type="button"
-                        class="text-on-surface-faint hover:bevel-neutral hover:text-on-surface inline-flex h-4 w-4 items-center justify-center rounded-full transition disabled:opacity-50"
+                        class="text-on-surface-faint hover:bevel-neutral hover:text-on-surface inline-flex h-4 w-4 items-center justify-center rounded-full disabled:opacity-50"
                         title="Reset to runwisp.toml"
                         aria-label={`Reset ${overrideLabel(key)} to runwisp.toml`}
                         disabled={busy !== null}

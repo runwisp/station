@@ -3,7 +3,8 @@
   a service instance's run that has since been replaced by a newer one.
 -->
 <script lang="ts">
-    import { ArrowRight, Info, Trash2 } from "@lucide/svelte";
+    import { ArrowRight, Trash2 } from "@lucide/svelte";
+    import InfoTip from "../InfoTip.svelte";
     import { formatRelativeTime } from "@runwisp/ui";
     import type { TaskRun } from "./types.js";
 
@@ -14,18 +15,9 @@
         restoring?: boolean;
         /** The instance's current run, when this ended service run was replaced. */
         currentHref?: string | null;
-        /** The service is crash-looping: failed starts in a row. */
-        crashRestarts?: number | null;
     }
 
-    let {
-        run,
-        now,
-        onRestore,
-        restoring = false,
-        currentHref = null,
-        crashRestarts = null,
-    }: Props = $props();
+    let { run, now, onRestore, restoring = false, currentHref = null }: Props = $props();
 
     const strip =
         "border-outline-faint flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-xs md:px-6";
@@ -49,14 +41,11 @@
 {/if}
 
 {#if currentHref}
-    <div class="{strip} bg-info-soft/60">
-        <Info size={14} class="text-info-soft-text shrink-0" />
-        <span class="text-info-soft-text font-semibold">A newer run replaced this one</span>
-        <span class="text-on-surface-muted"
-            >{crashRestarts
-                ? `It has failed to stay up ${crashRestarts} times in a row.`
-                : "The runner started it again after this run ended."}</span
-        >
+    <div class={strip}>
+        <span class="text-on-surface font-medium">A newer run replaced this one</span>
+        <InfoTip
+            text="A service's runner starts the instance again when its run ends, as a new run."
+        />
         <a
             class="text-primary ml-auto inline-flex items-center gap-1 font-medium hover:underline"
             href={currentHref}>Open current run <ArrowRight size={13} /></a

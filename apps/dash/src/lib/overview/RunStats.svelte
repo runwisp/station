@@ -1,220 +1,322 @@
 <script lang="ts">
     import { formatDuration } from "@runwisp/ui/utils/format.js";
-    import { StatusDot } from "@runwisp/ui";
+    import { StatusDot, formatTimeHM } from "@runwisp/ui";
 
-    import { TaskRef } from "@runwisp/station-ui";
-    import type { RunRow, RunSummary } from "#lib/api/overview.js";
+    import type { RunHour, RunSummary } from "#lib/api/overview.js";
 
     let {
         summary,
-        runs,
         serviceTotal,
         offlineCount,
+        runnersOnline,
+        runnersEnabled,
         relShort,
     }: {
         summary: RunSummary;
-        /** Newest first; drawn oldest → newest in the history strip. */
-        runs: RunRow[];
         /** Running services, counted out of summary.active. */
         serviceTotal: number;
         offlineCount: number;
+        runnersOnline: number;
+        /** Enabled runners, the ring's whole. */
+        runnersEnabled: number;
         /** Terse relative time; reads the page clock so it ticks. */
         relShort: (date: Date) => string;
     } = $props();
 
-    const successPct = $derived(
-        summary.successRate == null ? null : Math.round(summary.successRate * 1000) / 10,
+    // The day at a glance: a headline count over a quiet hourly bar chart,
+    // and beside it two rings, each next to the number it draws. Successes
+    // are the calm teal, failures the one red thing. Pointing at an hour dims
+    // the others and the headline and legend read that hour.
+    type Counts = Pick<RunHour, "succeeded" | "failed" | "other">;
+    const total = (c: Counts) => c.succeeded + c.failed + c.other;
+
+    const hours = $derived(summary.hours);
+    const day = $derived<Counts>(
+        hours.reduce(
+            (sum, h) => ({
+                succeeded: sum.succeeded + h.succeeded,
+                failed: sum.failed + h.failed,
+                other: sum.other + h.other,
+            }),
+            { succeeded: 0, failed: 0, other: 0 },
+        ),
     );
-    // The window's total also holds runs still in flight, stopped or skipped:
-    // neither success nor failure, so they stay out of the bar and the rate.
-    const other = $derived(Math.max(0, summary.total - summary.succeeded - summary.failed));
-    // Services always run; they have their own card. active also counts
+    // The smallest 1, 2 or 5 × 10ⁿ at or above the busiest hour.
+    const scaleTop = $derived.by(() => {
+        const peak = Math.max(0, ...hours.map(total));
+        if (peak <= 1) return 1;
+        const mag = 10 ** Math.floor(Math.log10(peak));
+        return ([1, 2, 5, 10].find((m) => m * mag >= peak) ?? 10) * mag;
+    });
+
+    let hovered = $state<number | null>(null);
+    const focus = $derived(hovered == null ? null : hours[hovered]);
+    const shown = $derived<Counts>(focus ?? day);
+
+    // Whole percent rounded down, so 99.6% never reads 100%.
+    const finished = $derived(day.succeeded + day.failed);
+    const successPct = $derived(finished > 0 ? Math.floor((100 * day.succeeded) / finished) : null);
+    // A few failures in a busy day aren't an alarm: red only below half.
+    const successTone = $derived(
+        successPct == null || successPct >= 80
+            ? "text-on-surface"
+            : successPct < 50
+              ? "text-danger-soft-text"
+              : "text-warning-soft-text",
+    );
+
+    // Services always run and have their own card. active also counts
     // dispatched and stopping runs, so clamp rather than show a negative.
     const inProgress = $derived(Math.max(0, summary.active - serviceTotal));
     const blocked = $derived(summary.pending > 0 && offlineCount > 0);
 
-    const history = $derived(runs.toReversed());
-    const historyFailed = $derived(history.filter((r) => r.status === "failed").length);
+    type Part = { key: keyof Counts; label: string; color: string };
+    const SUCCEEDED: Part = { key: "succeeded", label: "succeeded", color: "text-chart-good" };
+    const FAILED: Part = { key: "failed", label: "failed", color: "text-chart-bad" };
+    const OTHER: Part = { key: "other", label: "other", color: "text-chart-other" };
+    const LEGEND = [SUCCEEDED, FAILED, OTHER];
+    // Top to bottom: failures last, so they sit on the baseline.
+    const STACK = [OTHER, SUCCEEDED, FAILED];
 
-    // The bar under the pointer drives the readout line; null shows the strip's
-    // own caption.
-    let hovered = $state<RunRow | null>(null);
-
-    // Status is the only encoding in the strip, so it uses the reserved status
-    // tones: success recedes, failures and live work stand out.
-    function barClass(status: RunRow["status"]): string {
-        switch (status) {
-            case "success":
-                return "bg-success-surface/45";
-            case "failed":
-                return "bg-danger-surface";
-            case "running":
-            case "paused":
-                return "bg-primary";
-            default:
-                return "bg-outline-hover";
-        }
+    function hourRange(start: Date): string {
+        return `${formatTimeHM(start)}–${formatTimeHM(new Date(start.getTime() + 3_600_000))}`;
     }
 
-    // The finished runs' split, the rate drawn as a bar, in the strip's own
-    // colours so the two read as one legend.
-    const split = $derived(
-        [
-            { n: summary.succeeded, label: "succeeded", cls: barClass("success") },
-            { n: summary.failed, label: "failed", cls: barClass("failed") },
-        ].filter((s) => s.n > 0),
-    );
+    // Ring geometry in viewBox units: slices are dashes on one circle from
+    // 12 o'clock, each as long as its share.
+    const BOX = 48;
+    const W = 5;
+    const R = (BOX - W) / 2;
+    const C = 2 * Math.PI * R;
+    type Slice = { label: string; value: number; color: string };
+    function dashes(slices: Slice[]) {
+        const visible = slices.filter((s) => s.value > 0);
+        const sum = visible.reduce((n, s) => n + s.value, 0);
+        let offset = 0;
+        return visible.map((s) => {
+            const length = (s.value / sum) * C;
+            const d = { ...s, length, offset };
+            offset += length;
+            return d;
+        });
+    }
 </script>
 
-<!-- Two clocks, two halves: what the window added up to, and what is live
-     right now. Five equal tiles flattened that into one row of numbers. -->
 <section class="lift relative rounded-[3px] bg-surface-raised shadow-card">
-    <div class="grid lg:grid-cols-[minmax(0,1fr)_auto]">
-        <div class="min-w-0 p-4 lg:px-5">
-            <p class="text-xs text-on-surface-muted">Last {summary.windowHours}h</p>
-            <p class="mt-1 flex items-baseline gap-2">
-                <span class="font-mono text-3xl font-semibold text-on-surface tabular-nums"
-                    >{successPct == null ? "—" : `${successPct}%`}</span
-                >
-                <span class="text-sm text-on-surface-muted">
-                    {#if successPct == null}
-                        nothing finished yet
-                    {:else}
-                        of {summary.succeeded + summary.failed} finished runs succeeded
-                    {/if}
-                </span>
-            </p>
-            {#if split.length > 0}
-                <div
-                    class="mt-3 flex h-2 gap-0.5"
-                    role="img"
-                    aria-label="{summary.succeeded} succeeded, {summary.failed} failed"
-                >
-                    {#each split as s (s.label)}
-                        <span class="rounded-[2px] {s.cls}" style:flex-grow={s.n}></span>
-                    {/each}
+    <div class="grid gap-6 p-5 md:grid-cols-[minmax(0,1fr)_auto] md:p-6">
+        <div class="min-w-0">
+            <!-- Headline: the day's count, or the hovered hour's. -->
+            <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+                <div>
+                    <p class="font-mono text-xs text-on-surface-muted tabular-nums">
+                        {focus ? hourRange(focus.start) : "Last 24 hours"}
+                    </p>
+                    <p class="mt-1 flex items-baseline gap-1.5">
+                        <span
+                            class="font-mono text-[28px] leading-none font-semibold tracking-[-0.03em] text-on-surface tabular-nums"
+                            >{total(shown)}</span
+                        >
+                        <span class="font-mono text-sm text-on-surface-muted"
+                            >{total(shown) === 1 ? "run" : "runs"}</span
+                        >
+                    </p>
                 </div>
-            {/if}
-            <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-on-surface-muted">
-                {#each split as s (s.label)}
-                    <span class="flex items-center gap-1.5">
-                        <span class="size-2 rounded-[2px] {s.cls}"></span>
-                        <span class="font-mono tabular-nums">{s.n}</span>
-                        {s.label}
-                    </span>
-                {/each}
-                {#if summary.lastFailureAt}
-                    <span>last failure {relShort(summary.lastFailureAt)}</span>
-                {/if}
-                {#if summary.avgSuccessDurationMs != null}
-                    <span title="Average of the successful runs; failures often stop early"
-                        >avg duration <span class="font-mono tabular-nums"
-                            >{formatDuration(summary.avgSuccessDurationMs)}</span
-                        ></span
-                    >
-                {/if}
-                <span class="text-on-surface-faint lg:ml-auto">
-                    {summary.total} started{other > 0
-                        ? `, ${other} still running, stopped or skipped`
-                        : ""}
-                </span>
-            </p>
-        </div>
+                <ul
+                    class="flex items-center gap-4 pb-0.5 font-mono text-xs text-on-surface-muted tabular-nums"
+                >
+                    {#each LEGEND as part (part.key)}
+                        <li class="flex items-center gap-1.5">
+                            <span class="size-2 rounded-full bg-current {part.color}"></span>
+                            <span class="font-semibold text-on-surface">{shown[part.key]}</span>
+                            {part.label}
+                        </li>
+                    {/each}
+                </ul>
+            </div>
 
-        <div
-            class="flex gap-8 border-outline-faint p-4 max-lg:border-t lg:border-l lg:px-6"
-            aria-label="Right now"
-        >
-            {@render now(
-                String(inProgress),
-                "in progress",
-                serviceTotal > 0 ? `+ ${serviceTotal} services up` : "nothing else running",
-                inProgress > 0,
-            )}
-            {@render now(
-                String(summary.pending),
-                "queued",
-                summary.pending === 0
-                    ? "backlog clear"
-                    : blocked
-                      ? "blocked by offline runner"
-                      : "waiting to dispatch",
-                false,
-                blocked,
-            )}
-        </div>
-    </div>
-
-    {#if history.length > 0}
-        <div class="border-t border-outline-faint px-4 pt-3 pb-4 lg:px-5">
-            <p class="flex h-5 items-center gap-2 text-xs text-on-surface-muted" aria-live="polite">
-                {#if hovered}
-                    <TaskRef
-                        runnerId={hovered.runnerId}
-                        name={hovered.name}
-                        class="font-medium text-on-surface"
-                    />
-                    <span class="shrink-0 text-on-surface-faint tabular-nums">{hovered.number}</span
+            <!-- Gridlines at half and at the scale's top, labelled on the right;
+                 one bar per hour. -->
+            <div class="mt-5 flex gap-2">
+                <div class="relative min-w-0 flex-1">
+                    <div class="pointer-events-none absolute inset-x-0 top-0 h-24">
+                        <div
+                            class="absolute inset-x-0 top-0 border-t border-dashed border-outline"
+                        ></div>
+                        <div
+                            class="absolute inset-x-0 top-1/2 border-t border-dashed border-outline"
+                        ></div>
+                    </div>
+                    <div
+                        class="relative grid h-24 grid-cols-[repeat(24,minmax(0,1fr))] border-b border-outline-hover"
+                        role="img"
+                        aria-label="Runs per hour over the last 24 hours: {day.succeeded} succeeded, {day.failed} failed, {day.other} other"
+                        onpointerleave={() => (hovered = null)}
                     >
-                    <span class="text-on-surface-faint">·</span>
-                    <span>{hovered.statusLabel}</span>
-                    {#if hovered.durationMs > 0}
-                        <span class="text-on-surface-faint">·</span>
-                        <span class="font-mono tabular-nums"
-                            >{formatDuration(hovered.durationMs)}</span
+                        {#each hours as h, i (h.start.getTime())}
+                            <!-- The whole column is the hover target, not just the bar. -->
+                            <div
+                                class="flex h-full flex-col justify-end px-[17%] {hovered != null &&
+                                hovered !== i
+                                    ? 'opacity-35'
+                                    : ''}"
+                                onpointerenter={() => (hovered = i)}
+                                aria-hidden="true"
+                            >
+                                {#if total(h) > 0}
+                                    <div
+                                        class="flex min-h-[3px] flex-col overflow-hidden rounded-t-[3px]"
+                                        style:height="{(100 * total(h)) / scaleTop}%"
+                                    >
+                                        {#each STACK as part (part.key)}
+                                            {#if h[part.key] > 0}
+                                                <span
+                                                    class="min-h-[2px] basis-0 bg-current {part.color}"
+                                                    style:flex-grow={h[part.key]}
+                                                ></span>
+                                            {/if}
+                                        {/each}
+                                    </div>
+                                {/if}
+                            </div>
+                        {/each}
+                        {#if total(day) === 0}
+                            <p
+                                class="absolute inset-0 flex items-center justify-center text-xs text-on-surface-faint"
+                            >
+                                No runs in the last 24 hours
+                            </p>
+                        {/if}
+                    </div>
+                    <!-- Hour marks every six hours; none close enough to "now"
+                         to run into it. -->
+                    <div
+                        class="mt-1.5 grid grid-cols-[repeat(24,minmax(0,1fr))] font-mono text-[10px] text-on-surface-faint tabular-nums"
+                        aria-hidden="true"
+                    >
+                        {#each hours as h, i (h.start.getTime())}
+                            <span class="whitespace-nowrap">
+                                {#if i === hours.length - 1}
+                                    <span class="block text-right">now</span>
+                                {:else if h.start.getHours() % 6 === 0 && i < hours.length - 3}
+                                    {formatTimeHM(h.start)}
+                                {/if}
+                            </span>
+                        {/each}
+                    </div>
+                </div>
+                <div
+                    class="relative h-24 w-6 shrink-0 font-mono text-[10px] text-on-surface-faint tabular-nums"
+                    aria-hidden="true"
+                >
+                    <span class="absolute top-0 -translate-y-1/2">{scaleTop}</span>
+                    {#if scaleTop > 1}
+                        <span class="absolute top-1/2 -translate-y-1/2">{scaleTop / 2}</span>
+                    {/if}
+                    <span class="absolute bottom-0 translate-y-1/2">0</span>
+                </div>
+            </div>
+
+            {#if summary.lastFailureAt || summary.avgSuccessDurationMs != null}
+                <p
+                    class="mt-4 flex flex-wrap gap-x-3 font-mono text-xs text-on-surface-faint tabular-nums"
+                >
+                    {#if summary.lastFailureAt}
+                        <span>last failure {relShort(summary.lastFailureAt)}</span>
+                    {/if}
+                    {#if summary.lastFailureAt && summary.avgSuccessDurationMs != null}
+                        <span aria-hidden="true">·</span>
+                    {/if}
+                    {#if summary.avgSuccessDurationMs != null}
+                        <span title="Average of the successful runs; failures often stop early"
+                            >avg {formatDuration(summary.avgSuccessDurationMs)} per success</span
                         >
                     {/if}
-                    <span class="text-on-surface-faint">·</span>
-                    <span>{relShort(hovered.startedAt)}</span>
-                {:else}
-                    Last {history.length} runs
-                    <span class="text-on-surface-faint">·</span>
-                    {historyFailed} failed
-                {/if}
-            </p>
-            <!-- One bar per run, oldest left, each linking to its run. Hover reads
-                 it out above; the activity list below is the keyboard-reachable
-                 equivalent, so the bars stay out of the tab order. -->
-            <div
-                class="mt-2 flex h-6 items-stretch gap-0.5"
-                role="group"
-                aria-label="Last {history.length} runs, {historyFailed} failed"
-                onmouseleave={() => (hovered = null)}
-            >
-                {#each history as run (run.id)}
-                    <a
-                        href={`/tasks/${run.taskId}/runs/${run.id}`}
-                        tabindex="-1"
-                        aria-label="{run.name} {run.number}, {run.statusLabel}"
-                        class="min-w-px flex-1 rounded-[2px] {barClass(run.status)} {hovered &&
-                        hovered !== run
-                            ? 'opacity-50'
-                            : ''}"
-                        onmouseenter={() => (hovered = run)}
-                    ></a>
-                {/each}
-            </div>
-            <div class="mt-1.5 flex justify-between text-[11px] text-on-surface-faint">
-                <span>{relShort(history[0].startedAt)}</span>
-                <span>now</span>
-            </div>
+                </p>
+            {/if}
         </div>
-    {/if}
+
+        <!-- Two rings, each beside the number it draws, and what is live
+             right now under them. -->
+        <div
+            class="flex flex-col justify-center gap-5 border-t border-outline-faint pt-5 md:border-t-0 md:border-l md:pt-0 md:pl-6"
+        >
+            <div class="flex flex-row flex-wrap gap-x-8 gap-y-5 md:flex-col">
+                {@render ring(
+                    [
+                        { label: "succeeded", value: day.succeeded, color: SUCCEEDED.color },
+                        { label: "failed", value: day.failed, color: FAILED.color },
+                    ],
+                    successPct == null ? "—" : String(successPct),
+                    successPct == null ? "" : "%",
+                    "runs succeeded",
+                    successTone,
+                )}
+                {@render ring(
+                    [
+                        { label: "online", value: runnersOnline, color: SUCCEEDED.color },
+                        {
+                            label: "not online",
+                            value: runnersEnabled - runnersOnline,
+                            color: offlineCount > 0 ? FAILED.color : OTHER.color,
+                        },
+                    ],
+                    runnersEnabled > 0 ? String(runnersOnline) : "—",
+                    runnersEnabled > 0 ? `/${runnersEnabled}` : "",
+                    "runners online",
+                    offlineCount > 0 ? "text-danger-soft-text" : "text-on-surface",
+                )}
+            </div>
+            <p
+                class="flex items-center gap-1.5 font-mono text-xs whitespace-nowrap text-on-surface-faint tabular-nums"
+            >
+                {#if inProgress > 0}<StatusDot tone="primary" pulse />{/if}
+                <span class={inProgress > 0 ? "text-on-surface" : ""}>{inProgress} running</span>
+                <span aria-hidden="true">·</span>
+                <span
+                    class={blocked ? "text-danger-soft-text" : ""}
+                    title={blocked ? "Waiting for an offline runner" : undefined}
+                    >{summary.pending} queued</span
+                >
+            </p>
+        </div>
+    </div>
 </section>
 
-{#snippet now(value: string, label: string, sub: string, live: boolean, crit = false)}
-    <div class="min-w-0">
-        <p class="flex items-center gap-1.5 text-xs text-on-surface-muted">
-            {#if live}<StatusDot tone="primary" pulse />{/if}
-            {label}
-        </p>
-        <p
-            class="mt-1 font-mono text-3xl font-semibold tabular-nums {crit
-                ? 'text-danger-soft-text'
-                : 'text-on-surface'}"
-        >
-            {value}
-        </p>
-        <p class="mt-0.5 text-xs whitespace-nowrap text-on-surface-faint">{sub}</p>
-    </div>
+{#snippet ring(slices: Slice[], value: string, unit: string, label: string, tone: string)}
+    <figure class="flex items-center gap-3">
+        <svg viewBox="0 0 {BOX} {BOX}" class="size-11 shrink-0 -rotate-90" aria-hidden="true">
+            <circle
+                cx={BOX / 2}
+                cy={BOX / 2}
+                r={R}
+                fill="none"
+                stroke-width={W}
+                class="stroke-outline-faint"
+            />
+            {#each dashes(slices) as d (d.label)}
+                <circle
+                    cx={BOX / 2}
+                    cy={BOX / 2}
+                    r={R}
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width={W}
+                    stroke-dasharray="{d.length} {C}"
+                    stroke-dashoffset={-d.offset}
+                    class={d.color}
+                >
+                    <title>{d.value} {d.label}</title>
+                </circle>
+            {/each}
+        </svg>
+        <figcaption class="min-w-0">
+            <span
+                class="block font-mono text-xl leading-tight font-semibold tracking-[-0.02em] tabular-nums {tone}"
+                >{value}<span class="text-sm font-medium text-on-surface-faint">{unit}</span></span
+            >
+            <span class="block font-mono text-xs whitespace-nowrap text-on-surface-muted"
+                >{label}</span
+            >
+        </figcaption>
+    </figure>
 {/snippet}

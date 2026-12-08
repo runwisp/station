@@ -2754,6 +2754,30 @@ components:
       required:
         - events
       type: object
+    RunHourDTO:
+      additionalProperties: false
+      properties:
+        failed:
+          description: err + timeout + crashed
+          format: int64
+          type: integer
+        other:
+          description: "every other run: stopped, skipped, pending or in flight"
+          format: int64
+          type: integer
+        start:
+          description: the hour's start (UTC)
+          format: date-time
+          type: string
+        succeeded:
+          format: int64
+          type: integer
+      required:
+        - start
+        - succeeded
+        - failed
+        - other
+      type: object
     RunListPage:
       additionalProperties: false
       properties:
@@ -2794,6 +2818,11 @@ components:
         failed:
           format: int64
           type: integer
+        hours:
+          description: 24 consecutive UTC hours, oldest first, the last one the current (partial) hour. A run counts in the hour it started, or was enqueued if it has not started yet.
+          items:
+            $ref: "#/components/schemas/RunHourDTO"
+          type: array
         lastFailureAt:
           format: date-time
           type: string
@@ -2820,6 +2849,7 @@ components:
         - failed
         - active
         - pending
+        - hours
       type: object
     RunnerConnectionDTO:
       additionalProperties: false

@@ -1,9 +1,8 @@
 <!--
-  The strip under the run line: why the run went the way it did (the
-  story's why, and the log line that most likely says it), trouble with the
-  log itself, and how this run sits among the task's others. Hidden when
-  there is nothing to add to the headline. A run with a state panel says
-  its why there, so here only log trouble shows for it.
+  The strip under the run line: the log line that most likely explains the
+  outcome (the why itself sits under the headline), trouble with the log
+  itself, and how this run sits among the task's others. Hidden when there
+  is nothing to add.
 -->
 <script lang="ts">
     import { RefreshCw, ArrowRight, WifiOff } from "@lucide/svelte";
@@ -47,7 +46,8 @@
     }: Props = $props();
 
     const terminal = $derived(isTerminalExecStatus(run.status));
-    const why = $derived(story.body === "console" ? story.why : undefined);
+    // The why sits under the headline (RunLine); the strip quotes the log
+    // line that backs it, when the log is too long to show it already.
     const quote = $derived(story.body === "console" && story.quote ? lastLine : null);
 
     // Trouble with the log rather than the run.
@@ -66,36 +66,16 @@
 
     const stopNote = $derived(stopOutcome === "noop" ? "It had already finished." : null);
 
-    const STRIP: Record<RunStory["tone"], string> = {
-        calm: "",
-        info: "bg-info-soft/60",
-        muted: "",
-        warn: "bg-warning-soft/60",
-        danger: "bg-danger-soft/60",
-    };
-    const WHY: Record<RunStory["tone"], string> = {
-        calm: "text-on-surface",
-        info: "text-info-soft-text",
-        muted: "text-on-surface",
-        warn: "text-warning-soft-text",
-        danger: "text-danger-soft-text",
-    };
-    const strip = $derived(
-        why || quote ? STRIP[story.tone] : logTrouble ? STRIP.warn : STRIP.muted,
-    );
-    const shown = $derived(!!(why || quote || logTrouble || stopNote || streak || newer));
+    const shown = $derived(!!(quote || logTrouble || stopNote || streak || newer));
 </script>
 
 {#if shown}
     <div
-        class="border-outline-faint flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-xs md:px-6 {strip}"
+        class="border-outline-faint flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-xs md:px-6"
     >
-        {#if why}
-            <span class="font-medium {WHY[story.tone]}">{why}</span>
-        {/if}
         {#if quote}
             <code
-                class="text-on-surface line-clamp-3 min-w-0 flex-1 basis-60 font-mono break-words"
+                class="text-on-surface-muted line-clamp-2 min-w-0 flex-1 basis-60 font-mono text-[12px] leading-5 break-words"
                 title={quote}>{quote}</code
             >
         {/if}

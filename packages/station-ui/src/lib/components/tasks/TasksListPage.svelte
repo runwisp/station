@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
     import { MediaQuery } from "svelte/reactivity";
@@ -7,7 +8,6 @@
         Dropdown,
         Button,
         PageContainer,
-        PageHeader,
         DataGrid,
         isBlank,
         type FilterField,
@@ -321,20 +321,16 @@
 {/snippet}
 
 <PageContainer>
-    <PageHeader
-        class="mb-6"
-        title="Tasks & Services"
-        subtitle="Scheduled tasks and always-on services."
-    >
+    <PageTitle title="Tasks & Services">
         {#snippet actions()}
             {#if onCreate}
-                <Button variant="primary" onclick={onCreate}>
+                <Button size="sm" variant="primary" onclick={onCreate}>
                     {#snippet icon()}<Plus size={16} />{/snippet}
                     New task
                 </Button>
             {/if}
         {/snippet}
-    </PageHeader>
+    </PageTitle>
 
     <div class="flex flex-col space-y-4">
         <CrudToolbar
@@ -419,7 +415,7 @@
             sortDirection={currentSortDir}
             onSort={handleSort}
             stickyHeader
-            class="border-outline shadow-sm [&_th]:whitespace-nowrap"
+            class="[&_th]:whitespace-nowrap"
             loading={isListLoading || loading}
             emptyState={tasks.length === 0 && pages.index === 0 && !showRemoved && !filtering
                 ? tasksEmpty

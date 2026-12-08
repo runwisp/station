@@ -1,8 +1,7 @@
 <script lang="ts">
-    import { fade } from "svelte/transition";
     import { ArrowRight, KeyRound, Lock, Mail } from "@lucide/svelte";
 
-    import { Button, Card, Input, Alert, Logo } from "@runwisp/ui";
+    import { Button, Input, Alert, Logo } from "@runwisp/ui";
     import Wordmark from "./Wordmark.svelte";
 
     interface Props {
@@ -52,9 +51,9 @@
     }
 </script>
 
-<div class="bg-surface flex min-h-screen items-center justify-center p-6 {className}">
-    <div class="w-full max-w-md" in:fade={{ duration: 300, delay: 150 }}>
-        <Card padding="lg">
+<div class="auth-page flex min-h-screen items-center justify-center p-6 {className}">
+    <div class="w-full max-w-md">
+        <div class="frost frost-raised shadow-float rounded-[3px] p-8">
             <div class="space-y-6">
                 <div class="flex flex-col items-center space-y-2 text-center">
                     <div class="flex items-center gap-2">
@@ -158,6 +157,6 @@
                     </div>
                 {/if}
             </div>
-        </Card>
+        </div>
     </div>
 </div>

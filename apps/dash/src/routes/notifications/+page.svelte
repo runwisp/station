@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { LinkButton, PageContainer, PageHeader } from "@runwisp/ui";
+    import { PageTitle } from "@runwisp/station-ui";
+    import { LinkButton, PageContainer } from "@runwisp/ui";
     import { can } from "#lib/auth/permissions.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import InboxTab from "./InboxTab.svelte";
@@ -16,11 +17,7 @@
 
 <RequireOrg {user}>
     <PageContainer>
-        <PageHeader
-            class="mb-6"
-            title="Notifications"
-            subtitle="Events the routing rules sent to your inbox."
-        >
+        <PageTitle title="Notifications">
             {#snippet actions()}
                 {#if canRead}
                     <LinkButton variant="secondary" size="sm" href="/settings/notifications"
@@ -28,7 +25,7 @@
                     >
                 {/if}
             {/snippet}
-        </PageHeader>
+        </PageTitle>
 
         {#if user?.activeOrgId}
             <InboxTab orgId={user.activeOrgId} initial={data.initial} {canManage} />

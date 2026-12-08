@@ -2,9 +2,10 @@
      that make sense for its state show, stop and restart ask first, and a
      sent action stays busy until a snapshot shows the daemon did it. -->
 <script lang="ts">
-    import { Button, AlertDialog } from "@runwisp/ui";
+    import { Button, AlertDialog, Dropdown } from "@runwisp/ui";
+    import type { Component } from "svelte";
     import { alreadyReported } from "@runwisp/station-common";
-    import { Play, Square, RotateCw } from "@lucide/svelte";
+    import { Play, Square, RotateCw, Ellipsis } from "@lucide/svelte";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
     import { serviceActions } from "./status-display.js";
@@ -32,6 +33,12 @@
         /** "Stop service" rather than "Stop", where the page is about a run. */
         noun?: string;
         size?: "sm" | "md";
+        /**
+         * One button, the rest in a menu (with `more` after them): a run
+         * page's header, where the service's controls aren't the subject.
+         */
+        compact?: boolean;
+        more?: { label: string; icon?: Component; onClick: () => void }[];
     }
 
     let {
@@ -46,6 +53,8 @@
         inFlight = $bindable(null),
         noun,
         size = "md",
+        compact = false,
+        more = [],
     }: Props = $props();
 
     let busy = $state<ServiceControlAction | null>(null);
@@ -141,12 +150,12 @@
     }
 </script>
 
-{#each actions as action (action)}
+{#snippet button(action: ServiceControlAction)}
     {@const b = BUTTONS[action]}
     {@const reason = lockedReason ?? (action !== "stop" ? disabledReason : undefined)}
     {@const blocked = !!reason}
     <Button
-        variant={b.variant}
+        variant={compact && idle && action === "start" ? "primary" : b.variant}
         {size}
         onclick={() => (action === "start" ? control("start") : ask(action))}
         loading={inFlight === action}
@@ -158,7 +167,34 @@
         {/snippet}
         {label(action)}
     </Button>
-{/each}
+{/snippet}
+
+{#if compact}
+    {@const rest = actions.slice(1)}
+    {#if actions[0]}{@render button(actions[0])}{/if}
+    {#if rest.length || more.length}
+        <Dropdown
+            triggerLabel="More actions"
+            items={[
+                ...rest.map((action) => {
+                    const reason = lockedReason ?? (action !== "stop" ? disabledReason : undefined);
+                    return {
+                        label: label(action),
+                        icon: BUTTONS[action].icon,
+                        disabled: !!inFlight || !!reason,
+                        title: reason,
+                        onClick: () => (action === "start" ? control("start") : ask(action)),
+                    };
+                }),
+                ...more,
+            ]}
+        >
+            {#snippet trigger()}<Ellipsis size={16} />{/snippet}
+        </Dropdown>
+    {/if}
+{:else}
+    {#each actions as action (action)}{@render button(action)}{/each}
+{/if}
 
 <AlertDialog
     bind:open={confirmOpen}
