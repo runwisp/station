@@ -253,8 +253,12 @@
             <span class="text-on-surface-muted text-sm">Starting…</span>
         {:else if row.lastRunStatus}
             {@const status = getStatusDisplay(row.lastRunStatus)}
-            <div class="h-2 w-2 shrink-0 rounded-full {status.dotColor}"></div>
-            <div class="flex flex-col text-sm whitespace-nowrap">
+            <div
+                class="h-2 w-2 shrink-0 rounded-full {status.dotColor}"
+                title={wide.current ? undefined : status.label}
+            ></div>
+            <!-- Phones keep only the dot: the name needs the width. -->
+            <div class={["flex flex-col text-sm whitespace-nowrap", !wide.current && "sr-only"]}>
                 {#if row.lastRunId}
                     <a
                         href="/tasks/{row.id}/runs/{row.lastRunId}"
@@ -406,14 +410,16 @@
                     sortable: true,
                     render: taskNameCell,
                 },
-                { key: "schedule", label: "Schedule", render: taskScheduleCell },
-                // Phones keep the name and schedule; the row opens the rest.
+                // Phones keep the name and the last run's dot (the name's
+                // glyph tells scheduled from manual), without the select
+                // boxes; the row opens the rest.
                 ...(wide.current
-                    ? [{ key: "lastRun", label: "Last run", render: taskLastRunCell }]
+                    ? [{ key: "schedule", label: "Schedule", render: taskScheduleCell }]
                     : []),
+                { key: "lastRun", label: wide.current ? "Last run" : "", render: taskLastRunCell },
             ]}
             data={tasks}
-            selectable={!!onDelete || !!onRunMany}
+            selectable={wide.current && (!!onDelete || !!onRunMany)}
             bind:selectedRows
             sortKey={currentSortKey}
             sortDirection={currentSortDir}

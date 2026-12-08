@@ -22,10 +22,10 @@
     );
 </script>
 
-<!-- min-w-52 holds the column open (wide enough for a runner/task pair);
-     the w-0 button inside fills it and truncates a long name instead of
-     widening the table. -->
-<div class="min-w-52">
+<!-- min-w-52 holds the column open (wide enough for a runner/task pair)
+     past phone width; the w-0 link inside fills it and truncates a long name
+     instead of widening the table. -->
+<div class="sm:min-w-52">
     <!-- A real link, so middle-click and "open in new tab" work. -->
     <a
         href="/tasks/{row.id}"
