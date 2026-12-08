@@ -1,6 +1,6 @@
 <script lang="ts">
     import { liveRefresh } from "#lib/live-refresh.js";
-    import { PageContainer, Alert } from "@runwisp/ui";
+    import { PageContainer, ErrorState } from "@runwisp/ui";
     import { PageTitle, TaskRef } from "@runwisp/station-ui";
 
     import { errorMessage } from "#lib/api/errors.js";
@@ -241,9 +241,11 @@
         </PageTitle>
 
         {#if loadError}
-            <Alert variant="danger" title="Couldn't load the overview">
-                {loadError}
-            </Alert>
+            <ErrorState
+                title="Couldn't load the overview"
+                message={loadError}
+                onRetry={() => loadOverview()}
+            />
         {/if}
 
         <!-- An org with no runs has no stats: "no failures" and "backlog clear"
