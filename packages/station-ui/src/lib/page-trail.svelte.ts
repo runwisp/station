@@ -32,9 +32,15 @@ function publisher<T>(set: (v: T) => void, empty: T) {
     };
 }
 
-const trail = publisher<TrailItem[]>((v) => (pageTrail.items = v), []);
-const actions = publisher<Snippet | null>((v) => (pageActions.actions = v), null);
-const strip = publisher<Snippet | null>((v) => (pageStrip.strip = v), null);
+const trail = publisher<TrailItem[]>((v) => {
+    pageTrail.items = v;
+}, []);
+const actions = publisher<Snippet | null>((v) => {
+    pageActions.actions = v;
+}, null);
+const strip = publisher<Snippet | null>((v) => {
+    pageStrip.strip = v;
+}, null);
 
 /** Shows `items()` in the top bar while the calling component lives. Call it during component init. */
 export function publishTrail(items: () => TrailItem[]): void {

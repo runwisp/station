@@ -70,6 +70,7 @@
         breadcrumbItems = [],
         icon: Icon,
         meta = [],
+        description,
         primaryAction,
         secondaryAction,
         dropdownActions = [],
@@ -85,6 +86,8 @@
         breadcrumbItems?: TrailItem[];
         icon?: Component;
         meta?: HeaderMetaItem[];
+        /** One muted line after the meta, cut to fit (full text on hover). */
+        description?: string;
         primaryAction?: Action;
         secondaryAction?: Action;
         dropdownActions?: DropdownAction[];
@@ -132,7 +135,7 @@
      for screen readers. -->
 {#snippet strip()}
     <div
-        class="flex flex-col gap-3 px-4 pt-0.5 pb-3 md:min-h-12 md:flex-row md:items-center md:justify-between md:gap-6 lg:px-6"
+        class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 pt-0.5 pb-3 md:min-h-12 lg:flex-nowrap lg:px-6"
     >
         <h1 class="sr-only">{titlePrefix ?? ""}{title}</h1>
         <div
@@ -168,6 +171,13 @@
                     <StatusIndicator status={item.variant || "paused"} label={item.label} />
                 {/if}
             {/each}
+            {#if description}
+                <!-- Fills the gap before the actions; under 8rem it wraps to its own line. -->
+                <span
+                    class="text-on-surface-faint min-w-32 flex-1 basis-0 truncate"
+                    title={description}>{description}</span
+                >
+            {/if}
         </div>
 
         {#if actions || primaryAction || secondaryAction || finalDropdownActions.length > 0}
