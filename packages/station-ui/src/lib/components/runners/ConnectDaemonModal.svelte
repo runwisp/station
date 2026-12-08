@@ -26,7 +26,6 @@
     let generatedToken = $state("");
 
     const heading = "Connect a daemon";
-    const target = "machine";
 
     // The command works before any token exists: the placeholder is a valid copy
     // target the user can paste their own token into. Plain letters, so pasting
@@ -65,11 +64,6 @@
     {/snippet}
 
     <div class="space-y-5">
-        <p class="text-on-surface-muted text-sm">
-            Run the command below on your {target} to connect it. Paste your own access token, or generate
-            one here.
-        </p>
-
         <!-- Access token: generate inline (optional: the command is copyable
              with the placeholder either way). -->
         <div>
@@ -125,11 +119,5 @@
                 above or reuse an existing one.
             </p>
         {/if}
-
-        <!-- Connection hint -->
-        <div class="text-on-surface-muted flex items-center gap-2 text-xs">
-            <span class="bg-warning inline-block h-2 w-2 animate-pulse rounded-full"></span>
-            Once the daemon connects, it shows up on this page.
-        </div>
     </div>
 </Modal>
