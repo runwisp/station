@@ -129,6 +129,7 @@ type NotificationRoute struct {
 	NotifierIds string
 	CreatedAt   int64
 	UpdatedAt   int64
+	RunnerID    string
 }
 
 type Notifier struct {

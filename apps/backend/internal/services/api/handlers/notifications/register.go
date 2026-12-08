@@ -213,6 +213,7 @@ func registerRouteRoutes(api huma.API, deps Deps) {
 			Kinds:       in.Body.Kinds,
 			MinSeverity: in.Body.MinSeverity,
 			TaskGlob:    in.Body.TaskGlob,
+			RunnerID:    in.Body.RunnerID,
 			NotifierIDs: in.Body.NotifierIDs,
 		})
 		if err != nil {
@@ -238,6 +239,7 @@ func registerRouteRoutes(api huma.API, deps Deps) {
 			Kinds:       in.Body.Kinds,
 			MinSeverity: in.Body.MinSeverity,
 			TaskGlob:    in.Body.TaskGlob,
+			RunnerID:    in.Body.RunnerID,
 			NotifierIDs: in.Body.NotifierIDs,
 		})
 		if err != nil {

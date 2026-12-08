@@ -18,6 +18,8 @@ var defaultRouteKinds = []string{
 	string(domain.KindRunFailed),
 	string(domain.KindRunTimeout),
 	string(domain.KindRunCrashed),
+	string(domain.KindRunMissed),
+	string(domain.KindRunQueueFull),
 	string(domain.KindRunnerOffline),
 	string(domain.KindRunnerTokenExpiring),
 	string(domain.KindServiceFatal),

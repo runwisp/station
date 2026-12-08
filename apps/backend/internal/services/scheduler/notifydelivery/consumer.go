@@ -215,7 +215,7 @@ func (c *Consumer) handle(ctx context.Context, ev msg.NotificationRaisedEvent, r
 	if err != nil {
 		return err
 	}
-	ids := matchingNotifierIDs(routes, kind, sev, ev.TaskName)
+	ids := matchingNotifierIDs(routes, kind, sev, ev.TaskName, ev.RunnerID)
 	if len(ids) == 0 {
 		return nil
 	}

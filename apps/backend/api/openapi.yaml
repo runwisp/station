@@ -2524,6 +2524,10 @@ components:
           items:
             type: string
           type: array
+        runnerId:
+          description: Runner whose events to match; empty = all runners
+          maxLength: 128
+          type: string
         taskGlob:
           description: Task-name glob to match; empty = all
           type: string
@@ -2551,6 +2555,8 @@ components:
           items:
             type: string
           type: array
+        runnerId:
+          type: string
         taskGlob:
           type: string
         updatedAt:
@@ -2562,6 +2568,7 @@ components:
         - kinds
         - minSeverity
         - taskGlob
+        - runnerId
         - notifierIds
         - createdAt
         - updatedAt

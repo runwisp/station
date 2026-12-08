@@ -115,13 +115,14 @@ var AllSeverities = []Severity{SevInfo, SevWarn, SevError}
 
 // NotificationRoute binds a predicate (kinds / min severity / task glob) to a
 // set of notifier IDs. Empty Kinds = every kind EXCEPT the opt-in run.started;
-// empty MinSeverity = all; empty TaskGlob = all.
+// empty MinSeverity = all; empty TaskGlob = all; empty RunnerID = all runners.
 type NotificationRoute struct {
 	ID          string
 	Enabled     bool
 	Kinds       []string
 	MinSeverity string
 	TaskGlob    string
+	RunnerID    string
 	NotifierIDs []string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
