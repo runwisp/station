@@ -187,7 +187,7 @@
     let listWidth = $state(0);
     const wide = $derived(listWidth === 0 || listWidth >= 760);
     // A phone keeps just the name, with the state under it.
-    const phone = $derived(listWidth > 0 && listWidth < 480);
+    const phone = $derived(listWidth > 0 && listWidth < 440);
 
     const onlineFirst = $derived(
         [...runners].sort(
@@ -414,6 +414,7 @@
             selectable={wide && !!onDelete}
             bind:selectedRows
             stickyHeader
+            showHeader={!phone}
             loading={isListLoading || loading}
             emptyState={runners.length === 0 && pages.index === 0 && !filtering
                 ? runnersEmpty
