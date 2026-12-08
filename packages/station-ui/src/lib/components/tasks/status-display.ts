@@ -121,7 +121,7 @@ const END_REASON_TEXT: Record<string, string> = {
     rejected: "The runner refused to run it",
     superseded: "Not needed: the run it retried was still running",
     "task-disabled": "The task was disabled or removed before it started",
-    "start-failed": "The process couldn't start",
+    "start-failed": "It couldn't start or didn't stay up",
     "log-overflow": "Its output passed the log size limit",
     unhealthy: "Stopped by its health check",
     "daemon-stopped": "The runner shut down while it was running",

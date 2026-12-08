@@ -2,8 +2,8 @@
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
     import { MediaQuery } from "svelte/reactivity";
-    import { Clock, Timer, Trash } from "@lucide/svelte";
-    import { formatRelativeTime, TickingNow } from "@runwisp/ui";
+    import { Clock, Trash } from "@lucide/svelte";
+    import { formatRelativeCompact, formatRelativeTime, TickingNow } from "@runwisp/ui";
     import {
         DataGrid,
         FilterBar,
@@ -16,7 +16,7 @@
     import TaskRef from "./TaskRef.svelte";
     import RunBulkBar from "./RunBulkBar.svelte";
     import RunScopeFilters from "./RunScopeFilters.svelte";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import type { TaskRun, RunQuery, RunBulkOp } from "./types.js";
     import { formatDuration, formatFullDateTime } from "@runwisp/ui/utils/format.js";
@@ -51,6 +51,9 @@
             searchTasks: (query: string) => Promise<SelectOption[]>;
             searchRunners: (query: string) => Promise<SelectOption[]>;
         };
+        // The Task column without the org-wide filters, for a list that
+        // spans tasks but is already scoped (a runner's runs).
+        showTask?: boolean;
         // Next-step hint under "No runs yet" (unfiltered, not trash).
         emptyHint?: string;
         // Where the run page's breadcrumb leads back to (?from=), when the
@@ -69,6 +72,7 @@
         bulkOps = ["rerun", "cancel", "delete", "restore"],
         service = false,
         scope,
+        showTask = false,
         emptyHint,
         from,
     }: Props = $props();
@@ -179,7 +183,7 @@
     // Time doesn't swallow the row.
     const wideColumns = $derived([
         { key: "startedAt", label: "Time", sortable: true, render: startedAtCell },
-        ...(scope
+        ...(scope || showTask
             ? [
                   // width 100% + a zero-width cell body (taskCell): the column
                   // takes the spare width and a long name truncates instead
@@ -193,7 +197,7 @@
             ? [
                   {
                       key: "exitCode",
-                      label: "Exit code",
+                      label: "Exit",
                       align: "right" as const,
                       render: exitCodeCell,
                   },
@@ -214,7 +218,7 @@
                   },
                   {
                       key: "exitCode",
-                      label: "Exit code",
+                      label: "Exit",
                       align: "right" as const,
                       render: exitCodeCell,
                   },
@@ -287,35 +291,33 @@
 
 {#snippet startedAtCell(row: TaskRun)}
     {@const href = trashView ? undefined : runHref(row)}
-    <div class="flex min-w-0 flex-col gap-0.5">
+    <!-- Phones get "40s ago": the Task column needs the width. -->
+    {@const ago = wide.current
+        ? formatRelativeTime(row.startedAt, clock.now)
+        : `${formatRelativeCompact(row.startedAt, clock.now)} ago`}
+    <!-- One line, the exact time on hover: a second line would double every row. -->
+    {#if href}
         <!-- A real link, so keyboard, middle-click and "open in new tab" work;
              stopPropagation keeps the row's own click from navigating twice. -->
-        {#if href}
-            <a
-                {href}
-                class="text-on-surface text-sm whitespace-nowrap hover:underline"
-                title={wide.current ? undefined : formatFullDateTime(row.startedAt)}
-                onclick={(e) => e.stopPropagation()}
-                >{formatRelativeTime(row.startedAt, clock.now)}</a
-            >
-        {:else}
-            <span class="text-on-surface text-sm whitespace-nowrap"
-                >{formatRelativeTime(row.startedAt, clock.now)}</span
-            >
-        {/if}
-        {#if wide.current}
-            <span class="text-on-surface-faint text-xs whitespace-nowrap tabular-nums">
-                {formatFullDateTime(row.startedAt)}
-            </span>
-        {/if}
-    </div>
+        <a
+            {href}
+            class="text-on-surface text-sm whitespace-nowrap hover:underline"
+            title={formatFullDateTime(row.startedAt)}
+            onclick={(e) => e.stopPropagation()}>{ago}</a
+        >
+    {:else}
+        <span
+            class="text-on-surface text-sm whitespace-nowrap"
+            title={formatFullDateTime(row.startedAt)}>{ago}</span
+        >
+    {/if}
 {/snippet}
 
 {#snippet statusCell(row: TaskRun)}
     {@const cfg = RUN_STATUS[row.status]}
     <!-- Dot + label, the same shape as the overview and Tasks list. The
          org-wide table on a phone keeps only the dot. -->
-    {@const dotOnly = !wide.current && !!scope}
+    {@const dotOnly = !wide.current && (!!scope || showTask)}
     <span
         class="inline-flex items-center gap-2 text-sm whitespace-nowrap"
         title={dotOnly ? cfg.label : undefined}
@@ -339,8 +341,7 @@
 
 {#snippet durationCell(row: TaskRun)}
     {#if row.status !== "pending" && row.status !== "skip"}
-        <span class="text-on-surface-muted inline-flex items-center gap-1 font-mono text-xs">
-            <Timer size={12} />
+        <span class="text-on-surface-muted font-mono text-xs whitespace-nowrap">
             {formatDuration(row.duration)}
         </span>
     {:else}
@@ -353,7 +354,7 @@
     {#if code != null}
         <span
             class="font-mono text-xs {code === 0
-                ? 'text-success-soft-text'
+                ? 'text-on-surface-faint'
                 : row.isFailure === false
                   ? 'text-on-surface-muted'
                   : 'text-danger-soft-text'}"
@@ -411,7 +412,11 @@
     </div>
 </div>
 
+{#snippet pager()}
+    <CursorPager {pages} count={runs.length} bind:pageSize />
+{/snippet}
 <DataGrid
+    footer={pagerVisible(pages, runs.length) ? pager : undefined}
     {columns}
     data={runs}
     selectable={bulkEnabled}
@@ -451,8 +456,5 @@
                 </button>
             {/if}
         </div>
-    {/snippet}
-    {#snippet footer()}
-        <CursorPager {pages} count={runs.length} bind:pageSize />
     {/snippet}
 </DataGrid>

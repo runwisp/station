@@ -44,22 +44,18 @@
 </script>
 
 {#if sorted.length > 0}
+    <!-- One row: the label, then a chip per field that resets it. -->
     <div
-        class="border-outline bg-surface text-on-surface-muted flex flex-col gap-3 rounded-[3px] border px-4 py-3 text-sm"
+        class="border-outline bg-surface text-on-surface-muted flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[3px] border px-4 py-2.5 text-sm"
     >
-        <div class="flex items-start gap-3">
-            <Pin size={18} class="text-on-surface-faint mt-0.5 shrink-0" />
-            <div class="space-y-1">
-                <p class="text-on-surface font-semibold">
-                    {sorted.length} setting{sorted.length === 1 ? "" : "s"} overridden in Station
-                </p>
-                <p>
-                    These keep their Station value when the runner's runwisp.toml changes. Reset one
-                    to go back to the TOML value.
-                </p>
-            </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-2 pl-8">
+        <p
+            class="flex items-center gap-2"
+            title="These keep their Station value when the runner's runwisp.toml changes. Reset one to go back to the file's value."
+        >
+            <Pin size={16} class="text-on-surface-faint shrink-0" />
+            <span class="text-on-surface font-medium">Overridden in Station</span>
+        </p>
+        <div class="flex flex-wrap items-center gap-2">
             {#each sorted as key (key)}
                 <span
                     class="border-outline bg-surface-raised text-on-surface inline-flex items-center gap-1 rounded-full border py-1 pr-1.5 pl-3 text-xs font-medium"

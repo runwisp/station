@@ -199,16 +199,6 @@
     <!-- A disabled fieldset locks the controls for a read-only viewer; the
          script editor sits outside it (its tabs must stay clickable) and takes
          readonly itself. -->
-    {#if fromToml}
-        <!-- Said once here instead of on every locked field. -->
-        <p
-            class="border-outline bg-surface-sunken text-on-surface-muted rounded-[3px] border px-4 py-3 text-sm"
-        >
-            Defined in the runner's <code class="font-mono">runwisp.toml</code>. Name and type come
-            from the file. Anything else you change here, the script included, overrides it, and you
-            can go back to the file's value later.
-        </p>
-    {/if}
     <fieldset disabled={readonly} class="min-w-0 space-y-8">
         <!-- Type: the leading decision; reshapes Scheduling + Runtime. -->
         <section class="space-y-4">
@@ -290,7 +280,7 @@
                             bind:value={description}
                             placeholder="What does this task do?"
                             rows={2}
-                            hint="Optional."
+                            hint="Shown under the name in lists and on the task page."
                         />
                     </Overridable>
 

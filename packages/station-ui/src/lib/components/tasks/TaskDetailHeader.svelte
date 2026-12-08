@@ -9,9 +9,10 @@
         Play,
         Power,
         PowerOff,
+        TriangleAlert,
         Zap,
     } from "@lucide/svelte";
-    import { Alert, LinkButton } from "@runwisp/ui";
+    import { LinkButton } from "@runwisp/ui";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
     import TrashedTaskBanner from "./TrashedTaskBanner.svelte";
     import ServiceControls from "./ServiceControls.svelte";
@@ -167,8 +168,20 @@
         disabledReason:
             "Defined in the runner's runwisp.toml. Disable it instead, or remove it from the TOML.",
     }}
+    description={task.description}
     primaryAction={dirty
-        ? { label: "Save changes", onClick: onSave, loading: saving, shortcut: true, dot: true }
+        ? {
+              // On a runwisp.toml task every saved edit pins the field over the
+              // file; the fields then say so, with a reset.
+              label: fromToml ? "Save override" : "Save changes",
+              title: fromToml
+                  ? "Keeps your values over runwisp.toml until you reset them"
+                  : undefined,
+              onClick: onSave,
+              loading: saving,
+              shortcut: true,
+              dot: true,
+          }
         : undefined}
 >
     {#snippet actions()}
@@ -192,19 +205,26 @@
 {#if task.deletedAt}
     <TrashedTaskBanner deletedAt={task.deletedAt} />
 {:else if runnerOffline}
-    <Alert
-        variant="warning"
-        title={neverConnected
-            ? `${task.runnerId} hasn't connected yet`
-            : `${task.runnerId} is offline`}
+    <!-- One line: Alert would stack its button under the text. -->
+    <div
+        role="status"
+        class="text-warning-soft-text bevel-warning-soft-text flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[3px] py-2 pr-2 pl-4 text-sm"
     >
-        {isService
-            ? "The service's state is unknown until the runner connects."
-            : "Runs wait in the queue and start once the runner connects."}
-        {#snippet actions()}
-            <LinkButton variant="secondary" size="sm" href="/runners/{task.runnerId}">
-                {neverConnected ? "Connect it" : "Open runner"}
-            </LinkButton>
-        {/snippet}
-    </Alert>
+        <TriangleAlert size={16} class="shrink-0" />
+        <p class="min-w-0 flex-1">
+            <span class="text-on-surface font-semibold"
+                >{neverConnected
+                    ? `${task.runnerId} hasn't connected yet.`
+                    : `${task.runnerId} is offline.`}</span
+            >
+            <span class="text-on-surface-muted">
+                {isService
+                    ? "The service's state is unknown until it connects."
+                    : "Runs wait in the queue until it connects."}</span
+            >
+        </p>
+        <LinkButton variant="secondary" size="sm" href="/runners/{task.runnerId}">
+            {neverConnected ? "Connect it" : "Open runner"}
+        </LinkButton>
+    </div>
 {/if}

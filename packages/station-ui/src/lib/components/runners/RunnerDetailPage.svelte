@@ -273,6 +273,7 @@
                             initialQuery={runsInitialQuery}
                             onQueryChange={onRunsQueryChange}
                             onRowClick={onRunClick}
+                            showTask
                         />
                     </Card>
                 {/if}
