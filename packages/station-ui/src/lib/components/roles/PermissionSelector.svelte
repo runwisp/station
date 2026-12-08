@@ -1,6 +1,6 @@
 <script lang="ts">
     import { Lock, Shield } from "@lucide/svelte";
-    import type { Permission } from "@runwisp/station-common";
+    import { type Permission, can } from "@runwisp/station-common";
     import { Tabs } from "@runwisp/ui";
     import type { GranularPreset } from "./utils.js";
     import SystemPermissionsList from "./SystemPermissionsList.svelte";
@@ -22,10 +22,11 @@
 
     const isSystem = (id: string) => systemPermissions.some((sp: Permission) => sp.id === id);
 
+    // Counts what the role grants, so a wildcard counts every permission it covers.
     const selectedSystemCount = $derived(
-        selectedPermissions.filter((p: string) => isSystem(p)).length,
+        systemPermissions.filter((p: Permission) => can(selectedPermissions, p.id)).length,
     );
-    const customCount = $derived(selectedPermissions.length - selectedSystemCount);
+    const customCount = $derived(selectedPermissions.filter((p: string) => !isSystem(p)).length);
 
     const tabs = $derived([
         {

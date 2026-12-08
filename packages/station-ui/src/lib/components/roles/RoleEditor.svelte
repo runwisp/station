@@ -5,7 +5,7 @@
     import { UnsavedEditController } from "../../utils/unsaved-edit-controller.svelte.js";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
     import PermissionSelector from "./PermissionSelector.svelte";
-    import { Save, LockKeyhole, Shield } from "@lucide/svelte";
+    import { Save, Shield } from "@lucide/svelte";
     import { type GranularPreset } from "./utils.js";
     import type { Role } from "./utils.js";
     import { SYSTEM_PERMISSIONS, DEFAULT_ORG_ROLES } from "@runwisp/station-common";
@@ -100,26 +100,21 @@
             { label: isEdit ? name : "Create role" },
         ]}
         icon={Shield}
-        meta={[
-            ...(isEdit
-                ? []
-                : [
-                      {
-                          type: "text" as const,
-                          label: "Define a new role and assign permissions.",
-                          color: "text-on-surface-muted",
-                      },
-                  ]),
-            ...(readOnly
-                ? [
-                      {
-                          type: "badge",
-                          label: "Read only",
-                          variant: "warning",
-                      } as const,
-                  ]
-                : []),
-        ]}
+        meta={readOnly
+            ? [
+                  ...(description ? [{ type: "text" as const, label: description }] : []),
+                  { type: "badge", label: "Read only", variant: "warning" } as const,
+                  ...(readOnlyReason ? [{ type: "text" as const, label: readOnlyReason }] : []),
+              ]
+            : isEdit
+              ? []
+              : [
+                    {
+                        type: "text" as const,
+                        label: "Define a new role and assign permissions.",
+                        color: "text-on-surface-muted",
+                    },
+                ]}
         deleteAction={isEdit && onDelete && !readOnly
             ? {
                   label: "Delete role",
@@ -160,66 +155,53 @@
     {/if}
 
     <!-- Main Content Grid -->
-    <div class="grid gap-5 lg:grid-cols-[340px_1fr]">
-        <!-- Left Column: Details -->
-        <div>
-            <div class="space-y-5 lg:sticky lg:top-6">
-                <!-- Info Card -->
-                <section class="bg-surface-raised shadow-card rounded-[3px] px-5 pt-6 pb-5">
-                    <Heading level={2} size="sm" class="mb-5">Role details</Heading>
+    <div class="grid gap-5 {readOnly ? '' : 'lg:grid-cols-[340px_1fr]'}">
+        <!-- Left Column: Details. Read-only puts name, description and the
+             reason in the header instead of a disabled form. -->
+        {#if !readOnly}
+            <div>
+                <div class="space-y-5 lg:sticky lg:top-6">
+                    <!-- Info Card -->
+                    <section class="bg-surface-raised shadow-card rounded-[3px] px-5 pt-6 pb-5">
+                        <Heading level={2} size="sm" class="mb-5">Role details</Heading>
 
-                    <div class="space-y-5">
-                        <div class="focus-within:text-primary space-y-1.5">
-                            <label
-                                for="name"
-                                class="text-on-surface-muted font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                            >
-                                Role name
-                            </label>
-                            <Input
-                                id="name"
-                                bind:value={name}
-                                placeholder="e.g. Deployment manager"
-                                maxlength={64}
-                                class="font-medium"
-                                disabled={readOnly}
-                            />
-                        </div>
+                        <div class="space-y-5">
+                            <div class="focus-within:text-primary space-y-1.5">
+                                <label
+                                    for="name"
+                                    class="text-on-surface-muted font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
+                                >
+                                    Role name
+                                </label>
+                                <Input
+                                    id="name"
+                                    bind:value={name}
+                                    placeholder="e.g. Deployment manager"
+                                    maxlength={64}
+                                    class="font-medium"
+                                />
+                            </div>
 
-                        <div class="space-y-1.5">
-                            <label
-                                for="description"
-                                class="text-on-surface-muted font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                            >
-                                Description
-                            </label>
-                            <Textarea
-                                id="description"
-                                bind:value={description}
-                                placeholder="e.g. Deploys and restarts production tasks"
-                                rows={4}
-                                disabled={readOnly}
-                                class="resize-none"
-                            />
-                        </div>
-                    </div>
-                </section>
-
-                {#if readOnly}
-                    <div class="text-warning-soft-text bevel-warning-soft-text rounded-[3px] p-4">
-                        <div class="flex gap-3">
-                            <LockKeyhole size={20} class="mt-0.5 shrink-0" />
-                            <div class="text-sm">
-                                <span class="font-bold">Access restricted.</span>
-                                <p class="mt-1 opacity-90">
-                                    {readOnlyReason || "You cannot edit this role."}
-                                </p>
+                            <div class="space-y-1.5">
+                                <label
+                                    for="description"
+                                    class="text-on-surface-muted font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
+                                >
+                                    Description
+                                </label>
+                                <Textarea
+                                    id="description"
+                                    bind:value={description}
+                                    placeholder="e.g. Deploys and restarts production tasks"
+                                    rows={4}
+                                    class="resize-none"
+                                />
                             </div>
                         </div>
-                    </div>
-                {/if}
+                    </section>
+                </div>
             </div>
-        </div>
+        {/if}
 
         <!-- Right Column: Permissions -->
         <div class="min-w-0">
@@ -231,9 +213,6 @@
                             What members with this role can do.
                         </p>
                     </div>
-                    <span class="text-on-surface-faint font-mono text-xs tabular-nums">
-                        {selectedPermissions.length} selected
-                    </span>
                 </div>
 
                 <div class="px-5 pt-5 pb-6">
