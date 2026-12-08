@@ -140,6 +140,9 @@ const (
 	// EndReasonUnhealthy: a service instance its health check stopped
 	// (status err).
 	EndReasonUnhealthy EndReason = "unhealthy"
+	// EndReasonContainerDown: a compose_service run whose container was not
+	// running (status err).
+	EndReasonContainerDown EndReason = "container_down"
 	// EndReasonDaemonStopped: still running when the daemon shut down
 	// (status stopped).
 	EndReasonDaemonStopped EndReason = "daemon-stopped"

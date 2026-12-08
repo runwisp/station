@@ -155,11 +155,10 @@ func buildSyncedTask(in SyncTaskInput, prev domain.Task, runnerID string, syncID
 // thereafter, never reseeded.
 func overlayServiceSyncFields(t *domain.Task, in SyncTaskInput, keep func(string) bool) {
 	if !in.Kind.IsService() {
-		// No kind means a plain task.
+		// No kind means a plain task. Set even over a service row: the TOML
+		// turned it into a task, or a TOML task adopted a station service.
 		// Left empty, the row fails the dashboard's kind=task|service PATCH.
-		if t.Kind == "" {
-			t.Kind = domain.KindTask
-		}
+		t.Kind = domain.KindTask
 		return
 	}
 	t.Kind = in.Kind

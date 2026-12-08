@@ -133,6 +133,9 @@ class LogStreamManager {
 
     stop() {
         this.currentKey = null;
+        // retry() must not reopen a stream that was stopped on purpose (the
+        // run ended, or the page moved to another run).
+        this.currentTarget = null;
         if (this.retryTimer) {
             clearTimeout(this.retryTimer);
             this.retryTimer = null;
@@ -315,8 +318,9 @@ export function createRunLogStreaming(callbacks: LogStreamCallbacks) {
             },
         );
         // Errors (runner offline → 409, no reply → 504): nothing to merge; the fetcher
-        // logs and retries on the next viewport change.
-        if (res.error || !res.data) return undefined;
+        // logs and retries on the next viewport change. A page of a run the
+        // viewer has left is dropped too.
+        if (res.error || !res.data || target !== t) return undefined;
 
         const lines = res.data.lines ?? [];
         for (const line of lines) {
@@ -345,14 +349,25 @@ export function createRunLogStreaming(callbacks: LogStreamCallbacks) {
     // log stays on the runner, or never got uploaded), so the tail is
     // fetched from the runner and scroll-up pages the rest via fetchLogs.
     async function loadArchive(orgId: string, runnerId: string, runId: string): Promise<void> {
-        target = { orgId, runnerId, runId };
+        const t: StreamTarget = { orgId, runnerId, runId };
+        target = t;
         state.reset();
         callbacks.onReset?.();
-        const path = { orgId, runnerId, runId };
+        try {
+            await loadArchiveOf(t);
+        } catch (err) {
+            if (target === t) throw err; // a failure for a run the viewer left is moot
+        }
+    }
+
+    // Every await is followed by a target check: the viewer may have moved to
+    // another run, whose console these lines must not reach.
+    async function loadArchiveOf(path: StreamTarget): Promise<void> {
         const parts = await apiClient.GET(
             "/api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/logs/parts",
             { params: { path } },
         );
+        if (target !== path) return;
         if (parts.response.status === 404) {
             await loadFromRunner(path);
             return;
@@ -366,6 +381,7 @@ export function createRunLogStreaming(callbacks: LogStreamCallbacks) {
             const res = await fetch(url);
             if (!res.ok) throw new Error(`log part fetch failed: ${res.status}`);
             text += await readArchiveText(res);
+            if (target !== path) return;
         }
         state.finished = true;
         const rows = text.split("\n");
@@ -387,6 +403,7 @@ export function createRunLogStreaming(callbacks: LogStreamCallbacks) {
             "/api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/logs",
             { params: { path, query: { fromLine: -TAIL_LINES, limit: TAIL_LINES } } },
         );
+        if (target !== path) return;
         if (res.response.status === 504) {
             callbacks.onStreamFailed?.({ lastState: "replay-timeout", canRetry: false });
             return;
@@ -415,6 +432,7 @@ export function createRunLogStreaming(callbacks: LogStreamCallbacks) {
         fetchLogs,
         loadArchive,
         reset() {
+            target = null;
             state.reset();
         },
     };

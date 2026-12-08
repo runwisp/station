@@ -238,3 +238,31 @@ func TestDisablingServiceStopsIt(t *testing.T) {
 		}
 	}
 }
+
+// A control queues an apply carrying the new desired state, so an apply
+// already queued for the runner (reapply, edit) cannot undo it.
+func TestControlServiceQueuesApplyWithChoice(t *testing.T) {
+	svc, repo, pub, _ := newServiceWithCapture()
+	seedRunner(t, repo, "org-1", "runner-a")
+	insts := 1
+	created, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
+		RunnerID: "runner-a", Name: "svc", Kind: domain.KindService, Instances: &insts,
+		Autostart: true, Script: serviceScript(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		action  string
+		running bool
+	}{{"stop", false}, {"start", true}} {
+		pub.calls = nil
+		if _, err := svc.ControlService(context.Background(), "org-1", created.Task.ID, c.action); err != nil {
+			t.Fatal(err)
+		}
+		applies := pub.applies()
+		if len(applies) != 1 || applies[0].Running != c.running {
+			t.Fatalf("%s: applies %+v, want one with Running=%v", c.action, applies, c.running)
+		}
+	}
+}

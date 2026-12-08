@@ -111,7 +111,9 @@ func (f *Forwarder) onGrep(cmd msg.LogGrepCmd) {
 	}
 	f.mu.Lock()
 	g.id = id
-	cancelled := f.greps[key] != g // or already done: a cancel is then ignored
+	// Gone (or already done: a cancel is then ignored), or a cap hit before
+	// the id was known, when grepTake could not send the cancel itself.
+	cancelled := f.greps[key] != g || g.stopped != ""
 	f.mu.Unlock()
 	if cancelled {
 		f.cancel(cmd.ConnectionID, id)

@@ -88,7 +88,7 @@ type minted struct {
 
 func mint(t *testing.T, org, runner string, expires time.Time) minted {
 	t.Helper()
-	token, hash, key, _, err := runnertoken.Mint(org, runner)
+	token, hash, key, _, err := runnertoken.Mint(org)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestAuthorize_WrongProofRefused(t *testing.T) {
 	cache := memstate.NewRunnerAuthCache(nil)
 	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{"org-1": repo}}, cache, timex.NewFakeAt(testNow))
 
-	req := request(t, "org-1", "rwrun_org-1.rnr-1.guessed")
+	req := request(t, "org-1", "rwrun_guessed")
 	req.TokenHash = m.hash
 	got := r.authorize(context.Background(), req)
 	if got.Authorized || got.Reason != ReasonInvalidToken || got.KeyD2S != nil {
@@ -294,5 +294,23 @@ func TestAuthorize_DeletedOrgRefused(t *testing.T) {
 	}
 	if _, ok, _ := cache.Get(context.Background(), m.hash); ok {
 		t.Error("cached decision kept")
+	}
+}
+
+// Naming a token's hash with another org, live or deleted, must not evict
+// the token's cached decision: the hash is no secret.
+func TestAuthorize_WrongOrgKeepsCache(t *testing.T) {
+	m := mint(t, "org-1", "rnr-1", testNow.Add(time.Hour))
+	cache := memstate.NewRunnerAuthCache(nil)
+	_ = cache.Set(context.Background(), m.hash, cachedEntry(m, "org-1", testNow.Add(time.Hour)), time.Hour)
+	r := newResponderWithCache(&fakeRepoFor{repos: map[string]*fakeRepo{}}, cache, timex.NewFakeAt(testNow))
+	r.gone.Store("org-gone", struct{}{})
+	for _, org := range []string{"org-2", "org-gone"} {
+		if got := r.authorize(t.Context(), request(t, org, m.token)); got.Authorized {
+			t.Fatalf("%s: authorized %+v", org, got)
+		}
+		if _, ok, _ := cache.Get(context.Background(), m.hash); !ok {
+			t.Fatalf("%s: cached decision evicted", org)
+		}
 	}
 }

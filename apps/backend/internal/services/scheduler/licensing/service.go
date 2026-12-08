@@ -82,6 +82,7 @@ type Service struct {
 	machines      int
 	users         int
 	expiredLogged bool
+	expiringAt    time.Time // when logExpiring last warned
 }
 
 var _ core.License = (*Service)(nil)
@@ -148,6 +149,24 @@ func (s *Service) logExpired(now time.Time) bool {
 			"licensee", k.Licensee, "expired", end.Format(time.DateOnly))
 	}
 	return true
+}
+
+// expiringNotice is how long before a paid key ends logExpiring starts
+// warning; the dashboard banner uses the same 14 days.
+const expiringNotice = 14 * 24 * time.Hour
+
+// logExpiring warns at most once a day while a paid key (Early Access has
+// its own release-based notice) is within expiringNotice of its end.
+// Callers hold mu.
+func (s *Service) logExpiring(now time.Time) {
+	k := s.inForce()
+	if k.Kind == KindCommunity || k.Kind == KindEarlyAccess || k.Expired(now) ||
+		k.Expires.Sub(now) > expiringNotice || now.Sub(s.expiringAt) < 24*time.Hour {
+		return
+	}
+	s.expiringAt = now
+	s.logger.Warn("the license key expires soon; renew it to keep the licensed features",
+		"licensee", k.Licensee, "expires", k.Expires.Format(time.DateOnly))
 }
 
 // effective is the lease in force at now: Community once it ran out. Callers
@@ -223,6 +242,7 @@ func (s *Service) evaluate(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.logExpired(now)
+	s.logExpiring(now)
 	s.machines, s.users = machines, int(users)
 	return nil
 }

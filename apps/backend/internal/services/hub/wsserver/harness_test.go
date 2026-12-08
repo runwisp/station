@@ -194,7 +194,7 @@ func (h *harness) frames(typ string) []InboundFrame {
 // mint gives the harness a fresh runner token, one the fake API knows.
 func (h *harness) mint(t *testing.T) {
 	t.Helper()
-	token, hash, key, _, err := runnertoken.Mint("org-1", "rnr-1")
+	token, hash, key, _, err := runnertoken.Mint("org-1")
 	if err != nil {
 		t.Fatalf("mint: %v", err)
 	}
@@ -251,7 +251,6 @@ func authenticate(t *testing.T, c *websocket.Conn, token string) *testConn {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	org := strings.Split(strings.TrimPrefix(token, "rwrun_"), ".")[0]
 	dk, err := mlkem.GenerateKey768()
 	if err != nil {
 		t.Fatal(err)
@@ -259,7 +258,7 @@ func authenticate(t *testing.T, c *websocket.Conn, token string) *testConn {
 	nonce := make([]byte, 32)
 	_, _ = rand.Read(nonce)
 	f1 := mustJSON(t, daemon.Envelope{Type: daemon.TypeAuthInit, Data: mustJSON(t, daemon.AuthInit{
-		Org: org, Token: runnerpsk.TokenHash(token),
+		Org: "org-1", Token: runnerpsk.TokenHash(token),
 		Nonce: base64.StdEncoding.EncodeToString(nonce),
 		Ek:    base64.StdEncoding.EncodeToString(dk.EncapsulationKey().Bytes()),
 	})})

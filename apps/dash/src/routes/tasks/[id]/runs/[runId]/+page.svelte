@@ -326,16 +326,20 @@
         if (!after || after.id !== before.id) return;
         if (after.status === before.status && after.endReason === before.endReason) return;
         void loadEvents();
-        // A guessed end the runner has since corrected: load the real log.
-        // (A resumed run, terminal -> running again, has no archive yet.)
         const orgId = user?.activeOrgId;
-        if (
-            orgId &&
-            isTerminalExecStatus(before.status) &&
-            isTerminalExecStatus(after.status) &&
-            !runNeverStarted(after)
-        )
+        if (!orgId || !isTerminalExecStatus(before.status) || runNeverStarted(after)) return;
+        if (isTerminalExecStatus(after.status)) {
+            // A guessed end the runner has since corrected: load the real log.
             void loadArchive(orgId, after.runnerId, after.id).catch(archiveFailed);
+        } else {
+            // A resumed run, terminal -> running again, has no archive yet:
+            // follow it live, as if it had been running when the page opened.
+            streamFailed = false;
+            streamFailedReason = null;
+            streamedLineCount = 0;
+            archiveFallbackDone = false;
+            streamManager.start(orgId, after.runnerId, after.id);
+        }
     }
 
     // A service run: watch the service for its controls and current run.

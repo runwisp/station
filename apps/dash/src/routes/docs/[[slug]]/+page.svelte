@@ -9,6 +9,7 @@
     import { publishTrail } from "@runwisp/station-ui";
     import { docPages, docSections, docToc, renderDoc } from "#lib/docs.js";
     import type { PageData } from "./$types";
+    import DocsSearch from "./DocsSearch.svelte";
 
     let { data }: { data: PageData } = $props();
 
@@ -48,10 +49,16 @@
 </svelte:head>
 
 {#if signedOut}
-    <header class="sticky top-0 z-10 flex items-center justify-between border-b frost px-6 py-3">
-        <a href="/docs" class="flex items-center gap-2 font-mono font-bold text-on-surface">
-            <Logo size="md" /> Station docs
+    <header class="sticky top-0 z-10 flex items-center gap-4 border-b frost px-6 py-3">
+        <a
+            href="/docs"
+            class="flex shrink-0 items-center gap-2 font-mono font-bold text-on-surface"
+        >
+            <Logo size="md" /> <span class="max-sm:sr-only">Station docs</span>
         </a>
+        <div class="flex min-w-0 flex-1 justify-center">
+            <DocsSearch class="w-full max-w-md" />
+        </div>
         <LinkButton variant="secondary" size="sm" href="/login">Sign in</LinkButton>
     </header>
 {/if}
@@ -61,6 +68,7 @@
         class="flex shrink-0 flex-col gap-5 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:w-56 lg:self-start lg:overflow-y-auto lg:py-2"
         aria-label="Docs"
     >
+        {#if !signedOut}<DocsSearch class="mx-3" />{/if}
         {#each docSections as s (s.title)}
             <div>
                 <p class="eyebrow px-3 pb-2">{s.title}</p>
