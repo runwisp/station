@@ -44,6 +44,8 @@
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
     import EntityNotifications from "#lib/notifications/EntityNotifications.svelte";
+    import { canReadAudit } from "#lib/audit.js";
+    import RecentChanges from "#lib/components/RecentChanges.svelte";
 
     let { data }: { data: PageData } = $props();
     let user = $derived(data.user);
@@ -459,7 +461,11 @@
         onTriggersChange={canEdit ? handleTriggersChange : undefined}
         notifications={canReadNotifications ? notificationsTab : undefined}
         {health}
+        changes={canReadAudit(user) ? changesTab : undefined}
     />
+    {#snippet changesTab()}
+        <RecentChanges orgId={user!.activeOrgId!} targetId={task!.id} />
+    {/snippet}
     {#snippet notificationsTab()}
         <EntityNotifications
             orgId={user!.activeOrgId!}

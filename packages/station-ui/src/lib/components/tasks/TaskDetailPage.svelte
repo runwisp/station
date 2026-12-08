@@ -19,6 +19,7 @@
     import {
         Bell,
         CalendarClock,
+        History,
         FileCode,
         SlidersHorizontal,
         RotateCcwClock,
@@ -89,6 +90,7 @@
         onTabChange,
         notifications,
         health = null,
+        changes,
     } = $props<{
         task: Task;
         runners: TaskRunner[];
@@ -148,6 +150,8 @@
         notifications?: Snippet;
         /** How the task's runs went lately, a line under the header. */
         health?: RunHealth | null;
+        /** The Changes tab's content (who changed the task lately); no tab without it. */
+        changes?: Snippet;
     }>();
 
     const isService = $derived(task.kind === "service");
@@ -247,9 +251,16 @@
         if (isServiceForm && activeEditTab === "scheduling") activeEditTab = "definition";
         if (activeEditTab === "live" && !(isLongRunning && !isService)) activeEditTab = "history";
         // A stale or mistyped ?tab= would leave the page blank.
-        const known = ["live", "history", "definition", "scheduling", "runtime", "notifications"];
-        if (!known.includes(activeEditTab) || (activeEditTab === "notifications" && !notifications))
-            activeEditTab = "history";
+        const known = [
+            "live",
+            "history",
+            "definition",
+            "scheduling",
+            "runtime",
+            ...(notifications ? ["notifications"] : []),
+            ...(changes ? ["changes"] : []),
+        ];
+        if (!known.includes(activeEditTab)) activeEditTab = "history";
     });
 
     // Ticks "Last run" and "Next run" without a refetch.
@@ -405,6 +416,7 @@
                 dirty: pageState.getSectionDirty("runtime"),
             },
             ...(notifications ? [{ id: "notifications", label: "Notifications", icon: Bell }] : []),
+            ...(changes ? [{ id: "changes", label: "Changes", icon: History }] : []),
         ]}
         bind:activeTab={activeEditTab}
         onChange={onTabChange}
@@ -453,6 +465,8 @@
                     </Card>
                 {:else if tabId === "notifications"}
                     {@render notifications?.()}
+                {:else if tabId === "changes"}
+                    {@render changes?.()}
                 {:else if !pageState.loaded}
                     <!-- The form fills in from an effect after the first render;
                          the editors below bind to its fields, so wait for it

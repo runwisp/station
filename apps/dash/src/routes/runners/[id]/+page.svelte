@@ -2,6 +2,8 @@
     import { pageTitle } from "#lib/page-title.svelte.js";
     import { can, canRunner, canSomeTasks } from "#lib/auth/permissions.js";
     import EntityNotifications from "#lib/notifications/EntityNotifications.svelte";
+    import { canReadAudit } from "#lib/audit.js";
+    import RecentChanges from "#lib/components/RecentChanges.svelte";
     import { page } from "$app/state";
     import { apiClient } from "#lib/api/client.js";
     import { ApiError, errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
@@ -411,7 +413,11 @@
             ? notificationsTab
             : undefined}
         {health}
+        changes={user?.activeOrgId && canReadAudit(user) ? changesTab : undefined}
     />
+    {#snippet changesTab()}
+        <RecentChanges orgId={user!.activeOrgId!} targetId={runner!.id} />
+    {/snippet}
     {#snippet notificationsTab()}
         <EntityNotifications
             orgId={user!.activeOrgId!}

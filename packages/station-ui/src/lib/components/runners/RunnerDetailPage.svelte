@@ -13,6 +13,7 @@
     import {
         Activity,
         Bell,
+        History,
         Zap,
         Server,
         Pause,
@@ -60,6 +61,7 @@
         initialTab,
         onTabChange,
         notifications,
+        changes,
         onDelete,
         onRestartAgent,
         onCreateToken,
@@ -95,6 +97,8 @@
         onTabChange?: (tabId: string) => void;
         /** The Notifications tab's content; no tab without it. */
         notifications?: Snippet;
+        /** The Changes tab's content (who changed the runner lately); no tab without it. */
+        changes?: Snippet;
         /** Reports its own failure toast. */
         onDelete?: (id: string) => Promise<void>;
         onRestartAgent?: () => Promise<void> | void;
@@ -129,6 +133,7 @@
         "overview",
         "runs",
         ...(untrack(() => notifications) ? ["notifications"] : []),
+        ...(untrack(() => changes) ? ["changes"] : []),
     ];
     // Seeded once; later tab changes come from the user, not the URL.
     const firstTab = untrack(() => initialTab);
@@ -263,6 +268,7 @@
             { id: "overview", label: "Overview", icon: Zap },
             { id: "runs", label: "Runs", icon: RotateCcwClock },
             ...(notifications ? [{ id: "notifications", label: "Notifications", icon: Bell }] : []),
+            ...(changes ? [{ id: "changes", label: "Changes", icon: History }] : []),
         ]}
         bind:activeTab={activeEditTab}
         onChange={onTabChange}
@@ -300,6 +306,8 @@
                     </RunnerOverview>
                 {:else if tabId === "notifications"}
                     {@render notifications?.()}
+                {:else if tabId === "changes"}
+                    {@render changes?.()}
                 {:else if tabId === "runs"}
                     <Card padding="none">
                         <RunHistory

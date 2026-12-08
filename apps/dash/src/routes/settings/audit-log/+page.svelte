@@ -1,8 +1,14 @@
 <script lang="ts">
     import { apiClient } from "#lib/api/client.js";
-    import type { components } from "#lib/api/schema.js";
     import { errorMessage, toastError, unwrap } from "#lib/api/errors.js";
     import { can, gotoForbidden, permissionLabel } from "#lib/auth/permissions.js";
+    import {
+        actionText,
+        auditActor,
+        auditQuery,
+        auditTargetLabel,
+        type AuditEvent,
+    } from "#lib/audit.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import { Lock } from "@lucide/svelte";
     import {
@@ -21,12 +27,13 @@
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
 
-    type AuditEvent = components["schemas"]["AuditEventDTO"];
-
     let { data }: { data: PageData } = $props();
     let user = $derived(data.user);
     let orgId = $derived(user?.activeOrgId ?? "");
     let unlicensed = $derived(data.unlicensed);
+    // One target's or one user's events, from the URL (a "View all" link).
+    let targetId = $derived(data.filter.targetId);
+    let actorId = $derived(data.filter.actor);
 
     let events = $state<AuditEvent[]>([]);
     let nextCursor = $state("");
@@ -60,7 +67,13 @@
             await apiClient.GET("/api/v1/orgs/{orgId}/audit-events", {
                 params: {
                     path: { orgId },
-                    query: { limit: 50, after: after || undefined, action: action || undefined },
+                    query: {
+                        limit: 50,
+                        after: after || undefined,
+                        action: action || undefined,
+                        targetId,
+                        actor: actorId,
+                    },
                 },
             }),
         );
@@ -72,7 +85,16 @@
     // The same filter as the table, every page of it.
     const exportHref = $derived(
         `/api/v1/orgs/${encodeURIComponent(orgId)}/audit-events/export` +
-            (action ? `?action=${encodeURIComponent(action)}` : ""),
+            auditQuery({ action, targetId, actor: actorId }),
+    );
+
+    // Whose or what's events the URL narrowed the log to; the events name it.
+    const filterLabel = $derived(
+        actorId
+            ? `Changes by ${events[0]?.actorName || "one member"}`
+            : targetId
+              ? `Changes to ${events[0] ? auditTargetLabel(events[0]) : "one item"}`
+              : "",
     );
 
     function reload() {
@@ -99,6 +121,8 @@
             events = first ?? [];
             nextCursor = next;
             loadError = error;
+            // The load brought the unfiltered page for the URL's target.
+            action = "";
             shownAction = first || error ? "" : null;
         });
     });
@@ -124,12 +148,6 @@
         } finally {
             loadingMore = false;
         }
-    }
-
-    function actor(e: AuditEvent): string {
-        if (e.actorKind === "system") return "System";
-        const name = e.actorName || "deleted user";
-        return e.actorKind === "api_token" ? `${name} (API token)` : name;
     }
 
     // Where the target lives now; nothing for a target the event removed.
@@ -161,62 +179,6 @@
         return undefined;
     }
 
-    // Action codes in words; an action added later shows its code until it is listed.
-    const ACTION_TEXT: Record<string, string> = {
-        "task.create": "Created a task",
-        "task.update": "Changed a task",
-        "task.delete": "Deleted a task",
-        "task.delete_out_of_sync": "Removed out-of-sync tasks",
-        "task.clear_overrides": "Reset a task to its synced config",
-        "service.start": "Started a service",
-        "service.stop": "Stopped a service",
-        "service.restart": "Restarted a service",
-        "run.start": "Started a run",
-        "run.stop": "Stopped a run",
-        "run.bulk_stop": "Stopped runs",
-        "run.bulk_rerun": "Reran runs",
-        "run.bulk_delete": "Moved runs to the trash",
-        "run.bulk_restore": "Restored runs from the trash",
-        "runner.create": "Added a runner",
-        "runner.update": "Changed a runner",
-        "runner.delete": "Deleted a runner",
-        "runner.restart": "Restarted a runner's daemons",
-        "runner.upgrade": "Upgraded a runner's daemons",
-        "runner.token_create": "Created a runner token",
-        "runner.token_revoke": "Revoked a runner token",
-        "member.invite": "Invited a member",
-        "member.invite_link": "Copied an invite link",
-        "member.join": "Joined",
-        "member.update": "Changed a member's access",
-        "member.remove": "Removed a member",
-        "member.leave": "Left the organization",
-        "member.decline": "Declined an invite",
-        "role.create": "Created a role",
-        "role.update": "Changed a role",
-        "role.delete": "Deleted a role",
-        "api_token.create": "Created an API token",
-        "api_token.revoke": "Revoked an API token",
-        "notifier.create": "Added a notification channel",
-        "notifier.update": "Changed a notification channel",
-        "notifier.delete": "Deleted a notification channel",
-        "notifier.test": "Sent a test notification",
-        "notification_route.create": "Added a routing rule",
-        "notification_route.update": "Changed a routing rule",
-        "notification_route.delete": "Deleted a routing rule",
-        "notification.mute": "Turned notifications off",
-        "notification.unmute": "Turned notifications back on",
-        "org.update": "Changed the organization",
-        "settings.update": "Changed settings",
-    };
-
-    function targetLabel(e: AuditEvent): string {
-        if (e.targetName) return e.targetName;
-        if (e.targetKind === "run") return `Run #${e.targetId?.slice(-8).toUpperCase()}`;
-        // Routing rules have no name.
-        if (e.targetKind === "notification_route") return "Routing rule";
-        return [e.targetKind?.replace("_", " "), e.targetId].filter(Boolean).join(" ");
-    }
-
     function detailText(e: AuditEvent): string {
         return Object.entries(e.details ?? {})
             .filter(([k]) => k !== "taskId" && k !== "apiTokenId")
@@ -245,7 +207,7 @@
 {/snippet}
 
 {#snippet whoCell(e: AuditEvent)}
-    <span class="text-sm text-on-surface">{actor(e)}</span>
+    <span class="text-sm text-on-surface">{auditActor(e)}</span>
 {/snippet}
 
 {#snippet ipCell(e: AuditEvent)}
@@ -254,9 +216,7 @@
 
 {#snippet whatCell(e: AuditEvent)}
     <div class="min-w-0">
-        <span class="text-sm text-on-surface" title={e.action}
-            >{ACTION_TEXT[e.action] ?? e.action}</span
-        >
+        <span class="text-sm text-on-surface" title={e.action}>{actionText(e)}</span>
         {#if detailText(e)}
             <span class="mt-0.5 block truncate text-xs text-on-surface-muted">{detailText(e)}</span>
         {/if}
@@ -266,9 +226,9 @@
 {#snippet targetCell(e: AuditEvent)}
     {@const href = targetHref(e)}
     {#if href}
-        <Link {href}>{targetLabel(e)}</Link>
+        <Link {href}>{auditTargetLabel(e)}</Link>
     {:else}
-        <span class="text-sm text-on-surface-muted">{targetLabel(e)}</span>
+        <span class="text-sm text-on-surface-muted">{auditTargetLabel(e)}</span>
     {/if}
 {/snippet}
 
@@ -302,6 +262,11 @@
                 </div>
                 <LinkButton variant="secondary" href={exportHref} download>Export CSV</LinkButton>
             </div>
+            {#if filterLabel}
+                <p class="mb-4 text-sm text-on-surface-muted">
+                    {filterLabel} · <Link href="/settings/audit-log">Show all</Link>
+                </p>
+            {/if}
             {#if loadError}
                 <ErrorState
                     title="Couldn't load the audit log"

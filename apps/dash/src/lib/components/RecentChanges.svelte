@@ -1,0 +1,75 @@
+<script lang="ts">
+    import { apiClient } from "#lib/api/client.js";
+    import { unwrap } from "#lib/api/errors.js";
+    import {
+        actionText,
+        auditActor,
+        auditLogHref,
+        auditTargetLabel,
+        type AuditEvent,
+    } from "#lib/audit.js";
+    import { Card, Link, formatRelativeTime } from "@runwisp/ui";
+    import { formatDateTime } from "@runwisp/ui/utils/format.js";
+
+    // The latest audit events on one target (who changed it), or by one user
+    // (what they changed). The host checks canReadAudit first.
+    let {
+        orgId,
+        targetId,
+        actor,
+        title = "Recent changes",
+    }: { orgId: string; targetId?: string; actor?: string; title?: string } = $props();
+
+    let events = $state<AuditEvent[] | null>(null);
+    let failed = $state(false);
+
+    $effect(() => {
+        const query = { limit: 5, targetId, actor };
+        let stale = false;
+        events = null;
+        failed = false;
+        apiClient
+            .GET("/api/v1/orgs/{orgId}/audit-events", { params: { path: { orgId }, query } })
+            .then(unwrap)
+            .then((res) => {
+                if (!stale) events = res.events ?? [];
+            })
+            .catch(() => {
+                if (!stale) failed = true;
+            });
+        return () => (stale = true);
+    });
+</script>
+
+<Card padding="none">
+    <div class="flex items-center justify-between gap-3 border-b border-outline-faint px-4 py-3">
+        <h3 class="text-sm font-semibold text-on-surface">{title}</h3>
+        <Link href={auditLogHref({ targetId, actor })} class="text-xs">View all</Link>
+    </div>
+    {#if failed}
+        <p class="px-4 py-3 text-sm text-on-surface-muted">Couldn't load the audit log.</p>
+    {:else if events === null}
+        <p class="px-4 py-3 text-sm text-on-surface-muted">Loading…</p>
+    {:else if events.length === 0}
+        <p class="px-4 py-3 text-sm text-on-surface-muted">Nothing recorded yet.</p>
+    {:else}
+        <ul class="divide-y divide-outline-faint">
+            {#each events as e (e.id)}
+                <li class="flex items-baseline justify-between gap-4 px-4 py-2.5 text-sm">
+                    <span class="min-w-0 truncate text-on-surface">
+                        {actionText(e)}
+                        <span class="text-on-surface-muted">
+                            · {actor ? auditTargetLabel(e) : auditActor(e)}
+                        </span>
+                    </span>
+                    <span
+                        class="shrink-0 text-xs whitespace-nowrap text-on-surface-muted"
+                        title={formatDateTime(e.at)}
+                    >
+                        {formatRelativeTime(e.at)}
+                    </span>
+                </li>
+            {/each}
+        </ul>
+    {/if}
+</Card>

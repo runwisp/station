@@ -5,6 +5,8 @@
     import { apiClient } from "#lib/api/client.js";
     import { errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { fetchMemberDetail } from "#lib/member-detail.js";
+    import { canReadAudit } from "#lib/audit.js";
+    import RecentChanges from "#lib/components/RecentChanges.svelte";
     import { ErrorState, LinkButton } from "@runwisp/ui";
     import { MemberDetailPage } from "@runwisp/station-ui";
 
@@ -29,6 +31,8 @@
     let availableRoles = $derived(data.detail?.availableRoles ?? []);
     let emailEnabled = $derived(data.detail?.emailEnabled ?? false);
     let loadError = $derived(data.loadError);
+    // An invited member has no user yet, so nothing they did to show.
+    let memberUserId = $derived(data.detail?.userId);
 
     async function loadData() {
         if (!user?.activeOrgId || !memberId) return;
@@ -125,7 +129,11 @@
         onDelete={handleDelete}
         onResendInvite={emailEnabled ? handleResendInvite : undefined}
         onCopyInviteLink={emailEnabled ? undefined : handleCopyInviteLink}
+        activity={memberUserId && canReadAudit(user) ? activity : undefined}
     />
+    {#snippet activity()}
+        <RecentChanges orgId={user!.activeOrgId!} actor={memberUserId} title="Recent activity" />
+    {/snippet}
 {:else if loadError}
     <div class="p-8">
         <ErrorState title="Couldn't open this member" message={loadError} onRetry={loadData}>

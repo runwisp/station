@@ -4,9 +4,15 @@ import { errorMessage, unwrap } from "#lib/api/errors.js";
 import { can } from "#lib/auth/permissions.js";
 import type { PageLoad } from "./$types";
 
-// The first, unfiltered page of events arrives before the page swaps in.
-export const load: PageLoad = async ({ parent }) => {
+// The first page of events arrives before the page swaps in, narrowed to
+// one target or one user when the URL says so (a "View all" link).
+export const load: PageLoad = async ({ parent, url }) => {
+    const filter = {
+        targetId: url.searchParams.get("targetId") || undefined,
+        actor: url.searchParams.get("actor") || undefined,
+    };
     const empty = {
+        filter,
         events: null as components["schemas"]["AuditEventDTO"][] | null,
         nextCursor: "",
         loadError: null as string | null,
@@ -22,7 +28,7 @@ export const load: PageLoad = async ({ parent }) => {
     try {
         const res = unwrap(
             await apiClient.GET("/api/v1/orgs/{orgId}/audit-events", {
-                params: { path: { orgId }, query: { limit: 50 } },
+                params: { path: { orgId }, query: { limit: 50, ...filter } },
             }),
         );
         return { ...empty, events: res.events ?? [], nextCursor: res.nextCursor ?? "" };
