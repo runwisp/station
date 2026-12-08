@@ -4134,11 +4134,11 @@ export interface components {
             readonly $schema?: string;
             runner: components["schemas"]["RunnerDTO"];
         };
-        UpdateTaskInputBody: {
+        UpdateTaskBody: {
             /**
              * Format: uri
              * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/UpdateTaskInputBody.json
+             * @example https://example.com/schemas/UpdateTaskBody.json
              */
             readonly $schema?: string;
             /** @description for services: bring instances up the moment the service is applied */
@@ -7854,7 +7854,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateTaskInputBody"];
+                "application/json": components["schemas"]["UpdateTaskBody"];
             };
         };
         responses: {

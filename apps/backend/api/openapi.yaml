@@ -4149,13 +4149,13 @@ components:
       required:
         - runner
       type: object
-    UpdateTaskInputBody:
+    UpdateTaskBody:
       additionalProperties: false
       properties:
         $schema:
           description: A URL to the JSON Schema for this object.
           examples:
-            - https://example.com/schemas/UpdateTaskInputBody.json
+            - https://example.com/schemas/UpdateTaskBody.json
           format: uri
           readOnly: true
           type: string
@@ -8150,7 +8150,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/UpdateTaskInputBody"
+              $ref: "#/components/schemas/UpdateTaskBody"
         required: true
       responses:
         "200":
