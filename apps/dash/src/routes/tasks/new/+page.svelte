@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { goto } from "$app/navigation";
+    import { goto, refreshAll } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { errorMessage, toastError, unwrap } from "#lib/api/errors.js";
     import { pageTitle } from "#lib/page-title.svelte.js";
@@ -23,24 +23,14 @@
         pageTitle.detail = "New task";
     });
 
-    // From the load; the picker's search and Retry replace them.
+    // From the load; the picker's search replaces them.
     let runners = $derived<TaskRunner[]>(data.runners ?? []);
     let runnersLoaded = $derived(data.runners !== null);
     // A failed load must not fall through to the "No runners yet" state.
     let loadError = $derived(data.loadError);
 
-    async function loadRunners() {
-        if (!user?.activeOrgId) return;
-        const orgId = user.activeOrgId;
-        loadError = null;
-        runnersLoaded = false;
-        try {
-            runners = await listTaskRunners(orgId);
-            runnersLoaded = true;
-        } catch (err) {
-            loadError = errorMessage(err, "Failed to load runners.");
-        }
-    }
+    // Duplicate: the source's schedules start the form's.
+    let schedules = $derived<TaskSchedule[]>(data.source?.schedules ?? []);
 
     // The picker's search: only the newest answer lands.
     let searchSeq = 0;
@@ -84,7 +74,12 @@
                 unwrap(
                     await apiClient.POST("/api/v1/orgs/{orgId}/tasks", {
                         params: { path: { orgId } },
-                        body: { ...body, runnerId, enabled: true },
+                        body: {
+                            ...body,
+                            runnerId,
+                            enabled: true,
+                            inputDefinition: task.inputDefinition,
+                        },
                     }),
                 ),
             ),
@@ -120,10 +115,20 @@
 
 <RequireOrg {user}>
     {#if runnersLoaded}
-        <TaskCreatePage {runners} onSearchRunners={searchRunners} onCreate={handleCreate} />
+        <TaskCreatePage
+            {runners}
+            from={data.source?.task}
+            bind:schedules
+            onSearchRunners={searchRunners}
+            onCreate={handleCreate}
+        />
     {:else if loadError}
         <div class="p-8">
-            <ErrorState title="Couldn't load runners" message={loadError} onRetry={loadRunners} />
+            <ErrorState
+                title="Couldn't open the form"
+                message={loadError}
+                onRetry={() => void refreshAll()}
+            />
         </div>
     {/if}
 </RequireOrg>

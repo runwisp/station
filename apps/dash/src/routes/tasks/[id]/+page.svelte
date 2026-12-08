@@ -50,6 +50,7 @@
     let allowed = $derived((p: string) => canTask(perms, p, task?.id, task?.runnerId));
     let canEdit = $derived(allowed("tasks.manage.edit"));
     let canDelete = $derived(allowed("tasks.manage.delete"));
+    let canCreate = $derived(can(perms, "tasks.manage.create"));
     let canStart = $derived(allowed("tasks.run.start"));
     let canChooseInputs = $derived(allowed("tasks.run.inputs"));
     let bulkOps = $derived(allowedBulkOps(allowed));
@@ -422,6 +423,7 @@
         onRunNow={canStart ? handleRunNow : undefined}
         {canChooseInputs}
         onDelete={canDelete ? handleDelete : undefined}
+        onDuplicate={canCreate ? (t: Task) => goto(`/tasks/new?from=${t.id}`) : undefined}
         onRunClick={(exec) => goto(`/tasks/${taskId}/runs/${exec.id}`)}
         {liveRun}
         {liveFetchLogs}

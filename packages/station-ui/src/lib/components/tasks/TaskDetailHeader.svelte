@@ -5,6 +5,7 @@
     import {
         CalendarClock,
         Clock,
+        Copy,
         Infinity as InfinityIcon,
         Play,
         Power,
@@ -33,6 +34,7 @@
         runningNow,
         onSetEnabled,
         onDelete,
+        onDuplicate,
         onServiceControl,
         serviceControlActions,
         onRefreshServiceStatus,
@@ -54,6 +56,8 @@
         runningNow: boolean;
         onSetEnabled?: (enabled: boolean) => Promise<void>;
         onDelete?: (id: string) => Promise<void>;
+        /** Opens New task as a copy of this one. */
+        onDuplicate?: () => void;
         onServiceControl?: (action: ServiceControlAction) => Promise<boolean>;
         serviceControlActions?: ServiceControlAction[];
         onRefreshServiceStatus?: () => void;
@@ -148,16 +152,19 @@
                       ? undefined
                       : "Disabled: only manual runs start it",
           }}
-    dropdownActions={onSetEnabled && !trashed
-        ? [
-              {
-                  label: `${task.enabled ? "Disable" : "Enable"} ${noun.toLowerCase()}`,
-                  icon: task.enabled ? PowerOff : Power,
-                  onClick: toggleEnabled,
-                  disabled: togglingEnabled,
-              },
-          ]
-        : []}
+    dropdownActions={[
+        ...(onSetEnabled && !trashed
+            ? [
+                  {
+                      label: `${task.enabled ? "Disable" : "Enable"} ${noun.toLowerCase()}`,
+                      icon: task.enabled ? PowerOff : Power,
+                      onClick: toggleEnabled,
+                      disabled: togglingEnabled,
+                  },
+              ]
+            : []),
+        ...(onDuplicate ? [{ label: "Duplicate", icon: Copy, onClick: onDuplicate }] : []),
+    ]}
     deleteAction={onDelete && {
         label: trashed ? "Delete permanently" : `Delete ${noun.toLowerCase()}`,
         modalTitle: trashed ? "Delete permanently?" : `Delete ${noun.toLowerCase()}?`,

@@ -25,7 +25,7 @@
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
 
-    import { Plus, SquarePen, Trash, Play, Zap, Server, Trash2 } from "@lucide/svelte";
+    import { Plus, SquarePen, Trash, Play, Zap, Server, Trash2, Copy } from "@lucide/svelte";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { formatFullDateTime } from "@runwisp/ui/utils/format.js";
     import { formatRelativeTime } from "@runwisp/ui";
@@ -45,6 +45,7 @@
         onCreate,
         canConnectRunner = false,
         onEdit,
+        onDuplicate,
         onDelete,
         onRunNow,
         onRunMany,
@@ -73,6 +74,8 @@
         /** Shows the empty state's Connect runner button (runners.manage.create + .tokens). */
         canConnectRunner?: boolean;
         onEdit: (task: TaskRow) => void;
+        /** Opens New task as a copy of the task. */
+        onDuplicate?: (task: TaskRow) => void;
         onDelete?: (ids: string[]) => Promise<void>;
         onRunNow?: (task: TaskRow) => Promise<void>;
         /** Starts a run of each task and reports the outcome itself. */
@@ -306,6 +309,9 @@
                 icon: SquarePen,
                 onClick: () => onEdit(row),
             },
+            ...(onDuplicate
+                ? [{ label: "Duplicate", icon: Copy, onClick: () => onDuplicate(row) }]
+                : []),
             ...(onDelete
                 ? [
                       { divider: true },

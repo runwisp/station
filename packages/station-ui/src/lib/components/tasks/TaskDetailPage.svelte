@@ -68,6 +68,7 @@
         onRunNow,
         canChooseInputs = false,
         onDelete,
+        onDuplicate,
         onRunClick,
         runHref,
         liveRun,
@@ -107,6 +108,8 @@
         /** May set parameter values (tasks.run.inputs); otherwise Run now takes the defaults. */
         canChooseInputs?: boolean;
         onDelete?: (id: string) => Promise<void>;
+        /** Opens New task as a copy of the task. */
+        onDuplicate?: (task: Task) => void;
         onRunClick?: (run: TaskRun) => void;
         /** A run's page; links each service instance to its run. */
         runHref?: (runId: string) => string;
@@ -358,6 +361,7 @@
         runningNow={isRunningTask}
         {onSetEnabled}
         {onDelete}
+        onDuplicate={onDuplicate && (() => onDuplicate(task))}
         {onServiceControl}
         {serviceControlActions}
         {onRefreshServiceStatus}
