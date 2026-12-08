@@ -51,7 +51,8 @@
             searchRunners: (query: string) => Promise<SelectOption[]>;
         };
         // The Task column without the org-wide filters, for a list that
-        // spans tasks but is already scoped (a runner's runs).
+        // spans tasks but is already scoped (a runner's runs): it names the
+        // task alone, since every row shares the runner.
         showTask?: boolean;
         // Next-step hint under "No runs yet" (unfiltered, not trash).
         emptyHint?: string;
@@ -362,11 +363,17 @@
          table scrolls sideways instead); the w-0 row inside truncates. -->
     <div class="min-w-32 sm:min-w-44">
         <span class="text-on-surface flex w-0 min-w-full gap-1.5 text-sm">
-            <TaskRef
-                runnerId={row.runnerId}
-                name={row.taskDisplayName ?? row.taskName ?? row.taskId ?? "—"}
-                fullName={row.taskName}
-            />
+            {#if scope}
+                <TaskRef
+                    runnerId={row.runnerId}
+                    name={row.taskDisplayName ?? row.taskName ?? row.taskId ?? "—"}
+                    fullName={row.taskName}
+                />
+            {:else}
+                <span class="truncate" title={row.taskName}
+                    >{row.taskDisplayName ?? row.taskName ?? row.taskId ?? "—"}</span
+                >
+            {/if}
             <span class="text-on-surface-faint shrink-0 tabular-nums">{runNumber(row)}</span>
         </span>
     </div>
