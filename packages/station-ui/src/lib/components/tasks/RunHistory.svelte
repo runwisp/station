@@ -1,7 +1,6 @@
 <script lang="ts">
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
-    import { MediaQuery } from "svelte/reactivity";
     import { Clock, Trash } from "@lucide/svelte";
     import { formatRelativeCompact, formatRelativeTime, TickingNow } from "@runwisp/ui";
     import {
@@ -85,8 +84,11 @@
     const clock = new TickingNow(1000);
     $effect(() => clock.start());
 
-    // Phones get a narrow table: time, the task (org-wide) and a status dot.
-    const wide = new MediaQuery("min-width: 640px");
+    // A narrow list (a phone, or a laptop window beside the sidebar) gets a
+    // narrow table: time, the task (org-wide) and a status dot. Measured on
+    // the filter bar, which spans the list; 0 until then, read as wide.
+    let listWidth = $state(0);
+    const wide = $derived(listWidth === 0 || listWidth >= 720);
 
     // Bulk ops + the Deleted filter are one capability, gated on the parent
     // wiring onBulk (task detail only; runner detail omits it).
@@ -214,9 +216,9 @@
               ]),
     ]);
 
-    // Phones keep Time, Task (org-wide) and Status.
+    // A narrow list keeps Time, Task (org-wide) and Status.
     const columns = $derived(
-        wide.current
+        wide
             ? wideColumns
             : wideColumns.filter((c) => ["startedAt", "taskId", "status"].includes(c.key)),
     );
@@ -280,8 +282,8 @@
 
 {#snippet startedAtCell(row: TaskRun)}
     {@const href = trashView ? undefined : runHref(row)}
-    <!-- Phones get "40s ago": the Task column needs the width. -->
-    {@const ago = wide.current
+    <!-- A narrow list gets "40s ago": the Task column needs the width. -->
+    {@const ago = wide
         ? formatRelativeTime(row.startedAt, clock.now)
         : `${formatRelativeCompact(row.startedAt, clock.now)} ago`}
     <!-- One line, the exact time on hover: a second line would double every row. -->
@@ -306,7 +308,7 @@
     {@const cfg = RUN_STATUS[row.status]}
     <!-- Dot + label, the same shape as the overview and Tasks list. The
          org-wide table on a phone keeps only the dot. -->
-    {@const dotOnly = !wide.current && (!!scope || showTask)}
+    {@const dotOnly = !wide && (!!scope || showTask)}
     <span
         class="inline-flex items-center gap-2 text-sm whitespace-nowrap"
         title={dotOnly ? cfg.label : undefined}
@@ -374,7 +376,7 @@
     <RunBulkBar bind:selectedRows {onBulk} {bulkOps} {trashView} {service} />
 {/if}
 
-<div class="border-outline bg-surface/30 border-b px-4 py-3">
+<div class="border-outline bg-surface/30 border-b px-4 py-3" bind:clientWidth={listWidth}>
     <div class="flex flex-wrap items-center gap-2">
         {#if scope}
             <RunScopeFilters
