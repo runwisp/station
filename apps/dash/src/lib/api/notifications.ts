@@ -402,7 +402,7 @@ export interface RouteInput {
     kinds: string[];
     minSeverity: "" | "info" | "warn" | "error";
     taskGlob: string;
-    runnerId: string;
+    runnerIds: string[];
     notifierIds: string[];
 }
 
@@ -413,7 +413,7 @@ export function routeInput(r: RouteDTO): RouteInput {
         kinds: r.kinds ?? [],
         minSeverity: (r.minSeverity ?? "") as RouteInput["minSeverity"],
         taskGlob: r.taskGlob ?? "",
-        runnerId: r.runnerId ?? "",
+        runnerIds: r.runnerIds ?? [],
         notifierIds: r.notifierIds ?? [],
     };
 }

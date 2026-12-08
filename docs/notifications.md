@@ -83,8 +83,9 @@ server can mail anyone.
 A rule sends matching notifications to one or more channels. It's about
 **Failures** (the same events as the default rule), **Everything** (every
 kind except `run.started`), or **Specific events** you pick, optionally with a
-minimum severity. It can be narrowed to one runner, and to tasks by name or
-glob (`backup-*`, `*-nightly`, `db-?`); runner events ignore the task part.
+minimum severity. It can be narrowed to some runners, and to tasks by name
+or glob, comma-separated (`backup-*, *-nightly, db-?`); runner events ignore
+the task part.
 
 To hear about everything that goes wrong on one machine, add a rule about
 Failures with that runner picked. The switch on a rule's row pauses it.

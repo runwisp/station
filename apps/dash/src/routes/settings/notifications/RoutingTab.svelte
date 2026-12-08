@@ -188,11 +188,18 @@
             ).toLowerCase()}</span
         >
     {/if}
-    {#if r.taskGlob && r.taskGlob !== "*" && mentionsTasks(r)}
-        in tasks matching <code class="font-medium text-on-surface">{r.taskGlob}</code>
+    {@const globs = (r.taskGlob ?? "")
+        .split(",")
+        .map((g) => g.trim())
+        .filter((g) => g && g !== "*")}
+    {#if globs.length > 0 && mentionsTasks(r)}
+        in tasks matching
+        {#each globs as g, i (g)}{i === 0 ? "" : i === globs.length - 1 ? " or " : ", "}<code
+                class="font-medium text-on-surface">{g}</code
+            >{/each}
     {/if}
-    {#if r.runnerId}
-        on <span class="font-medium text-on-surface">{r.runnerId}</span>
+    {#if r.runnerIds?.length}
+        on <span class="font-medium text-on-surface">{orList(r.runnerIds)}</span>
     {/if}
     →
     <span class="font-medium text-on-surface"

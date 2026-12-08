@@ -10,6 +10,7 @@
         RadioGroup,
         Select,
     } from "@runwisp/ui";
+    import { apiClient } from "#lib/api/client.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { toastError } from "#lib/api/errors.js";
     import { listTaskRunners } from "#lib/api/runners.js";
@@ -43,20 +44,27 @@
     let about = $state<About | string>("failures");
     let kinds = $state<string[]>([]);
     let minSeverity = $state<RouteInput["minSeverity"]>("");
-    let runnerId = $state("");
+    let runnerIds = $state<string[]>([]);
     let taskGlob = $state("");
     let notifierIds = $state<string[]>([]);
     let saving = $state(false);
 
-    // ponytail: the first 20 runners; a search picker when orgs outgrow that.
+    // ponytail: the first 20 runners and 200 tasks; a search picker when
+    // orgs outgrow that.
     let runners = $state<string[]>([]);
-    const runnerOptions = $derived([
-        { value: "", label: "All runners" },
-        ...[...new Set([...runners, ...(runnerId ? [runnerId] : [])])].map((id) => ({
-            value: id,
-            label: id,
-        })),
-    ]);
+    const runnerChoices = $derived([...new Set([...runners, ...runnerIds])]);
+    let tasks = $state<{ name: string; runnerId: string }[]>([]);
+    // Task names to complete the last pattern in the list with, from the
+    // picked runners; each suggestion keeps the patterns before it.
+    const taskSuggestions = $derived.by(() => {
+        const head = taskGlob.includes(",")
+            ? taskGlob.slice(0, taskGlob.lastIndexOf(",")) + ", "
+            : "";
+        const names = tasks
+            .filter((t) => runnerIds.length === 0 || runnerIds.includes(t.runnerId))
+            .map((t) => t.name);
+        return [...new Set(names)].sort().map((n) => head + n);
+    });
 
     $effect(() => {
         if (!open) return;
@@ -64,19 +72,25 @@
             listTaskRunners(orgId)
                 .then((rs) => (runners = rs.map((r) => r.id)))
                 .catch(() => {});
+            apiClient
+                .GET("/api/v1/orgs/{orgId}/tasks", {
+                    params: { path: { orgId }, query: { limit: 200 } },
+                })
+                .then(({ data }) => (tasks = data?.tasks ?? []))
+                .catch(() => {});
             if (route) {
                 const k = route.kinds ?? [];
                 about = k.length === 0 ? "everything" : isFailureKinds(k) ? "failures" : "events";
                 kinds = [...k];
                 minSeverity = (route.minSeverity ?? "") as RouteInput["minSeverity"];
-                runnerId = route.runnerId ?? "";
+                runnerIds = [...(route.runnerIds ?? [])];
                 taskGlob = route.taskGlob ?? "";
                 notifierIds = [...(route.notifierIds ?? [])];
             } else {
                 about = "failures";
                 kinds = [];
                 minSeverity = "";
-                runnerId = "";
+                runnerIds = [];
                 taskGlob = "";
                 // With a single channel there is nothing to choose.
                 notifierIds = notifiers.length === 1 ? [notifiers[0].id] : [];
@@ -103,7 +117,7 @@
             kinds: about === "failures" ? FAILURE_KINDS : about === "everything" ? [] : kinds,
             minSeverity: about === "events" ? minSeverity : "",
             taskGlob: taskGlob.trim(),
-            runnerId,
+            runnerIds,
             notifierIds,
         };
         saving = true;
@@ -164,22 +178,38 @@
             </div>
         {/if}
 
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField label="Runner">
-                <Select
-                    value={runnerId}
-                    options={runnerOptions}
-                    onchange={(v) => (runnerId = v as string)}
-                />
-            </FormField>
-            <FormField
-                label="Tasks"
-                hint="A name, or a pattern like web-*. Runner events ignore it."
+        <FormField label="Runners" hint="None picked is every runner.">
+            <div class="flex flex-wrap gap-2">
+                {#each runnerChoices as id (id)}
+                    {@const on = runnerIds.includes(id)}
+                    <button
+                        type="button"
+                        aria-pressed={on}
+                        class="rounded-[3px] border px-2.5 py-1 font-mono text-sm {on
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-outline text-on-surface-muted hover:text-on-surface'}"
+                        onclick={() => (runnerIds = toggle(runnerIds, id, !on))}>{id}</button
+                    >
+                {/each}
+            </div>
+        </FormField>
+
+        <FormField
+            label="Tasks"
+            hint="Names or patterns, comma-separated: web-*, db-backup. Runner events ignore it."
+            id="route-task-glob"
+        >
+            <Input
                 id="route-task-glob"
-            >
-                <Input id="route-task-glob" bind:value={taskGlob} placeholder="All tasks" />
-            </FormField>
-        </div>
+                bind:value={taskGlob}
+                placeholder="All tasks"
+                list="route-task-names"
+                autocomplete="off"
+            />
+            <datalist id="route-task-names">
+                {#each taskSuggestions as s (s)}<option value={s}></option>{/each}
+            </datalist>
+        </FormField>
 
         <FormField label="Send to" required>
             {#if notifiers.length === 0}
