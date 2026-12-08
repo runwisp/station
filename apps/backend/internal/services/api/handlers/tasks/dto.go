@@ -62,7 +62,7 @@ type TaskDTO struct {
 	NextRunTimezone     string                 `json:"nextRunTimezone,omitempty" doc:"IANA timezone nextRunCron is evaluated in; set when getting one task"`
 	NextRunCron         string                 `json:"nextRunCron,omitempty" doc:"cron of the schedule behind nextRunAt; set when getting one task"`
 	LastRunStatus       string                 `json:"lastRunStatus,omitempty" doc:"status of the task's newest run; set when getting one task"`
-	LastRunAt           *time.Time             `json:"lastRunAt,omitempty" doc:"start time of the task's newest run (falls back to nothing when it never started); set when getting one task"`
+	LastRunAt           *time.Time             `json:"lastRunAt,omitempty" doc:"start time of the task's newest run, or its creation time when it never started; set when getting one task"`
 	LastRunDurationMs   *int64                 `json:"lastRunDurationMs,omitempty" doc:"wall-clock ms of the task's newest run, when both ends exist; set when getting one task"`
 	LastExecutionID     string                 `json:"lastRunId,omitempty" doc:"id of the task's newest run; set when getting one task"`
 	ServiceStatus       *ServiceStatusDTO      `json:"serviceStatus,omitempty" doc:"a service's live supervisor snapshot; absent when the runner is offline or the service hasn't reported. Set by the list only"`
@@ -76,7 +76,7 @@ type RunSummary struct {
 	NextRunTimezone   string     `json:"nextRunTimezone,omitempty" doc:"IANA timezone nextRunCron is evaluated in"`
 	NextRunCron       string     `json:"nextRunCron,omitempty" doc:"cron of the schedule behind nextRunAt"`
 	LastRunStatus     string     `json:"lastRunStatus,omitempty" doc:"status of the task's newest run"`
-	LastRunAt         *time.Time `json:"lastRunAt,omitempty" doc:"start time of the task's newest run, absent when it never started"`
+	LastRunAt         *time.Time `json:"lastRunAt,omitempty" doc:"start time of the task's newest run, or its creation time when it never started"`
 	LastRunDurationMs *int64     `json:"lastRunDurationMs,omitempty" doc:"wall-clock ms of the task's newest run, when both ends exist"`
 	LastExecutionID   string     `json:"lastRunId,omitempty" doc:"id of the task's newest run"`
 }
@@ -88,7 +88,13 @@ func toRunSummary(nr *domain.TaskNextRun, lr *domain.TaskLatestRun) RunSummary {
 	}
 	if lr != nil {
 		out.LastRunStatus = string(lr.Status)
+		// A run that never started (crashed or still queued) is dated by its
+		// creation, so the time belongs to the run the status comes from.
 		out.LastRunAt = lr.StartedAt
+		if out.LastRunAt == nil && !lr.CreatedAt.IsZero() {
+			at := lr.CreatedAt
+			out.LastRunAt = &at
+		}
 		out.LastExecutionID = lr.ExecutionID
 		if lr.StartedAt != nil && lr.FinishedAt != nil {
 			ms := lr.FinishedAt.Sub(*lr.StartedAt).Milliseconds()

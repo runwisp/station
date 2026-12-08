@@ -267,8 +267,9 @@
     const clock = new TickingNow(1000);
     $effect(() => clock.start());
 
-    // "Last run": when the task's newest run started (the route fills
-    // lastRunAt), so a run that is only queued doesn't count.
+    // "Last run": when the task's newest run started, or was created when it
+    // never started (the route fills lastRunAt), so it dates the run the
+    // status comes from.
     const lastRunText = $derived(
         task.lastRunAt ? formatRelativeTime(task.lastRunAt, clock.now) : "",
     );

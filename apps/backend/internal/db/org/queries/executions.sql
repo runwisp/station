@@ -549,10 +549,10 @@ GROUP BY runner_connection_id;
 -- ORDER BY id DESC LIMIT 1 (LATERAL, so the planner cannot turn it into a
 -- join over all executions) walks idx_executions_task backwards from each
 -- task's newest row, so the read is O(tasks), not O(history).
-SELECT e.task_id, e.id, e.status, e.started_at, e.finished_at, e.exit_code
+SELECT e.task_id, e.id, e.status, e.created_at, e.started_at, e.finished_at, e.exit_code
 FROM tasks t
 CROSS JOIN LATERAL (
-    SELECT e2.task_id, e2.id, e2.status, e2.started_at, e2.finished_at, e2.exit_code
+    SELECT e2.task_id, e2.id, e2.status, e2.created_at, e2.started_at, e2.finished_at, e2.exit_code
     FROM executions e2
     WHERE e2.org_id = t.org_id AND e2.task_id = t.id AND e2.deleted_at IS NULL
     ORDER BY e2.id DESC

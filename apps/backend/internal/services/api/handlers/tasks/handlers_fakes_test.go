@@ -244,6 +244,7 @@ func (r *fakeRepo) LatestExecByTask(_ context.Context, _ []string) (map[string]d
 			out[taskID] = domain.TaskLatestRun{
 				ExecutionID: latest.ID,
 				Status:      latest.Status,
+				CreatedAt:   latest.CreatedAt,
 				StartedAt:   latest.StartedAt,
 				FinishedAt:  latest.FinishedAt,
 			}

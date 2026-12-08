@@ -784,10 +784,10 @@ func (q *Queries) InsertServiceExecution(ctx context.Context, arg InsertServiceE
 }
 
 const latestExecutionByTask = `-- name: LatestExecutionByTask :many
-SELECT e.task_id, e.id, e.status, e.started_at, e.finished_at, e.exit_code
+SELECT e.task_id, e.id, e.status, e.created_at, e.started_at, e.finished_at, e.exit_code
 FROM tasks t
 CROSS JOIN LATERAL (
-    SELECT e2.task_id, e2.id, e2.status, e2.started_at, e2.finished_at, e2.exit_code
+    SELECT e2.task_id, e2.id, e2.status, e2.created_at, e2.started_at, e2.finished_at, e2.exit_code
     FROM executions e2
     WHERE e2.org_id = t.org_id AND e2.task_id = t.id AND e2.deleted_at IS NULL
     ORDER BY e2.id DESC
@@ -806,6 +806,7 @@ type LatestExecutionByTaskRow struct {
 	TaskID     string
 	ID         string
 	Status     string
+	CreatedAt  int64
 	StartedAt  *int64
 	FinishedAt *int64
 	ExitCode   *int64
@@ -832,6 +833,7 @@ func (q *Queries) LatestExecutionByTask(ctx context.Context, arg LatestExecution
 			&i.TaskID,
 			&i.ID,
 			&i.Status,
+			&i.CreatedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.ExitCode,

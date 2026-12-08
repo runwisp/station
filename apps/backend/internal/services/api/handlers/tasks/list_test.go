@@ -114,6 +114,41 @@ func TestListTasksExposesLastRun(t *testing.T) {
 	}
 }
 
+// A run that never started (crashed before start, or queued) is dated by its
+// creation, so the list's time matches the status beside it.
+func TestListTasksDatesUnstartedRunByCreation(t *testing.T) {
+	h := newHarness(t)
+	h.seedRunner("org-1", "r")
+	c := h.authedClient(t, "org-1", "*")
+
+	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
+		testutil.MustJSON(t, map[string]any{"runnerId": "r", "name": "n", "kind": "task"}))
+	var created struct {
+		Task struct {
+			Task struct{ ID string } `json:"task"`
+		} `json:"task"`
+	}
+	decode(t, createRes, &created)
+	taskID := created.Task.Task.ID
+
+	at := time.Now().Add(-20 * time.Minute).UTC().Truncate(time.Millisecond)
+	repo, _, _ := h.repo.Open(context.Background(), "org-1")
+	store := repo.(*fakeRepo).s
+	store.mu.Lock()
+	store.executions[taskID] = []domain.Execution{{ID: "01ZZZ", TaskID: taskID, Status: "crashed", CreatedAt: at}}
+	store.mu.Unlock()
+
+	var listed struct {
+		Tasks []struct {
+			LastRunAt *time.Time `json:"lastRunAt"`
+		} `json:"tasks"`
+	}
+	decode(t, do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/tasks", ""), &listed)
+	if len(listed.Tasks) != 1 || listed.Tasks[0].LastRunAt == nil || !listed.Tasks[0].LastRunAt.Equal(at) {
+		t.Fatalf("tasks = %+v, want lastRunAt %v", listed.Tasks, at)
+	}
+}
+
 func TestNestedListsReturnFreshShape(t *testing.T) {
 	h := newHarness(t)
 	h.seedRunner("org-1", "r")

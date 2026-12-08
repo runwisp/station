@@ -3554,7 +3554,7 @@ components:
             - service
           type: string
         lastRunAt:
-          description: start time of the task's newest run (falls back to nothing when it never started); set when getting one task
+          description: start time of the task's newest run, or its creation time when it never started; set when getting one task
           format: date-time
           type: string
         lastRunDurationMs:
@@ -3721,7 +3721,7 @@ components:
             - service
           type: string
         lastRunAt:
-          description: start time of the task's newest run, absent when it never started
+          description: start time of the task's newest run, or its creation time when it never started
           format: date-time
           type: string
         lastRunDurationMs:

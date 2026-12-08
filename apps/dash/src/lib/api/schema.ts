@@ -3788,7 +3788,7 @@ export interface components {
             kind: "task" | "service";
             /**
              * Format: date-time
-             * @description start time of the task's newest run (falls back to nothing when it never started); set when getting one task
+             * @description start time of the task's newest run, or its creation time when it never started; set when getting one task
              */
             lastRunAt?: string;
             /**
@@ -3905,7 +3905,7 @@ export interface components {
             kind: "task" | "service";
             /**
              * Format: date-time
-             * @description start time of the task's newest run, absent when it never started
+             * @description start time of the task's newest run, or its creation time when it never started
              */
             lastRunAt?: string;
             /**

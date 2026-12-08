@@ -349,6 +349,7 @@ func (e Execution) ListKey() RunListKey {
 type TaskLatestRun struct {
 	ExecutionID string
 	Status      ExecutionStatus
+	CreatedAt   time.Time
 	StartedAt   *time.Time
 	FinishedAt  *time.Time
 }

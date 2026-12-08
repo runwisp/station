@@ -72,6 +72,7 @@ func (r *Repo) LatestExecByTask(ctx context.Context, taskIDs []string) (map[stri
 		out[row.TaskID] = domain.TaskLatestRun{
 			ExecutionID: row.ID,
 			Status:      domain.ExecutionStatus(row.Status),
+			CreatedAt:   epochMSToTime(row.CreatedAt),
 			StartedAt:   nullableEpochMS(row.StartedAt),
 			FinishedAt:  nullableEpochMS(row.FinishedAt),
 		}
