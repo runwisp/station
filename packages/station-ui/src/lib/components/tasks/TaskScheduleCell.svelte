@@ -17,19 +17,20 @@
         now: Date;
     } = $props();
 
-    // A next run in the past is due now; a disabled task doesn't fire at all,
-    // and one on an offline runner waits for it rather than counting down.
+    // The next run, under the schedule line. One in the past is due now; a
+    // disabled task doesn't fire at all, and one on an offline runner waits
+    // for it rather than counting down.
     function nextRunText(row: TaskRow): string {
         if (!row.enabled) return "Paused while disabled";
-        if (runnerOffline) return `Next: waits for ${row.runnerId}`;
-        if (!row.nextRunAt) return "Next: —";
-        if (row.nextRunAt.getTime() <= now.getTime()) return "Next: due now";
+        if (runnerOffline) return `Waits for ${row.runnerId}`;
+        if (!row.nextRunAt) return "";
+        if (row.nextRunAt.getTime() <= now.getTime()) return "Due now";
         // When the schedule line names its zone ("At 02:00 AM (UTC)"), show the
         // next run's clock time in that zone too, not the browser's.
         const zone = zoneSuffix(row.scheduleSummary ?? "", row.scheduleTimezone)
             ? row.scheduleTimezone || "UTC"
             : undefined;
-        return `Next: ${formatRelativeTimeWithAbsolute(row.nextRunAt, now, zone)}`;
+        return formatRelativeTimeWithAbsolute(row.nextRunAt, now, zone);
     }
 </script>
 
@@ -60,6 +61,6 @@
         >
         <span class="text-on-surface-faint text-xs whitespace-nowrap">{nextRunText(row)}</span>
     {:else}
-        <span class="text-on-surface-faint italic">Manual only</span>
+        <span class="text-on-surface-faint">Manual</span>
     {/if}
 </div>
