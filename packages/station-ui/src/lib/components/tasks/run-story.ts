@@ -155,13 +155,7 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
         icon: CircleCheck,
         why: "This task's failure rules don't count it as a failure.",
     });
-    const never = (
-        headline: string,
-        tone: StoryTone,
-        icon: Component,
-        why?: string,
-        panelTitle = "This run never started",
-    ) => ({
+    const never = (headline: string, tone: StoryTone, icon: Component, why?: string) => ({
         ...base,
         headline,
         clock: null,
@@ -169,7 +163,6 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
         icon,
         why,
         body: "never-ran" as StoryBody,
-        panelTitle,
     });
 
     // As string: a status a newer backend adds still reaches the fallback below.
@@ -288,8 +281,7 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
                         Ban,
                         ctx.detail?.trim()
                             ? `${Runner} said: ${ctx.detail.trim()}`
-                            : "It didn't say why.",
-                        `${Runner} refused this run`,
+                            : `${Runner} didn't say why.`,
                     );
             }
             // Rows from before isFailure decided the status.

@@ -56,18 +56,28 @@
     role="status"
 >
     <div class="flex max-w-md flex-col items-center text-center">
-        <span
-            class="bg-surface-raised border-outline-faint mb-5 flex size-12 items-center justify-center rounded-full border {TONE[
-                story.tone
-            ]}"
-        >
-            <Icon size={22} class={story.busy ? "animate-spin [animation-duration:2.5s]" : ""} />
-        </span>
-        <h2 class="text-on-surface text-lg font-semibold text-balance">
-            {story.panelTitle ?? story.headline}
-        </h2>
-        {#if story.why}
-            <p class="text-on-surface-muted mt-1.5 text-sm text-pretty">{story.why}</p>
+        {#if story.body === "never-ran"}
+            <!-- The header above already names the outcome; this says why. -->
+            <p class="text-on-surface text-base text-pretty">
+                {story.why ?? "This run never started."}
+            </p>
+        {:else}
+            <span
+                class="bg-surface-raised border-outline-faint mb-5 flex size-12 items-center justify-center rounded-full border {TONE[
+                    story.tone
+                ]}"
+            >
+                <Icon
+                    size={22}
+                    class={story.busy ? "animate-spin [animation-duration:2.5s]" : ""}
+                />
+            </span>
+            <h2 class="text-on-surface text-lg font-semibold text-balance">
+                {story.panelTitle ?? story.headline}
+            </h2>
+            {#if story.why}
+                <p class="text-on-surface-muted mt-1.5 text-sm text-pretty">{story.why}</p>
+            {/if}
         {/if}
         {#if note}
             <p class="text-on-surface-faint mt-1 text-xs">{note}</p>
