@@ -1,7 +1,12 @@
 <script lang="ts">
     import { goto } from "$app/navigation";
     import { Button, DataGrid, EmptyState, ErrorState, LinkButton, type Column } from "@runwisp/ui";
-    import { formatDateTime } from "@runwisp/ui/utils/format.js";
+    import {
+        formatCalendarDate,
+        formatDateTime,
+        formatDayMonth,
+        formatTimeHM,
+    } from "@runwisp/ui/utils/format.js";
     import { Bell } from "@lucide/svelte";
     import { errorMessage, toastError } from "#lib/api/errors.js";
     import { inbox, notificationHref, SEVERITY_LABEL } from "#lib/notifications/inbox.svelte.js";
@@ -98,9 +103,13 @@
         if (href) goto(href);
     }
 
+    // Short as a mail client: today's clock time, else the day; exact on hover.
     function formatTime(iso: string): string {
         const d = new Date(iso);
-        return Number.isFinite(d.getTime()) ? formatDateTime(d) : "";
+        if (!Number.isFinite(d.getTime())) return "";
+        const now = new Date();
+        if (d.toDateString() === now.toDateString()) return formatTimeHM(d);
+        return d.getFullYear() === now.getFullYear() ? formatDayMonth(d) : formatCalendarDate(d);
     }
 
     // Single headerless column: the whole row is one composite feed cell.
@@ -167,7 +176,9 @@
                             title={n.title}>{@render titleText(n)}</span
                         >
                     {/if}
-                    <span class="shrink-0 text-xs text-on-surface-faint tabular-nums"
+                    <span
+                        class="shrink-0 text-xs text-on-surface-faint tabular-nums"
+                        title={formatDateTime(new Date(n.lastOccurredAt))}
                         >{formatTime(n.lastOccurredAt)}</span
                     >
                 </div>
