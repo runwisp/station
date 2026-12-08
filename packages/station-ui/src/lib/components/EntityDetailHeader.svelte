@@ -16,6 +16,8 @@
               color?: string; // For text type
               /** Makes the item a link. */
               href?: string;
+              /** Hover text. */
+              title?: string;
               variant?: never;
           }
         | {
@@ -164,6 +166,7 @@
                     <svelte:element
                         this={item.href ? "a" : "span"}
                         href={item.href}
+                        title={item.title}
                         class="flex items-center gap-1.5 {item.href
                             ? 'hover:text-primary'
                             : ''} {item.color || ''}"

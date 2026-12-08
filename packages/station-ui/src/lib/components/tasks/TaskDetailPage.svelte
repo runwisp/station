@@ -278,7 +278,12 @@
     const nextRunText = $derived(
         task.enabled && nextRun ? formatRelativeTime(nextRun.at, clock.now) : "",
     );
-    const nextRunClock = $derived(nextRun ? zonedClock(nextRun.at, nextRun.zone) : "");
+    // In the viewer's zone like every other time; the schedule's own zone on hover.
+    const nextRunClock = $derived(nextRun ? zonedClock(nextRun.at) : "");
+    const nextRunZoneClock = $derived.by(() => {
+        const zoned = nextRun?.zone ? zonedClock(nextRun.at, nextRun.zone) : "";
+        return zoned === nextRunClock ? "" : zoned;
+    });
 
     const currentTask = $derived({ ...task, ...pageState.form });
     // Against the saved baseline (it holds the schedules too), so the tab's
@@ -368,6 +373,7 @@
         {lastRunText}
         {nextRunText}
         {nextRunClock}
+        {nextRunZoneClock}
         healthText={isService ? "" : runHealthLine(health, clock.now, task.lastRunAt)}
         dirty={canSave && pageState.hasUnsavedChanges}
         saving={pageState.isSaving}
@@ -458,7 +464,7 @@
                             service={isService}
                             emptyHint={isService
                                 ? "Each start of an instance shows up here as a run."
-                                : nextRunText
+                                : nextRunText && !runnerOffline
                                   ? `The next run is ${nextRunText} (${nextRunClock}), or press Run now above.`
                                   : "Press Run now above to start one."}
                         />

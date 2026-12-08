@@ -28,6 +28,7 @@
         lastRunText,
         nextRunText,
         nextRunClock,
+        nextRunZoneClock = "",
         healthText = "",
         dirty,
         saving,
@@ -50,6 +51,8 @@
         lastRunText: string;
         nextRunText: string;
         nextRunClock: string;
+        /** The next run's clock in its schedule's zone, when that reads differently. */
+        nextRunZoneClock?: string;
         /** How the task's runs went lately (runHealthLine); "" hides it. */
         healthText?: string;
         /** Unsaved edits the viewer may save. */
@@ -136,8 +139,19 @@
             ? []
             : [{ type: "badge" as const, label: "Disabled", variant: "default" as const }]),
         ...(lastRunText && !isService ? [{ label: `Last run: ${lastRunText}`, icon: Clock }] : []),
+        // An offline runner's schedule doesn't fire: it waits, as the tasks list says.
         ...(nextRunText && !isService
-            ? [{ label: `Next run: ${nextRunText} (${nextRunClock})`, icon: CalendarClock }]
+            ? [
+                  runnerOffline
+                      ? { label: `Waits for ${task.runnerId}`, icon: CalendarClock }
+                      : {
+                            label: `Next run: ${nextRunText} (${nextRunClock})`,
+                            icon: CalendarClock,
+                            title: nextRunZoneClock
+                                ? `${nextRunZoneClock} in the schedule's time zone`
+                                : undefined,
+                        },
+              ]
             : []),
         ...(healthText ? [{ label: healthText, icon: Activity }] : []),
     ]}
