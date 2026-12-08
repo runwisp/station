@@ -2,7 +2,7 @@
   Connectivity & access for a single-host runner. A host is a machine (a pet):
   the connection and the token that authorizes it are ONE lifecycle, so they
   live together here rather than in separate tabs. When the host is connected
-  this shows its identity + access tokens + a connect command; when it's
+  this shows its identity + runner tokens + a connect command; when it's
   disconnected the panel flips to a reconnect hero: the page's job changes
   from "monitor" to "get it back online". A runner that never connected gets
   a neutral "waiting for first connection" instead.

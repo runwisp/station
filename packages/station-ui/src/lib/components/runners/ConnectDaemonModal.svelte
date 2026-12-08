@@ -64,13 +64,13 @@
     {/snippet}
 
     <div class="space-y-5">
-        <!-- Access token: generate inline (optional: the command is copyable
+        <!-- Runner token: generate inline (optional: the command is copyable
              with the placeholder either way). -->
         <div>
             <p
                 class="text-on-surface-faint mb-1.5 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
             >
-                Access token
+                Runner token
             </p>
             {#if generatedToken}
                 <TokenField token={generatedToken} />
@@ -87,7 +87,7 @@
                     <RotateCw size={13} /> Generate a different token
                 </button>
                 <p class="text-on-surface-faint mt-1 text-xs">
-                    This one stays valid until it expires. Revoke it under Manage access tokens if
+                    This one stays valid until it expires. Revoke it under Manage runner tokens if
                     you don't use it.
                 </p>
             {:else}
@@ -115,7 +115,7 @@
 
         {#if !generatedToken}
             <p class="text-on-surface-muted -mt-2 text-xs">
-                Replace <code class="font-mono">{PLACEHOLDER}</code> with an access token: generate one
+                Replace <code class="font-mono">{PLACEHOLDER}</code> with a runner token: generate one
                 above or reuse an existing one.
             </p>
         {/if}

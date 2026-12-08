@@ -385,7 +385,7 @@
             title="{tokenExpiryLabel(expiryDays)}: rotate it"
             class="m-4 mb-0 md:m-6 md:mb-0"
         >
-            Create a new token under Manage access tokens, put it in the daemon's config, then
+            Create a new token under Manage runner tokens, put it in the daemon's config, then
             revoke the old one. Once it expires, the daemon can no longer connect.
         </Alert>
     {/if}
