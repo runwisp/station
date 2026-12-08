@@ -7,7 +7,7 @@
 # out to its generator, copy the output, and rename the package.
 #
 # Point RUNWISP_DIR at your daemon checkout when editing the spec; unset, a
-# managed clone of the daemon's station branch is used (RUNWISP_REF, see
+# managed clone of the daemon's main branch is used (RUNWISP_REF, see
 # scripts/lib/daemon-src.sh).
 
 set -eu

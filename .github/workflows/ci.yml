@@ -8,7 +8,7 @@
 #                     Playwright suite against a station (specs that
 #                     need a real daemon skip themselves)
 #   - protocol-drift  regenerate the daemon types from the AsyncAPI spec in
-#                     github.com/runwisp/runwisp (its station branch) and
+#                     github.com/runwisp/runwisp (its main branch) and
 #                     fail if the committed types drift from it
 #   - signoff         PRs only: every commit is signed off by its author
 #                     (DCO + relicensing grant, see CONTRIBUTING.md)
@@ -179,7 +179,7 @@ jobs:
           bunx playwright install --with-deps chromium
           bun run test:e2e
 
-      # A real daemon, built from the daemon repo's station branch, walked
+      # A real daemon, built from the daemon repo's main branch, walked
       # through runwisp.v1: sync, dispatch, logs, stop, service control, ack
       # backpressure, two installs, daemon and station restarts. The script
       # runs (and restarts) its own station from the build above, on :8790
@@ -220,7 +220,7 @@ jobs:
     name: protocol-drift
     runs-on: ubuntu-latest
     env:
-      RUNWISP_REF: station
+      RUNWISP_REF: main
     steps:
       - uses: actions/checkout@v7
         with:

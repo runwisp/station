@@ -77,24 +77,15 @@ Before every commit:
 
 ## Changes that need the daemon
 
-Daemon work lands on the daemon repo's `station` branch, never `main`. Station
+Daemon work lands on the daemon repo's `main` through a PR. Station
 tooling and CI read that branch (`RUNWISP_REF`); set `RUNWISP_DIR` to your
 daemon checkout while iterating. Every message change follows
 [docs/PROTOCOL-COMPAT.md](docs/PROTOCOL-COMPAT.md): v1 is frozen, so daemons
 from 1.13.0 on stay connected alongside newer ones.
 
-1. **Daemon first**, on a branch off `station`, following the daemon's
-   AGENTS.md. No PR gate there, so never push it red:
-
-   ```sh
-   bun run ci
-   git fetch origin && git rebase origin/station
-   git push origin HEAD:station        # fast-forward only
-   ```
-
-   That push is for maintainers. Without write access to the daemon repo,
-   open a PR against its `station` branch instead, and link it from the
-   Station PR.
+1. **Daemon first**: a PR against the daemon repo's `main`, following its
+   AGENTS.md (`bun run ci` green). Link it from the Station PR, and merge it
+   first: Station's `protocol-drift` reads daemon `main`.
 
 2. **Then Station**: `moon run backend:gen-daemon` (`RUNWISP_DIR` unset), commit
    with the Station side, open the PR. UI changes: pin the new preview commit
@@ -197,7 +188,7 @@ Paths under `apps/backend/`.
   are shared by every org: a new one gets `org_id` leading its primary key,
   indexes and foreign keys, and every org query filters on it.
 - **Daemon protocol message**: change the AsyncAPI spec on the daemon repo's
-  `station` branch, regenerate with `RUNWISP_DIR=<checkout> moon run
+  `main` branch, regenerate with `RUNWISP_DIR=<checkout> moon run
   backend:gen-daemon`, handle it in the hub (and the daemon). See "Changes
   that need the daemon".
 - **Retention rule**: extend the inline soft-delete in

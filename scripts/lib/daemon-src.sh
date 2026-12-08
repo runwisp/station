@@ -6,7 +6,7 @@
 # The dashboard does not: @runwisp/ui and @runwisp/common come from pkg.pr.new.
 #
 #   RUNWISP_DIR set   -> your checkout, used as-is (never fetched or reset).
-#   RUNWISP_DIR unset -> a managed shallow clone of RUNWISP_REF (default station)
+#   RUNWISP_DIR unset -> a managed shallow clone of RUNWISP_REF (default main)
 #                        at <repo>/.cache/runwisp (gitignored): cloned on first
 #                        use, refreshed to the ref's tip on later ones so a
 #                        regen never silently reads a stale spec.
@@ -17,7 +17,7 @@ runwisp_daemon_src() {
         [ -d "$RUNWISP_DIR" ] || { echo "RUNWISP_DIR=$RUNWISP_DIR does not exist" >&2; return 1; }
     else
         RUNWISP_DIR="$1/.cache/runwisp"
-        _runwisp_ref="${RUNWISP_REF:-station}"
+        _runwisp_ref="${RUNWISP_REF:-main}"
         if [ -d "$RUNWISP_DIR/.git" ]; then
             { git -C "$RUNWISP_DIR" fetch --quiet --depth 1 origin "$_runwisp_ref" &&
                 git -C "$RUNWISP_DIR" checkout --quiet --force --detach FETCH_HEAD; } ||

@@ -94,7 +94,7 @@ Until then, nothing deprecated is removed.
 Change the AsyncAPI spec in the daemon repo first, then run
 `RUNWISP_DIR=<daemon checkout> moon run backend:gen-daemon` and commit the
 diff with the Station change. CI's `protocol-drift` job checks the committed
-types against the daemon's `station` branch. Golden fixtures of every message
+types against the daemon's `main` branch. Golden fixtures of every message
 (`internal/protocol/daemon/testdata/v1/`) pin the wire shapes Station reads
 and writes.
 

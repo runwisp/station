@@ -17,7 +17,7 @@
 //   4. signs in with Playwright, captures the overview at 1440x900 @2x and
 //      encodes it with cwebp.
 //
-// Builds the daemon from origin/station (scripts/lib/daemon-build.ts, cached
+// Builds the daemon from origin/main (scripts/lib/daemon-build.ts, cached
 // in tmp/connect-daemon) unless RUNWISP_BINARY points at one >= 1.13.0. Needs cwebp, plus podman or docker for the dev Postgres. The moon task builds
 // the dashboard first.
 
