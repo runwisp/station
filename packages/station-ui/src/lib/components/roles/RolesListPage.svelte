@@ -15,6 +15,7 @@
         seedValues,
         FilterBar,
         AlertDialog,
+        Link,
     } from "@runwisp/ui";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
@@ -184,8 +185,14 @@
 
 {#snippet membersCell(row: Role)}
     {@const invited = row.invitedCount ?? 0}
-    {(row.memberCount ?? 0) - invited}{#if invited}
-        <span class="text-on-surface-muted">(+{invited} invited)</span>{/if}
+    {#if row.memberCount}
+        <Link href="/members?role={encodeURIComponent(row.id)}" variant="muted">
+            {row.memberCount - invited}{#if invited}
+                <span>(+{invited} invited)</span>{/if}
+        </Link>
+    {:else}
+        0
+    {/if}
 {/snippet}
 
 {#snippet roleRowAction(row: Role)}

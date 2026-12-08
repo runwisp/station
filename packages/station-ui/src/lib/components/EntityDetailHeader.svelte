@@ -14,6 +14,8 @@
               label: string;
               icon?: Component;
               color?: string; // For text type
+              /** Makes the item a link. */
+              href?: string;
               variant?: never;
           }
         | {
@@ -159,12 +161,18 @@
             {/if}
             {#each meta as item, idx (`${item.type ?? "text"}:${item.label}:${idx}`)}
                 {#if !item.type || item.type === "text"}
-                    <span class="flex items-center gap-1.5 {item.color || ''}">
+                    <svelte:element
+                        this={item.href ? "a" : "span"}
+                        href={item.href}
+                        class="flex items-center gap-1.5 {item.href
+                            ? 'hover:text-primary'
+                            : ''} {item.color || ''}"
+                    >
                         {#if item.icon}
                             <item.icon size={14} class="opacity-60" strokeWidth={2} />
                         {/if}
                         <span>{item.label}</span>
-                    </span>
+                    </svelte:element>
                 {:else if item.type === "badge"}
                     <Badge variant={item.variant || "default"}>{item.label}</Badge>
                 {:else if item.type === "status"}

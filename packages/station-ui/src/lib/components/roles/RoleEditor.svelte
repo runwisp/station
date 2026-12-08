@@ -5,7 +5,7 @@
     import { UnsavedEditController } from "../../utils/unsaved-edit-controller.svelte.js";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
     import PermissionSelector from "./PermissionSelector.svelte";
-    import { Save, Shield } from "@lucide/svelte";
+    import { Save, Shield, Users } from "@lucide/svelte";
     import { type GranularPreset } from "./utils.js";
     import type { Role } from "./utils.js";
     import { SYSTEM_PERMISSIONS, DEFAULT_ORG_ROLES } from "@runwisp/station-common";
@@ -100,21 +100,32 @@
             { label: isEdit ? name : "Create role" },
         ]}
         icon={Shield}
-        meta={readOnly
-            ? [
-                  ...(description ? [{ type: "text" as const, label: description }] : []),
-                  { type: "badge", label: "Read only", variant: "warning" } as const,
-                  ...(readOnlyReason ? [{ type: "text" as const, label: readOnlyReason }] : []),
-              ]
-            : isEdit
-              ? []
-              : [
-                    {
-                        type: "text" as const,
-                        label: "Define a new role and assign permissions.",
-                        color: "text-on-surface-muted",
-                    },
-                ]}
+        meta={[
+            ...(isEdit && initialRole?.memberCount
+                ? [
+                      {
+                          label: `${initialRole.memberCount} ${initialRole.memberCount === 1 ? "member" : "members"}`,
+                          icon: Users,
+                          href: `/members?role=${encodeURIComponent(initialRole.id ?? "")}`,
+                      },
+                  ]
+                : []),
+            ...(readOnly
+                ? [
+                      ...(description ? [{ type: "text" as const, label: description }] : []),
+                      { type: "badge", label: "Read only", variant: "warning" } as const,
+                      ...(readOnlyReason ? [{ type: "text" as const, label: readOnlyReason }] : []),
+                  ]
+                : isEdit
+                  ? []
+                  : [
+                        {
+                            type: "text" as const,
+                            label: "Define a new role and assign permissions.",
+                            color: "text-on-surface-muted",
+                        },
+                    ]),
+        ]}
         deleteAction={isEdit && onDelete && !readOnly
             ? {
                   label: "Delete role",
