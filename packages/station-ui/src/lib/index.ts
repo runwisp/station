@@ -100,4 +100,4 @@ export type {
 // Utils
 export { CursorPages, type CursorPage } from "./utils/cursor-pages.svelte.js";
 export { savedPageSize } from "./utils/page-size.js";
-export { default as CursorPager } from "./components/crud/CursorPager.svelte";
+export { default as CursorPager, pagerVisible } from "./components/crud/CursorPager.svelte";

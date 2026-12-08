@@ -20,7 +20,7 @@
         Badge,
     } from "@runwisp/ui";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import RotateTokensDialog from "./RotateTokensDialog.svelte";
     import { Plus, SquarePen, Trash, Server, Pause, Play, KeyRound } from "@lucide/svelte";
@@ -195,14 +195,9 @@
     <a
         bind:this={rowLinks[row.id]}
         href="/runners/{row.id}"
-        class="flex cursor-pointer items-center gap-3 text-left"
+        class="block min-w-0 cursor-pointer text-left"
     >
-        <div
-            class="border-outline bg-surface text-on-surface-muted flex h-9 w-9 items-center justify-center rounded-[3px] border"
-        >
-            <Server size={18} />
-        </div>
-        <div class="min-w-0">
+        <div>
             <div class="text-on-surface flex items-center gap-2 truncate font-medium">
                 {row.id}
                 {#if row.stationDispatch === false}
@@ -367,7 +362,11 @@
             {/snippet}
         </CrudToolbar>
 
+        {#snippet pager()}
+            <CursorPager {pages} count={runners.length} bind:pageSize={currentPageSize} />
+        {/snippet}
         <DataGrid
+            footer={pagerVisible(pages, runners.length) ? pager : undefined}
             columns={[
                 {
                     key: "id",
@@ -403,9 +402,6 @@
         >
             {#snippet rowAction(row)}
                 {@render runnerAction(row)}
-            {/snippet}
-            {#snippet footer()}
-                <CursorPager {pages} count={runners.length} bind:pageSize={currentPageSize} />
             {/snippet}
         </DataGrid>
     </div>

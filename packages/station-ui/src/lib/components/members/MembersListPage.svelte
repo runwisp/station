@@ -20,7 +20,7 @@
         copyText,
     } from "@runwisp/ui";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import { Link, Plus, SquarePen, Trash } from "@lucide/svelte";
 
@@ -320,7 +320,11 @@
             {/snippet}
         </CrudToolbar>
 
+        {#snippet pager()}
+            <CursorPager {pages} count={members.length} bind:pageSize={currentPageSize} />
+        {/snippet}
         <DataGrid
+            footer={pagerVisible(pages, members.length) ? pager : undefined}
             emptyMessage="No members match your filters."
             columns={[
                 {
@@ -349,9 +353,6 @@
         >
             {#snippet rowAction(row)}
                 {@render memberRowAction(row)}
-            {/snippet}
-            {#snippet footer()}
-                <CursorPager {pages} count={members.length} bind:pageSize={currentPageSize} />
             {/snippet}
         </DataGrid>
     </div>

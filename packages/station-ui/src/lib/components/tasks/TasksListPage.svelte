@@ -23,7 +23,7 @@
         Spinner,
     } from "@runwisp/ui";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
 
     import { Plus, SquarePen, Trash, Play, Zap, Server, Trash2 } from "@lucide/svelte";
@@ -393,7 +393,11 @@
             {/snippet}
         </CrudToolbar>
 
+        {#snippet pager()}
+            <CursorPager {pages} count={tasks.length} bind:pageSize={currentPageSize} />
+        {/snippet}
         <DataGrid
+            footer={pagerVisible(pages, tasks.length) ? pager : undefined}
             columns={[
                 {
                     key: "name",
@@ -424,9 +428,6 @@
         >
             {#snippet rowAction(row)}
                 {@render taskAction(row)}
-            {/snippet}
-            {#snippet footer()}
-                <CursorPager {pages} count={tasks.length} bind:pageSize={currentPageSize} />
             {/snippet}
         </DataGrid>
     </div>

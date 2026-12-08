@@ -1,6 +1,17 @@
 <!-- Previous / Next for a cursor-paged list, with the first page's total.
      There are no page numbers to jump to: a keyset list only knows the way
      forward and the cursors it has walked. -->
+<script lang="ts" module>
+    import type { CursorPages as Pages } from "../../utils/cursor-pages.svelte.js";
+    import { PAGE_SIZES as SIZES } from "../../utils/page-size.js";
+
+    /** Whether the pager has anything to show; pass the grid no footer when
+     *  it doesn't, or the grid draws an empty bordered strip. */
+    export function pagerVisible(pages: Pages, count: number, pageSizeOptions = SIZES): boolean {
+        return pages.index > 0 || pages.next !== undefined || count > Math.min(...pageSizeOptions);
+    }
+</script>
+
 <script lang="ts">
     import { Button } from "@runwisp/ui";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
@@ -28,7 +39,7 @@
     );
 </script>
 
-{#if pages.index > 0 || pages.next !== undefined || count > Math.min(...pageSizeOptions)}
+{#if pagerVisible(pages, count, pageSizeOptions)}
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="text-on-surface-muted flex items-center gap-4 font-mono text-sm">
             <span>{count === 0 ? "No results" : `Showing ${start}–${end}${totalLabel}`}</span>

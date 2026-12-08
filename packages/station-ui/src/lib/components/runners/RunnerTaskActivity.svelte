@@ -11,7 +11,7 @@
     import { formatDuration } from "@runwisp/ui/utils/format.js";
     import { formatRelativeCompact } from "@runwisp/ui";
     import type { RunnerTask } from "./types.js";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import { getStatusDisplay, serviceListState } from "../tasks/status-display.js";
 
@@ -168,15 +168,10 @@
 
 <Card padding="none" class="overflow-hidden">
     <div class="flex items-center justify-between gap-3 px-5 pt-5 pb-4">
-        <div>
-            <h3 class="text-on-surface text-sm font-semibold">Task activity</h3>
-            <p class="text-on-surface-muted mt-1 text-sm">
-                Latest run per task.{#if offline}
-                    {" "}<span class="text-warning">The runner is offline, so runs are paused.</span
-                    >
-                {/if}
-            </p>
-        </div>
+        <h3 class="text-on-surface text-sm font-semibold">Task activity</h3>
+        {#if offline}
+            <span class="text-warning text-sm">Offline: runs are paused.</span>
+        {/if}
     </div>
 
     {#if tasks.length === 0 && pages.index === 0}
@@ -190,6 +185,7 @@
     {:else}
         <!-- First column lines up with the card's title. -->
         <DataGrid
+            footer={pagerVisible(pages, tasks.length) ? pager : undefined}
             bare
             compact
             class="[&_td:first-child]:pl-5 [&_th:first-child]:pl-5"
@@ -217,9 +213,10 @@
             {#snippet rowAction(task)}
                 {@render taskRowAction(task)}
             {/snippet}
-            {#snippet footer()}
-                <CursorPager {pages} count={tasks.length} bind:pageSize={pages.pageSize} />
-            {/snippet}
         </DataGrid>
     {/if}
 </Card>
+
+{#snippet pager()}
+    <CursorPager {pages} count={tasks.length} bind:pageSize={pages.pageSize} />
+{/snippet}

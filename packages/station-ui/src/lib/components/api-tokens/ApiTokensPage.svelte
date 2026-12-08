@@ -35,7 +35,7 @@
     } from "@runwisp/station-common";
     import type { ApiToken, ApiTokenInput } from "./types.js";
     import { requiresPermission } from "../members/utils.js";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
 
     interface Props {
@@ -220,6 +220,10 @@
     </button>
 {/snippet}
 
+{#snippet pager()}
+    <CursorPager {pages} count={tokens.length} bind:pageSize />
+{/snippet}
+
 {#snippet footer()}
     {#if view === "form"}
         <div class="flex w-full justify-end gap-3">
@@ -252,6 +256,7 @@
     </PageTitle>
 
     <DataGrid
+        footer={pagerVisible(pages, tokens.length) ? pager : undefined}
         emptyMessage="No API tokens yet."
         columns={[
             { key: "name", label: "Token", render: nameCell },
@@ -264,9 +269,6 @@
     >
         {#snippet rowAction(t)}
             {#if canManage}{@render revokeAction(t)}{/if}
-        {/snippet}
-        {#snippet footer()}
-            <CursorPager {pages} count={tokens.length} bind:pageSize />
         {/snippet}
     </DataGrid>
 </PageContainer>

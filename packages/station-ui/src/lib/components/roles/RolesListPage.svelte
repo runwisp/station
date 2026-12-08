@@ -16,9 +16,9 @@
         AlertDialog,
     } from "@runwisp/ui";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
-    import CursorPager from "../crud/CursorPager.svelte";
+    import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
-    import { Plus, SquarePen, Trash, Shield } from "@lucide/svelte";
+    import { Plus, SquarePen, Trash } from "@lucide/svelte";
 
     import type { Role } from "./utils.js";
     import { LICENSE_ROLES_REASON, MANAGE_ROLES_REASON } from "./utils.js";
@@ -149,14 +149,9 @@
 {#snippet roleNameCell(row: Role)}
     <button
         type="button"
-        class="flex cursor-pointer items-center gap-3 text-left hover:opacity-75"
+        class="block min-w-0 cursor-pointer text-left hover:opacity-75"
         onclick={() => onEdit(row)}
     >
-        <div
-            class="border-outline bg-surface text-on-surface-muted flex h-9 w-9 items-center justify-center rounded-[3px] border"
-        >
-            <Shield size={18} />
-        </div>
         <div class="min-w-0">
             <div class="flex items-center gap-2">
                 <div class="text-on-surface truncate font-medium">{row.name}</div>
@@ -255,6 +250,7 @@
         </CrudToolbar>
 
         <DataGrid
+            footer={pagerVisible(pages, roles.length) ? pager : undefined}
             emptyMessage="No roles match your search."
             columns={[
                 {
@@ -284,9 +280,6 @@
             {#snippet rowAction(row)}
                 {@render roleRowAction(row)}
             {/snippet}
-            {#snippet footer()}
-                <CursorPager {pages} count={roles.length} bind:pageSize={currentPageSize} />
-            {/snippet}
         </DataGrid>
     </div>
 
@@ -305,3 +298,7 @@
         </div>
     </AlertDialog>
 </PageContainer>
+
+{#snippet pager()}
+    <CursorPager {pages} count={roles.length} bind:pageSize={currentPageSize} />
+{/snippet}
