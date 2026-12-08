@@ -55,6 +55,17 @@
 
     let deleteOpen = $state(false);
     let deletePassword = $state("");
+    let deleteTyped = $state("");
+    // Orgs where the user is the only member go with the account, so the
+    // delete asks for the org's name (or a phrase, for several) like deleting
+    // the org itself does.
+    const deleteOrgs = $derived(data.deleteOrgs);
+    const deletePhrase = $derived(
+        deleteOrgs.length === 1 ? deleteOrgs[0].name : deleteOrgs.length ? "delete my account" : "",
+    );
+    const canConfirmDelete = $derived(
+        deleteTyped === deletePhrase && (!user?.instance.hasPassword || !!deletePassword),
+    );
 
     async function handleDeleteAccount() {
         try {
@@ -231,6 +242,7 @@
                         disabled={data.deleteBlockers.length > 0}
                         onclick={() => {
                             deletePassword = "";
+                            deleteTyped = "";
                             deleteOpen = true;
                         }}
                     >
@@ -243,7 +255,7 @@
                 bind:open={deleteOpen}
                 title="Delete your account?"
                 confirmLabel="Delete account"
-                confirmDisabled={user.instance.hasPassword && !deletePassword}
+                confirmDisabled={!canConfirmDelete}
                 onConfirm={handleDeleteAccount}
             >
                 <!-- A form so Enter in the password field deletes, like the button. -->
@@ -251,11 +263,22 @@
                     class="space-y-4 text-on-surface-muted"
                     onsubmit={(e) => {
                         e.preventDefault();
-                        if (!user.instance.hasPassword || deletePassword)
-                            handleDeleteAccount().catch(() => {});
+                        if (canConfirmDelete) handleDeleteAccount().catch(() => {});
                     }}
                 >
                     <p>This can't be undone.</p>
+                    {#if deletePhrase}
+                        <p>
+                            You're the only member of {deleteOrgs.map((o) => o.name).join(", ")}, so
+                            {deleteOrgs.length === 1 ? "it is" : "they are"} deleted too, with everything
+                            in {deleteOrgs.length === 1 ? "it" : "them"}.
+                        </p>
+                        <Input
+                            label="Type {deletePhrase} to confirm"
+                            bind:value={deleteTyped}
+                            autocomplete="off"
+                        />
+                    {/if}
                     {#if user.instance.hasPassword}
                         <Input
                             label="Password"

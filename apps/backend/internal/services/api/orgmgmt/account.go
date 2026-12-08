@@ -161,21 +161,31 @@ func (s *Service) checkAccountOrg(ctx context.Context, m domain.Member) (alone b
 	return false, nil
 }
 
-// AccountDeleteBlockers lists the orgs that refuse userID's account delete:
-// those where they are the last owner and others are active members.
-func (s *Service) AccountDeleteBlockers(ctx context.Context, userID string) ([]LastOwnerError, error) {
+// AccountDeleteImpact lists what userID's account delete runs into: the orgs
+// that refuse it (blockers: they are the last owner and others are active
+// members) and the orgs it deletes with the account (they are the only
+// active member).
+func (s *Service) AccountDeleteImpact(ctx context.Context, userID string) (blockers []LastOwnerError, deleted []domain.Organization, err error) {
 	memberships, err := s.repo.ListMembersByUser(ctx, userID)
 	if err != nil {
-		return nil, fmt.Errorf("orgmgmt: delete blockers: memberships: %w", err)
+		return nil, nil, fmt.Errorf("orgmgmt: delete impact: memberships: %w", err)
 	}
-	out := []LastOwnerError{}
+	blockers, deleted = []LastOwnerError{}, []domain.Organization{}
 	for _, m := range memberships {
 		var last *LastOwnerError
-		if _, err := s.checkAccountOrg(ctx, m); errors.As(err, &last) {
-			out = append(out, *last)
-		} else if err != nil {
-			return nil, err
+		alone, err := s.checkAccountOrg(ctx, m)
+		switch {
+		case errors.As(err, &last):
+			blockers = append(blockers, *last)
+		case err != nil:
+			return nil, nil, err
+		case alone:
+			org, err := s.repo.GetOrganizationByID(ctx, m.OrgID)
+			if err != nil {
+				return nil, nil, fmt.Errorf("orgmgmt: delete impact: org: %w", err)
+			}
+			deleted = append(deleted, org)
 		}
 	}
-	return out, nil
+	return blockers, deleted, nil
 }

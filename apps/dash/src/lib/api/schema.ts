@@ -417,7 +417,7 @@ export interface paths {
         };
         /**
          * Check whether I can delete my account
-         * @description The organizations that refuse deleting the signed-in user: those where they are the last owner and others are members.
+         * @description The organizations that refuse deleting the signed-in user (those where they are the last owner and others are members), and those the delete takes with it (those where they are the only member).
          */
         get: operations["me-delete-blockers"];
         put?: never;
@@ -2116,6 +2116,8 @@ export interface components {
              * @example https://example.com/schemas/DeleteBlockersOutputBody.json
              */
             readonly $schema?: string;
+            /** @description Orgs where the caller is the only member; deleting the account deletes them too */
+            deleted: components["schemas"]["DeleteBlockerDTO"][];
             /** @description Orgs where the caller is the last owner and others are members; the delete is refused while any remain */
             orgs: components["schemas"]["DeleteBlockerDTO"][];
         };

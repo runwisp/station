@@ -88,7 +88,7 @@ func TestDeleteAccountRefusedForLastOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if bs, err := f.svc.AccountDeleteBlockers(ctx, alice.UserID); err != nil || len(bs) != 1 || bs[0].OrgName != "Acme" {
+	if bs, _, err := f.svc.AccountDeleteImpact(ctx, alice.UserID); err != nil || len(bs) != 1 || bs[0].OrgName != "Acme" {
 		t.Fatalf("blockers = %v, %v; want Acme", bs, err)
 	}
 	if err := f.svc.DeleteAccount(ctx, f.fresh(alice), "wrong"); !errors.Is(err, ErrWrongPassword) {
@@ -119,8 +119,8 @@ func TestDeleteAccount(t *testing.T) {
 	f.addOwner(t, shared.ID, "bob")
 	f.repo.apiTokens["t1"] = domain.APIToken{ID: "t1", OrgID: shared.ID, CreatedBy: alice.UserID}
 
-	if bs, err := f.svc.AccountDeleteBlockers(ctx, alice.UserID); err != nil || len(bs) != 0 {
-		t.Fatalf("blockers = %v, %v; want none", bs, err)
+	if bs, gone, err := f.svc.AccountDeleteImpact(ctx, alice.UserID); err != nil || len(bs) != 0 || len(gone) != 1 || gone[0].Name != "Solo" {
+		t.Fatalf("blockers = %v, deleted = %v, %v; want none, Solo", bs, gone, err)
 	}
 	if err := f.svc.DeleteAccount(ctx, f.fresh(alice), "secret-pw"); err != nil {
 		t.Fatalf("DeleteAccount: %v", err)

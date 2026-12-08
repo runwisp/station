@@ -60,7 +60,7 @@ func registerDeleteAccount(api huma.API, deps Deps) {
 	})
 }
 
-// DeleteBlockerDTO is an org that refuses the caller's account delete.
+// DeleteBlockerDTO is an org named by the account delete check.
 type DeleteBlockerDTO struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -69,7 +69,8 @@ type DeleteBlockerDTO struct {
 // DeleteBlockersOutput is the response of GET /api/v1/me/delete.
 type DeleteBlockersOutput struct {
 	Body struct {
-		Orgs []DeleteBlockerDTO `json:"orgs" doc:"Orgs where the caller is the last owner and others are members; the delete is refused while any remain"`
+		Orgs    []DeleteBlockerDTO `json:"orgs" doc:"Orgs where the caller is the last owner and others are members; the delete is refused while any remain"`
+		Deleted []DeleteBlockerDTO `json:"deleted" doc:"Orgs where the caller is the only member; deleting the account deletes them too"`
 	}
 }
 
@@ -79,21 +80,26 @@ func registerDeleteBlockers(api huma.API, deps Deps) {
 		Method:      http.MethodGet,
 		Path:        "/api/v1/me/delete",
 		Summary:     "Check whether I can delete my account",
-		Description: "The organizations that refuse deleting the signed-in user: those where they are the last owner and others are members.",
-		Tags:        []string{"me"},
+		Description: "The organizations that refuse deleting the signed-in user (those where they are the last owner and others are members), " +
+			"and those the delete takes with it (those where they are the only member).",
+		Tags: []string{"me"},
 	}, func(ctx context.Context, _ *struct{}) (*DeleteBlockersOutput, error) {
 		sess, ok := middleware.SessionFromContext(ctx)
 		if !ok {
 			return nil, huma.Error401Unauthorized("You are not signed in.")
 		}
-		blockers, err := deps.Service.AccountDeleteBlockers(ctx, sess.UserID)
+		blockers, deleted, err := deps.Service.AccountDeleteImpact(ctx, sess.UserID)
 		if err != nil {
 			return nil, err
 		}
 		out := &DeleteBlockersOutput{}
 		out.Body.Orgs = []DeleteBlockerDTO{}
+		out.Body.Deleted = []DeleteBlockerDTO{}
 		for _, b := range blockers {
 			out.Body.Orgs = append(out.Body.Orgs, DeleteBlockerDTO{ID: b.OrgID, Name: b.OrgName})
+		}
+		for _, o := range deleted {
+			out.Body.Deleted = append(out.Body.Deleted, DeleteBlockerDTO{ID: o.ID, Name: o.Name})
 		}
 		return out, nil
 	})

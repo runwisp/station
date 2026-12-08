@@ -745,6 +745,11 @@ components:
           format: uri
           readOnly: true
           type: string
+        deleted:
+          description: Orgs where the caller is the only member; deleting the account deletes them too
+          items:
+            $ref: "#/components/schemas/DeleteBlockerDTO"
+          type: array
         orgs:
           description: Orgs where the caller is the last owner and others are members; the delete is refused while any remain
           items:
@@ -752,6 +757,7 @@ components:
           type: array
       required:
         - orgs
+        - deleted
       type: object
     DeleteOrgInputBody:
       additionalProperties: false
@@ -5004,7 +5010,7 @@ paths:
         - me
   /api/v1/me/delete:
     get:
-      description: "The organizations that refuse deleting the signed-in user: those where they are the last owner and others are members."
+      description: The organizations that refuse deleting the signed-in user (those where they are the last owner and others are members), and those the delete takes with it (those where they are the only member).
       operationId: me-delete-blockers
       responses:
         "200":
