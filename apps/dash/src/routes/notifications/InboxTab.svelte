@@ -7,7 +7,7 @@
         formatDayMonth,
         formatTimeHM,
     } from "@runwisp/ui/utils/format.js";
-    import { Bell } from "@lucide/svelte";
+    import { Bell, Settings } from "@lucide/svelte";
     import { errorMessage, toastError } from "#lib/api/errors.js";
     import { inbox, notificationHref, SEVERITY_LABEL } from "#lib/notifications/inbox.svelte.js";
     import {
@@ -141,7 +141,7 @@
 {#snippet notificationCell(n: NotificationDTO)}
     {@const href = notificationHref(n)}
     <!-- A minmax(0,1fr) grid has no minimum width, so on a phone the table
-         stays on screen and a long title truncates. -->
+         stays on screen; a long title takes two lines there and truncates wider up. -->
     <div class="grid grid-cols-[minmax(0,1fr)]">
         <div class="flex items-start gap-3">
             <span
@@ -161,7 +161,7 @@
                     {#if href}
                         <a
                             {href}
-                            class="relative min-w-0 flex-1 truncate text-sm text-on-surface hover:underline"
+                            class="relative min-w-0 flex-1 text-sm text-on-surface hover:underline max-sm:line-clamp-2 sm:truncate"
                             class:font-semibold={!n.readAt}
                             title={n.title}
                             onclick={(e: MouseEvent) => {
@@ -171,7 +171,7 @@
                         >
                     {:else}
                         <span
-                            class="relative min-w-0 flex-1 truncate text-sm text-on-surface"
+                            class="relative min-w-0 flex-1 text-sm text-on-surface max-sm:line-clamp-2 sm:truncate"
                             class:font-semibold={!n.readAt}
                             title={n.title}>{@render titleText(n)}</span
                         >
@@ -226,13 +226,23 @@
     </div>
 {/snippet}
 
-<div class="mb-4 flex items-center justify-between">
-    <span class="text-sm text-on-surface-muted">
+<div class="mb-4 flex items-center justify-between gap-2">
+    <span class="text-sm whitespace-nowrap text-on-surface-muted">
         {inbox.unreadCount > 0 ? `${inbox.unreadCount} unread` : "All caught up"}
     </span>
-    {#if inbox.unreadCount > 0}
-        <Button variant="secondary" size="sm" onclick={markAll}>Mark all read</Button>
-    {/if}
+    <div class="flex items-center gap-2">
+        {#if inbox.unreadCount > 0}
+            <Button variant="secondary" size="sm" class="whitespace-nowrap" onclick={markAll}
+                >Mark all read</Button
+            >
+        {/if}
+        <!-- Also the way in for custom roles without org.read, whose sidebar
+             has no Settings; the settings page shows them read-only. -->
+        <LinkButton variant="secondary" size="sm" href="/settings/notifications">
+            {#snippet icon()}<Settings size={14} />{/snippet}
+            <span class="max-sm:sr-only">Notification settings</span></LinkButton
+        >
+    </div>
 </div>
 
 {#if loadError}
