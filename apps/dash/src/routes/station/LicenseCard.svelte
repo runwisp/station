@@ -3,7 +3,7 @@
     import type { components } from "#lib/api/schema.js";
     import { toastError, unwrap } from "#lib/api/errors.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { Alert, Button, Card, Input, Link } from "@runwisp/ui";
+    import { Alert, AlertDialog, Button, Card, Input, Link } from "@runwisp/ui";
     import { formatCalendarDate } from "@runwisp/ui/utils/format.js";
 
     type License = components["schemas"]["InstanceLicenseDTO"];
@@ -49,6 +49,7 @@
 
     let busy = $state(false);
     let key = $state("");
+    let removeOpen = $state(false);
 
     async function change(run: () => Promise<License>, done: string) {
         busy = true;
@@ -177,11 +178,30 @@
                 </Button>
             {/if}
             {#if license.keySource === "settings"}
-                <Button variant="ghost" size="sm" loading={busy} onclick={() => setKey("")}>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    loading={busy}
+                    onclick={() => (removeOpen = true)}
+                >
                     Remove the key
                 </Button>
             {/if}
             <Link href="https://runwisp.com/licensing" external>About licensing</Link>
         </div>
+        <AlertDialog
+            bind:open={removeOpen}
+            title="Remove the license key?"
+            confirmLabel="Remove the key"
+            onConfirm={async () => {
+                await setKey("");
+            }}
+        >
+            <p class="text-on-surface-muted">
+                The station falls back to Community, in every organization: single sign-on pauses,
+                the audit log stops recording, and custom roles and per-member permissions can no
+                longer be changed.
+            </p>
+        </AlertDialog>
     {/if}
 </Card>
