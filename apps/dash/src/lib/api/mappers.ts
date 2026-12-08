@@ -173,6 +173,7 @@ export function toTaskRow(t: TaskListItemDTO): TaskRow {
         name: t.name,
         displayName: t.displayName,
         group: t.group ?? "",
+        description: t.description ?? "",
         runnerId: t.runnerId,
         kind: t.kind,
         distribution: t.distribution as TaskRow["distribution"],

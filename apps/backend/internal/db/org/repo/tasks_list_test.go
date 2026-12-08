@@ -272,3 +272,20 @@ func TestListTaskPageFailingFirst(t *testing.T) {
 		t.Error("the rest are not in name order")
 	}
 }
+
+// The list carries the description, which the task list shows under the name.
+func TestListTaskPageHasDescription(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	dbtest.EnsureTask(t, r.db, "T1", "r1")
+	if _, err := r.db.ExecContext(context.Background(),
+		`UPDATE tasks SET description = 'nightly backup' WHERE org_id = $1 AND id = 'T1'`, dbtest.OrgID); err != nil {
+		t.Fatal(err)
+	}
+	page, err := r.ListTaskPage(context.Background(), domain.TaskListFilter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page) != 1 || page[0].Description != "nightly backup" {
+		t.Fatalf("page = %+v, want T1 described as nightly backup", page)
+	}
+}

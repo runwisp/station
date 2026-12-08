@@ -67,6 +67,7 @@ export type TaskRow = Pick<
     | "name"
     | "displayName"
     | "group"
+    | "description"
     | "runnerId"
     | "kind"
     | "distribution"

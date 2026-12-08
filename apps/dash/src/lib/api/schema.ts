@@ -3816,6 +3816,7 @@ export interface components {
         TaskListItemDTO: {
             /** Format: date-time */
             deletedAt?: string;
+            description?: string;
             /**
              * @description for services: the Station's desired running/stopped state
              * @enum {string}

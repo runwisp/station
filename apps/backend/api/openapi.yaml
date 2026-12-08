@@ -3620,6 +3620,8 @@ components:
         deletedAt:
           format: date-time
           type: string
+        description:
+          type: string
         desiredState:
           description: "for services: the Station's desired running/stopped state"
           enum:
