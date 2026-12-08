@@ -14,6 +14,7 @@
     import type { SelectOption } from "@runwisp/ui/components/Select.svelte";
     import TaskRef from "./TaskRef.svelte";
     import RunBulkBar from "./RunBulkBar.svelte";
+    import CrudToolbar from "../crud/CrudToolbar.svelte";
     import RunScopeFilters from "./RunScopeFilters.svelte";
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
@@ -380,22 +381,28 @@
     </div>
 {/snippet}
 
-{#if bulkEnabled && onBulk}
-    <RunBulkBar bind:selectedRows {onBulk} {bulkOps} {trashView} {service} />
-{/if}
-
-<div class="border-outline bg-surface/30 border-b px-4 py-3" bind:clientWidth={listWidth}>
-    <div class="flex flex-wrap items-center gap-2">
-        {#if scope}
-            <RunScopeFilters
-                bind:taskFilter
-                bind:runnerFilter
-                searchTasks={scope.searchTasks}
-                searchRunners={scope.searchRunners}
-            />
-        {/if}
-        <FilterBar fields={filterFields} bind:values={filterValues} />
-    </div>
+<div class="border-outline bg-surface/30 border-b px-4 py-1" bind:clientWidth={listWidth}>
+    <CrudToolbar
+        selectedCount={bulkEnabled ? selectedRows.length : 0}
+        onClearSelection={() => (selectedRows = [])}
+    >
+        {#snippet filters()}
+            {#if scope}
+                <RunScopeFilters
+                    bind:taskFilter
+                    bind:runnerFilter
+                    searchTasks={scope.searchTasks}
+                    searchRunners={scope.searchRunners}
+                />
+            {/if}
+            <FilterBar fields={filterFields} bind:values={filterValues} />
+        {/snippet}
+        {#snippet bulkActions()}
+            {#if onBulk}
+                <RunBulkBar bind:selectedRows {onBulk} {bulkOps} {trashView} {service} />
+            {/if}
+        {/snippet}
+    </CrudToolbar>
 </div>
 
 {#snippet pager()}

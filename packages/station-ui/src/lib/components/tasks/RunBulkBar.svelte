@@ -1,10 +1,11 @@
 <script lang="ts">
-    import { CircleStop, RotateCcw, Trash, Undo2, X } from "@lucide/svelte";
+    import { CircleStop, RotateCcw, Trash, Undo2 } from "@lucide/svelte";
     import { AlertDialog, Button } from "@runwisp/ui";
+    import { isTerminalExecStatus } from "@runwisp/station-common";
     import type { RunBulkOp, TaskRun } from "./types.js";
 
-    // The bar over a run table with rows selected: Restore in the trash view,
-    // Rerun/Stop/Delete otherwise.
+    // The actions for a run table's selected rows, in its CrudToolbar:
+    // Restore in the trash view, Rerun/Stop/Delete otherwise.
     let {
         selectedRows = $bindable(),
         onBulk,
@@ -22,6 +23,8 @@
     } = $props();
 
     const allowed = (op: RunBulkOp) => bulkOps.includes(op);
+    // Stop only when something selected is still going.
+    const anyActive = $derived(selectedRows.some((r) => !isTerminalExecStatus(r.status)));
 
     let bulkBusy = $state(false);
 
@@ -69,66 +72,40 @@
     onConfirm={() => runBulk(confirmOp)}
 />
 
-{#if selectedRows.length > 0}
-    <div
-        class="border-outline bg-surface/30 flex items-center justify-end gap-3 border-b px-4 py-2"
-    >
-        <div class="flex items-center gap-2">
-            <span class="text-on-surface-muted text-xs">{selectedRows.length} selected</span>
-            {#if trashView}
-                {#if allowed("restore")}
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        loading={bulkBusy}
-                        onclick={() => runBulk("restore")}
-                    >
-                        <Undo2 size={14} />
-                        Restore
-                    </Button>
-                {/if}
-            {:else}
-                {#if !service && allowed("rerun")}
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        loading={bulkBusy}
-                        onclick={() => requestBulk("rerun")}
-                    >
-                        <RotateCcw size={14} />
-                        Rerun
-                    </Button>
-                {/if}
-                {#if !service && allowed("cancel")}
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        loading={bulkBusy}
-                        onclick={() => requestBulk("cancel")}
-                    >
-                        <CircleStop size={14} />
-                        Stop
-                    </Button>
-                {/if}
-                {#if allowed("delete")}
-                    <Button
-                        size="sm"
-                        variant="danger"
-                        loading={bulkBusy}
-                        onclick={() => runBulk("delete")}
-                    >
-                        <Trash size={14} />
-                        Delete
-                    </Button>
-                {/if}
-            {/if}
-            <button
-                class="text-on-surface-faint hover:bevel-neutral hover:text-on-surface rounded-[3px] p-1"
-                title="Clear selection"
-                onclick={() => (selectedRows = [])}
-            >
-                <X size={14} />
-            </button>
-        </div>
-    </div>
+{#if trashView}
+    {#if allowed("restore")}
+        <Button size="sm" variant="secondary" loading={bulkBusy} onclick={() => runBulk("restore")}>
+            <Undo2 size={14} />
+            Restore
+        </Button>
+    {/if}
+{:else}
+    {#if !service && allowed("rerun")}
+        <Button
+            size="sm"
+            variant="secondary"
+            loading={bulkBusy}
+            onclick={() => requestBulk("rerun")}
+        >
+            <RotateCcw size={14} />
+            Rerun
+        </Button>
+    {/if}
+    {#if !service && anyActive && allowed("cancel")}
+        <Button
+            size="sm"
+            variant="secondary"
+            loading={bulkBusy}
+            onclick={() => requestBulk("cancel")}
+        >
+            <CircleStop size={14} />
+            Stop
+        </Button>
+    {/if}
+    {#if allowed("delete")}
+        <Button size="sm" variant="danger" loading={bulkBusy} onclick={() => runBulk("delete")}>
+            <Trash size={14} />
+            Delete
+        </Button>
+    {/if}
 {/if}
