@@ -2,6 +2,7 @@
 // dashboard and served at /docs/<slug>. The markdown stays in docs/ so GitHub
 // renders the same files.
 import { Marked, type Tokens } from "marked";
+import { createDocSearch, headingId } from "./docs-search.js";
 import overview from "../../../../docs/README.md?raw";
 import runners from "../../../../docs/runners.md?raw";
 import tasks from "../../../../docs/tasks.md?raw";
@@ -111,16 +112,9 @@ const images = import.meta.glob<string>("../../../../docs/images/*.svg", {
     eager: true,
 });
 
-const repoBlob = "https://github.com/runwisp/station/blob/main/";
+export { headingId };
 
-/** GitHub's heading anchor, so links written for GitHub land here too. */
-export function headingId(text: string): string {
-    return text
-        .toLowerCase()
-        .replace(/<[^>]+>/g, "")
-        .replace(/[^\w\- ]/g, "")
-        .replace(/ /g, "-");
-}
+const repoBlob = "https://github.com/runwisp/station/blob/main/";
 
 /** Points links between docs at their /docs pages; other repo files at GitHub. */
 export function docHref(href: string): string {
@@ -178,3 +172,5 @@ export function docToc(page: DocPage): { id: string; html: string }[] {
 export function renderDoc(page: DocPage): string {
     return marked.parse(page.source, { async: false });
 }
+
+export const searchDocs = createDocSearch(docPages);
