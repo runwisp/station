@@ -40,35 +40,34 @@
 </script>
 
 {#if pagerVisible(pages, count, pageSizeOptions)}
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div class="text-on-surface-muted flex items-center gap-4 font-mono text-sm">
-            <span>{count === 0 ? "No results" : `Showing ${start}–${end}${totalLabel}`}</span>
-            <label class="flex items-center gap-2">
-                <span>Rows per page</span>
-                <select
-                    bind:value={pageSize}
-                    onchange={() => {
-                        savePageSize(pageSize);
-                        pages.reset();
-                    }}
-                    class="border-outline bg-surface-raised text-on-surface-muted hover:border-outline-hover focus:border-ring focus:ring-ring rounded-[3px] border py-1 pl-2 font-mono text-sm focus:ring-1 focus:outline-none"
-                >
-                    {#each pageSizeOptions as size (size)}
-                        <option value={size}>{size}</option>
-                    {/each}
-                </select>
-            </label>
-        </div>
+    <!-- One row: the range says which page this is, so no "Page N" or
+         "Showing"; the size picker names itself ("20 per page"). -->
+    <div
+        class="text-on-surface-muted flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-mono text-xs"
+    >
+        <span class="whitespace-nowrap tabular-nums"
+            >{count === 0 ? "No results" : `${start}–${end}${totalLabel}`}</span
+        >
         <div class="flex items-center gap-2">
+            <select
+                aria-label="Rows per page"
+                bind:value={pageSize}
+                onchange={() => {
+                    savePageSize(pageSize);
+                    pages.reset();
+                }}
+                class="border-outline bg-surface-raised text-on-surface-muted hover:border-outline-hover focus:border-ring focus:ring-ring rounded-[3px] border py-1 pl-2 font-mono text-xs focus:ring-1 focus:outline-none"
+            >
+                {#each pageSizeOptions as size (size)}
+                    <option value={size}>{size} per page</option>
+                {/each}
+            </select>
             <Button
                 variant="secondary"
                 size="xs"
                 disabled={pages.index === 0}
                 onclick={() => pages.goPrev()}>Prev</Button
             >
-            <div class="text-on-surface-muted min-w-[4rem] text-center font-mono text-xs">
-                Page {pages.index + 1}
-            </div>
             <Button
                 variant="secondary"
                 size="xs"
