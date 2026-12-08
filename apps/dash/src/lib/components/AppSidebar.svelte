@@ -2,7 +2,7 @@
     import { goto } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import type { makeNavigation } from "#lib/navigation.js";
-    import { Link } from "@runwisp/ui";
+    import { Link, ThemeToggle } from "@runwisp/ui";
     import { OrganizationSelect, Sidebar } from "@runwisp/station-ui";
     import type { DashUser } from "../../routes/+layout.js";
 
@@ -47,6 +47,19 @@
         {/if}
     {/snippet}
     {#snippet footer()}
+        <!-- Help sits here, out of the way of the pages people work in. -->
+        <div class="mb-2 flex items-center gap-3 text-xs">
+            <!-- The header drops it on phones. -->
+            <div class="md:hidden"><ThemeToggle /></div>
+            <Link href="/docs" variant="muted" underline="none">Docs</Link>
+            <Link href="/api-docs/" variant="muted" underline="none">API</Link>
+            <Link
+                href="https://github.com/runwisp/station/issues"
+                external
+                variant="muted"
+                underline="none">Support</Link
+            >
+        </div>
         <div class="flex items-center gap-1.5 font-mono text-2xs text-on-surface-faint">
             <span>© {new Date().getFullYear()} RunWisp</span>
             <span>·</span>

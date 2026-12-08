@@ -1,8 +1,5 @@
 import {
     Bell,
-    BookOpen,
-    CircleQuestionMark,
-    Code,
     HardDrive,
     KeyRound,
     LayoutDashboard,
@@ -121,27 +118,6 @@ export function makeNavigation(
                   ]
                 : [],
         },
-        {
-            label: "Help",
-            items: [
-                {
-                    label: "Docs",
-                    href: "/docs",
-                    icon: BookOpen,
-                    active: pathname.startsWith("/docs"),
-                },
-                {
-                    label: "API reference",
-                    href: "/api-docs/",
-                    icon: Code,
-                },
-                {
-                    label: "Help & support",
-                    href: "https://github.com/runwisp/station/issues",
-                    icon: CircleQuestionMark,
-                },
-            ],
-        },
     ];
 
     return groups
@@ -185,6 +161,8 @@ export function sectionTitle(
 ): string {
     return (
         routeTitles[pathname] ??
+        // Docs live in the sidebar's footer, not its groups.
+        (pathname.startsWith("/docs") ? "Docs" : undefined) ??
         navigation.flatMap((g) => g.items).find((i) => i.active)?.label ??
         ""
     );
