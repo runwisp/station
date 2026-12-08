@@ -133,9 +133,10 @@
                 {@const r = offlineRunners[0]}
                 <!-- Same words as the runners list: Offline is red, a runner that
                      never connected is a yellow setup step. -->
+                <!-- Waiting runs open filtered, where they can be cancelled. -->
                 {@render item(
                     r.lastSeen ? "crit" : "warn",
-                    `/runners/${r.id}`,
+                    r.queued > 0 ? `/runners/${r.id}?tab=runs&status=pending` : `/runners/${r.id}`,
                     r.lastSeen ? `${r.id} is offline` : `${r.id} is not connected yet`,
                     r.queued > 0
                         ? `${r.queued} queued ${r.queued === 1 ? "run" : "runs"} waiting`

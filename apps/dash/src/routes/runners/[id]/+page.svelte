@@ -1,6 +1,6 @@
 <script lang="ts">
     import { pageTitle } from "#lib/page-title.svelte.js";
-    import { can, canRunner, canSomeTasks } from "#lib/auth/permissions.js";
+    import { allowedBulkOps, can, canRunner, canSomeTasks } from "#lib/auth/permissions.js";
     import EntityNotifications from "#lib/notifications/EntityNotifications.svelte";
     import { canReadAudit } from "#lib/audit.js";
     import RecentChanges from "#lib/components/RecentChanges.svelte";
@@ -22,7 +22,7 @@
         tokenExpiryLabel,
     } from "@runwisp/station-ui";
     import { dispatchTask } from "#lib/api/client.js";
-    import { runListParams, sameRunQuery, writeRunQuery } from "#lib/run-query.js";
+    import { runBulk, runListParams, sameRunQuery, writeRunQuery } from "#lib/run-query.js";
     import { goto } from "$app/navigation";
     import { untrack } from "svelte";
     import type {
@@ -34,6 +34,7 @@
         RunnerTask,
         TaskRun,
         RunQuery,
+        RunBulkOp,
     } from "@runwisp/station-ui";
     import type { PageData } from "./$types";
 
@@ -51,6 +52,8 @@
     let canRun = $derived(canSomeTasks(perms, "tasks.run.start"));
     let canReadTasks = $derived(canSomeTasks(perms, "tasks.read"));
     let canCreateTask = $derived(can(perms, "tasks.manage.create"));
+    // Cancel waiting runs here while the runner is offline, among others.
+    let bulkOps = $derived(allowedBulkOps((p) => canSomeTasks(perms, p)));
 
     let runner = $state<Runner | null>(null);
     $effect(() => {
@@ -158,6 +161,11 @@
     // Only the newest runs request lands: a live refresh with the old filter
     // mustn't overwrite the new one's rows or hide its spinner.
     let runsSeq = 0;
+    async function handleRunsBulk(op: RunBulkOp, ids: string[]) {
+        if (!user?.activeOrgId) return;
+        await runBulk(user.activeOrgId, op, ids, () => loadRuns(true));
+    }
+
     async function loadRuns(background = false) {
         if (!user?.activeOrgId || !runnerId) return;
         const orgId = user.activeOrgId;
@@ -397,6 +405,8 @@
         {runsLoading}
         runsInitialQuery={data.runsQuery}
         onRunsQueryChange={handleRunsQueryChange}
+        onRunsBulk={bulkOps.length > 0 ? handleRunsBulk : undefined}
+        runsBulkOps={bulkOps}
         onRunClick={handleRunClick}
         onSave={canEdit ? handleSave : undefined}
         onToggle={canEdit ? handleToggle : undefined}

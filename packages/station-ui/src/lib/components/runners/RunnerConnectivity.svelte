@@ -10,7 +10,7 @@
 
 <script lang="ts">
     import { Server, WifiOff, SquareTerminal } from "@lucide/svelte";
-    import { Card, Button, TickingNow } from "@runwisp/ui";
+    import { Card, Button, Link, TickingNow } from "@runwisp/ui";
     import RunnerTokenList from "./RunnerTokenList.svelte";
     import ConnectDaemonModal from "./ConnectDaemonModal.svelte";
     import { formatRelativeCompact } from "@runwisp/ui";
@@ -35,6 +35,8 @@
         onCreateToken?: (expiresInDays: number) => Promise<string>;
         onRevokeToken?: (hash: string) => Promise<void>;
         stationUrl?: string;
+        /** The runner's queued runs, linked from the offline card. */
+        queuedHref?: string;
     }
 
     let {
@@ -47,6 +49,7 @@
         onCreateToken,
         onRevokeToken,
         stationUrl,
+        queuedHref,
     }: Props = $props();
 
     let connectOpen = $state(false);
@@ -156,6 +159,9 @@
                 Run the connect command on the machine. This page updates as soon as the daemon
                 connects.
             </p>
+            {#if queuedHref}
+                <Link href={queuedHref} variant="muted" class="mt-2 text-sm">Waiting runs</Link>
+            {/if}
             {#if onCreateToken}
                 <Button variant="primary" class="mt-5" onclick={() => (connectOpen = true)}>
                     {#snippet icon()}<SquareTerminal size={16} />{/snippet}
@@ -182,6 +188,9 @@
                     The daemon isn't connected. Runs due meanwhile wait for it, one per task by
                     default. Run the connect command on the machine to bring it online.
                 </p>
+                {#if queuedHref}
+                    <Link href={queuedHref} variant="muted" class="mt-2 text-sm">Waiting runs</Link>
+                {/if}
                 {#if onCreateToken}
                     <Button variant="primary" class="mt-5" onclick={() => (connectOpen = true)}>
                         {#snippet icon()}<Server size={16} />{/snippet}

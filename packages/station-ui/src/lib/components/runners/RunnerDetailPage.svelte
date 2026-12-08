@@ -8,7 +8,7 @@
     import RunnerOverview from "./RunnerOverview.svelte";
     import RunnerSettings from "./RunnerSettings.svelte";
     import RunHistory from "../tasks/RunHistory.svelte";
-    import type { TaskRun, RunQuery } from "../tasks/types.js";
+    import type { TaskRun, RunQuery, RunBulkOp } from "../tasks/types.js";
 
     import {
         Activity,
@@ -55,6 +55,8 @@
         runsLoading = false,
         runsInitialQuery,
         onRunsQueryChange,
+        onRunsBulk,
+        runsBulkOps,
         onRunClick,
         onSave,
         onToggle,
@@ -87,6 +89,8 @@
         runsLoading?: boolean;
         runsInitialQuery?: RunQuery;
         onRunsQueryChange?: (query: RunQuery) => void;
+        onRunsBulk?: (op: RunBulkOp, ids: string[]) => Promise<void>;
+        runsBulkOps?: RunBulkOp[];
         onRunClick?: (run: TaskRun) => void;
         /** Write actions; omit for read-only members to hide their controls. */
         onSave?: (updatedRunner: Runner) => Promise<void>;
@@ -317,6 +321,8 @@
                             initialQuery={runsInitialQuery}
                             onQueryChange={onRunsQueryChange}
                             onRowClick={onRunClick}
+                            onBulk={onRunsBulk}
+                            bulkOps={runsBulkOps}
                             showTask
                         />
                     </Card>
