@@ -11,7 +11,13 @@ Two layouts work, and you can mix them:
    several runners at once.
 2. One runner for a group (`web`). Every web server joins with the same
    token, and each task decides whether a run goes to one of them or to all
-   of them (see [below](#load-balanced-and-fan-out)).
+   of them (see [below](#load-balanced-and-fan-out)). A machine that joins
+   later gets the runner's tasks too, so use this layout for "every web
+   server, including future ones".
+
+A task with the same name on several runners shows as one task, with one
+page for all of them; see
+[Tasks](tasks.md#one-task-on-several-runners).
 
 A host can join a shared runner and keep its own one too: run a second daemon
 container with the other token.
@@ -113,6 +119,18 @@ daemons connected, but its schedules and triggers stop firing and **Run now**
 is refused. Deleting a runner disconnects its daemons, revokes its tokens, and
 permanently deletes its tasks with their schedules, runs and logs.
 
+## Runner variables
+
+A runner's page has its own environment variables, for the values that
+differ between runners while the task stays the same: a domain, a region, a
+database host. They go under each task's own variables on every run of the
+runner's tasks; a task variable with the same name wins. A `runwisp.toml` task
+gets them only once its variables are changed in Station.
+
+Like task variables, they're stored in plain text, capped at 64 KiB, and
+visible to anyone who can see the runner. Changing them needs permission to
+edit the runner and its tasks.
+
 ## Load-balanced and fan-out
 
 Each task picks how it uses a runner with several daemons:
@@ -211,6 +229,6 @@ docker run -d --name runwisp --restart=unless-stopped \
 ```
 
 With one runner per group, the whole group shares one token and new machines
-just appear under the runner. With one runner per machine, create the
-runners first (the [API](api.md) can do it) and hand each machine its own
-token.
+just appear under the runner and run its tasks. With one runner per machine,
+create the runners first (the [API](api.md) can do it) and hand each machine
+its own token.

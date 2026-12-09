@@ -77,16 +77,19 @@ All under `/api/v1/orgs/{orgId}`:
 
 | | |
 | --- | --- |
-| `GET /tasks` | List tasks. `q` searches name, runner, group and ID; `runnerId` and `group` filter. |
-| `POST /tasks`, `PATCH /tasks/{taskId}`, `DELETE /tasks/{taskId}` | Create, change, delete a task. |
+| `GET /tasks` | List tasks. `q` searches name, runner, group and ID; `runnerId` and `group` filter. Pages by task: the copies of one name on several runners come on the same page, and `limit` counts names. |
+| `POST /tasks`, `PATCH /tasks/{taskId}`, `DELETE /tasks/{taskId}` | Create, change, delete a task. `POST` takes `runnerIds` and creates one copy on each runner, all or none. |
+| `GET /tasks/{taskId}/runners` | The task's copies on every runner (same name), and in `differs` the fields whose value isn't the same on all of them. |
+| `PATCH /tasks/{taskId}/runners` | Change the copies on `runnerIds` at once: the body is a task change plus `runnerIds`. Only the fields sent change; a trigger's target stands for the task of that name on each runner. |
 | `GET /tasks/upcoming` | The next scheduled runs. |
 | `POST /tasks/{taskId}/service/control` | Start, stop or restart a service: `{"action": "restart"}`. |
 | `POST /runners/{runnerId}/tasks/{task}/dispatch` | Start a run. |
-| `GET /runs` | List runs. Filters: `status`, `trigger`, `exitCode`, `dateFrom`, `dateTo`, `runnerId`, `taskId`. |
+| `GET /runs` | List runs. Filters: `status`, `trigger`, `exitCode`, `dateFrom`, `dateTo`, `runnerId`, `taskId` (repeat it for several tasks). |
 | `POST /runners/{runnerId}/runs/{runId}/stop` | Stop a run. |
 | `GET /runners/{runnerId}/runs/{runId}/logs` | Read a run's log. |
 | `GET /runners/{runnerId}/runs/{runId}/logs/download` | Download a finished run's log. |
 | `GET /runners`, `POST /runners` | List and create runners. |
+| `PATCH /runners/{runnerId}` | Change a runner; `env` replaces its [variables](runners.md#runner-variables), `{}` removes them. |
 | `POST /runners/{runnerId}/tokens` | Create a runner token. |
 
 ## Conventions

@@ -5,6 +5,8 @@ to one runner. **New task** can create the same task on several runners at
 once; opened from a runner's page, or the task list filtered to one runner,
 it starts on that runner. **Duplicate**, in a task's menu, opens New task filled in as a copy of
 it, schedules and parameters included; pick the runners and create.
+Tasks with the same name on several runners show as one task; see
+[One task on several runners](#one-task-on-several-runners).
 
 Most tasks run to completion, on a schedule, a trigger or by hand. A
 [service](services.md) is a task that is kept running instead. This page
@@ -50,6 +52,38 @@ them 7 days later. Put it back in the file and it returns with its runs and
 overrides. A task renamed in the file keeps its runs too, as long as its
 script didn't change at the same time. Only trashed `runwisp.toml` tasks can
 be deleted from the dashboard.
+
+## One task on several runners
+
+Tasks with the same name are one task, whichever runners they are on and
+however they got there (created together, added later, or from each
+daemon's `runwisp.toml`). The task list shows them as one row naming their
+runners, and the task page has a runner switcher next to its title:
+
+1. **All runners** shows the runs of every runner in one list, starts a run
+   on each with **Run now**, and saves edits to every runner.
+2. A single runner shows and edits only that runner's copy, like a task on
+   one runner.
+
+A save in All runners changes only the fields you edited, so a value one
+runner has on its own stays. A field whose value isn't the same everywhere
+says **Differs on N runners**; hover it to see each runner's value, or pick
+**Use this value on all runners** to save the shown value to all of them.
+Editing in All runners needs permission to edit the task on every runner.
+
+**Add to runner** in the switcher opens New task filled in from this task, to
+put it on another runner. A new machine joining a
+[shared runner](runners.md) gets the runner's tasks by itself; that is the
+way to run a task on every machine, including future ones.
+
+Each runner's copy still runs on its own: its own schedule firing,
+concurrency, queue, retention and run numbers, and its triggers fire on its
+own runs.
+
+Renaming in All runners renames the task everywhere. Renaming one runner's
+copy splits it off into a separate task. **Delete task** in All runners
+deletes the Station copies and names the runners whose `runwisp.toml` keeps
+the task.
 
 ## Concurrency
 
@@ -108,6 +142,11 @@ failure triggers.
 Overlaid on the process environment for every run. Up to 64 KiB in total.
 They're stored in plain text and anyone who can see the task can read them,
 so keep real secrets on the machine instead.
+
+A runner's own [variables](runners.md#runner-variables) go under the task's:
+a task variable with the same name wins. They reach Station tasks and
+`runwisp.toml` tasks whose variables were changed in Station; a
+`runwisp.toml` task that keeps the file's variables doesn't get them.
 
 ## Parameters
 
