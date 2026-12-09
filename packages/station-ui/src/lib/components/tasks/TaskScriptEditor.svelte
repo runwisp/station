@@ -80,6 +80,10 @@
         recommendContainer && !executionAvailability.container?.disabled ? "container" : "shell",
     );
     let draft = $state<TaskExecutionSchema>(structuredClone(DEFAULTS[untrack(() => defaultType)]));
+    // Switching where a script runs keeps the script, and stashes the side it
+    // leaves so switching back restores its image, packages or shell settings.
+    // Only the side in the draft is saved.
+    let stash: Partial<Record<"container" | "shell", TaskExecutionSchema>> = {};
     let parseError = $state<string | null>(null);
     let draftDriven = $state(false);
     let jsonPreviewOpen = $derived(showJsonPreview);
@@ -138,24 +142,47 @@
         });
     });
 
-    const TYPES: { id: TaskExecutionType; label: string; icon: Component }[] = [
-        { id: "container", label: "Container", icon: Container },
-        { id: "shell", label: "Shell (Host)", icon: Terminal },
+    // Container and shell are one "Script" kind: the same script, run in a
+    // container or without one. Compose can't be created in Station; it is
+    // offered only to show and override a task a runwisp.toml [compose.*]
+    // block synced up.
+    type Kind = "script" | "http" | "compose";
+    type Choice = { id: string; label: string; icon: Component };
+    const kind = $derived<Kind>(
+        draft.type === "container" || draft.type === "shell" ? "script" : draft.type,
+    );
+    const KINDS = $derived<Choice[]>([
+        { id: "script", label: "Script", icon: Terminal },
         { id: "http", label: "HTTP", icon: Globe },
-        { id: "compose", label: "Compose", icon: Layers },
+        ...(kind === "compose" ? [{ id: "compose", label: "Compose", icon: Layers }] : []),
+    ]);
+    const RUNS_IN: Choice[] = [
+        { id: "container", label: "Container", icon: Container },
+        { id: "shell", label: "Without a container", icon: Terminal },
     ];
+    const READONLY_REASON = "You can view this task but not edit it.";
     // Why a type can't be picked, or undefined when it can. Read-only shows
     // the current type and locks the rest.
     function unavailableReason(type: TaskExecutionType): string | undefined {
         if (type === draft.type) return undefined;
         const entry = executionAvailability[type];
         if (entry?.disabled) return entry.reason || "This runner can't run it.";
-        if (readonly) return "You can view this task but not edit it.";
+        if (readonly) return READONLY_REASON;
         return undefined;
     }
-    // The greyed-out type the user clicked; the dialog says why it's off.
-    let explained = $state<(typeof TYPES)[number] | null>(null);
-    const explainedReason = $derived(explained ? unavailableReason(explained.id) : undefined);
+    function kindReason(k: Kind): string | undefined {
+        if (k === kind) return undefined;
+        // A script can always run without a container.
+        if (k === "script") return readonly ? READONLY_REASON : undefined;
+        return unavailableReason(k);
+    }
+    // The greyed-out choice the user clicked; the dialog says why it's off,
+    // and how to fix it when the runner is what refuses it.
+    let explained = $state<{ label: string; reason: string; runner: boolean } | null>(null);
+    function explain(c: Choice, reason: string) {
+        const runner = !!executionAvailability[c.id as TaskExecutionType]?.disabled;
+        explained = { label: c.label, reason, runner };
+    }
 
     const disabledReason = $derived.by(() => {
         const entry = executionAvailability[draft.type];
@@ -183,37 +210,37 @@
         discardOpen = true;
     }
 
-    function setExecutionType(next: string) {
-        const type = next as TaskExecutionType;
-        if (type === draft.type || !DEFAULTS[type]) return;
-        const t = TYPES.find((t) => t.id === type);
-        if (unavailableReason(type)) {
-            explained = t ?? null;
-            return;
-        }
+    function setKind(c: Choice) {
+        const next = c.id as Kind;
+        if (next === kind) return;
+        const reason = kindReason(next);
+        if (reason) return explain(c, reason);
         confirmDiscard(() => {
             draftDriven = true;
-            draft = structuredClone(DEFAULTS[type]);
+            stash = {};
+            draft = structuredClone(DEFAULTS[next === "script" ? defaultType : next]);
         });
     }
 
-    function switchToContainer() {
+    function setRunsIn(c: Choice) {
+        const next = c.id as "container" | "shell";
+        if (next === draft.type || kind !== "script") return;
+        const reason = unavailableReason(next);
+        if (reason) return explain(c, reason);
+        const script = (draft as { script: string }).script;
+        stash[draft.type as "container" | "shell"] = draft;
         draftDriven = true;
-        if (draft.type === "shell") {
-            // Carry the script over
-            draft = {
-                ...structuredClone(DEFAULTS.container),
-                script: draft.script,
-            } as TaskExecutionSchema;
-        } else {
-            draft = structuredClone(DEFAULTS.container);
-        }
+        draft = {
+            ...(stash[next] ?? structuredClone(DEFAULTS[next])),
+            script,
+        } as TaskExecutionSchema;
     }
 
     function resetToDefault() {
         confirmDiscard(() => {
             parseError = null;
             draftDriven = true;
+            stash = {};
             draft = structuredClone(DEFAULTS[defaultType]);
         });
     }
@@ -232,7 +259,7 @@
     <div class="flex items-center justify-between gap-3">
         <div class="text-on-surface-muted text-sm">
             Define how this task runs.{recommendContainer
-                ? " Container is recommended for most use cases."
+                ? " Running scripts in a container is recommended."
                 : ""}
         </div>
         <!-- The JSON is for the API and the TOML, not everyday editing, so it
@@ -277,43 +304,69 @@
     {/if}
 
     <div class="bg-surface-raised shadow-card rounded-[3px] p-4">
-        <!-- Not the shared Tabs: a greyed-out type here stays hoverable and
+        <!-- Not the shared Tabs: a greyed-out choice here stays hoverable and
              clickable, so it can say why it's off (tooltip, then a dialog). -->
-        <div
-            class="border-outline bg-surface-sunken flex flex-wrap gap-1 rounded-[3px] border p-1"
-            role="radiogroup"
-            aria-label="Execution type"
-        >
-            {#each TYPES as t (t.id)}
-                {@const Icon = t.icon}
-                {@const active = draft.type === t.id}
-                {@const reason = unavailableReason(t.id)}
-                {#snippet typeButton()}
-                    <button
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        aria-disabled={reason ? true : undefined}
-                        class={[
-                            "inline-flex items-center justify-center gap-2 rounded-[3px] px-4 py-2.5 font-mono text-sm",
-                            active
-                                ? "text-primary-soft-text bevel-primary"
-                                : "text-on-surface-muted",
-                            reason ? "cursor-help opacity-50" : !active && "hover:text-primary",
-                        ]}
-                        onclick={() => setExecutionType(t.id)}
-                    >
-                        <Icon size={16} class={active ? "text-primary" : "text-on-surface-faint"} />
-                        <span>{t.label}</span>
-                    </button>
-                {/snippet}
-                {#if reason}
-                    <Tooltip content={reason} wide>{@render typeButton()}</Tooltip>
-                {:else}
-                    {@render typeButton()}
-                {/if}
-            {/each}
-        </div>
+        {#snippet choices(
+            label: string,
+            items: Choice[],
+            current: string,
+            reasonOf: (id: string) => string | undefined,
+            pick: (c: Choice) => void,
+        )}
+            <div
+                class="border-outline bg-surface-sunken flex flex-wrap gap-1 rounded-[3px] border p-1"
+                role="radiogroup"
+                aria-label={label}
+            >
+                {#each items as c (c.id)}
+                    {@const Icon = c.icon}
+                    {@const active = current === c.id}
+                    {@const reason = reasonOf(c.id)}
+                    {#snippet choiceButton()}
+                        <button
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            aria-disabled={reason ? true : undefined}
+                            class={[
+                                "inline-flex items-center justify-center gap-2 rounded-[3px] px-4 py-2.5 font-mono text-sm",
+                                active
+                                    ? "text-primary-soft-text bevel-primary"
+                                    : "text-on-surface-muted",
+                                reason ? "cursor-help opacity-50" : !active && "hover:text-primary",
+                            ]}
+                            onclick={() => pick(c)}
+                        >
+                            <Icon
+                                size={16}
+                                class={active ? "text-primary" : "text-on-surface-faint"}
+                            />
+                            <span>{c.label}</span>
+                        </button>
+                    {/snippet}
+                    {#if reason}
+                        <Tooltip content={reason} wide>{@render choiceButton()}</Tooltip>
+                    {:else}
+                        {@render choiceButton()}
+                    {/if}
+                {/each}
+            </div>
+        {/snippet}
+
+        {@render choices("Execution type", KINDS, kind, (id) => kindReason(id as Kind), setKind)}
+
+        {#if kind === "script"}
+            <div class="mt-3 flex flex-wrap items-center gap-3">
+                <span class="text-on-surface-muted text-sm">Runs in</span>
+                {@render choices(
+                    "Runs in",
+                    RUNS_IN,
+                    draft.type,
+                    (id) => unavailableReason(id as TaskExecutionType),
+                    setRunsIn,
+                )}
+            </div>
+        {/if}
 
         {#if disabledReason}
             <div
@@ -327,11 +380,7 @@
             {#if draft.type === "container"}
                 <ExecutionContainerComponent bind:execution={draft} {readonly} />
             {:else if draft.type === "shell"}
-                <ExecutionShell
-                    bind:execution={draft}
-                    {readonly}
-                    onSwitchToContainer={recommendContainer ? switchToContainer : undefined}
-                />
+                <ExecutionShell bind:execution={draft} {readonly} />
             {:else if draft.type === "http"}
                 <ExecutionHttp bind:execution={draft} {readonly} />
             {:else if draft.type === "compose"}
@@ -372,8 +421,8 @@
     onClose={() => (explained = null)}
 >
     <div class="text-on-surface-muted space-y-2 text-sm">
-        <p>{explainedReason}</p>
-        {#if explained && executionAvailability[explained.id]?.disabled}
+        <p>{explained?.reason}</p>
+        {#if explained?.runner}
             <p>
                 A runner reports what it can run each time it connects. Fix this on the runner's
                 host, then restart its daemon to offer {explained.label} here.

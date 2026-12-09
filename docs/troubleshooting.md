@@ -24,7 +24,7 @@ off: raise its timeout, or lower `RUNWISP_HUB_HEARTBEAT_INTERVAL`.
 The runner shows **runwisp.toml only**: the daemon runs without
 `RUNWISP_ALLOW=station-defaults`. Add it and restart the daemon.
 
-## Container or Compose is greyed out
+## Container is greyed out
 
 The runner's daemons have no working Docker. With the Docker install, mount
 `/var/run/docker.sock` and use the `runwisp/runwisp:latest-docker` image; the

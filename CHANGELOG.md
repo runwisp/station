@@ -22,7 +22,9 @@ First public release. Station needs RunWisp daemon 1.13.0 or newer.
 - An offline runner's page says why: its daemon stopped, its heartbeat was lost, or its token expired or was revoked
 - A run crashed because its runner disconnected takes the real outcome if the runner comes back and reports it, and can still be stopped
 - `RUNWISP_SCHED_DISCONNECT_GRACE`: how long a disconnected runner has before its runs are marked crashed (default `30s`)
-- Container and Compose are greyed out on runners whose daemon has no Docker or Podman
+- Tasks are a Script or an HTTP request; a script runs in a container or without one, and switching keeps the script
+- Container is greyed out on runners whose daemon has no Docker or Podman
+- Docker Compose tasks come from `runwisp.toml` (`[compose.<alias>]`) and can be overridden in Station, not created there
 - `POST /api/v1/orgs/{orgId}/runners/{runnerId}/tasks/{task}/dispatch` takes the task's ID or its name on the runner
 - Create a task on several runners at once, and run several tasks at once from the tasks list
 

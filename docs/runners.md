@@ -75,14 +75,16 @@ sudo RUNWISP_STATION_URL=https://station.example.com \
 | `RUNWISP_ALLOW` | What Station may do on the machine. `station-defaults` lets it run tasks created in Station, restart the daemon and upgrade a binary install, plus whatever later daemon releases add. To pin the list, name `station-dispatch` and `station-upgrade` instead. Without it, the daemon only runs the tasks in its own `runwisp.toml`. |
 | `RUNWISP_STATION_ALLOW_INSECURE` | Needed for an `http://` station. The wizard adds it for you. Use it only on a network you trust; the token and every command travel unencrypted. |
 
-The Docker socket and the `-docker` image let Container and Compose tasks
-start containers on the host. That also means anyone who can create tasks in
-Station has root on that host. For Shell and HTTP tasks only, drop the socket
-mount and use `runwisp/runwisp:latest`; the task editor then greys out
-Container and Compose and says why.
+The Docker socket and the `-docker` image let scripts run in a container,
+and `runwisp.toml` Compose tasks start, on the host. That also means anyone
+who can create tasks in Station has root on that host. For scripts without a
+container and HTTP tasks only, drop the socket mount and use
+`runwisp/runwisp:latest`; the task editor then greys out Container and says
+why.
 
-Shell tasks in the Docker install run inside the daemon's container, not on
-the host. Use the binary install when shell tasks need the host itself.
+Scripts run without a container in the Docker install run inside the
+daemon's container, not on the host. Use the binary install when they need
+the host itself.
 
 Keep the `runwisp-data` volume. It holds the daemon's identity, so a
 recreated container is the same machine, for the runner page and for the

@@ -24,7 +24,7 @@ and reports back with status and logs.
 | Daemon | The RunWisp process on one machine. It runs the work. |
 | Runner | What you create in Station: a name and a token. Tasks belong to a runner. One or many daemons connect with its token. |
 | Machine | A daemon connected to Station, whatever it runs on. The [license](administration.md#license-key) counts how many are connected; a daemon that's offline or removed doesn't count. |
-| Task | A script and the rules for when and how it runs. Shell, Container, Compose or HTTP. |
+| Task | A script and the rules for when and how it runs. A script (in a container or not) or an HTTP request. |
 | Service | A task that should always be running, like a queue worker. The daemon restarts it when it exits. |
 | Run | One execution of a task, numbered per task (`#42`). Has a status, an exit code and a log. |
 | Schedule | A cron expression with a time zone that starts runs of a task. |

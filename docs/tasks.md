@@ -12,18 +12,23 @@ covers what both share and what's specific to run-to-completion tasks.
 
 ## Types
 
-The editor offers the types the runner's daemons can run, and greys out the
-rest with the reason the daemon gave.
+A task is a Script or HTTP. The editor greys out what the runner's daemons
+can't run, with the reason the daemon gave.
 
-1. Shell runs a script on the daemon. With the Docker install the daemon
-   itself runs in a container, so the script runs in that container; use the
-   binary install for scripts that need the machine itself.
-2. Container runs a script in a container built from a base image and the
-   packages you list. The daemon decides which host paths may be mounted.
-3. Compose runs a Docker Compose project that already exists on the machine:
-   one service, the whole stack, or a command in a running service.
-4. HTTP makes one request from the daemon, so it reaches whatever the
+1. Script runs a shell script, in one of two places (**Runs in**). Switching
+   between them keeps the script.
+   - Container: a container built from a base image and the packages you
+     list. The daemon decides which host paths may be mounted.
+   - Without a container: directly on the daemon, as its user. With the Docker
+     install the daemon itself runs in a container, so the script runs in that
+     container; use the binary install for scripts that need the machine
+     itself.
+2. HTTP makes one request from the daemon, so it reaches whatever the
    machine's network does. The task's timeout applies to the request.
+
+Docker Compose tasks come only from a daemon's `runwisp.toml`
+(`[compose.<alias>]`); they show in Station and can be overridden there, but
+can't be created there.
 
 ## runwisp.toml tasks and Station tasks
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Container, Info } from "@lucide/svelte";
+    import { Info } from "@lucide/svelte";
     import CodeEditor from "../CodeEditor.svelte";
     import { Input } from "@runwisp/ui";
     import type { TaskShellExecution } from "../../task-script-schema.js";
@@ -7,28 +7,18 @@
     interface Props {
         execution: TaskShellExecution;
         readonly?: boolean;
-        /** Offered only when the runner can run containers. */
-        onSwitchToContainer?: () => void;
     }
 
-    let { execution = $bindable(), readonly = false, onSwitchToContainer }: Props = $props();
+    let { execution = $bindable(), readonly = false }: Props = $props();
 
     const shellScriptPlaceholder = '#!/bin/sh\nset -eu\n\necho "Hello from RunWisp"';
 </script>
 
 <div class="space-y-4">
-    <p class="text-on-surface-muted flex flex-wrap items-center gap-x-2 text-sm">
+    <p class="text-on-surface-muted flex items-start gap-x-2 text-sm">
         <Info size={14} class="shrink-0" />
-        Runs directly on the runner's host as the daemon's user, without isolation.
-        {#if onSwitchToContainer && !readonly}
-            <button
-                type="button"
-                class="text-primary inline-flex items-center gap-1 font-medium hover:underline"
-                onclick={onSwitchToContainer}
-            >
-                <Container size={14} /> Switch to container
-            </button>
-        {/if}
+        Runs as the daemon's user, without isolation: on the machine itself with the binary install, inside
+        the daemon's container with the Docker install.
     </p>
 
     <CodeEditor
