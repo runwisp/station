@@ -41,7 +41,11 @@
         from?: Task;
         /** The runner to start on (New task from a runner); it must be in runners. */
         runnerId?: string;
-        /** Reports its own failure (and rejects); the page reports success. */
+        /**
+         * Reports its own failure (and rejects); the page reports success.
+         * Created on only some runners, it reports that and returns the
+         * runners it failed on: the form stays, with only those picked.
+         */
         onCreate: (
             task: Omit<
                 Task,
@@ -57,7 +61,7 @@
                 runnerIds: string[];
                 taskSchedules: TaskSchedule[];
             },
-        ) => Promise<void>;
+        ) => Promise<string[] | void>;
     }>();
 
     let isSaving = $state(false);
@@ -184,7 +188,7 @@
         if (isSaving || !isValid) return;
         isSaving = true;
         try {
-            await onCreate({
+            const failed = await onCreate({
                 name,
                 group,
                 description,
@@ -224,6 +228,10 @@
                 // A service can't have schedules; the hidden ones would fail the create.
                 taskSchedules: isService ? [] : schedules,
             });
+            if (failed?.length) {
+                runnerIds = failed;
+                return;
+            }
             created = true;
             toast.success(runnerIds.length > 1 ? "Tasks created" : "Task created");
         } catch {

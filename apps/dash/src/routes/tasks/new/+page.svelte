@@ -16,6 +16,7 @@
         type TaskSchedule,
     } from "@runwisp/station-ui";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
+    import { nameList } from "@runwisp/station-common";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
@@ -95,12 +96,15 @@
             toastError(failed[0].err, "Couldn't create the task.");
             throw failed[0].err;
         }
+        // Stay on the form with only the failed runners picked, to retry them.
         if (failed.length > 0) {
+            const created = task.runnerIds.filter((_, i) => results[i].status === "fulfilled");
             toast.error(
-                `Couldn't create the task on ${failed
+                `Created ${task.name} on ${nameList(created)}, but not on ${failed
                     .map((f) => `${f.runnerId} (${errorMessage(f.err)})`)
-                    .join(", ")}.`,
+                    .join(", ")}. Those runners are still picked to try again.`,
             );
+            return failed.map((f) => f.runnerId);
         }
 
         // Land on the new task: running it or checking its schedule is next.
