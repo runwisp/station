@@ -1,4 +1,4 @@
-import type { Task, TaskSchedule } from "./types.js";
+import type { Task, TaskCopy, TaskSchedule } from "./types.js";
 
 // The task's next scheduled fire: the soonest enabled schedule (the
 // single-task read carries it per schedule), with that schedule's zone, else
@@ -14,6 +14,22 @@ export function nextScheduledRun(
         if (!best || at < best.at) best = { at, zone: s.timezone || "UTC" };
     }
     if (!best && task.nextRunAt) best = { at: task.nextRunAt, zone: task.scheduleTimezone };
+    return best;
+}
+
+// The newest last run of these runners' copies.
+export function latestCopyRun(copies: TaskCopy[]): Date | null {
+    let best: Date | null = null;
+    for (const c of copies) if (c.lastRunAt && (!best || c.lastRunAt > best)) best = c.lastRunAt;
+    return best;
+}
+
+// The soonest scheduled run of these runners' enabled copies.
+export function soonestCopyRun(copies: TaskCopy[]): { at: Date; zone?: string | null } | null {
+    let best: { at: Date; zone?: string | null } | null = null;
+    for (const c of copies)
+        if (c.enabled !== false && c.nextRunAt && (!best || c.nextRunAt < best.at))
+            best = { at: c.nextRunAt, zone: c.nextRunTimezone };
     return best;
 }
 

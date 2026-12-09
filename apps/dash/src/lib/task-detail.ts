@@ -93,6 +93,9 @@ export async function fetchTaskCopies(orgId: string, taskId: string): Promise<Ta
             lastRunStatus: c.task.lastRunStatus ?? null,
             source: c.task.source,
             enabled: c.task.enabled,
+            lastRunAt: c.task.lastRunAt ? new Date(c.task.lastRunAt) : null,
+            nextRunAt: c.task.nextRunAt ? new Date(c.task.nextRunAt) : null,
+            nextRunTimezone: c.task.nextRunTimezone,
         })),
         details: Object.fromEntries(res.tasks.map((c) => [c.task.runnerId, toCopy(c)])),
     };

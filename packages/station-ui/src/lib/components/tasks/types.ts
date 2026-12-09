@@ -106,6 +106,11 @@ export interface TaskCopy {
     /** "station" or "toml" (TaskDTO.source). */
     source?: string;
     enabled?: boolean;
+    /** When its newest run started (Task.lastRunAt). */
+    lastRunAt?: Date | null;
+    /** Its soonest scheduled run, and that schedule's zone. */
+    nextRunAt?: Date | null;
+    nextRunTimezone?: string | null;
 }
 
 /**

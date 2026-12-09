@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { Snippet } from "svelte";
+    import type { Component, Snippet } from "svelte";
     import { Card } from "@runwisp/ui";
     import PageTabs from "../PageTabs.svelte";
     import {
@@ -57,6 +57,7 @@
         onRunsBulk,
         runsBulkOps,
         runsEmptyHint,
+        runStats = [],
         loaded,
         form = $bindable(),
         schedules = $bindable(),
@@ -96,6 +97,8 @@
         onRunsBulk?: (op: RunBulkOp, ids: string[]) => Promise<void>;
         runsBulkOps?: RunBulkOp[];
         runsEmptyHint: string;
+        /** How the runs go: last, next, lately. Over the runs list. */
+        runStats?: { label: string; icon: Component; title?: string }[];
         /** The form has loaded; the editors bind to its fields. */
         loaded: boolean;
         form: ReturnType<typeof pickTaskEditFields>;
@@ -153,6 +156,19 @@
                             {runHref}
                         />
                     </div>
+                {/if}
+                {#if runStats.length > 0}
+                    <ul
+                        class="text-on-surface-muted mb-3 flex flex-wrap gap-x-5 gap-y-1 px-1 text-[13px]"
+                        aria-label="Run stats"
+                    >
+                        {#each runStats as stat (stat.label)}
+                            <li class="inline-flex items-center gap-1.5" title={stat.title}>
+                                <stat.icon size={13} class="text-on-surface-faint shrink-0" />
+                                {stat.label}
+                            </li>
+                        {/each}
+                    </ul>
                 {/if}
                 <Card padding="none">
                     <RunHistory

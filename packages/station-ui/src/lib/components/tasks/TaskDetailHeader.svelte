@@ -3,9 +3,7 @@
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
     import {
-        Activity,
         CalendarClock,
-        Clock,
         Copy,
         Infinity as InfinityIcon,
         Play,
@@ -35,11 +33,6 @@
         task,
         serviceStatus,
         serviceState,
-        lastRunText,
-        nextRunText,
-        nextRunClock,
-        nextRunZoneClock = "",
-        healthText = "",
         dirty,
         saving,
         onSave,
@@ -59,13 +52,6 @@
         /** The service's latest status; null when none is on hand. */
         serviceStatus: ServiceStatus | null;
         serviceState: ReturnType<typeof serviceListState>;
-        lastRunText: string;
-        nextRunText: string;
-        nextRunClock: string;
-        /** The next run's clock in its schedule's zone, when that reads differently. */
-        nextRunZoneClock?: string;
-        /** How the task's runs went lately (runHealthLine); "" hides it. */
-        healthText?: string;
         /** Unsaved edits the viewer may save (Run now saves them first). */
         dirty: boolean;
         saving: boolean;
@@ -190,33 +176,14 @@
             ? [{ type: "badge" as const, label: "Stopped by hand", variant: "default" as const }]
             : []),
         // Station is where a task is made by default; only a runwisp.toml
-        // one is worth a badge. Several runners picked: the facts of one copy
-        // (its source, last and next run) would mislead, and the runs list
-        // has them per runner.
+        // one is worth a badge, and only for one runner. The run stats sit
+        // over the runs list, for the runners picked.
         ...(fromToml && !picked
             ? [{ type: "badge" as const, label: "runwisp.toml", variant: "info" as const }]
             : []),
         ...(disabledOn
             ? [{ type: "badge" as const, label: disabledOn, variant: "default" as const }]
             : []),
-        ...(lastRunText && !isService && !picked
-            ? [{ label: `Last run: ${lastRunText}`, icon: Clock }]
-            : []),
-        // An offline runner's schedule doesn't fire: it waits, as the tasks list says.
-        ...(nextRunText && !isService && !picked
-            ? [
-                  runnerOffline
-                      ? { label: `Waits for ${task.runnerId}`, icon: CalendarClock }
-                      : {
-                            label: `Next run: ${nextRunText} (${nextRunClock})`,
-                            icon: CalendarClock,
-                            title: nextRunZoneClock
-                                ? `${nextRunZoneClock} in the schedule's time zone`
-                                : undefined,
-                        },
-              ]
-            : []),
-        ...(healthText ? [{ label: healthText, icon: Activity }] : []),
     ]}
     secondaryAction={isService || !onRunNow
         ? undefined

@@ -140,16 +140,17 @@
     let serviceStatusAvailable = $state(false);
     const isService = $derived(task?.kind === "service");
 
-    // The line under the header: how this task's runs went lately.
+    // Over the runs: how the picked runners' runs went lately.
     let health = $state<RunHealth | null>(null);
+    const healthKey = $derived(shownCopies.map((c) => c.id).join(","));
     async function loadHealth() {
-        if (!user?.activeOrgId || !taskId || isService) return;
-        const id = taskId;
-        const h = await fetchRunHealth(user.activeOrgId, { taskId: [id] });
-        if (taskId === id) health = h;
+        if (!user?.activeOrgId || !healthKey || isService) return;
+        const key = healthKey;
+        const h = await fetchRunHealth(user.activeOrgId, { taskId: key.split(",") });
+        if (healthKey === key) health = h;
     }
     $effect(() => {
-        void taskId;
+        void healthKey;
         untrack(() => {
             health = null;
             void loadHealth();
@@ -484,7 +485,7 @@
         onSearchTriggerTargets={searchTriggerTargets}
         onTriggersChange={canEdit && !triggersDiffer ? handleTriggersChange : undefined}
         notifications={canReadNotifications ? notificationsTab : undefined}
-        health={showAll ? null : health}
+        {health}
         changes={canReadAudit(user) ? changesTab : undefined}
         {runnerScope}
     />

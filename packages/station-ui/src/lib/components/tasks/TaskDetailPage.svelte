@@ -7,7 +7,7 @@
     import TaskDetailHeader from "./TaskDetailHeader.svelte";
     import RunParamsDialog from "./RunParamsDialog.svelte";
     import { taskParams } from "./params.js";
-    import { nextScheduledRun, zonedClock } from "./next-run.js";
+    import { latestCopyRun, nextScheduledRun, soonestCopyRun, zonedClock } from "./next-run.js";
     import { serviceListState } from "./status-display.js";
     import OverriddenFieldsBanner from "./OverriddenFieldsBanner.svelte";
     import TaskSaveBar from "./TaskSaveBar.svelte";
@@ -33,6 +33,7 @@
     import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
     import { formatRelativeTime } from "@runwisp/ui";
     import { runHealthLine } from "../../utils/run-health.js";
+    import { Activity, CalendarClock, Clock } from "@lucide/svelte";
 
     type TaskForm = ReturnType<typeof pickTaskEditFields>;
 
@@ -71,7 +72,7 @@
         initialTab,
         onTabChange,
         notifications,
-        health = null,
+        health: healthData = null,
         changes,
         runnerScope,
     }: TaskDetailPageProps = $props();
@@ -202,23 +203,55 @@
     const clock = new TickingNow(1000);
     $effect(() => clock.start());
 
+    // Several runners picked: the run stats cover each one's copy.
+    const pickedCopies = $derived(
+        multi ? scope!.copies.filter((c) => scope!.selected.includes(c.runnerId)) : null,
+    );
+
     // "Last run": when the task's newest run started, or was created when it
     // never started (the route fills lastRunAt), so it dates the run the
     // status comes from.
-    const lastRunText = $derived(
-        task.lastRunAt ? formatRelativeTime(task.lastRunAt, clock.now) : "",
-    );
+    const lastRunAt = $derived(pickedCopies ? latestCopyRun(pickedCopies) : task.lastRunAt);
+    const lastRunText = $derived(lastRunAt ? formatRelativeTime(lastRunAt, clock.now) : "");
 
-    // Next scheduled fire, for the header and the empty Runs tab.
-    const nextRun = $derived(nextScheduledRun(schedules, task));
-    const nextRunText = $derived(
-        task.enabled && nextRun ? formatRelativeTime(nextRun.at, clock.now) : "",
+    // Next scheduled fire, for the run stats and the empty Runs tab. One
+    // runner: its schedules as edited; several: the soonest saved one.
+    const nextRun = $derived(
+        pickedCopies
+            ? soonestCopyRun(pickedCopies)
+            : task.enabled
+              ? nextScheduledRun(schedules, task)
+              : null,
     );
+    const nextRunText = $derived(nextRun ? formatRelativeTime(nextRun.at, clock.now) : "");
     // In the viewer's zone like every other time; the schedule's own zone on hover.
     const nextRunClock = $derived(nextRun ? zonedClock(nextRun.at) : "");
     const nextRunZoneClock = $derived.by(() => {
         const zoned = nextRun?.zone ? zonedClock(nextRun.at, nextRun.zone) : "";
         return zoned === nextRunClock ? "" : zoned;
+    });
+
+    const runStats = $derived.by(() => {
+        if (isService) return [];
+        const health = runHealthLine(healthData, clock.now, lastRunAt);
+        return [
+            ...(lastRunText ? [{ label: `Last run ${lastRunText}`, icon: Clock }] : []),
+            // An offline runner's schedule doesn't fire: it waits, as the tasks list says.
+            ...(nextRunText
+                ? [
+                      runnerOffline
+                          ? { label: `Next run waits for ${task.runnerId}`, icon: CalendarClock }
+                          : {
+                                label: `Next run ${nextRunText} (${nextRunClock})`,
+                                icon: CalendarClock,
+                                title: nextRunZoneClock
+                                    ? `${nextRunZoneClock} in the schedule's time zone`
+                                    : undefined,
+                            },
+                  ]
+                : []),
+            ...(health ? [{ label: health, icon: Activity }] : []),
+        ];
     });
 
     const currentTask = $derived({ ...task, ...pageState.form });
@@ -356,11 +389,6 @@
         {task}
         serviceStatus={serviceStatusAvailable ? serviceStatus : null}
         {serviceState}
-        {lastRunText}
-        {nextRunText}
-        {nextRunClock}
-        {nextRunZoneClock}
-        healthText={isService ? "" : runHealthLine(health, clock.now, task.lastRunAt)}
         dirty={canSave && dirty}
         saving={pageState.isSaving}
         onSave={scope ? undefined : () => void handleSave()}
@@ -417,6 +445,7 @@
         {onRunsQueryChange}
         {onRunsBulk}
         {runsBulkOps}
+        {runStats}
         runsEmptyHint={isService
             ? "Each start of an instance shows up here as a run."
             : nextRunText && !runnerOffline
