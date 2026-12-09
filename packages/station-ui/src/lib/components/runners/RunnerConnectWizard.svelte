@@ -69,6 +69,9 @@
     let result = $state<ConnectionInfo | null>(null);
     let isSubmitting = $state(false);
     let error = $state<string | null>(null);
+    // The ID taken by a runner that already exists (a 409): its page mints a
+    // new token, say after leaving this wizard before copying one.
+    let existingId = $state<string | null>(null);
 
     // The ID must be letters, digits and dashes (the API rejects anything
     // else), so shape it as the user types instead of failing on submit:
@@ -95,11 +98,13 @@
         if (!formData.id) return;
         isSubmitting = true;
         error = null;
+        existingId = null;
         try {
             result = await onSubmit(formData);
             step = 2;
         } catch (e) {
             error = e instanceof Error ? e.message : "Failed to create runner";
+            if ((e as { status?: number }).status === 409) existingId = formData.id;
         } finally {
             isSubmitting = false;
         }
@@ -168,6 +173,10 @@
                         transition:slide
                     >
                         {error}
+                        {#if existingId}
+                            <a class="underline" href="/runners/{existingId}">Open {existingId}</a> to
+                            generate a new token for it.
+                        {/if}
                     </div>
                 {/if}
 

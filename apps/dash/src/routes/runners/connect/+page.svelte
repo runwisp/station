@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { goto } from "$app/navigation";
+    import { beforeNavigate, goto } from "$app/navigation";
+    import { AlertDialog } from "@runwisp/ui";
     import { apiClient } from "#lib/api/client.js";
     import { unwrap } from "#lib/api/errors.js";
     import { RunnerConnectPage } from "@runwisp/station-ui";
@@ -99,8 +100,27 @@
         tomlTaskCount = 0;
     }
 
+    // The token shows only once: leaving before the runner connects loses it,
+    // so ask first. Done is a deliberate exit and isn't asked about.
+    let leaveTo: URL | null = null;
+    let leaveOpen = $state(false);
+    let leaving = false;
+    beforeNavigate((nav) => {
+        if (leaving || !tokenIssued || connected) return;
+        // A reload or closing the tab gets the browser's own prompt.
+        nav.cancel();
+        if (nav.type !== "leave" && nav.to) {
+            leaveTo = nav.to.url;
+            leaveOpen = true;
+        }
+    });
+    function leave(to: URL | string) {
+        leaving = true;
+        void goto(to);
+    }
+
     function handleFinish() {
-        goto(`/runners/${createdRunnerId}`);
+        leave(`/runners/${createdRunnerId}`);
     }
 
     function handleCancel() {
@@ -120,3 +140,15 @@
         stationUrl={user?.instance.publicUrl}
     />
 </RequireOrg>
+
+<AlertDialog
+    bind:open={leaveOpen}
+    title="Leave before the runner connects?"
+    description="The token is shown only once. If you haven't copied it, you'll need to generate a new one on the runner's page."
+    confirmLabel="Leave"
+    cancelLabel="Stay"
+    confirmVariant="danger"
+    onConfirm={() => {
+        if (leaveTo) leave(leaveTo);
+    }}
+/>
