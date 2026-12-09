@@ -8,6 +8,7 @@ export {
     publishActions,
     publishStrip,
     publishTrail,
+    rememberPageUrl,
 } from "./page-trail.svelte.js";
 export { default as PageTitle } from "./components/PageTitle.svelte";
 export { default as Sidebar } from "./components/Sidebar.svelte";

@@ -32,8 +32,19 @@ function publisher<T>(set: (v: T) => void, empty: T) {
     };
 }
 
+// The URL each page was last at (its filters, list page and tab), so a crumb
+// back to a list, or to the runner's Runs tab, returns to the view it was left
+// in. The host records every navigation.
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- read when a trail publishes, never rendered
+const lastSeen = new Map<string, string>();
+
+/** Records where a page is now; call it after every navigation. */
+export function rememberPageUrl(url: { pathname: string; search: string }): void {
+    lastSeen.set(url.pathname, url.pathname + url.search);
+}
+
 const trail = publisher<TrailItem[]>((v) => {
-    pageTrail.items = v;
+    pageTrail.items = v.map((i) => (i.href ? { ...i, href: lastSeen.get(i.href) ?? i.href } : i));
 }, []);
 const actions = publisher<Snippet | null>((v) => {
     pageActions.actions = v;

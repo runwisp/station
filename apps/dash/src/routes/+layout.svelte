@@ -9,7 +9,7 @@
     import { can } from "#lib/auth/permissions.js";
     import { resolve } from "$app/paths";
     import { ErrorState, ToastContainer } from "@runwisp/ui";
-    import { pageTrail } from "@runwisp/station-ui";
+    import { pageTrail, rememberPageUrl } from "@runwisp/station-ui";
     import { makeNavigation, sectionTitle } from "#lib/navigation.js";
     import { searchScopeFor } from "#lib/top-search.svelte.js";
     import AppHeader from "#lib/components/AppHeader.svelte";
@@ -219,6 +219,8 @@
         if (mainEl && from) scrollByUrl.set(from.url.href, mainEl.scrollTop);
     });
     afterNavigate(({ type, to }) => {
+        // Breadcrumbs lead back to a page as it was left (see rememberPageUrl).
+        if (to) rememberPageUrl(to.url);
         const el = mainEl;
         if (!el || type === "enter" || to?.url.hash) return;
         const target = type === "popstate" ? (scrollByUrl.get(to?.url.href ?? "") ?? 0) : 0;
