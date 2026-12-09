@@ -43,7 +43,7 @@
             loadError = error;
             loaded = !!list;
             loading = false;
-            pages.reset();
+            pages.restore(data.cursors);
             runs = list?.runs ?? [];
             if (list) pages.settle(list, list.runs.length);
             shownKey = keyOf();
@@ -99,8 +99,10 @@
         if (sameRunQuery(q, query)) return;
         query = q;
         pages.reset();
-        writeRunQuery(q);
     }
+    // The filter, sort and page live in the URL, so back from a run or a
+    // reload returns to them.
+    $effect(() => writeRunQuery(query, pages.trail));
 
     function handleRowClick(run: TaskRun) {
         if (run.taskId) goto(`/tasks/${run.taskId}/runs/${run.id}?from=runs`);

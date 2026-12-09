@@ -27,7 +27,9 @@
     let tasks = $state<TaskRow[]>([]);
     let hasRunners = $state(true);
     let removedCount = $state(0);
-    let showRemoved = $state(false);
+    let showRemoved = $state(untrack(() => data.showRemoved));
+    // The trash view the rows on screen are for (see the effect below).
+    let shownRemoved = untrack(() => data.showRemoved);
     // Seeded from the URL by the load, so a shared/reloaded link restores
     // the exact view.
     let query = $derived<TableQuery>(data.query);
@@ -49,7 +51,9 @@
             loadError = error;
             loaded = !!list;
             loading = false;
-            pages.reset();
+            pages.restore(data.cursors);
+            showRemoved = data.showRemoved;
+            shownRemoved = showRemoved;
             tasks = list?.tasks ?? [];
             if (list) {
                 pages.settle(list, list.tasks.length);
@@ -107,10 +111,17 @@
 
     function handleQueryChange(q: TableQuery) {
         if (sameTableQuery(q, query, LIST_DEFAULTS)) return;
-        writeTableQuery(q, LIST_DEFAULTS);
         query = q;
         pages.reset();
     }
+    // The filter, sort, page and trash view live in the URL, so back from a
+    // task or a reload returns to them.
+    $effect(() =>
+        writeTableQuery(query, LIST_DEFAULTS, {
+            after: pages.trail,
+            removed: showRemoved ? "1" : "",
+        }),
+    );
 
     // Load the page on screen when the filter, sort, page or trash view
     // changes. A short wait folds a burst of keystrokes in the search box
@@ -126,7 +137,6 @@
     });
     // Toggling the trash view starts over from the first page; the first
     // run is skipped so it doesn't drop the loaded page's cursor.
-    let shownRemoved = false;
     $effect(() => {
         if (showRemoved === shownRemoved) return;
         shownRemoved = showRemoved;

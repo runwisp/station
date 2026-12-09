@@ -3,6 +3,7 @@ import { errorMessage, unwrap } from "#lib/api/errors.js";
 import { toTaskRun } from "#lib/api/mappers.js";
 import { canRunner, canSomeTasks } from "#lib/auth/permissions.js";
 import { readRunQuery, runListParams } from "#lib/run-query.js";
+import { readCursors } from "#lib/table-state.js";
 import { fetchRunnerDetail, type RunnerDetail } from "#lib/runner-detail.js";
 import type { RunQuery } from "@runwisp/station-ui";
 import type { PageLoad } from "./$types";
@@ -12,7 +13,10 @@ import type { PageLoad } from "./$types";
 // it (and ?tab=) back on every change, which mustn't reload the runner.
 export const load: PageLoad = async ({ params, parent, url, untrack }) => {
     const runsQuery = untrack(() => readRunQuery(url.searchParams));
+    // The runs page on screen, so back from a run returns to it.
+    const runsCursors = untrack(() => readCursors(url.searchParams));
     const empty = {
+        runsCursors,
         detail: null as RunnerDetail | null,
         loadError: null as string | null,
         runsQuery,
@@ -22,7 +26,7 @@ export const load: PageLoad = async ({ params, parent, url, untrack }) => {
     const orgId = user?.activeOrgId;
     if (!orgId) return empty;
 
-    const runsPage = firstRuns(orgId, params.id, runsQuery);
+    const runsPage = firstRuns(orgId, params.id, runsQuery, runsCursors.at(-1));
     try {
         const detail = await fetchRunnerDetail(orgId, params.id, {
             canManageTokens: canRunner(user.permissions, "runners.manage.tokens", params.id),
@@ -36,11 +40,11 @@ export const load: PageLoad = async ({ params, parent, url, untrack }) => {
 
 type RunsPage = NonNullable<Awaited<ReturnType<typeof firstRuns>>>;
 
-function firstRuns(orgId: string, runnerId: string, query: RunQuery) {
+function firstRuns(orgId: string, runnerId: string, query: RunQuery, after?: string) {
     return (
         apiClient
             .GET("/api/v1/orgs/{orgId}/runners/{runnerId}/runs", {
-                params: { path: { orgId, runnerId }, query: runListParams(query, undefined) },
+                params: { path: { orgId, runnerId }, query: runListParams(query, after) },
             })
             .then(unwrap)
             .then((res) => ({ ...res, runs: res.runs.map(toTaskRun) }))

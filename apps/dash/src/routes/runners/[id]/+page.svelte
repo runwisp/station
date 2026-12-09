@@ -121,7 +121,7 @@
             runner = null;
             if (detail) applyDetail(detail);
             tasksKey = tasksKeyOf();
-            runPages.reset();
+            runPages.restore(data.runsCursors);
             runs = runsPage?.runs ?? [];
             if (runsPage) runPages.settle(runsPage);
             // A list the load couldn't fetch is fetched (and explained) again.
@@ -233,8 +233,10 @@
         if (sameRunQuery(query, runsQuery)) return;
         runsQuery = query;
         runPages.reset();
-        writeRunQuery(query);
     }
+    // The runs filter, sort and page live in the URL, so back from a run or a
+    // reload returns to them.
+    $effect(() => writeRunQuery(runsQuery, runPages.trail));
 
     function handleRunClick(run: TaskRun) {
         const taskId = (run as { taskId?: string }).taskId;

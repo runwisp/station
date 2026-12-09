@@ -136,7 +136,7 @@
             schedules = detail?.schedules ?? [];
             triggers = detail?.triggers ?? [];
             runners = detail?.runners ?? [];
-            runPages.reset();
+            runPages.restore(data.runsCursors);
             runsSeq++; // drop the previous task's runs still in flight
             runs = runsPage?.runs ?? [];
             if (runsPage) runPages.settle(runsPage);
@@ -345,8 +345,10 @@
         if (sameRunQuery(query, runsQuery)) return;
         runsQuery = query;
         runPages.reset();
-        writeRunQuery(query); // mirror filter/sort to the URL
     }
+    // The runs filter, sort and page live in the URL, so back from a run or a
+    // reload returns to them.
+    $effect(() => writeRunQuery(runsQuery, runPages.trail));
 
     // Refetch after: delete/restore move rows across the live/deleted
     // filter, so whichever one is showing is the list that needs a refresh.

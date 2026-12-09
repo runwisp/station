@@ -46,7 +46,7 @@
             loadError = error;
             loaded = !!list;
             loading = false;
-            pages.reset();
+            pages.restore(data.cursors);
             runners = list?.runners ?? [];
             if (list) pages.settle(list, list.runners.length);
             shownKey = keyOf();
@@ -84,10 +84,12 @@
 
     function handleQueryChange(q: TableQuery) {
         if (sameTableQuery(q, query, LIST_DEFAULTS)) return;
-        writeTableQuery(q, LIST_DEFAULTS);
         query = q;
         pages.reset();
     }
+    // The filter, sort and page live in the URL, so back from a runner or a
+    // reload returns to them.
+    $effect(() => writeTableQuery(query, LIST_DEFAULTS, { after: pages.trail }));
 
     // Load the page on screen when the filter or page changes. A short wait
     // folds a burst of keystrokes in the search box into one request.

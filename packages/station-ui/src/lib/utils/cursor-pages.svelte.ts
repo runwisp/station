@@ -30,6 +30,22 @@ export class CursorPages {
         return this.#back.length;
     }
 
+    /**
+     * Cursors of the pages walked past the first, oldest first; the last is
+     * the page on screen. A host keeps it in the URL to come back to.
+     */
+    get trail(): string[] {
+        return this.index === 0 ? [] : ([...this.#back.slice(1), this.after] as string[]);
+    }
+
+    /** Stands on the page a trail leads to, with Prev walking it back. */
+    restore(trail: string[]): void {
+        this.reset();
+        if (trail.length === 0) return;
+        this.#back = [undefined, ...trail.slice(0, -1)];
+        this.after = trail[trail.length - 1];
+    }
+
     /** Back to the first page, keeping the last total until a new one lands. */
     reset(): void {
         this.#back = [];

@@ -16,8 +16,15 @@ import { savedPageSize } from "@runwisp/station-ui";
 
 export type { TableQuery };
 
-// "tab" belongs to the page (which tab is open), not to the table.
-const RESERVED = new Set(["sort", "dir", "page", "size", "tab"]);
+// "tab" belongs to the page (which tab is open), not to the table; "after"
+// (the cursors walked, see readCursors) and "removed" (the tasks list's trash
+// view) are the page's place in it, written with writeTableQuery's extra.
+const RESERVED = new Set(["sort", "dir", "page", "size", "tab", "after", "removed"]);
+
+/** The list's cursor trail (CursorPages.trail) from ?after=, oldest first. */
+export function readCursors(sp: Pick<URLSearchParams, "getAll"> = page.url.searchParams): string[] {
+    return sp.getAll("after");
+}
 
 export interface TableDefaults {
     sortKey?: string;
@@ -64,10 +71,19 @@ export function sameTableQuery(a: TableQuery, b: TableQuery, defaults: TableDefa
     return tableParams(a, defaults).toString() === tableParams(b, defaults).toString();
 }
 
-export function writeTableQuery(query: TableQuery, defaults: TableDefaults = {}): void {
+// extra: page params beside the query, such as { after: pages.trail } so back
+// from a row, or a reload, returns to the same page. Blank ones are left out.
+export function writeTableQuery(
+    query: TableQuery,
+    defaults: TableDefaults = {},
+    extra: Record<string, string | string[]> = {},
+): void {
     const sp = tableParams(query, defaults);
     const tab = page.url.searchParams.get("tab");
     if (tab) sp.set("tab", tab);
+    for (const [k, v] of Object.entries(extra)) {
+        for (const one of typeof v === "string" ? [v] : v) if (one) sp.append(k, one);
+    }
 
     const q = sp.toString();
     const targetSearch = q ? `?${q}` : "";

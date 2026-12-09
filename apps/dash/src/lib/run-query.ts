@@ -1,7 +1,7 @@
 // Bridges RunHistory's typed RunQuery to the generic URL-synced
 // TableQuery (see table-state.ts). The task, runner and org-wide routes use
-// it, so the runs filter and sort survive reload and are shareable. The page
-// itself (a cursor) is not kept: a reload starts on the first page.
+// it, so the runs filter and sort survive reload and are shareable, with the
+// page itself as its cursor trail (?after=).
 
 import { savedPageSize, type RunBulkOp, type RunQuery } from "@runwisp/station-ui";
 import { toast } from "@runwisp/ui/utils/toast.svelte.js";
@@ -57,8 +57,9 @@ export function readRunQuery(sp?: Pick<URLSearchParams, "get" | "entries">): Run
     return toRunQuery(readTableQuery(DEFAULTS, sp));
 }
 
-export function writeRunQuery(q: RunQuery): void {
-    writeTableQuery(toTableQuery(q), DEFAULTS);
+/** Mirrors the query and the page on screen (its cursor trail) to the URL. */
+export function writeRunQuery(q: RunQuery, trail: string[] = []): void {
+    writeTableQuery(toTableQuery(q), DEFAULTS, { after: trail });
 }
 
 export function sameRunQuery(a: RunQuery, b: RunQuery): boolean {
