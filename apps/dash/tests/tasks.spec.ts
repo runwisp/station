@@ -78,25 +78,27 @@ test.describe("Tasks", () => {
         });
     });
 
-    test("create a task on two runners and run both from the list", async ({
+    test("one task across two runners: one row, one page, edits reach both", async ({
         authenticatedPage: page,
     }) => {
         const runnerIds = [`ta-${randomUUID().slice(0, 8)}`, `tb-${randomUUID().slice(0, 8)}`];
         const taskName = `multi-${randomUUID().slice(0, 8)}`;
+        let orgId = "";
 
         await test.step("Seed two runners via the API", async () => {
             const me = await page.request
                 .get("/api/v1/me")
                 .then((r) => r.json() as Promise<{ activeOrgId: string }>);
+            orgId = me.activeOrgId;
             for (const id of runnerIds) {
-                const res = await page.request.post(`/api/v1/orgs/${me.activeOrgId}/runners`, {
+                const res = await page.request.post(`/api/v1/orgs/${orgId}/runners`, {
                     data: { id },
                 });
                 expect(res.ok(), `runner seed failed: ${res.status()}`).toBeTruthy();
             }
         });
 
-        await test.step("Create the task on both runners", async () => {
+        await test.step("Create the task on both runners: one page", async () => {
             await page.goto("/tasks/new");
             await page.getByLabel("Name", { exact: true }).fill(taskName);
             // One runner is preselected; tick whichever is still unticked.
@@ -105,17 +107,39 @@ test.describe("Tasks", () => {
             }
             await page.getByRole("button", { name: "Create on 2 runners" }).click();
 
-            await page.waitForURL(`/tasks?q=${taskName}`, { timeout: 10000 });
-            for (const id of runnerIds) {
-                await expect(
-                    page.locator('tr, [role="row"]').filter({ hasText: id }),
-                ).toBeVisible();
-            }
+            await page.waitForURL(/\/tasks\/[^/?]+\?runners=all/, { timeout: 10000 });
+            await expect(page.getByRole("button", { name: "Pick the runner" })).toHaveText(
+                /All runners \(2\)/,
+            );
         });
 
-        await test.step("Select both and run them", async () => {
+        await test.step("Edit in the All runners scope saves to both", async () => {
+            await page.getByRole("tab", { name: "Definition" }).click();
+            await page.getByPlaceholder("What does this task do?").fill("on every runner");
+            await page.getByRole("button", { name: /Save changes/ }).click();
+            await expect(page.getByText("Changes saved")).toBeVisible({ timeout: 10000 });
+
+            const taskId = new URL(page.url()).pathname.split("/").pop();
+            const res = await page.request.get(`/api/v1/orgs/${orgId}/tasks/${taskId}/runners`);
+            const body = (await res.json()) as {
+                tasks: { task: { description?: string } }[];
+                differs: string[];
+            };
+            expect(body.tasks.map((c) => c.task.description)).toEqual([
+                "on every runner",
+                "on every runner",
+            ]);
+            expect(body.differs).toEqual([]);
+        });
+
+        await test.step("One list row; running it starts one run per runner", async () => {
+            await page.goto(`/tasks?q=${taskName}`);
+            const rows = page.locator("tbody tr").filter({ hasText: taskName });
+            await expect(rows).toHaveCount(1);
+            for (const id of runnerIds) await expect(rows).toContainText(id);
+
             await page.locator("thead").getByRole("checkbox").check();
-            await page.getByRole("button", { name: "Run 2" }).click();
+            await page.getByRole("button", { name: "Run 1" }).click();
             await expect(page.getByText(/Started 2 runs/)).toBeVisible({ timeout: 10000 });
         });
     });
