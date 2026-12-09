@@ -31,7 +31,6 @@ func (platform) ListInstanceUserPage(context.Context, string, time.Time, string,
 }
 
 func (platform) CountInstanceUsers(context.Context, string, int) (int, error) { return 1, nil }
-func (platform) CountUsers(context.Context) (int64, error)                    { return 1, nil }
 
 type runners struct{}
 

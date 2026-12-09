@@ -20,7 +20,6 @@ import (
 type memStore struct {
 	samples map[time.Time]int
 	lease   core.LicenseLease
-	users   int64
 }
 
 func newMemStore() *memStore {
@@ -53,7 +52,6 @@ func (m *memStore) SetLicenseLease(_ context.Context, l core.LicenseLease) error
 	return nil
 }
 func (m *memStore) InstallationID(context.Context) (string, error) { return "inst-1", nil }
-func (m *memStore) CountUsers(context.Context) (int64, error)      { return m.users, nil }
 
 // live is the set of connected machines, by core.LiveMachineKey.
 type live map[string]bool

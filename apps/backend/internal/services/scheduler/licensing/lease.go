@@ -115,14 +115,10 @@ func (s *Service) renew(ctx context.Context, move bool) error {
 
 // fetchLease requests a lease for key, sending the meters.
 func (s *Service) fetchLease(ctx context.Context, key string, move bool) (signedLease, error) {
-	users, err := s.store.CountUsers(ctx)
-	if err != nil {
-		return signedLease{}, fmt.Errorf("licensing: count users: %w", err)
-	}
 	s.mu.Lock()
 	machines := s.machines
 	s.mu.Unlock()
-	return s.requestLease(ctx, key, machines, int(users), move)
+	return s.requestLease(ctx, key, machines, move)
 }
 
 // applyLease records the outcome of a lease request for key and returns err.
@@ -176,8 +172,8 @@ type LeaseServer interface {
 	Lease(ctx context.Context, r licenseserver.Request) (licenseserver.Reply, error)
 }
 
-func (s *Service) requestLease(ctx context.Context, key string, machines, users int, move bool) (signedLease, error) {
-	out, err := s.leases.Lease(ctx, licenseserver.Request{Key: key, InstallationID: s.installation, Version: s.version, Machines: machines, Users: users, Move: move})
+func (s *Service) requestLease(ctx context.Context, key string, machines int, move bool) (signedLease, error) {
+	out, err := s.leases.Lease(ctx, licenseserver.Request{Key: key, InstallationID: s.installation, Version: s.version, Machines: machines, Move: move})
 	if err != nil {
 		return signedLease{}, err
 	}

@@ -42,7 +42,6 @@
             `${of(license.machines, license.limit)} · ${license.connectedNow} connected now`,
             "95th percentile of hourly samples over 30 days",
         ],
-        ["Users", `${license.users}`],
         ...(license.online && license.leaseUntil
             ? [["Renewed", `${date(license.renewedAt)}, valid until ${date(license.leaseUntil)}`]]
             : []),

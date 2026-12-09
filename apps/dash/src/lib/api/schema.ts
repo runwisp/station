@@ -313,7 +313,7 @@ export interface paths {
         };
         /**
          * Get the license
-         * @description The installation's license and its machine and user meters. Machines and people are never limited; a license unlocks the licensed features and says how many machines it is sized for. The counts span every org, so only the installation operator sees them.
+         * @description The installation's license and its machine meter. Machines and people are never limited; a license unlocks the licensed features and says how many machines it is sized for. The counts span every org, so only the installation operator sees them.
          */
         get: operations["license-get"];
         put?: never;
@@ -2363,11 +2363,6 @@ export interface components {
             renewedAt?: string;
             /** @description the license server free Early Access keys are requested from; absent when this installation has none */
             server?: string;
-            /**
-             * Format: int64
-             * @description accounts on the station
-             */
-            users: number;
         };
         InstanceOrgDTO: {
             /**
@@ -2535,11 +2530,6 @@ export interface components {
             over: boolean;
             /** @description why the last lease renewal failed; only for the installation operator */
             renewError?: string;
-            /**
-             * Format: int64
-             * @description accounts on the station; only for the installation operator
-             */
-            users?: number;
         };
         ListAPITokensOutputBody: {
             /**

@@ -8,7 +8,7 @@ import (
 
 // LicenseStatus is the installation's license and where its meters stand.
 // Machines is the 95th percentile of the hourly connected-daemon count over
-// the last 30 days, counted across every org; Users is every account.
+// the last 30 days, counted across every org.
 type LicenseStatus struct {
 	// Kind is community (no license in force), early_access, pro, trial,
 	// noncommercial or enterprise.
@@ -23,7 +23,6 @@ type LicenseStatus struct {
 	// Going over it only shows a notice, nothing is ever refused.
 	Limit    int
 	Machines int
-	Users    int
 
 	// KeySource is where the key comes from: "" (none), "env"
 	// (RUNWISP_LICENSE_KEY) or "settings" (set from the dashboard).

@@ -21,7 +21,6 @@ type Repo interface {
 	CountInstanceOrganizations(ctx context.Context, q string, limit int) (int, error)
 	ListInstanceUserPage(ctx context.Context, q string, afterAt time.Time, afterID string, limit int) ([]domain.InstanceUser, error)
 	CountInstanceUsers(ctx context.Context, q string, limit int) (int, error)
-	CountUsers(ctx context.Context) (int64, error)
 }
 
 // RunnerCounter counts one org's registered runners.
@@ -90,10 +89,4 @@ func (s *Service) Users(ctx context.Context, q string, afterAt time.Time, afterI
 			return s.repo.ListInstanceUserPage(ctx, q, afterAt, afterID, limit)
 		},
 		func(limit int) (int, error) { return s.repo.CountInstanceUsers(ctx, q, limit) })
-}
-
-// UserCount counts every account on the station.
-func (s *Service) UserCount(ctx context.Context) (int, error) {
-	n, err := s.repo.CountUsers(ctx)
-	return int(n), err
 }

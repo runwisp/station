@@ -25,10 +25,10 @@ func TestLeaseMapsTheServersAnswers(t *testing.T) {
 	ctx := context.Background()
 
 	code, body = 200, `{"lease":"p.s"}`
-	if r, err := c.Lease(ctx, Request{Key: "rwlic_a", InstallationID: "i", Users: 4, Move: true}); err != nil || r.Lease != "p.s" {
+	if r, err := c.Lease(ctx, Request{Key: "rwlic_a", InstallationID: "i", Move: true}); err != nil || r.Lease != "p.s" {
 		t.Fatalf("lease: %+v %v", r, err)
 	}
-	if got.Key != "rwlic_a" || got.InstallationID != "i" || got.Users != 4 || !got.Move {
+	if got.Key != "rwlic_a" || got.InstallationID != "i" || !got.Move {
 		t.Fatalf("request: %+v", got)
 	}
 	code, body = 409, `{"reason":"in_use","lastSeen":"2026-11-01T00:00:00Z"}`

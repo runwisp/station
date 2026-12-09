@@ -32,7 +32,6 @@ type Store interface {
 	LicenseLease(ctx context.Context) (core.LicenseLease, error)
 	SetLicenseLease(ctx context.Context, l core.LicenseLease) error
 	InstallationID(ctx context.Context) (string, error)
-	CountUsers(ctx context.Context) (int64, error)
 }
 
 // Deps groups the Service constructor arguments.
@@ -80,7 +79,6 @@ type Service struct {
 	inUse         bool
 	nextRenew     time.Time
 	machines      int
-	users         int
 	expiredLogged bool
 	expiringAt    time.Time // when logExpiring last warned
 }
@@ -234,16 +232,12 @@ func (s *Service) evaluate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	users, err := s.store.CountUsers(ctx)
-	if err != nil {
-		return err
-	}
 	machines := percentile95(samples)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.logExpired(now)
 	s.logExpiring(now)
-	s.machines, s.users = machines, int(users)
+	s.machines = machines
 	return nil
 }
 
@@ -269,7 +263,6 @@ func (s *Service) Status() core.LicenseStatus {
 	key := s.effective(now)
 	st := core.LicenseStatus{
 		Kind: key.Kind, Licensee: key.Licensee, Limit: key.Machines, Machines: s.machines,
-		Users:     s.users,
 		KeySource: s.source, Online: s.key != "", RenewedAt: s.renewedAt, RenewError: s.renewErr, InUseElsewhere: s.inUse,
 		Server: s.server,
 	}

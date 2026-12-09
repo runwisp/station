@@ -36,7 +36,6 @@ type InstanceLicenseDTO struct {
 	Machines          int        `json:"machines" doc:"machines counted: the 95th percentile of hourly connected daemons over the last 30 days"`
 	ConnectedNow      int        `json:"connectedNow" doc:"daemons connected right now, one per connection"`
 	Over              bool       `json:"over" doc:"more machines are connected than the license is sized for; only a notice"`
-	Users             int        `json:"users" doc:"accounts on the station"`
 	KeySource         string     `json:"keySource" enum:",env,settings" doc:"where the key comes from: none, RUNWISP_LICENSE_KEY, or set from the dashboard"`
 	Online            bool       `json:"online" doc:"the key is leased from the license server and renewed daily"`
 	LeaseUntil        *time.Time `json:"leaseUntil,omitempty" doc:"when the lease runs out unless renewed"`
@@ -51,8 +50,8 @@ func licenseDTO(st core.LicenseStatus, live core.LiveMachineLister) InstanceLice
 	d := InstanceLicenseDTO{
 		Kind: st.Kind, Licensee: st.Licensee, ExpiresAt: st.ExpiresAt, EarlyAccessEndsAt: st.EarlyAccessEndsAt,
 		Limit: st.Limit, Machines: st.Machines,
-		Over:  st.Over(),
-		Users: st.Users, KeySource: st.KeySource, Online: st.Online,
+		Over:      st.Over(),
+		KeySource: st.KeySource, Online: st.Online,
 		LeaseUntil: st.LeaseUntil, RenewedAt: st.RenewedAt, RenewError: st.RenewError, InUse: st.InUseElsewhere, Server: st.Server,
 	}
 	if live != nil {
@@ -140,13 +139,6 @@ func registerInstance(api huma.API, deps Deps) {
 		b.OIDCNeedsLicense = s.OIDCEnterprise && (deps.License == nil || !deps.License.Status().Has(core.GrantEnterpriseSSO))
 		if deps.License != nil {
 			b.License = licenseDTO(deps.License.Status(), deps.LiveMachines)
-			// The license's own count refreshes hourly; this one is current,
-			// so a fresh install doesn't show 0 users to its first one.
-			n, err := deps.Instance.UserCount(ctx)
-			if err != nil {
-				return nil, huma.Error500InternalServerError("Couldn't count the users.", err)
-			}
-			b.License.Users = n
 		}
 		return out, nil
 	})

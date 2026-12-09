@@ -41,7 +41,6 @@ type LicenseOutput struct {
 		Machines          *int       `json:"machines,omitempty" doc:"95th percentile of hourly connected daemons over the last 30 days, across every org; only for the installation operator"`
 		ConnectedNow      *int       `json:"connectedNow,omitempty" doc:"daemons connected right now across every org, one per connection; only for the installation operator"`
 		Over              bool       `json:"over" doc:"more machines are connected than the license is sized for; only a notice, nothing is refused"`
-		Users             *int       `json:"users,omitempty" doc:"accounts on the station; only for the installation operator"`
 		LeaseUntil        *time.Time `json:"leaseUntil,omitempty" doc:"when the license lease runs out unless renewed; only for the installation operator"`
 		RenewError        string     `json:"renewError,omitempty" doc:"why the last lease renewal failed; only for the installation operator"`
 	}
@@ -54,7 +53,7 @@ func Register(api huma.API, deps Deps) {
 		Method:      http.MethodGet,
 		Path:        "/api/v1/license",
 		Summary:     "Get the license",
-		Description: "The installation's license and its machine and user meters. Machines and people are never limited; a license unlocks the licensed features and says how many machines it is sized for. The counts span every org, so only the installation operator sees them.",
+		Description: "The installation's license and its machine meter. Machines and people are never limited; a license unlocks the licensed features and says how many machines it is sized for. The counts span every org, so only the installation operator sees them.",
 		Tags:        []string{"license"},
 		Metadata: map[string]any{
 			middleware.MetaRequireActiveOrg: true,
@@ -67,7 +66,7 @@ func Register(api huma.API, deps Deps) {
 		b.Kind, b.Licensee, b.ExpiresAt, b.EarlyAccessEndsAt = st.Kind, st.Licensee, st.ExpiresAt, st.EarlyAccessEndsAt
 		b.Over = st.Over()
 		if isOperator(ctx, deps.Operator) {
-			b.Limit, b.Machines, b.Users = &st.Limit, &st.Machines, &st.Users
+			b.Limit, b.Machines = &st.Limit, &st.Machines
 			b.LeaseUntil, b.RenewError = st.LeaseUntil, st.RenewError
 			if deps.LiveMachines != nil {
 				n := len(deps.LiveMachines.LiveMachines())

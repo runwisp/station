@@ -19,7 +19,6 @@ type Request struct {
 	InstallationID string `json:"installationId"`
 	Version        string `json:"version"`
 	Machines       int    `json:"machines"`
-	Users          int    `json:"users"`
 	// Move takes the key over from the installation it is active on.
 	Move bool `json:"move,omitempty"`
 }

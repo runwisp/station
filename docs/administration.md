@@ -10,7 +10,7 @@ station as a whole.
 1. Settings, read-only: signup mode, whether email and single sign-on are
    configured, whether the update check is on. These change through
    [environment variables](configuration.md) and a restart.
-2. The license: machine and user counts, the key, Early Access status.
+2. The license: machine count, the key, Early Access status.
 3. Every organization (name, members, runners, created) and every user
    (email, name, last active, verified), searchable.
 
@@ -62,7 +62,7 @@ update. Nothing is deleted.
 
 The station renews its key with the license server once a day and keeps it
 through a week without contact. The renewal sends the key, a random
-installation ID, the release version and the machine and user counts, and
+installation ID, the release version and the machine count, and
 nothing else. Without a key, the station never contacts the license server.
 
 A key works on one station at a time. Restored or rebuilt somewhere new, the

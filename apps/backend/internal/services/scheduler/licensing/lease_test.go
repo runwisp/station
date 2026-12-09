@@ -73,7 +73,6 @@ func newLeaseRig(t *testing.T, l live) (*rig, *fakeServer) {
 
 func TestOnlineKeyLeasesAndLapsesAfterAWeekOffline(t *testing.T) {
 	r, f := newLeaseRig(t, fleet(30))
-	r.store.users = 7
 	if err := r.svc.SetKey(context.Background(), "rwlic_abc"); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +80,7 @@ func TestOnlineKeyLeasesAndLapsesAfterAWeekOffline(t *testing.T) {
 	if st.Kind != KindEarlyAccess || st.Limit != 0 || !st.Online || st.KeySource != "settings" || st.LeaseUntil == nil {
 		t.Fatalf("leased: %+v", st)
 	}
-	if lr := f.got[0]; lr.Key != "rwlic_abc" || lr.InstallationID != "inst-1" || lr.Version != "v0.2.0" || lr.Users != 7 || lr.Move {
+	if lr := f.got[0]; lr.Key != "rwlic_abc" || lr.InstallationID != "inst-1" || lr.Version != "v0.2.0" || lr.Move {
 		t.Fatalf("request %+v", lr)
 	}
 

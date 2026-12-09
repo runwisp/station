@@ -1128,17 +1128,12 @@ components:
         server:
           description: the license server free Early Access keys are requested from; absent when this installation has none
           type: string
-        users:
-          description: accounts on the station
-          format: int64
-          type: integer
       required:
         - kind
         - limit
         - machines
         - connectedNow
         - over
-        - users
         - keySource
         - online
         - inUseElsewhere
@@ -1399,10 +1394,6 @@ components:
         renewError:
           description: why the last lease renewal failed; only for the installation operator
           type: string
-        users:
-          description: accounts on the station; only for the installation operator
-          format: int64
-          type: integer
       required:
         - kind
         - over
@@ -4872,7 +4863,7 @@ paths:
         - invites
   /api/v1/license:
     get:
-      description: The installation's license and its machine and user meters. Machines and people are never limited; a license unlocks the licensed features and says how many machines it is sized for. The counts span every org, so only the installation operator sees them.
+      description: The installation's license and its machine meter. Machines and people are never limited; a license unlocks the licensed features and says how many machines it is sized for. The counts span every org, so only the installation operator sees them.
       operationId: license-get
       responses:
         "200":
