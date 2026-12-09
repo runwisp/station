@@ -120,6 +120,9 @@
     let isListLoading = $state(false);
     let listConfirmOpen = $state(false);
     let listToDeleteIds = $state<string[]>([]);
+    // A new invite link replaces the one already sent, so it asks first.
+    let inviteLinkOpen = $state(false);
+    let inviteLinkRow = $state<MemberRow | undefined>(undefined);
 
     const filtering = $derived(Object.values(filterValues).some((v) => !isBlank(v) && v !== "all"));
     // A selection belongs to the page it was made on.
@@ -241,9 +244,12 @@
             ...(onCopyInviteLink && row.status === "invited"
                 ? [
                       {
-                          label: "Copy invite link",
+                          label: "Create new invite link",
                           icon: Link,
-                          onClick: () => copyInviteLink(row),
+                          onClick: () => {
+                              inviteLinkRow = row;
+                              inviteLinkOpen = true;
+                          },
                           disabled: !canInvite,
                           title: !canInvite
                               ? inviteReason
@@ -365,6 +371,20 @@
                 Remove <strong>{listToDeleteIds.length} members</strong>? They lose access
                 immediately.
             {/if}
+        </div>
+    </AlertDialog>
+
+    <AlertDialog
+        bind:open={inviteLinkOpen}
+        title="Create a new invite link?"
+        confirmLabel="Create and copy"
+        confirmVariant="primary"
+        onConfirm={() => copyInviteLink(inviteLinkRow!)}
+    >
+        <div class="text-on-surface-muted">
+            The link you sent earlier to <strong
+                >{inviteLinkRow?.invitedEmail ?? inviteLinkRow?.invitedName}</strong
+            > will stop working.
         </div>
     </AlertDialog>
 </PageContainer>

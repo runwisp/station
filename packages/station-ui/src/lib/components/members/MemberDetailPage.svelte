@@ -117,6 +117,8 @@
         }
     }
 
+    // A new invite link replaces the one already sent, so it asks first.
+    let inviteLinkOpen = $state(false);
     let isCopying = $state(false);
     async function handleCopyInviteLink() {
         isCopying = true;
@@ -178,9 +180,11 @@
                 }
               : onCopyInviteLink
                 ? {
-                      label: "Copy invite link",
+                      label: "Create new invite link",
                       icon: Link,
-                      onClick: handleCopyInviteLink,
+                      onClick: () => {
+                          inviteLinkOpen = true;
+                      },
                       loading: isCopying,
                       disabled: !!inviteReason,
                       title: inviteReason,
@@ -240,4 +244,13 @@
     confirmVariant="danger"
     onConfirm={() => pageState.confirmLeaveNavigation()}
     onCancel={() => pageState.cancelLeaveNavigation()}
+/>
+
+<AlertDialog
+    bind:open={inviteLinkOpen}
+    title="Create a new invite link?"
+    description={`The link you sent earlier to ${member.email} will stop working.`}
+    confirmLabel="Create and copy"
+    confirmVariant="primary"
+    onConfirm={handleCopyInviteLink}
 />
