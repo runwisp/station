@@ -1,4 +1,6 @@
+import { redirect } from "@sveltejs/kit";
 import { listNotifiers, listRoutes } from "#lib/api/notifications.js";
+import { can, forbiddenHref } from "#lib/auth/permissions.js";
 import type { PageLoad } from "./$types";
 
 // The open tab's first page arrives before the page swaps in. The tab is
@@ -17,6 +19,8 @@ export const load: PageLoad = async ({ parent, url, untrack }) => {
     const { user } = await parent();
     const orgId = user?.activeOrgId;
     if (!orgId) return { initial };
+    if (!can(user.permissions, "notifications.read"))
+        redirect(307, forbiddenHref("notifications.read"));
     // The same first pages the tabs ask for.
     if (tab !== "channels")
         initial.routing = await Promise.all([
