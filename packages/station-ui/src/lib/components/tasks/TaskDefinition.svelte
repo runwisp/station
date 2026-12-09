@@ -370,7 +370,12 @@
                     {:else}
                         <p class="text-on-surface-muted flex items-center gap-2 text-sm">
                             <Server size={15} class="text-on-surface-faint" />
-                            Runs on <span class="text-on-surface font-mono">{runnerId}</span>
+                            Runs on
+                            <span class="text-on-surface font-mono"
+                                >{copyScope?.all
+                                    ? copyScope.copies.map((c) => c.runnerId).join(", ")
+                                    : runnerId}</span
+                            >
                         </p>
                     {/if}
 
