@@ -19,6 +19,8 @@ export type RunRow = {
     trigger: string;
     status: StatusVariant;
     statusLabel: string;
+    /** What statusLabel means, for its tooltip. */
+    statusDescription: string;
     startedAt: Date;
     durationMs: number;
 };
@@ -57,6 +59,9 @@ export type FailureRow = {
     number: string;
     /** Failures of this task in the window since it last ran healthy. */
     count: number;
+    /** The newest failure's status, as the runs list names it: "Crashed". */
+    statusLabel: string;
+    statusDescription: string;
     exitCode: number | null;
     reason: string | null;
     at: Date;
@@ -125,6 +130,7 @@ function toRunRow(e: RunDTO): RunRow {
         trigger: e.trigger,
         status: display.statusVariant,
         statusLabel: display.label,
+        statusDescription: display.description,
         startedAt: execTime(e),
         durationMs: e.durationMs ?? 0,
     };
@@ -147,6 +153,8 @@ export function groupFailures(failed: RunDTO[]): FailureRow[] {
             name: e.taskDisplayName ?? e.taskName ?? e.taskId,
             number: runNumber(e),
             count: 1,
+            statusLabel: getStatusDisplay(e.status).label,
+            statusDescription: getStatusDisplay(e.status).description,
             exitCode: e.exitCode ?? null,
             reason: e.endReason ?? null,
             at: execTime(e),

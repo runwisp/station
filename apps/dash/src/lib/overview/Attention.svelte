@@ -155,8 +155,11 @@
             {#each failures as f (f.id)}
                 {#snippet title()}
                     <TaskRef runnerId={f.runnerId} name={f.name} />
-                    <span class="shrink-0"
-                        >{f.count > 1 ? "keeps failing" : `${f.number} failed`}</span
+                    <!-- The runs list's word for the run: "#12 crashed". -->
+                    <span class="shrink-0" title={f.statusDescription}
+                        >{f.count > 1
+                            ? "keeps failing"
+                            : `${f.number} ${f.statusLabel.toLowerCase()}`}</span
                     >
                 {/snippet}
                 {@render item(
@@ -193,8 +196,9 @@
                         {@render title()}
                     {/if}
                 </p>
+                <!-- Two lines before it cuts: one cut a reason mid-word. -->
                 <p
-                    class="mt-0.5 truncate font-mono text-xs {tone === 'crit'
+                    class="mt-0.5 line-clamp-2 font-mono text-xs {tone === 'crit'
                         ? 'text-danger-soft-text'
                         : 'text-warning-soft-text'}"
                     title={detail}

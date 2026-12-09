@@ -50,6 +50,8 @@
         value: string;
         /** A quieter second value after the first: a raw code, a unit. */
         note?: string;
+        /** Hover text: what the value means. */
+        title?: string;
         href?: string;
         mono?: boolean;
         copy?: boolean;
@@ -62,7 +64,13 @@
     const status = $derived(getStatusDisplay(run.status));
     const outcome = $derived(
         keep([
-            { label: "Status", value: status.label, tone: status.textColor, dot: status.dotColor },
+            {
+                label: "Status",
+                value: status.label,
+                title: status.description,
+                tone: status.textColor,
+                dot: status.dotColor,
+            },
             { label: "Trigger", value: triggerLabel(run) },
             run.retryAttempt && {
                 label: "Retry",
@@ -125,7 +133,7 @@
 {#snippet field(row: Row)}
     <div class="flex min-h-10 items-center gap-4 px-4 py-2 text-sm">
         <dt class="text-on-surface-muted w-28 shrink-0">{row.label}</dt>
-        <dd class="m-0 flex min-w-0 flex-1 items-center gap-2">
+        <dd class="m-0 flex min-w-0 flex-1 items-center gap-2" title={row.title}>
             {#if row.dot}
                 <span class="size-2 shrink-0 rounded-full {row.dot}"></span>
             {/if}

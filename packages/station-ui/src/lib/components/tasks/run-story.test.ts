@@ -67,9 +67,11 @@ test("run story", () => {
     // isFailure decides the status: a forgiven exit is ok, and still says how it ended.
     says(
         story({ status: "ok", exitCode: 3, isFailure: false }),
-        "Exited with code 3 after",
+        "Succeeded: exited with code 3 after",
         "forgiven ok",
     );
+    // A finished run's headline leads with the runs list's word for it.
+    says(story({ status: "err", endReason: "rejected" }), "Failed: rejected by runner", "rejected");
     says(story({ status: "ok", exitCode: 0, isFailure: false }), "Succeeded in", "plain ok");
     assert(
         story({ status: "err", exitCode: 0, isFailure: true }).why!.includes("failure rules"),
@@ -79,14 +81,18 @@ test("run story", () => {
         story({ status: "timeout" }, { timeoutMs: 300_000 }).why!.includes("5m"),
         "names the limit",
     );
-    says(story({ status: "crashed", endReason: "timeout" }), "No result after", "reaped");
+    says(story({ status: "crashed", endReason: "timeout" }), "Crashed: no result after", "reaped");
     const lost = story({ status: "crashed", endReason: "connection-lost" });
-    says(lost, "Lost contact after", "lost contact");
+    says(lost, "Crashed: lost contact after", "lost contact");
     assert(lost.tone === "warn" && lost.stop !== null, "lost contact can still be stopped");
-    says(story({ status: "err", endReason: "start-failed" }), "Couldn't start", "start failed");
+    says(
+        story({ status: "err", endReason: "start-failed" }),
+        "Failed: couldn't start",
+        "start failed",
+    );
     says(
         story({ status: "err", endReason: "start-failed", exitCode: 0 }, { service: true }),
-        "Exited too soon",
+        "Failed: exited too soon",
         "service exiting 0 before healthy",
     );
     assert(
@@ -108,11 +114,11 @@ test("run story", () => {
 
     // Never ran
     const cancelled = story({ status: "stopped", endReason: "manual-stop", hasStarted: false });
-    says(cancelled, "Cancelled before it started", "cancelled");
+    says(cancelled, "Stopped: cancelled before it started", "cancelled");
     assert(cancelled.body === "never-ran" && cancelled.rerun, "cancelled offers rerun");
     says(
         story({ status: "err", endReason: "dispatch-timeout", hasStarted: false }),
-        "Never started",
+        "Failed: never started",
         "unacked",
     );
     assert(
@@ -127,7 +133,7 @@ test("run story", () => {
     );
     says(
         story({ status: "crashed", endReason: "abandoned", hasStarted: false }),
-        "Gave up waiting",
+        "Crashed: gave up waiting",
         "gave up",
     );
     for (const reason of [

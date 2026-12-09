@@ -105,7 +105,7 @@
     {:else if task.lastRunStatus}
         <!-- The same dot and ink as the runs and tasks tables. -->
         {@const d = getStatusDisplay(task.lastRunStatus)}
-        <span class="flex items-center gap-2 {d.textColor}">
+        <span class="flex items-center gap-2 {d.textColor}" title={d.description}>
             <span class="h-1.5 w-1.5 rounded-full {d.dotColor}" class:animate-pulse={d.loading}
             ></span>
             <span class="font-medium">{d.label}</span>

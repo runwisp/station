@@ -85,8 +85,9 @@
             </p>
             <p class="flex min-w-0 items-center gap-1.5 text-xs text-on-surface-muted">
                 {#if row.status !== "success"}
-                    <span class={row.status === "failed" ? "font-medium text-danger-soft-text" : ""}
-                        >{row.statusLabel}</span
+                    <span
+                        class={row.status === "failed" ? "font-medium text-danger-soft-text" : ""}
+                        title={row.statusDescription}>{row.statusLabel}</span
                     >
                     <span class="text-on-surface-faint" aria-hidden="true">·</span>
                 {/if}

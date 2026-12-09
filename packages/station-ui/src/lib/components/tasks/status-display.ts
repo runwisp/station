@@ -13,6 +13,8 @@ export const MANUAL_TRIGGER_OFF = "manual_trigger is off in runwisp.toml";
 
 export interface StatusDisplay {
     label: string;
+    /** What the status means, for a tooltip beside the label. */
+    description: string;
     statusVariant:
         "running" | "success" | "failed" | "pending" | "paused" | "scheduled" | "cancelled";
     dotColor: string;
@@ -23,18 +25,22 @@ export interface StatusDisplay {
 export const RUN_STATUS: Record<StationRunStatus, StatusDisplay> = {
     ok: {
         label: "Succeeded",
+        description: "It finished, and the task's failure rules count it as a success.",
         statusVariant: "success",
         dotColor: "bg-success",
         textColor: "text-on-surface",
     },
     err: {
         label: "Failed",
+        description:
+            "It ended and the task's failure rules count it as a failure, usually a non-zero exit. A run its runner refused or couldn't start fails too.",
         statusVariant: "failed",
         dotColor: "bg-danger",
         textColor: "text-danger",
     },
     timeout: {
         label: "Timed out",
+        description: "It ran past the task's time limit and was stopped.",
         statusVariant: "failed",
         dotColor: "bg-danger",
         textColor: "text-danger",
@@ -42,6 +48,7 @@ export const RUN_STATUS: Record<StationRunStatus, StatusDisplay> = {
     // Active runs are teal everywhere (tables, overview, runner page).
     dispatched: {
         label: "Dispatching",
+        description: "Sent to its runner, waiting for it to confirm the start.",
         statusVariant: "running",
         dotColor: "bg-primary",
         textColor: "text-primary",
@@ -49,6 +56,7 @@ export const RUN_STATUS: Record<StationRunStatus, StatusDisplay> = {
     },
     running: {
         label: "Running",
+        description: "Running on its runner now.",
         statusVariant: "running",
         dotColor: "bg-primary",
         textColor: "text-primary",
@@ -56,6 +64,7 @@ export const RUN_STATUS: Record<StationRunStatus, StatusDisplay> = {
     },
     stopping: {
         label: "Stopping",
+        description: "Asked to stop, waiting for its runner to confirm.",
         statusVariant: "paused",
         dotColor: "bg-warning",
         textColor: "text-warning",
@@ -63,18 +72,24 @@ export const RUN_STATUS: Record<StationRunStatus, StatusDisplay> = {
     },
     pending: {
         label: "Queued",
+        description: "Waiting to start: for a free slot, or for its runner to connect.",
         statusVariant: "pending",
         dotColor: "bg-on-surface-faint",
         textColor: "text-on-surface-muted",
     },
     skip: {
         label: "Skipped",
+        description:
+            "It never ran: the previous run was still going, the queue was full, its runner was down when it was due, or the task was disabled.",
         statusVariant: "cancelled",
         dotColor: "bg-on-surface-faint",
         textColor: "text-on-surface-muted",
     },
     crashed: {
         label: "Crashed",
+        // Side by side with Failed in the lists, so it says how they differ.
+        description:
+            "It ended abnormally: the process died, or its runner lost contact or never said how it ended. Failed means it ended normally with a result that counts as a failure.",
         statusVariant: "failed",
         dotColor: "bg-danger",
         textColor: "text-danger",
@@ -82,6 +97,8 @@ export const RUN_STATUS: Record<StationRunStatus, StatusDisplay> = {
     // Stopped by hand: neutral, as on the overview and runner page.
     stopped: {
         label: "Stopped",
+        description:
+            "Stopped or cancelled before it finished, by hand or to make room for a newer run.",
         statusVariant: "cancelled",
         dotColor: "bg-on-surface-faint",
         textColor: "text-on-surface-muted",
@@ -98,6 +115,7 @@ export function getStatusDisplay(status: string | null | undefined): StatusDispl
     }
     return {
         label: status || "Unknown",
+        description: "",
         statusVariant: "pending",
         dotColor: "bg-on-surface-faint",
         textColor: "text-on-surface-muted",

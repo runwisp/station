@@ -22,7 +22,7 @@ import {
 import type { Component } from "svelte";
 import { isTerminalExecStatus } from "@runwisp/station-common";
 import { formatDuration } from "@runwisp/ui/utils/format.js";
-import { getEndReasonText, getExitCodeText } from "./status-display.js";
+import { getEndReasonText, getExitCodeText, getStatusDisplay } from "./status-display.js";
 import type { TaskRun } from "./types.js";
 
 export type StoryTone = "calm" | "info" | "muted" | "warn" | "danger";
@@ -121,6 +121,13 @@ export function runStory(run: TaskRun, ctx: StoryContext = {}): RunStory {
     if (run.hasStarted === false && story.clock === "run") story.clock = null;
     // "Failed after" reads on to its clock; without one it ends at "Failed".
     if (!story.clock) story.headline = story.headline.replace(/ (after|in|for)$/, "");
+    // A finished run leads with the word the runs lists show for it, so
+    // "Rejected by runner" reads "Failed: rejected by runner". A failure the
+    // task's rules forgive keeps its calm headline: it isn't one.
+    const { label } = getStatusDisplay(run.status);
+    const forgiven = run.status === "err" && run.isFailure === false;
+    if (isTerminalExecStatus(run.status) && !forgiven && !story.headline.startsWith(label))
+        story.headline = `${label}: ${story.headline[0].toLowerCase()}${story.headline.slice(1)}`;
     return story;
 }
 

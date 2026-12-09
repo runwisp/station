@@ -314,7 +314,7 @@
     {@const dotOnly = !wide && (!!scope || showTask)}
     <span
         class="inline-flex items-center gap-2 text-sm whitespace-nowrap"
-        title={dotOnly ? cfg.label : undefined}
+        title={dotOnly ? `${cfg.label}: ${cfg.description}` : cfg.description}
     >
         <span
             class="h-2 w-2 shrink-0 rounded-full {cfg.dotColor} {cfg.loading
