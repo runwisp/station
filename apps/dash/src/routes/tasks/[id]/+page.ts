@@ -5,6 +5,7 @@ import { can } from "#lib/auth/permissions.js";
 import { readRunQuery, runListParams } from "#lib/run-query.js";
 import { readCursors } from "#lib/table-state.js";
 import { fetchTaskDetail, type TaskDetail } from "#lib/task-detail.js";
+import { manyAsked } from "#lib/task-copies.svelte.js";
 import type { RunQuery } from "@runwisp/station-ui";
 import type { PageLoad } from "./$types";
 
@@ -26,10 +27,10 @@ export const load: PageLoad = async ({ params, parent, url, untrack }) => {
     const orgId = user?.activeOrgId;
     if (!orgId) return empty;
 
-    // The All runners scope lists every copy's runs; the page reads those
-    // once it knows the copies.
-    const allRunners = url.searchParams.get("runners") === "all";
-    const runsPage = allRunners
+    // Several runners picked: the page lists their runs once it knows the
+    // copies. Untracked, as picking runners on the page mustn't reload it.
+    const many = untrack(() => manyAsked(url.searchParams.get("runners")));
+    const runsPage = many
         ? Promise.resolve(null)
         : firstRuns(orgId, params.id, runsQuery, runsCursors.at(-1));
     try {

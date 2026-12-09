@@ -103,16 +103,16 @@
     );
     const isService = $derived(kind === "service");
 
-    // On a task on several runners, a rename in one runner's scope splits
-    // that copy off; in the All scope it renames every copy.
+    // On a task on several runners, a rename on some of them splits those
+    // copies off; on all of them it renames the task.
     const copyScope = $derived(overrides?.scope);
-    const renameHint = $derived(
-        copyScope && name !== copyScope.name
-            ? copyScope.all
-                ? "Renames it on every runner."
-                : `Renames it on ${runnerId} only; it becomes a separate task.`
-            : "Required. A short, unique name used in lists, logs and the API.",
-    );
+    const renameHint = $derived.by(() => {
+        if (!copyScope || name === copyScope.name)
+            return "Required. A short, unique name used in lists, logs and the API.";
+        const { selected, copies } = copyScope;
+        if (selected.length === copies.length) return "Renames it on every runner.";
+        return `Renames it on ${selected.join(", ")} only; ${selected.length === 1 ? "it becomes" : "they become"} a separate task.`;
+    });
 
     // The selected runners' advertised container support: any one saying no
     // disables the Container tab; all saying yes earn the "recommended" hint.
@@ -372,9 +372,7 @@
                             <Server size={15} class="text-on-surface-faint" />
                             Runs on
                             <span class="text-on-surface font-mono"
-                                >{copyScope?.all
-                                    ? copyScope.copies.map((c) => c.runnerId).join(", ")
-                                    : runnerId}</span
+                                >{copyScope ? copyScope.selected.join(", ") : runnerId}</span
                             >
                         </p>
                     {/if}

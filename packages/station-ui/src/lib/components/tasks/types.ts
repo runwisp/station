@@ -1,3 +1,4 @@
+import type { RunnerDrafts } from "./runner-drafts.svelte.js";
 import type { StationRunStatus } from "@runwisp/station-common";
 import type { RunnerCapabilities } from "../runners/types.js";
 
@@ -105,18 +106,21 @@ export interface TaskCopy {
     /** "station" or "toml" (TaskDTO.source). */
     source?: string;
     enabled?: boolean;
-    /** The copy's value of each differing field, as text to show. */
-    values?: Record<string, string>;
 }
 
-/** The task page's runner scope: one runner's copy, or all of them. */
+/**
+ * The task page's runners: the ones picked are the page's scope (its runs,
+ * Run now, the menu and the editors).
+ */
 export interface RunnerScope {
-    /** Every copy the viewer may read, the one on screen first. */
+    /** Every copy the viewer may read, by runner id. */
     copies: TaskCopy[];
-    /** The All runners scope: every copy; an edit applies to each. */
-    all: boolean;
-    /** Fields whose value differs between the copies (task JSON keys). */
-    differs: string[];
+    /** The runners picked, the one on screen first; one at least. */
+    selected: string[];
+    /** Picks these runners. */
+    select: (runnerIds: string[]) => void;
+    /** Each runner's saved form and unsaved edits. */
+    drafts: RunnerDrafts;
     /** Opens New task to put this task on another runner; omit to hide. */
     onAddRunner?: () => void;
 }

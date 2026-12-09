@@ -4,7 +4,7 @@ import { CLEARABLE, serializeSchedules, serializeTaskPayload } from "#lib/api/ma
 import { toTriggers } from "#lib/task-detail.js";
 import { parseJsonRecord, parseJsonStringRecord } from "#lib/utils.js";
 import type { Task, TaskSchedule, TaskTrigger } from "@runwisp/station-ui";
-import { groupPatch, type TaskBody } from "#lib/task-group.js";
+import { groupPatch, samePatches, type TaskBody } from "#lib/task-group.js";
 
 // The task page's writes. Each throws on a non-2xx, so the page's save flow
 // reports the failure and keeps its unsaved state instead of looking saved.
@@ -84,7 +84,7 @@ export async function deleteTask(orgId: string, taskId: string): Promise<void> {
     }
 }
 
-// The All runners scope: one edit to the task's copy on each listed runner.
+// A task on several runners: one edit to the task's copy on each listed runner.
 
 type Edit = Partial<TaskBody> & {
     triggers?: { targetTaskId: string; condition: TaskTrigger["condition"] }[];
@@ -99,21 +99,28 @@ async function patchRunners(orgId: string, taskId: string, runnerIds: string[], 
     );
 }
 
-/** Saves the form's changes, and the forced keys, to every copy. */
-export async function saveTaskOnRunners(
+type Edited = Task & { taskSchedules: TaskSchedule[] };
+
+/**
+ * Saves each runner's edit, sending only the fields it changed there.
+ * Runners with the same changes share a request; one at a time, so a
+ * failure leaves the rest unsaved, with their edits kept.
+ */
+export async function saveOnRunners(
     orgId: string,
     taskId: string,
-    runnerIds: string[],
-    baseline: Task & { taskSchedules: TaskSchedule[] },
-    edited: Task & { taskSchedules: TaskSchedule[] },
-    forced: readonly string[],
+    edits: { runnerId: string; saved: Edited; edited: Edited }[],
 ): Promise<void> {
-    const edit = groupPatch(taskBody(baseline), taskBody(edited), forced);
-    if (Object.keys(edit).length === 0) return;
-    await patchRunners(orgId, taskId, runnerIds, edit);
+    const patches = edits
+        .map((e) => ({
+            runnerId: e.runnerId,
+            patch: groupPatch(taskBody(e.saved), taskBody(e.edited)),
+        }))
+        .filter((e) => Object.keys(e.patch).length > 0);
+    for (const g of samePatches(patches)) await patchRunners(orgId, taskId, g.runnerIds, g.patch);
 }
 
-/** Enables or disables every copy; pending form edits are neither saved nor lost. */
+/** Enables or disables the listed runners' copies; pending form edits are neither saved nor lost. */
 export async function setEnabledOnRunners(
     orgId: string,
     taskId: string,
@@ -124,7 +131,7 @@ export async function setEnabledOnRunners(
 }
 
 /**
- * Sets the same triggers on every copy; a target on taskId's runner stands
+ * Sets the same triggers on the listed runners' copies; a target on taskId's runner stands
  * for the task of that name on each runner.
  */
 export async function saveTriggersOnRunners(

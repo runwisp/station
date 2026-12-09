@@ -1,6 +1,7 @@
 import { getContext, setContext } from "svelte";
 import { formatBytes, formatDurationExact } from "@runwisp/ui/utils/format.js";
 import type { TaskCopy } from "./types.js";
+import type { RunnerDrafts } from "./runner-drafts.svelte.js";
 
 /**
  * What the per-field "Overridden" marks of a runwisp.toml task read. Set by
@@ -15,35 +16,28 @@ export interface TaskOverrides {
     readonly values: Record<string, unknown>;
     /** Reset the keys to their runwisp.toml value; undefined = read-only. */
     readonly reset?: (fields: string[]) => Promise<void>;
-    /** The task's copies on other runners, for the "Differs" marks. */
+    /** The task's copies on other runners, for the "Mixed" marks. */
     readonly scope?: CopyScope;
 }
 
-/** What the "Differs on N runners" marks and the rename hint read. */
+/** What a field's "Mixed" mark and the rename hint read, on a task on several runners. */
 export interface CopyScope {
-    /** Edits apply to every copy (the All runners scope). */
-    readonly all: boolean;
-    /** Every copy, the one on screen first. */
+    /** Every copy, by runner. */
     readonly copies: TaskCopy[];
-    /** Keys whose value differs between the copies. */
-    readonly differs: string[];
-    /** Keys whose shown value a save sets on every copy, changed or not. */
-    readonly forced: string[];
-    /** Marks a key to set on every copy; undefined = read-only. */
-    readonly force?: (key: string) => void;
+    /** The runners picked, the one on screen first. */
+    readonly selected: string[];
+    readonly select: (runnerIds: string[]) => void;
+    readonly drafts: RunnerDrafts;
+    /** Edits are off (read-only viewer). */
+    readonly readonly: boolean;
     /** The task's saved name. */
     readonly name: string;
 }
 
-/**
- * The copies, other than the one on screen, whose value of any of keys
- * differs from it.
- */
-export function differingCopies(scope: CopyScope, keys: string[]): TaskCopy[] {
-    const shown = scope.copies[0];
-    const ks = keys.filter((k) => scope.differs.includes(k));
-    if (!shown || ks.length === 0) return [];
-    return scope.copies.slice(1).filter((c) => ks.some((k) => c.values?.[k] !== shown.values?.[k]));
+/** The runners by id, or "all N runners" when that is every one of total. */
+export function runnerNames(runners: (string | TaskCopy)[], total: number): string {
+    const ids = runners.map((r) => (typeof r === "string" ? r : r.runnerId));
+    return ids.length === total && total > 1 ? `all ${total} runners` : ids.join(", ");
 }
 
 const KEY = Symbol("task-overrides");
@@ -88,6 +82,7 @@ export const OVERRIDE_LABELS: Record<string, string> = {
     failures: "Counts as failure",
     // Not override keys: fields a task's copies on several runners can
     // differ in (see the task page's runner scope).
+    name: "Name",
     kind: "Kind",
     logStorage: "Log storage",
     retentionRuns: "Runs kept",

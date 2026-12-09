@@ -3,7 +3,8 @@ import { unwrap } from "#lib/api/errors.js";
 import { toTask } from "#lib/api/mappers.js";
 import { getTaskRunner } from "#lib/api/runners.js";
 import { parseDate } from "#lib/utils.js";
-import { formatTomlValue } from "@runwisp/station-ui";
+import type { runListParams } from "#lib/run-query.js";
+import type { components } from "#lib/api/schema.js";
 import { taskRef } from "@runwisp/station-common";
 import type {
     Task,
@@ -35,9 +36,17 @@ export async function fetchTaskDetail(
             params: { path: { orgId, taskId } },
         }),
     );
-    const t = res.task.task;
-    const runners = canReadRunners ? [await getTaskRunner(orgId, t.runnerId)] : [];
-    const schedules = (res.task.schedules ?? []).map((s) => ({
+    const runners = canReadRunners ? [await getTaskRunner(orgId, res.task.task.runnerId)] : [];
+    return { ...toCopy(res.task), runners };
+}
+
+type TaskWithChildren = components["schemas"]["TaskWithChildrenDTO"];
+
+/** A task with its schedules and triggers, as the task page edits it. */
+export type TaskCopyDetail = Omit<TaskDetail, "runners">;
+
+function toCopy(c: TaskWithChildren): TaskCopyDetail {
+    const schedules = (c.schedules ?? []).map((s) => ({
         id: s.id,
         cron: s.cron,
         enabled: s.enabled,
@@ -45,9 +54,9 @@ export async function fetchTaskDetail(
         input: s.inputValues == null ? "{}" : JSON.stringify(s.inputValues),
         nextRunAt: parseDate(s.nextRunAt),
     }));
-    const task = toTask(t, true);
+    const task = toTask(c.task, true);
     task.scheduleSummary = schedules.find((s) => s.enabled)?.cron ?? null;
-    return { task, schedules, triggers: toTriggers(res.task.triggers), runners };
+    return { task, schedules, triggers: toTriggers(c.triggers) };
 }
 
 // An update's answer leaves the target names out; they carry over from
@@ -67,8 +76,8 @@ export function toTriggers(
 /** One task on every runner the viewer may read it on, the asked-for copy first. */
 export interface TaskCopies {
     copies: TaskCopy[];
-    /** Fields whose value differs between the copies. */
-    differs: string[];
+    /** Each copy in full, by runner id. */
+    details: Record<string, TaskCopyDetail>;
 }
 
 export async function fetchTaskCopies(orgId: string, taskId: string): Promise<TaskCopies> {
@@ -77,13 +86,6 @@ export async function fetchTaskCopies(orgId: string, taskId: string): Promise<Ta
             params: { path: { orgId, taskId } },
         }),
     );
-    // Each copy's value of the differing fields, as the "Differs" marks show it.
-    const valueOf = (c: (typeof res.tasks)[number], key: string): unknown => {
-        if (key === "schedules") return c.schedules ?? [];
-        if (key === "triggers")
-            return (c.triggers ?? []).map((tr) => tr.targetName ?? tr.targetTaskId).join(", ");
-        return (c.task as Record<string, unknown>)[key];
-    };
     return {
         copies: res.tasks.map((c) => ({
             id: c.task.id,
@@ -91,11 +93,8 @@ export async function fetchTaskCopies(orgId: string, taskId: string): Promise<Ta
             lastRunStatus: c.task.lastRunStatus ?? null,
             source: c.task.source,
             enabled: c.task.enabled,
-            values: Object.fromEntries(
-                res.differs.map((k) => [k, formatTomlValue(k, valueOf(c, k)) ?? "not set"]),
-            ),
         })),
-        differs: res.differs,
+        details: Object.fromEntries(res.tasks.map((c) => [c.task.runnerId, toCopy(c)])),
     };
 }
 
@@ -117,4 +116,22 @@ export async function searchTaskTargets(
     return res.tasks
         .filter((o) => o.id !== self)
         .map((o) => ({ id: o.id, name: taskRef(o.runnerId, o.displayName) }));
+}
+
+/** A task's runs, or with copyIds the runs of those copies of it. */
+export async function fetchTaskRuns(
+    orgId: string,
+    taskId: string,
+    copyIds: string[] | null,
+    query: ReturnType<typeof runListParams>,
+) {
+    return unwrap(
+        copyIds
+            ? await apiClient.GET("/api/v1/orgs/{orgId}/runs", {
+                  params: { path: { orgId }, query: { ...query, taskId: copyIds } },
+              })
+            : await apiClient.GET("/api/v1/orgs/{orgId}/tasks/{taskId}/runs", {
+                  params: { path: { orgId, taskId }, query },
+              }),
+    );
 }

@@ -1,6 +1,5 @@
 <script lang="ts">
-    import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
-    import { onMount, untrack, type Snippet } from "svelte";
+    import { onMount, untrack } from "svelte";
     import { alreadyReported, isLongRunningTask } from "@runwisp/station-common";
     import { PageContainer, AlertDialog, TickingNow } from "@runwisp/ui";
 
@@ -11,21 +10,14 @@
     import { nextScheduledRun, zonedClock } from "./next-run.js";
     import { serviceListState } from "./status-display.js";
     import OverriddenFieldsBanner from "./OverriddenFieldsBanner.svelte";
-    import { overrideLabel, setTaskOverrides } from "./overrides.js";
+    import TaskSaveBar from "./TaskSaveBar.svelte";
+    import { overrideLabel, runnerNames, setTaskOverrides } from "./overrides.js";
+    import { syncRunnerForm } from "./runner-form.svelte.js";
+    import type { PendingLine } from "./runner-edits.js";
 
-    import type {
-        RunnerScope,
-        Task,
-        TaskRunner,
-        TaskRun,
-        TaskSchedule,
-        RunQuery,
-        RunBulkOp,
-        TaskTrigger,
-        ServiceStatus,
-        ServiceControlAction,
-    } from "./types.js";
-    import type { FetchLogsFn, LogEvent } from "@runwisp/ui/log-console/types.js";
+    import type { Task, TaskRunner, TaskSchedule, ServiceControlAction } from "./types.js";
+    import type { TaskDetailPageProps } from "./task-detail-props.js";
+    import type { LogEvent } from "@runwisp/ui/log-console/types.js";
     import {
         createTaskDefinitionSnapshot,
         createTaskEditSnapshot,
@@ -40,7 +32,7 @@
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
     import { formatRelativeTime } from "@runwisp/ui";
-    import { runHealthLine, type RunHealth } from "../../utils/run-health.js";
+    import { runHealthLine } from "../../utils/run-health.js";
 
     type TaskForm = ReturnType<typeof pickTaskEditFields>;
 
@@ -56,6 +48,7 @@
         runsBulkOps,
         schedules = $bindable([]),
         onSave,
+        onSaveRunners,
         onRunNow,
         canChooseInputs = false,
         onDelete,
@@ -81,88 +74,20 @@
         health = null,
         changes,
         runnerScope,
-    } = $props<{
-        task: Task;
-        runners: TaskRunner[];
-        runs?: TaskRun[];
-        runPages: CursorPages;
-        runsLoading?: boolean;
-        runsInitialQuery?: RunQuery;
-        onRunsQueryChange?: (query: RunQuery) => void;
-        onRunsBulk?: (op: RunBulkOp, ids: string[]) => Promise<void>;
-        runsBulkOps?: RunBulkOp[];
-        schedules?: TaskSchedule[];
-        /**
-         * Write actions; omit for read-only members to hide their controls.
-         * Without onSave the editors are read-only: no drafts, no leave guard.
-         */
-        onSave?: (
-            updatedTask: Task & { taskSchedules: TaskSchedule[] },
-            /** All runners scope: keys to set on every copy even if unchanged. */
-            forced: string[],
-        ) => Promise<void>;
-        /** inputValues: the parameters set in the Run now form, absent for the defaults. */
-        onRunNow?: (task: Task, inputValues?: Record<string, string>) => Promise<void>;
-        /** May set parameter values (tasks.run.inputs); otherwise Run now takes the defaults. */
-        canChooseInputs?: boolean;
-        onDelete?: (id: string) => Promise<void>;
-        /** Opens New task as a copy of the task. */
-        onDuplicate?: () => void;
-        onRunClick?: (run: TaskRun) => void;
-        /** A run's page; links each service instance to its run. */
-        runHref?: (runId: string) => string;
-        liveRun?: TaskRun | null;
-        liveFetchLogs?: FetchLogsFn;
-        /** Latest service supervisor snapshot (services only); null when none on hand. */
-        serviceStatus?: ServiceStatus | null;
-        serviceStatusAvailable?: boolean;
-        /** Fire a start/stop/restart; resolves to whether the runner took delivery. */
-        onServiceControl?: (action: ServiceControlAction) => Promise<boolean>;
-        /** The service actions the viewer may fire; all by default. */
-        serviceControlActions?: ServiceControlAction[];
-        /** Force a status re-fetch. */
-        onRefreshServiceStatus?: () => void;
-        /**
-         * Reset overridden fields of a runwisp.toml task to their TOML value
-         * (empty array = all). Enables the reset controls; omit to hide them.
-         */
-        onClearOverrides?: (fields: string[]) => Promise<void>;
-        /** Enable or disable the task right away; omit to hide the action. */
-        onSetEnabled?: (enabled: boolean) => Promise<void>;
-        /** Trigger chains fired by this task; shown with onTriggersChange. */
-        triggers?: TaskTrigger[];
-        /** name is what the picker shows: runner/task, since names repeat across runners. */
-        triggerTargets?: { id: string; name: string }[];
-        /** Searches the org's tasks for the trigger picker; answers through triggerTargets. */
-        onSearchTriggerTargets?: (query: string) => void;
-        onTriggersChange?: (triggers: TaskTrigger[]) => Promise<void>;
-        /** Tab to open on (from the URL); falls back to the default for the task. */
-        initialTab?: string;
-        /** Called on every tab switch, so the page can keep it in the URL. */
-        onTabChange?: (tabId: string) => void;
-        /** The Notifications tab's content; no tab without it. */
-        notifications?: Snippet;
-        /** How the task's runs went lately, a line under the header. */
-        health?: RunHealth | null;
-        /** The Changes tab's content (who changed the task lately); no tab without it. */
-        changes?: Snippet;
-        /** The task's copies on other runners, for the runner picker and the All scope. */
-        runnerScope?: RunnerScope;
-    }>();
+    }: TaskDetailPageProps = $props();
 
-    // All runners: task is the first copy, the runs are every copy's, and
-    // what one runner shows (live log, its presence) is left out. An edit
-    // applies to every copy.
-    const allScope = $derived(!!runnerScope?.all);
-    // Keys the user chose to set on every copy though the shown value is
-    // unchanged ("Use this value on all runners"); cleared by a save or a load.
-    let forced = $state<string[]>([]);
+    // A task on several runners: each runner keeps its own drafts, and the
+    // save bar saves them (runner-edits.ts).
+    const scope = $derived(runnerScope && runnerScope.copies.length > 1 ? runnerScope : undefined);
+    // Several runners picked: task is the first, the runs are every picked
+    // runner's, and what one runner shows (live log, its presence) is left out.
+    const multi = $derived(!!scope && scope.selected.length > 1);
 
     const isService = $derived(task.kind === "service");
     const fromToml = $derived(task.source === "toml");
     // A trashed task (dropped from its runwisp.toml) is frozen: no edits, no runs.
     const trashed = $derived(task.deletedAt != null);
-    const canSave = $derived(!!onSave && !trashed);
+    const canSave = $derived(!!(scope ? onSaveRunners : onSave) && !trashed);
     // Nothing to save to: the editors only show the task.
     const readonly = $derived(!canSave);
 
@@ -197,15 +122,9 @@
             return trashed || !onClearOverrides ? undefined : resetOverrides;
         },
         get scope() {
-            if (!runnerScope || runnerScope.copies.length < 2) return undefined;
-            return {
-                all: allScope,
-                copies: runnerScope.copies,
-                differs: runnerScope.differs,
-                forced,
-                force: readonly ? undefined : (key: string) => (forced = [...forced, key]),
-                name: task.name,
-            };
+            if (!scope) return undefined;
+            const { copies, selected, select, drafts } = scope;
+            return { copies, selected, select, drafts, readonly, name: task.name };
         },
     });
 
@@ -226,9 +145,10 @@
         draftKeyPrefix: "runwisp:task-detail-draft",
         pickFormFields: pickTaskEditFields,
         createSnapshot: (form) => createTaskEditSnapshot(form, schedules),
-        // A read-only viewer never edits, so never restores a stale draft.
+        // A read-only viewer never edits, so never restores a stale draft;
+        // runner drafts aren't kept across reloads.
         isDraftPayload: (draft, id): draft is { form: TaskForm } =>
-            !readonly && isDraftPayload<TaskForm>(draft, id),
+            !readonly && !scope && isDraftPayload<TaskForm>(draft, id),
         sectionSnapshots: {
             definition: createTaskDefinitionSnapshot,
             scheduling: createTaskSchedulingSnapshot,
@@ -310,57 +230,83 @@
         return createTaskSchedulesSnapshot(schedules) !== saved;
     });
 
-    // Runs per loaded task and scope, not per schedule edit (hence untrack).
-    // The All scope keeps its own draft, as its edits go to every copy.
+    // Runs per loaded task, not per schedule edit (hence untrack), and once
+    // the runner's drafts are on hand.
     $effect(() => {
         if (!task.id) return;
-        const draftId = allScope ? `${task.id}:all` : task.id;
+        const ready = !!scope?.drafts.has(task.runnerId);
         untrack(() => {
             if (schedules.some((s: TaskSchedule) => s.nextRunAt instanceof Date)) {
                 schedules = normalizeTaskSchedules(schedules);
             }
-            forced = [];
-            pageState.loadEntity(task, draftId);
+            pageState.loadEntity(task, task.id);
+            if (ready) runnerForm.show(pageState.hasUnsavedChanges);
         });
     });
-    const dirty = $derived(pageState.hasUnsavedChanges || forced.length > 0);
+    const runnerForm = syncRunnerForm({
+        scope: () => scope,
+        runnerId: () => task.runnerId,
+        form: () => pageState.form,
+        schedules: () => schedules,
+        set: (form, s) => {
+            pageState.form = form;
+            schedules = s;
+        },
+    });
+    const dirty = $derived(scope ? scope.drafts.edited.length > 0 : pageState.hasUnsavedChanges);
 
     $effect(() => {
-        if (!readonly) pageState.$effect_persistDraft();
+        if (!readonly && !scope) pageState.$effect_persistDraft();
     });
 
-    onMount(() => (readonly ? undefined : pageState.attachNavigationProtection()));
+    onMount(() => (readonly ? undefined : pageState.attachNavigationProtection(() => dirty)));
 
     function handleWindowKeydown(event: KeyboardEvent) {
-        if (!readonly) pageState.handleWindowKeydown(event, handleSave);
+        if (!readonly) pageState.handleWindowKeydown(event, save, dirty);
     }
+
+    const save = () => (scope ? saveRunners() : handleSave());
 
     async function handleSave(): Promise<boolean> {
         if (!onSave || readonly) return false;
-        // A service can't have schedules, and its Scheduling tab is hidden,
-        // so the ones left from its task days go instead of failing the save.
-        const save = () =>
-            onSave({ ...currentTask, taskSchedules: isServiceForm ? [] : schedules }, forced);
-        // Only forced keys: nothing for pageState to save, so save them here.
-        if (!pageState.hasUnsavedChanges) {
-            if (forced.length === 0 || pageState.isSaving) return false;
-            try {
-                await save();
-                forced = [];
-                toast.success("Changes saved");
-                return true;
-            } catch (err) {
-                if (!alreadyReported(err))
-                    toast.error(extractErrorMessage(err, "Failed to save changes"));
-                return false;
-            }
-        }
         // A failure throws through to pageState, which toasts it once.
         return pageState.handleSave(async () => {
-            await save();
-            forced = [];
+            // A service can't have schedules, and its Scheduling tab is hidden,
+            // so the ones left from its task days go instead of failing the save.
+            await onSave({ ...currentTask, taskSchedules: isServiceForm ? [] : schedules });
             return { success: true };
         });
+    }
+
+    let savingRunners = $state(false);
+    async function saveRunners(): Promise<boolean> {
+        if (!scope || !onSaveRunners || readonly || savingRunners) return false;
+        const lines = scope.drafts.pending;
+        const total = scope.copies.length;
+        savingRunners = true;
+        try {
+            await onSaveRunners(scope.drafts.edited);
+            const what = lines.map(
+                (l: PendingLine) => `${overrideLabel(l.key)} on ${runnerNames(l.runners, total)}`,
+            );
+            toast.success(`Saved ${what.join("; ")}.`, {
+                action: changes
+                    ? { label: "See Changes", onClick: () => (activeEditTab = "changes") }
+                    : undefined,
+            });
+            return true;
+        } catch (err) {
+            if (!alreadyReported(err))
+                toast.error(extractErrorMessage(err, "Failed to save changes"));
+            return false;
+        } finally {
+            savingRunners = false;
+        }
+    }
+
+    function discardRunners() {
+        scope?.drafts.discard();
+        runnerForm.show(false);
     }
 
     let isRunningTask = $state(false);
@@ -368,7 +314,7 @@
     // Run now on an offline runner only queues the run; say so before, not after.
     let offlineConfirmOpen = $state(false);
     const runner = $derived(
-        allScope ? undefined : runners.find((r: TaskRunner) => r.id === task.runnerId),
+        multi ? undefined : runners.find((r: TaskRunner) => r.id === task.runnerId),
     );
     const runnerOffline = $derived(runner?.online === false);
     const serviceState = $derived(
@@ -391,7 +337,7 @@
         try {
             // Run now dispatches the saved task, so save pending edits first;
             // otherwise the user runs the old script without noticing.
-            if (canSave && dirty && !(await handleSave())) return;
+            if (canSave && dirty && !(await save())) return;
             // No success toast: onRunNow opens the new run's page.
             await onRunNow?.(task, inputValues);
         } catch (err) {
@@ -417,7 +363,7 @@
         healthText={isService ? "" : runHealthLine(health, clock.now, task.lastRunAt)}
         dirty={canSave && dirty}
         saving={pageState.isSaving}
-        onSave={() => void handleSave()}
+        onSave={scope ? undefined : () => void handleSave()}
         onRunNow={onRunNow ? requestRunNow : undefined}
         runningNow={isRunningTask}
         {onSetEnabled}
@@ -431,16 +377,6 @@
         bind:serviceInFlight
     />
 
-    {#if allScope && runnerScope?.differs.length}
-        <p
-            class="border-outline bg-surface text-on-surface-muted rounded-[3px] border px-4 py-2.5 text-sm"
-        >
-            <span class="text-on-surface font-medium">Differs between runners:</span>
-            {runnerScope.differs.map(overrideLabel).join(", ")}. Shown here as on {task.runnerId}. A
-            save sets only the fields you change on every runner.
-        </p>
-    {/if}
-
     {#if onClearOverrides && fromToml && !trashed && task.overriddenFields.length > 0}
         <OverriddenFieldsBanner fields={task.overriddenFields} onClear={resetOverrides} />
     {/if}
@@ -449,15 +385,21 @@
         bind:activeTab={activeEditTab}
         {onTabChange}
         bind:liveLog
-        showLive={isLongRunning && !isService && !allScope}
-        showRunner={allScope}
+        showLive={isLongRunning && !isService && !multi}
+        showRunner={multi}
         {isService}
         {isServiceForm}
-        dirty={{
-            definition: pageState.getSectionDirty("definition"),
-            scheduling: pageState.getSectionDirty("scheduling") || isSchedulesDirty,
-            runtime: pageState.getSectionDirty("runtime"),
-        }}
+        dirty={scope
+            ? {
+                  definition: scope.drafts.tabEdited("definition"),
+                  scheduling: scope.drafts.tabEdited("scheduling"),
+                  runtime: scope.drafts.tabEdited("runtime"),
+              }
+            : {
+                  definition: pageState.getSectionDirty("definition"),
+                  scheduling: pageState.getSectionDirty("scheduling") || isSchedulesDirty,
+                  runtime: pageState.getSectionDirty("runtime"),
+              }}
         {notifications}
         {changes}
         {liveRun}
@@ -491,6 +433,15 @@
         {onSearchTriggerTargets}
         onTriggersChange={trashed ? undefined : onTriggersChange}
     />
+
+    {#if scope && canSave}
+        <TaskSaveBar
+            {scope}
+            saving={savingRunners}
+            onSave={() => void saveRunners()}
+            onDiscard={discardRunners}
+        />
+    {/if}
 </PageContainer>
 
 <AlertDialog

@@ -197,16 +197,24 @@ export class DetailPageState<
         }
     }
 
-    handleWindowKeydown(event: KeyboardEvent, onSave: () => void): void {
+    /** dirty: what has unsaved edits, when the page keeps more than this form. */
+    handleWindowKeydown(
+        event: KeyboardEvent,
+        onSave: () => void,
+        dirty = this.hasUnsavedChanges,
+    ): void {
         this.editController.handleWindowKeydown(event, {
-            hasUnsavedChanges: this.hasUnsavedChanges,
+            hasUnsavedChanges: dirty,
             isSaving: this.isSaving,
             onSave,
         });
     }
 
-    attachNavigationProtection(): () => void {
-        return this.editController.attachNavigationProtection(() => this.shouldBlockNavigation);
+    /** dirty: as for handleWindowKeydown. */
+    attachNavigationProtection(dirty = () => this.hasUnsavedChanges): () => void {
+        return this.editController.attachNavigationProtection(() =>
+            this.editController.shouldBlockNavigation(dirty()),
+        );
     }
 
     cancelLeaveNavigation(): void {

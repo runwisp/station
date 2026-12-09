@@ -1,18 +1,20 @@
 <!--
-  Wraps a form field of a runwisp.toml task. When any of its override keys is
-  pinned, it says so under the field and offers the reset to the TOML value.
-  On a task on several runners, it says when the field differs between them
-  (each runner's value on hover) and, in the All runners scope, offers to set
-  the shown value on all. Renders just the field when there is no override
-  context (create page).
+  Wraps a form field of a task. On a runwisp.toml task with any of its
+  override keys pinned, it says so under the field and offers the reset to
+  the TOML value. With several runners picked whose values differ, the field
+  shows "Mixed": each value with its runners (a click picks those runners),
+  and "Set one value" to give them all the same. Renders just the field when
+  there is no override context (create page).
 -->
 <script lang="ts">
     import type { Snippet } from "svelte";
-    import { Pin, RotateCcw, Split } from "@lucide/svelte";
+    import { Pencil, Pin, RotateCcw } from "@lucide/svelte";
+    import { FormField } from "@runwisp/ui";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
     import { alreadyReported } from "@runwisp/station-common";
-    import { differingCopies, formatTomlValue, getTaskOverrides } from "./overrides.js";
+    import { formatTomlValue, getTaskOverrides, overrideLabel } from "./overrides.js";
+    import { FIELD_KEYS, type FieldKey } from "./runner-edits.js";
 
     let {
         field,
@@ -25,14 +27,16 @@
     const pinned = $derived(overrides ? keys.filter((k) => overrides.fields.includes(k)) : []);
 
     const scope = $derived(overrides?.scope);
-    const others = $derived(scope ? differingCopies(scope, keys) : []);
-    const forced = $derived(!!scope && keys.every((k) => scope.forced.includes(k)));
-    // Each runner's value, one per line, for the mark's hover.
-    const perRunner = $derived(
-        scope?.copies
-            .map((c) => `${c.runnerId}: ${keys.map((k) => c.values?.[k] ?? "?").join(", ")}`)
-            .join("\n") ?? "",
+    const formKeys = $derived(
+        keys.filter((k): k is FieldKey => FIELD_KEYS.includes(k as FieldKey)),
     );
+    const groups = $derived(
+        scope && scope.selected.length > 1 && formKeys.length > 0
+            ? scope.drafts.groups(formKeys, scope.selected)
+            : [],
+    );
+    const text = (values: unknown[]) =>
+        values.map((v, i) => formatTomlValue(formKeys[i], v) ?? "not set").join(", ");
 
     // The value a reset returns to, when the server knows it (one key per
     // field; a multi-key field shows the first it has).
@@ -56,46 +60,59 @@
     }
 </script>
 
-<div class={className}>
-    {@render children()}
-    {#if others.length > 0}
-        <div class="text-on-surface-muted mt-1.5 flex items-center gap-1.5 text-xs">
-            <Split size={12} class="shrink-0" />
-            <span class="cursor-help underline decoration-dotted" title={perRunner}>
-                Differs on {others.length} runner{others.length === 1 ? "" : "s"}
-            </span>
-            {#if scope?.all && forced}
-                <span>· Saving sets this value on all runners</span>
-            {:else if scope?.all && scope.force}
+{#if groups.length > 1}
+    <FormField label={keys.map(overrideLabel).join(" and ")}>
+        <div class="flex flex-wrap items-center gap-1.5 text-sm">
+            <span class="text-on-surface-muted mr-1">Mixed:</span>
+            {#each groups as g (g.runners.join())}
                 <button
                     type="button"
-                    class="text-primary font-medium hover:underline"
-                    onclick={() => keys.forEach((k) => scope?.force?.(k))}
+                    class="border-outline text-on-surface-muted hover:text-on-surface flex max-w-full min-w-0 items-center gap-1.5 rounded-[3px] border px-2 py-0.5 {g.edited
+                        ? 'border-primary'
+                        : ''}"
+                    title="Pick {g.runners.join(', ')}: {text(g.values)}"
+                    onclick={() => scope?.select(g.runners)}
                 >
-                    Use this value on all runners
+                    <span class="text-on-surface shrink-0 font-mono">{g.runners.join(", ")}</span>
+                    <span class="min-w-0 truncate font-mono">{text(g.values)}</span>
+                    {#if g.edited}<Pencil size={11} class="shrink-0" aria-label="Unsaved" />{/if}
+                </button>
+            {/each}
+            {#if !scope?.readonly}
+                <button
+                    type="button"
+                    class="text-primary ml-1 text-xs font-medium hover:underline"
+                    title="Give every picked runner {scope?.selected[0]}'s value, then edit it"
+                    onclick={() => scope?.drafts.copy(formKeys, scope.selected, scope.selected[0])}
+                >
+                    Set one value
                 </button>
             {/if}
         </div>
-    {/if}
-    {#if pinned.length > 0}
-        <div class="text-warning-soft-text mt-1.5 flex items-center gap-1.5 text-xs">
-            <Pin size={12} class="shrink-0" />
-            <span>Overridden in Station</span>
-            {#if tomlValue !== undefined}
-                <span class="text-on-surface-muted min-w-0 truncate" title={tomlValue}>
-                    · runwisp.toml: <span class="font-mono">{tomlValue}</span>
-                </span>
-            {/if}
-            {#if overrides?.reset}
-                <button
-                    type="button"
-                    class="text-primary inline-flex items-center gap-1 font-medium hover:underline disabled:opacity-50"
-                    disabled={busy}
-                    onclick={reset}
-                >
-                    <RotateCcw size={11} /> Reset to runwisp.toml
-                </button>
-            {/if}
-        </div>
-    {/if}
-</div>
+    </FormField>
+{:else}
+    <div class={className}>
+        {@render children()}
+        {#if pinned.length > 0}
+            <div class="text-warning-soft-text mt-1.5 flex items-center gap-1.5 text-xs">
+                <Pin size={12} class="shrink-0" />
+                <span>Overridden in Station</span>
+                {#if tomlValue !== undefined}
+                    <span class="text-on-surface-muted min-w-0 truncate" title={tomlValue}>
+                        · runwisp.toml: <span class="font-mono">{tomlValue}</span>
+                    </span>
+                {/if}
+                {#if overrides?.reset}
+                    <button
+                        type="button"
+                        class="text-primary inline-flex items-center gap-1 font-medium hover:underline disabled:opacity-50"
+                        disabled={busy}
+                        onclick={reset}
+                    >
+                        <RotateCcw size={11} /> Reset to runwisp.toml
+                    </button>
+                {/if}
+            </div>
+        {/if}
+    </div>
+{/if}

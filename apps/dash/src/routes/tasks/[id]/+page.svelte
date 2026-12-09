@@ -4,22 +4,15 @@
     import { allowedBulkOps, allowedServiceActions, can, canTask } from "#lib/auth/permissions.js";
     import { goto } from "$app/navigation";
     import { page } from "$app/state";
-    import {
-        apiClient,
-        dispatchTask,
-        controlService,
-        clearTaskOverrides,
-    } from "#lib/api/client.js";
+    import { dispatchTask, controlService, clearTaskOverrides } from "#lib/api/client.js";
     import { watchServiceStatus } from "#lib/service-status.js";
-    import { ApiError, errorMessage, toastError, unwrap } from "#lib/api/errors.js";
-    import { getTaskRunner } from "#lib/api/runners.js";
-    import { fetchTaskDetail, searchTaskTargets } from "#lib/task-detail.js";
-    import { TaskCopiesState } from "#lib/task-copies.svelte.js";
+    import { ApiError, errorMessage, toastError } from "#lib/api/errors.js";
+    import { fetchTaskDetail, fetchTaskRuns, searchTaskTargets } from "#lib/task-detail.js";
+    import { manyAsked, TaskCopiesState } from "#lib/task-copies.svelte.js";
     import { untilListed } from "#lib/start-runs.js";
     import {
         deleteTask,
         saveTask,
-        saveTaskOnRunners,
         saveTriggers,
         saveTriggersOnRunners,
         setEnabledOnRunners,
@@ -64,31 +57,49 @@
     let canReadNotifications = $derived(can(user?.permissions ?? [], "notifications.read"));
     let canManageRules = $derived(can(user?.permissions ?? [], "notifications.manage.rules"));
     let taskId = $derived(page.params.id);
-    // ?runners=all: the task on all its runners. The page shows the first
-    // copy and every copy's runs; an edit applies to every copy.
-    let allScope = $derived(page.url.searchParams.get("runners") === "all");
+    let task = $state<Task | null>(null);
+    // The task on each of its runners. ?runners= picks the ones the page
+    // acts on (all when absent); the copy on screen is the first of them.
     const taskCopies = new TaskCopiesState(
         () => user?.activeOrgId,
         () => taskId,
     );
     let copies = $derived(taskCopies.value);
-    let showAll = $derived(taskCopies.all(allScope));
-    // In the All scope an edit needs every copy, as it applies to each; a run
-    // or a delete acts on the copies that allow it.
+    let runnersParam = $derived(page.url.searchParams.get("runners"));
+    let picked = $derived(taskCopies.picked(runnersParam, task?.runnerId));
+    // Several runners picked: the runs are theirs, and Run now, the menu and
+    // the editors act on each.
+    let showAll = $derived(picked.length > 1);
+    function pick(runnerIds: string[]) {
+        const url = task && taskCopies.pickUrl(new URL(page.url.href), runnerIds, task.id);
+        if (url) void goto(url, { replace: true, reset: false });
+    }
+    // A link picking runners without the copy in its path moves to one of theirs.
+    $effect(() => {
+        if (copies && task && !picked.includes(task.runnerId)) untrack(() => pick(picked));
+    });
+    // An edit needs every picked copy, as it applies to each; a run or a
+    // delete acts on the copies that allow it.
     const may = (p: string, every = false) =>
-        showAll ? taskCopies.may(perms, p, every) : allowed(p);
+        showAll ? taskCopies.may(perms, p, picked, every) : allowed(p);
     let canEdit = $derived(may("tasks.manage.edit", true));
     let canDelete = $derived(may("tasks.manage.delete"));
     let canStart = $derived(may("tasks.run.start"));
-    let allRunnerIds = $derived(copies?.copies.map((c) => c.runnerId) ?? []);
+    let pickedCopies = $derived(copies?.copies.filter((c) => picked.includes(c.runnerId)) ?? []);
     let runnerScope = $derived(
         taskCopies.scope(
-            allScope,
+            picked,
+            pick,
             canCreate ? () => goto(`/tasks/new?from=${taskId}&add=1`) : undefined,
         ),
     );
+    // Triggers save at once to the picked runners, so they must agree there.
+    let triggersDiffer = $derived(taskCopies.triggersDiffer(picked));
+    // The copies the Notifications and Changes tabs cover.
+    let shownCopies = $derived(
+        showAll ? pickedCopies : task ? [{ id: task.id, runnerId: task.runnerId }] : [],
+    );
 
-    let task = $state<Task | null>(null);
     // The open tab lives in ?tab= so back from a run, or a reload, returns to it.
     function setTab(id: string) {
         const url = new URL(page.url.href);
@@ -118,13 +129,6 @@
     let loadError = $state<string | null>(null);
     let runners = $state<TaskRunner[]>([]);
     let schedules = $state<TaskSchedule[]>([]);
-    // The schedules as saved: what an All scope save compares the edit with.
-    // Copied, as the page edits the bound list's items in place.
-    let savedSchedules: TaskSchedule[] = [];
-    function keepSaved(list: TaskSchedule[]) {
-        savedSchedules = list.map((s) => ({ ...s }));
-        return list;
-    }
     let triggers = $state<TaskTrigger[]>([]);
     let triggerTargets = $state<{ id: string; name: string }[]>([]);
     let runs = $state<TaskRun[]>([]);
@@ -160,9 +164,10 @@
     let runsKey = "";
     // Bumped per runs request (and per task adopted); only the newest lands.
     let runsSeq = 0;
-    // In the All scope the copies decide the list, so their arrival loads it.
-    const runsKeyOf = () =>
-        JSON.stringify([taskId, runsQuery, runPages.after, showAll && copies?.copies]);
+    // With several runners picked, they decide the list, so their arrival
+    // (or a new pick) loads it.
+    const runsKeyOf = (runners = showAll ? picked : null) =>
+        JSON.stringify([taskId, runsQuery, runPages.after, runners]);
 
     // Adopt each load (this task, or another one the page navigated to)
     // before it renders; the page edits these copies from then on.
@@ -171,15 +176,16 @@
         untrack(() => {
             loadError = error;
             task = detail?.task ?? null;
-            schedules = keepSaved(detail?.schedules ?? []);
+            schedules = detail?.schedules ?? [];
             triggers = detail?.triggers ?? [];
             runners = detail?.runners ?? [];
             runPages.restore(data.runsCursors);
             runsSeq++; // drop the previous task's runs still in flight
             runs = runsPage?.runs ?? [];
             if (runsPage) runPages.settle(runsPage);
-            // A list the load couldn't fetch is fetched (and explained) again.
-            runsKey = runsPage ? runsKeyOf() : "";
+            // A list the load couldn't fetch is fetched (and explained) again;
+            // the load fetches this copy's runs alone.
+            runsKey = runsPage ? runsKeyOf(null) : "";
         });
     });
 
@@ -229,7 +235,7 @@
             // Navigated to another task meanwhile: this one isn't on screen.
             if (taskId !== id) return;
             task = res.task;
-            if (!keepSchedules) schedules = keepSaved(res.schedules);
+            if (!keepSchedules) schedules = res.schedules;
             triggers = res.triggers;
             runners = res.runners;
             loadError = null;
@@ -261,24 +267,16 @@
     async function refreshLive() {
         if (!user?.activeOrgId || !task) return;
         const orgId = user.activeOrgId;
-        const { id, runnerId } = task;
+        const id = task.id;
         try {
-            const [runnerRes, taskRes] = await Promise.all([
-                canReadRunners ? getTaskRunner(orgId, runnerId).then((r) => [r]) : [],
-                apiClient
-                    .GET("/api/v1/orgs/{orgId}/tasks/{taskId}", {
-                        params: { path: { orgId, taskId: id } },
-                    })
-                    .then(unwrap),
-            ]);
+            const res = await fetchTaskDetail(orgId, id, canReadRunners);
             // Navigated to another task meanwhile: don't paint this one's
             // runner and last run onto it.
             if (task?.id !== id) return;
-            runners = runnerRes;
-            const t = taskRes.task.task;
-            task.lastRunAt = t.lastRunAt ? new Date(t.lastRunAt) : null;
-            task.lastRunStatus = t.lastRunStatus ?? null;
-            task.lastRunId = t.lastRunId ?? null;
+            runners = res.runners;
+            task.lastRunAt = res.task.lastRunAt;
+            task.lastRunStatus = res.task.lastRunStatus;
+            task.lastRunId = res.task.lastRunId;
         } catch (err) {
             console.error("Failed to refresh the task", err);
         }
@@ -293,18 +291,11 @@
         const seq = ++runsSeq;
         if (!background) runsLoading = true;
         try {
-            const query = runListParams(runsQuery, runPages.after);
-            const res = unwrap(
-                showAll && copies
-                    ? await apiClient.GET("/api/v1/orgs/{orgId}/runs", {
-                          params: {
-                              path: { orgId },
-                              query: { ...query, taskId: copies.copies.map((c) => c.id) },
-                          },
-                      })
-                    : await apiClient.GET("/api/v1/orgs/{orgId}/tasks/{taskId}/runs", {
-                          params: { path: { orgId, taskId }, query },
-                      }),
+            const res = await fetchTaskRuns(
+                orgId,
+                taskId,
+                showAll ? pickedCopies.map((c) => c.id) : null,
+                runListParams(runsQuery, runPages.after),
             );
             if (seq !== runsSeq) return;
             runs = res.runs.map(toTaskRun);
@@ -368,8 +359,10 @@
     $effect(() => {
         const key = runsKeyOf();
         // Not behind the error page: Retry brings the task, then its runs.
-        // The All scope waits for the copies, so it doesn't flash one runner's runs.
-        if (!user?.activeOrgId || !task || key === runsKey || (allScope && !copies)) return;
+        // A link picking several runners waits for the copies, so it doesn't
+        // flash one runner's runs.
+        if (!user?.activeOrgId || !task || key === runsKey || (manyAsked(runnersParam) && !copies))
+            return;
         runsKey = key;
         void loadRuns();
     });
@@ -390,36 +383,32 @@
         await runBulk(user.activeOrgId, op, ids, () => loadRuns(true), runs);
     }
 
-    // Each write reloads the copies too: what differs between them may change.
-    async function handleSave(
-        updatedTask: Task & { taskSchedules: TaskSchedule[] },
-        forced: string[],
-    ) {
+    // Each write reloads the copies too: the picker and the drafts read them.
+    async function handleSave(updatedTask: Task & { taskSchedules: TaskSchedule[] }) {
         if (!user?.activeOrgId || !task) return;
-        if (showAll) {
-            const baseline = { ...task, taskSchedules: savedSchedules };
-            await saveTaskOnRunners(
-                user.activeOrgId,
-                task.id,
-                allRunnerIds,
-                baseline,
-                updatedTask,
-                forced,
-            );
-        } else await saveTask(user.activeOrgId, task.id, updatedTask);
+        await saveTask(user.activeOrgId, task.id, updatedTask);
         await Promise.all([loadTask(), taskCopies.load()]);
+    }
+
+    async function handleSaveRunners(runnerIds: string[]) {
+        if (!user?.activeOrgId || !task) return;
+        try {
+            await taskCopies.save(user.activeOrgId, task.id, runnerIds);
+        } finally {
+            await loadTask();
+        }
     }
 
     async function handleSetEnabled(enabled: boolean) {
         if (!user?.activeOrgId || !task) return;
-        if (showAll) await setEnabledOnRunners(user.activeOrgId, task.id, allRunnerIds, enabled);
+        if (showAll) await setEnabledOnRunners(user.activeOrgId, task.id, picked, enabled);
         else await setTaskEnabled(user.activeOrgId, task.id, enabled);
         await Promise.all([loadTask(true), taskCopies.load()]);
     }
 
     async function handleTriggersChange(next: TaskTrigger[]) {
         if (!user?.activeOrgId || !task) return;
-        if (showAll) await saveTriggersOnRunners(user.activeOrgId, task.id, allRunnerIds, next);
+        if (showAll) await saveTriggersOnRunners(user.activeOrgId, task.id, picked, next);
         else triggers = await saveTriggers(user.activeOrgId, task.id, next);
         await Promise.all([showAll && loadTask(true), taskCopies.load()]);
     }
@@ -428,7 +417,13 @@
         const orgId = user?.activeOrgId;
         if (!orgId) return;
         if (showAll) {
-            const ids = await taskCopies.startRuns(orgId, perms, t.displayName, inputValues);
+            const ids = await taskCopies.startRuns(
+                orgId,
+                perms,
+                picked,
+                t.displayName,
+                inputValues,
+            );
             return untilListed(
                 ids,
                 () => loadRuns(true),
@@ -439,11 +434,16 @@
         await goto(`/tasks/${t.id}/runs/${runId}`); // keeps Run now busy until it opens
     }
 
+    // The task stays on the runners not picked (and on a runwisp.toml copy),
+    // so the page moves to one of them.
     async function handleDelete(id: string) {
         if (!user?.activeOrgId) return;
-        if (showAll) await taskCopies.deleteAll(user.activeOrgId, perms);
+        if (showAll) await taskCopies.delete(user.activeOrgId, perms, picked);
         else await deleteTask(user.activeOrgId, id);
-        goto("/tasks");
+        const left = copies?.copies.find(
+            (c) => !picked.includes(c.runnerId) || c.source === "toml",
+        );
+        goto(left ? `/tasks/${left.id}` : "/tasks");
     }
 </script>
 
@@ -463,6 +463,7 @@
         runsBulkOps={bulkOps}
         bind:schedules
         onSave={canEdit ? handleSave : undefined}
+        onSaveRunners={canEdit ? handleSaveRunners : undefined}
         onRunNow={canStart ? handleRunNow : undefined}
         {canChooseInputs}
         onDelete={canDelete ? handleDelete : undefined}
@@ -481,24 +482,22 @@
         {triggers}
         {triggerTargets}
         onSearchTriggerTargets={searchTriggerTargets}
-        onTriggersChange={canEdit && !(showAll && copies?.differs.includes("triggers"))
-            ? handleTriggersChange
-            : undefined}
-        notifications={canReadNotifications && !showAll ? notificationsTab : undefined}
+        onTriggersChange={canEdit && !triggersDiffer ? handleTriggersChange : undefined}
+        notifications={canReadNotifications ? notificationsTab : undefined}
         health={showAll ? null : health}
-        changes={canReadAudit(user) && !showAll ? changesTab : undefined}
+        changes={canReadAudit(user) ? changesTab : undefined}
         {runnerScope}
     />
     {#snippet changesTab()}
-        <RecentChanges orgId={user!.activeOrgId!} targetId={task!.id} />
+        <RecentChanges orgId={user!.activeOrgId!} targets={shownCopies} />
     {/snippet}
     {#snippet notificationsTab()}
         <EntityNotifications
             orgId={user!.activeOrgId!}
             kind="task"
-            id={task!.id}
+            copies={shownCopies}
+            name={task!.name}
             noun={task!.kind === "service" ? "service" : "task"}
-            task={{ runnerId: task!.runnerId, name: task!.name }}
             canManage={canManageRules}
         />
     {/snippet}

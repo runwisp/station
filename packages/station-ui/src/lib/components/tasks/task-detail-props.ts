@@ -1,0 +1,87 @@
+import type { Snippet } from "svelte";
+import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
+import type { FetchLogsFn } from "@runwisp/ui/log-console/types.js";
+import type { RunHealth } from "../../utils/run-health.js";
+import type {
+    RunnerScope,
+    Task,
+    TaskRunner,
+    TaskRun,
+    TaskSchedule,
+    RunQuery,
+    RunBulkOp,
+    TaskTrigger,
+    ServiceStatus,
+    ServiceControlAction,
+} from "./types.js";
+
+/** TaskDetailPage's props. */
+export type TaskDetailPageProps = {
+    task: Task;
+    runners: TaskRunner[];
+    runs?: TaskRun[];
+    runPages: CursorPages;
+    runsLoading?: boolean;
+    runsInitialQuery?: RunQuery;
+    onRunsQueryChange?: (query: RunQuery) => void;
+    onRunsBulk?: (op: RunBulkOp, ids: string[]) => Promise<void>;
+    runsBulkOps?: RunBulkOp[];
+    schedules?: TaskSchedule[];
+    /**
+     * Write actions; omit for read-only members to hide their controls.
+     * Without onSave the editors are read-only: no drafts, no leave guard.
+     */
+    onSave?: (updatedTask: Task & { taskSchedules: TaskSchedule[] }) => Promise<void>;
+    /**
+     * On a task on several runners, saves each listed runner's drafts
+     * (runnerScope.drafts) in place of onSave.
+     */
+    onSaveRunners?: (runnerIds: string[]) => Promise<void>;
+    /** inputValues: the parameters set in the Run now form, absent for the defaults. */
+    onRunNow?: (task: Task, inputValues?: Record<string, string>) => Promise<void>;
+    /** May set parameter values (tasks.run.inputs); otherwise Run now takes the defaults. */
+    canChooseInputs?: boolean;
+    onDelete?: (id: string) => Promise<void>;
+    /** Opens New task as a copy of the task. */
+    onDuplicate?: () => void;
+    onRunClick?: (run: TaskRun) => void;
+    /** A run's page; links each service instance to its run. */
+    runHref?: (runId: string) => string;
+    liveRun?: TaskRun | null;
+    liveFetchLogs?: FetchLogsFn;
+    /** Latest service supervisor snapshot (services only); null when none on hand. */
+    serviceStatus?: ServiceStatus | null;
+    serviceStatusAvailable?: boolean;
+    /** Fire a start/stop/restart; resolves to whether the runner took delivery. */
+    onServiceControl?: (action: ServiceControlAction) => Promise<boolean>;
+    /** The service actions the viewer may fire; all by default. */
+    serviceControlActions?: ServiceControlAction[];
+    /** Force a status re-fetch. */
+    onRefreshServiceStatus?: () => void;
+    /**
+     * Reset overridden fields of a runwisp.toml task to their TOML value
+     * (empty array = all). Enables the reset controls; omit to hide them.
+     */
+    onClearOverrides?: (fields: string[]) => Promise<void>;
+    /** Enable or disable the task right away; omit to hide the action. */
+    onSetEnabled?: (enabled: boolean) => Promise<void>;
+    /** Trigger chains fired by this task; shown with onTriggersChange. */
+    triggers?: TaskTrigger[];
+    /** name is what the picker shows: runner/task, since names repeat across runners. */
+    triggerTargets?: { id: string; name: string }[];
+    /** Searches the org's tasks for the trigger picker; answers through triggerTargets. */
+    onSearchTriggerTargets?: (query: string) => void;
+    onTriggersChange?: (triggers: TaskTrigger[]) => Promise<void>;
+    /** Tab to open on (from the URL); falls back to the default for the task. */
+    initialTab?: string;
+    /** Called on every tab switch, so the page can keep it in the URL. */
+    onTabChange?: (tabId: string) => void;
+    /** The Notifications tab's content; no tab without it. */
+    notifications?: Snippet;
+    /** How the task's runs went lately, a line under the header. */
+    health?: RunHealth | null;
+    /** The Changes tab's content (who changed the task lately); no tab without it. */
+    changes?: Snippet;
+    /** The task's runners, for the runner picker; the picked ones are the page's scope. */
+    runnerScope?: RunnerScope;
+};

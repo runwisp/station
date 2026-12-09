@@ -19,7 +19,8 @@
     import TrashedTaskBanner from "./TrashedTaskBanner.svelte";
     import ServiceControls from "./ServiceControls.svelte";
     import { MANUAL_TRIGGER_OFF, type serviceListState } from "./status-display.js";
-    import TaskRunnerSwitcher from "./TaskRunnerSwitcher.svelte";
+    import TaskRunnerPicker from "./TaskRunnerPicker.svelte";
+    import { runnerNames } from "./overrides.js";
     import type {
         RunnerScope,
         TaskCopy,
@@ -64,10 +65,11 @@
         nextRunZoneClock?: string;
         /** How the task's runs went lately (runHealthLine); "" hides it. */
         healthText?: string;
-        /** Unsaved edits the viewer may save. */
+        /** Unsaved edits the viewer may save (Run now saves them first). */
         dirty: boolean;
         saving: boolean;
-        onSave: () => void;
+        /** Shows Save in the header; omit when the page has its save bar. */
+        onSave?: () => void;
         onRunNow?: () => void;
         runningNow: boolean;
         onSetEnabled?: (enabled: boolean) => Promise<void>;
@@ -87,24 +89,43 @@
     const isService = $derived(task.kind === "service");
     const noun = $derived(isService ? "Service" : "Task");
     const fromToml = $derived(task.source === "toml");
-    // All runners: Delete removes the Station copies; a runwisp.toml copy
-    // stays, as its runner's TOML defines it.
-    const allCopies = $derived(runnerScope?.all ? runnerScope.copies : null);
-    const tomlKept = $derived(
-        allCopies?.filter((c: TaskCopy) => c.source === "toml").map((c: TaskCopy) => c.runnerId) ??
-            [],
+    // Several runners picked: the actions apply to each. Delete removes the
+    // Station copies; a runwisp.toml copy stays, as its runner's TOML defines it.
+    const picked = $derived(
+        runnerScope && runnerScope.selected.length > 1
+            ? runnerScope.copies.filter((c) => runnerScope.selected.includes(c.runnerId))
+            : null,
     );
+    const pickedNames = $derived(picked ? runnerNames(picked, runnerScope!.copies.length) : "");
+    const tomlKept = $derived(
+        picked?.filter((c: TaskCopy) => c.source === "toml").map((c: TaskCopy) => c.runnerId) ?? [],
+    );
+    // Mixed on the picked runners: Enable turns on the ones that are off.
+    const enabled = $derived(picked ? picked.every((c) => c.enabled !== false) : task.enabled);
+    const disabledOn = $derived.by(() => {
+        if (!picked) return task.enabled ? "" : "Disabled";
+        const off = picked.filter((c) => c.enabled === false).map((c) => c.runnerId);
+        return off.length === 0
+            ? ""
+            : off.length === picked.length
+              ? "Disabled"
+              : `Disabled on ${off.join(", ")}`;
+    });
     const deleteText = $derived.by(() => {
         const what = isService
             ? " and its runs? Its instances stop."
             : ", with its schedules and runs?";
-        if (!allCopies)
+        if (!picked)
             return `Delete ${taskRef(task.runnerId, task.name)}${what} This can't be undone.`;
-        const n = allCopies.length - tomlKept.length;
+        const gone = picked.filter((c) => c.source !== "toml").map((c) => c.runnerId);
         const kept = tomlKept.length
             ? ` ${tomlKept.join(", ")} keep${tomlKept.length === 1 ? "s" : ""} it: ${tomlKept.length === 1 ? "its" : "their"} runwisp.toml defines it.`
             : "";
-        return `Delete ${task.name} on ${n} runner${n === 1 ? "" : "s"}${what} This can't be undone.${kept}`;
+        const rest = runnerScope!.copies.length - picked.length;
+        const others = rest
+            ? ` It stays on the other ${rest === 1 ? "runner" : `${rest} runners`}.`
+            : "";
+        return `Delete ${task.name} on ${gone.join(", ")}${what} This can't be undone.${kept}${others}`;
     });
     const trashed = $derived(task.deletedAt != null);
     const runnerOffline = $derived(runner?.online === false);
@@ -122,8 +143,10 @@
         if (!onSetEnabled || togglingEnabled) return;
         togglingEnabled = true;
         try {
-            await onSetEnabled(!task.enabled);
-            toast.success(`${noun} ${task.enabled ? "enabled" : "disabled"}`);
+            await onSetEnabled(!enabled);
+            toast.success(
+                `${noun} ${enabled ? "disabled" : "enabled"}${picked ? ` on ${pickedNames}` : ""}`,
+            );
         } catch (err) {
             if (!alreadyReported(err))
                 toast.error(extractErrorMessage(err, "Failed to update the task"));
@@ -137,7 +160,7 @@
     title={task.displayName}
     titlePrefix="{task.runnerId}/"
     titlePrefixHref="/runners/{task.runnerId}"
-    lead={runnerScope ? switcher : undefined}
+    lead={runnerScope ? picker : undefined}
     breadcrumbItems={[
         { label: "Tasks & Services", href: "/tasks" },
         // The strip under the trail links the runner, so the trail names the task alone.
@@ -166,9 +189,9 @@
         fromToml
             ? { type: "badge", label: "runwisp.toml", variant: "info" }
             : { type: "badge", label: "Station" },
-        ...(task.enabled
-            ? []
-            : [{ type: "badge" as const, label: "Disabled", variant: "default" as const }]),
+        ...(disabledOn
+            ? [{ type: "badge" as const, label: disabledOn, variant: "default" as const }]
+            : []),
         ...(lastRunText && !isService ? [{ label: `Last run: ${lastRunText}`, icon: Clock }] : []),
         // An offline runner's schedule doesn't fire: it waits, as the tasks list says.
         ...(nextRunText && !isService
@@ -189,7 +212,7 @@
     secondaryAction={isService || !onRunNow
         ? undefined
         : {
-              label: dirty ? "Save & run" : "Run now",
+              label: `${dirty ? "Save & run" : "Run now"}${picked ? ` on ${pickedNames}` : ""}`,
               icon: Play,
               onClick: onRunNow,
               loading: runningNow,
@@ -206,8 +229,8 @@
         ...(onSetEnabled && !trashed
             ? [
                   {
-                      label: `${task.enabled ? "Disable" : "Enable"} ${noun.toLowerCase()}`,
-                      icon: task.enabled ? PowerOff : Power,
+                      label: `${enabled ? "Disable" : "Enable"} ${picked ? `on ${pickedNames}` : noun.toLowerCase()}`,
+                      icon: enabled ? PowerOff : Power,
                       onClick: toggleEnabled,
                       disabled: togglingEnabled,
                   },
@@ -216,16 +239,20 @@
         ...(onDuplicate ? [{ label: "Duplicate", icon: Copy, onClick: onDuplicate }] : []),
     ]}
     deleteAction={onDelete && {
-        label: trashed ? "Delete permanently" : `Delete ${noun.toLowerCase()}`,
+        label: trashed
+            ? "Delete permanently"
+            : picked
+              ? `Delete from ${pickedNames}`
+              : `Delete ${noun.toLowerCase()}`,
         modalTitle: trashed ? "Delete permanently?" : `Delete ${noun.toLowerCase()}?`,
         modalDescription: deleteText,
         onDelete: () => onDelete?.(task.id),
-        disabled: allCopies ? tomlKept.length === allCopies.length : fromToml && !trashed,
+        disabled: picked ? tomlKept.length === picked.length : fromToml && !trashed,
         disabledReason:
             "Defined in the runner's runwisp.toml. Disable it instead, or remove it from the TOML.",
     }}
     description={task.description}
-    primaryAction={dirty
+    primaryAction={dirty && onSave
         ? {
               // On a runwisp.toml task every saved edit pins the field over the
               // file; the fields then say so, with a reset.
@@ -258,8 +285,8 @@
     {/snippet}
 </EntityDetailHeader>
 
-{#snippet switcher()}
-    <TaskRunnerSwitcher scope={runnerScope!} />
+{#snippet picker()}
+    <TaskRunnerPicker scope={runnerScope!} />
 {/snippet}
 
 {#if task.deletedAt}
