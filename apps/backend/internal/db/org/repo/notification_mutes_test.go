@@ -78,8 +78,11 @@ func TestListNotificationsFilter(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	if got := ids(domain.NotificationFilter{TaskID: "t1"}); !slices.Equal(got, []string{"a"}) {
+	if got := ids(domain.NotificationFilter{TaskIDs: []string{"t1"}}); !slices.Equal(got, []string{"a"}) {
 		t.Fatalf("task t1 = %v", got)
+	}
+	if got := ids(domain.NotificationFilter{TaskIDs: []string{"t1", "t2"}}); !slices.Equal(got, []string{"a", "b"}) {
+		t.Fatalf("tasks t1, t2 = %v", got)
 	}
 	if got := ids(domain.NotificationFilter{RunnerID: "r1"}); !slices.Equal(got, []string{"a", "b"}) {
 		t.Fatalf("runner r1 = %v", got)

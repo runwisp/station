@@ -6196,8 +6196,8 @@ export interface operations {
                 limit?: number;
                 /** @description nextCursor of the previous page; omit for the newest page */
                 after?: string;
-                /** @description Only this task's notifications */
-                taskId?: string;
+                /** @description Only these tasks' notifications; repeat it for one task's copies on several runners */
+                taskId?: string[];
                 /** @description Only this runner's notifications, its tasks' included */
                 runnerId?: string;
             };

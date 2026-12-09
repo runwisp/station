@@ -151,7 +151,7 @@
         {/if}
     </Card>
 
-    <InboxTab {orgId} {canManage} filter={task ? { taskId: id } : { runnerId: id }} />
+    <InboxTab {orgId} {canManage} filter={task ? { taskId: [id] } : { runnerId: id }} />
 </div>
 
 <RouteForm

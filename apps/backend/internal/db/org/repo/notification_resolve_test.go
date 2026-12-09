@@ -44,7 +44,7 @@ func TestResolveNotificationsReadsForEveryone(t *testing.T) {
 	if got := [2]int64{unread("alice"), unread("bob")}; got != [2]int64{2, 2} {
 		t.Fatalf("unread after resolving t1 = %v, want 2 each", got)
 	}
-	rows, err := r.ListNotifications(ctx, "alice", nil, domain.NotificationFilter{TaskID: "t1"}, 10, "")
+	rows, err := r.ListNotifications(ctx, "alice", nil, domain.NotificationFilter{TaskIDs: []string{"t1"}}, 10, "")
 	if err != nil || len(rows) != 1 || rows[0].ReadAt == nil || !rows[0].ReadAt.Equal(at.Add(time.Minute)) {
 		t.Fatalf("resolved row = %+v, %v; want read at the resolve", rows, err)
 	}

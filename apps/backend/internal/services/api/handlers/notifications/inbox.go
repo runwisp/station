@@ -67,7 +67,7 @@ func RegisterInbox(api huma.API, deps Deps) {
 		Tags:        []string{"notifications"},
 		Metadata:    map[string]any{middleware.MetaPermissions: []string{permRead}},
 	}, func(ctx context.Context, in *ListInboxInput) (*ListInboxOutput, error) {
-		filter := domain.NotificationFilter{TaskID: in.TaskID, RunnerID: in.RunnerID}
+		filter := domain.NotificationFilter{TaskIDs: in.TaskIDs, RunnerID: in.RunnerID}
 		page, err := deps.Service.ListInbox(ctx, in.OrgID, callerID(ctx), callerScope(ctx), filter, in.Limit, in.After)
 		if err != nil {
 			return nil, mapErr(err)
@@ -163,11 +163,11 @@ func callerScope(ctx context.Context) *domain.NotificationScope {
 // ---------- inbox inputs / outputs ----------
 
 type ListInboxInput struct {
-	OrgID    string `path:"orgId"`
-	Limit    int    `query:"limit" doc:"Page size (1-200, default 50)"`
-	After    string `query:"after" doc:"nextCursor of the previous page; omit for the newest page"`
-	TaskID   string `query:"taskId" doc:"Only this task's notifications"`
-	RunnerID string `query:"runnerId" doc:"Only this runner's notifications, its tasks' included"`
+	OrgID    string   `path:"orgId"`
+	Limit    int      `query:"limit" doc:"Page size (1-200, default 50)"`
+	After    string   `query:"after" doc:"nextCursor of the previous page; omit for the newest page"`
+	TaskIDs  []string `query:"taskId,explode" maxItems:"200" doc:"Only these tasks' notifications; repeat it for one task's copies on several runners"`
+	RunnerID string   `query:"runnerId" doc:"Only this runner's notifications, its tasks' included"`
 }
 
 type ListInboxOutput struct {

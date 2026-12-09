@@ -476,9 +476,10 @@ export interface InboxPage {
     nextCursor: string;
 }
 
-/** One task's or one runner's notifications (a runner's include its tasks'). */
+/** Some tasks' (one task's copies on several runners) or one runner's
+ * notifications (a runner's include its tasks'). */
 export interface InboxFilter {
-    taskId?: string;
+    taskId?: string[];
     runnerId?: string;
 }
 

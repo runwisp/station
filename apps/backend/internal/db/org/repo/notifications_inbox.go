@@ -2,6 +2,7 @@ package orgrepo
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
@@ -54,8 +55,12 @@ func (r *Repo) ListNotifications(ctx context.Context, userID string, scope *doma
 	var p params
 	where := "n.org_id = " + p.add(r.orgID)
 	// On idx_notifications_task / idx_notifications_runner.
-	if filter.TaskID != "" {
-		where += " AND n.task_id = " + p.add(filter.TaskID)
+	if len(filter.TaskIDs) > 0 {
+		ph := make([]string, len(filter.TaskIDs))
+		for i, id := range filter.TaskIDs {
+			ph[i] = p.add(id)
+		}
+		where += " AND n.task_id IN (" + strings.Join(ph, ", ") + ")"
 	}
 	if filter.RunnerID != "" {
 		where += " AND n.runner_id = " + p.add(filter.RunnerID)

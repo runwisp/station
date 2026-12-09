@@ -169,9 +169,10 @@ type NotificationMute struct {
 	TargetID string
 }
 
-// NotificationFilter narrows an inbox listing to one task's or one runner's
-// rows (a runner's include its tasks'); empty fields don't narrow.
+// NotificationFilter narrows an inbox listing to some tasks' (any of TaskIDs)
+// or one runner's rows (a runner's include its tasks'); empty fields don't
+// narrow.
 type NotificationFilter struct {
-	TaskID   string
+	TaskIDs  []string
 	RunnerID string
 }

@@ -6347,13 +6347,16 @@ paths:
           schema:
             description: nextCursor of the previous page; omit for the newest page
             type: string
-        - description: Only this task's notifications
-          explode: false
+        - description: Only these tasks' notifications; repeat it for one task's copies on several runners
+          explode: true
           in: query
           name: taskId
           schema:
-            description: Only this task's notifications
-            type: string
+            description: Only these tasks' notifications; repeat it for one task's copies on several runners
+            items:
+              type: string
+            maxItems: 200
+            type: array
         - description: Only this runner's notifications, its tasks' included
           explode: false
           in: query
