@@ -1,7 +1,7 @@
 <script lang="ts">
     import { BuildingComplex, Check, Mail, Plus, X } from "@lucide/svelte";
 
-    import { Alert, Avatar, Button, Input, Select } from "@runwisp/ui";
+    import { Alert, AlertDialog, Avatar, Button, Input, Select } from "@runwisp/ui";
 
     export interface OnboardingUser {
         name?: string;
@@ -82,6 +82,9 @@
 
     let selectedOrgId = $state("");
     let orgName = $state("");
+    // Declining can't be undone from here, so it asks first.
+    let declining = $state<OnboardingInvite | undefined>(undefined);
+    let declineOpen = $state(false);
 
     const hasInvites = $derived(invites.length > 0);
     const orgCount = $derived(organizationCount ?? organizations.length);
@@ -210,7 +213,10 @@
                                                 variant="secondary"
                                                 size="sm"
                                                 disabled={busy || !onDeclineInvite}
-                                                onclick={() => onDeclineInvite?.(invite.id)}
+                                                onclick={() => {
+                                                    declining = invite;
+                                                    declineOpen = true;
+                                                }}
                                             >
                                                 {#snippet icon()}<X size={16} />{/snippet}
                                                 Decline
@@ -338,3 +344,11 @@
         </div>
     </div>
 </div>
+
+<AlertDialog
+    bind:open={declineOpen}
+    title="Decline the invitation to {declining?.orgName}?"
+    description="You'll need a new invite to join."
+    confirmLabel="Decline"
+    onConfirm={() => onDeclineInvite?.(declining!.id)}
+/>
