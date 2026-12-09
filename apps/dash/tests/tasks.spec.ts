@@ -109,12 +109,10 @@ test.describe("Tasks", () => {
 
             await page.waitForURL(/\/tasks\/[^/?]+\?runners=all/, { timeout: 10000 });
             const picker = page.getByRole("group", { name: "Runners" });
-            for (const id of runnerIds) {
-                await expect(picker.getByRole("button", { name: id })).toHaveAttribute(
-                    "aria-pressed",
-                    "true",
-                );
-            }
+            await expect(picker.getByRole("button", { name: "All" })).toHaveAttribute(
+                "aria-pressed",
+                "true",
+            );
         });
 
         await test.step("An edit with both runners picked saves to both", async () => {
@@ -148,6 +146,8 @@ test.describe("Tasks", () => {
 
             await page.locator("thead").getByRole("checkbox").check();
             await page.getByRole("button", { name: "Run 1" }).click();
+            // The seeded runners have no daemon, so the runs queue; say yes.
+            await page.getByRole("button", { name: "Queue run" }).click();
             await expect(page.getByText(/Started 2 runs/)).toBeVisible({ timeout: 10000 });
         });
     });

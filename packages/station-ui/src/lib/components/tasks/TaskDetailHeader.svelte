@@ -9,6 +9,7 @@
         Copy,
         Infinity as InfinityIcon,
         Play,
+        Plus,
         Power,
         PowerOff,
         TriangleAlert,
@@ -160,7 +161,7 @@
     title={task.displayName}
     titlePrefix="{task.runnerId}/"
     titlePrefixHref="/runners/{task.runnerId}"
-    lead={runnerScope ? picker : undefined}
+    lead={runnerScope && runnerScope.copies.length > 1 ? picker : undefined}
     breadcrumbItems={[
         { label: "Tasks & Services", href: "/tasks" },
         // The strip under the trail links the runner, so the trail names the task alone.
@@ -186,15 +187,21 @@
         ...(isService && task.desiredState === "stopped"
             ? [{ type: "badge" as const, label: "Stopped by hand", variant: "default" as const }]
             : []),
-        fromToml
-            ? { type: "badge", label: "runwisp.toml", variant: "info" }
-            : { type: "badge", label: "Station" },
+        // Station is where a task is made by default; only a runwisp.toml
+        // one is worth a badge. Several runners picked: the facts of one copy
+        // (its source, last and next run) would mislead, and the runs list
+        // has them per runner.
+        ...(fromToml && !picked
+            ? [{ type: "badge" as const, label: "runwisp.toml", variant: "info" as const }]
+            : []),
         ...(disabledOn
             ? [{ type: "badge" as const, label: disabledOn, variant: "default" as const }]
             : []),
-        ...(lastRunText && !isService ? [{ label: `Last run: ${lastRunText}`, icon: Clock }] : []),
+        ...(lastRunText && !isService && !picked
+            ? [{ label: `Last run: ${lastRunText}`, icon: Clock }]
+            : []),
         // An offline runner's schedule doesn't fire: it waits, as the tasks list says.
-        ...(nextRunText && !isService
+        ...(nextRunText && !isService && !picked
             ? [
                   runnerOffline
                       ? { label: `Waits for ${task.runnerId}`, icon: CalendarClock }
@@ -237,6 +244,9 @@
               ]
             : []),
         ...(onDuplicate ? [{ label: "Duplicate", icon: Copy, onClick: onDuplicate }] : []),
+        ...(runnerScope?.onAddRunner
+            ? [{ label: "Add to another runner", icon: Plus, onClick: runnerScope.onAddRunner }]
+            : []),
     ]}
     deleteAction={onDelete && {
         label: trashed

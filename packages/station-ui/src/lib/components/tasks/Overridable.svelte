@@ -8,7 +8,7 @@
 -->
 <script lang="ts">
     import type { Snippet } from "svelte";
-    import { Pencil, Pin, RotateCcw } from "@lucide/svelte";
+    import { Pin, RotateCcw } from "@lucide/svelte";
     import { FormField } from "@runwisp/ui";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
@@ -75,7 +75,10 @@
                 >
                     <span class="text-on-surface shrink-0 font-mono">{g.runners.join(", ")}</span>
                     <span class="min-w-0 truncate font-mono">{text(g.values)}</span>
-                    {#if g.edited}<Pencil size={11} class="shrink-0" aria-label="Unsaved" />{/if}
+                    {#if g.edited}<span
+                            class="bg-warning-surface h-1.5 w-1.5 shrink-0 rounded-full"
+                            aria-label="Unsaved edits"
+                        ></span>{/if}
                 </button>
             {/each}
             {#if !scope?.readonly}
