@@ -1,9 +1,10 @@
 <script lang="ts">
     import { apiClient } from "#lib/api/client.js";
-    import { ApiError, unwrap, unwrapVoid } from "#lib/api/errors.js";
+    import { ApiError, errorMessage, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { page } from "$app/state";
     import { logout, setActiveOrg } from "#lib/auth/session.js";
     import { Onboarding } from "@runwisp/station-ui";
+    import { Button, ErrorState } from "@runwisp/ui";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
@@ -20,9 +21,12 @@
     // Pending invites addressed to this account: join without the email link.
     let invites = $state<{ id: string; orgId: string; orgName: string }[]>([]);
     // ponytail: first 200 only; page them if someone really holds more pending invites.
-    apiClient
-        .GET("/api/v1/me/invites", { params: { query: { limit: 200 } } })
-        .then((r) => (invites = r.data?.invites ?? []));
+    async function loadInvites() {
+        const res = unwrap(
+            await apiClient.GET("/api/v1/me/invites", { params: { query: { limit: 200 } } }),
+        );
+        invites = res.invites ?? [];
+    }
 
     async function handleAcceptInvite(inviteId: string) {
         busy = true;
@@ -101,18 +105,37 @@
     let orgTimer: ReturnType<typeof setTimeout> | undefined;
     async function loadOrgs(q = "") {
         const seq = ++orgSeq;
-        const res = await apiClient.GET("/api/v1/me/orgs", {
-            params: { query: { q: q.trim() || undefined, limit: 20 } },
-        });
-        if (seq !== orgSeq || !res.data) return;
-        organizations = res.data.orgs;
-        if (!q.trim()) organizationCount = res.data.total ?? res.data.orgs.length;
-        orgsLoaded = true;
+        const res = unwrap(
+            await apiClient.GET("/api/v1/me/orgs", {
+                params: { query: { q: q.trim() || undefined, limit: 20 } },
+            }),
+        );
+        if (seq !== orgSeq) return;
+        organizations = res.orgs;
+        if (!q.trim()) organizationCount = res.total ?? res.orgs.length;
     }
-    loadOrgs();
+
+    // Without the orgs and invites there is nothing to choose from, so a
+    // failure shows an error with Retry rather than a blank page.
+    let loadError = $state<string | undefined>(undefined);
+    let retrying = $state(false);
+    async function load() {
+        retrying = true;
+        try {
+            await Promise.all([loadOrgs(), loadInvites()]);
+            loadError = undefined;
+            orgsLoaded = true;
+        } catch (e: unknown) {
+            loadError = errorMessage(e, "Couldn't load your organizations and invitations.");
+        } finally {
+            retrying = false;
+        }
+    }
+    load();
     function searchOrgs(q: string) {
         clearTimeout(orgTimer);
-        orgTimer = setTimeout(() => loadOrgs(q), 150);
+        // A failed search keeps the last results.
+        orgTimer = setTimeout(() => loadOrgs(q).catch(() => {}), 150);
     }
 
     const authUser = $derived(user ? { email: user.email, name: user.name } : undefined);
@@ -137,4 +160,17 @@
         onSignOut={handleSignOut}
         onCancel={createOnly ? () => history.back() : undefined}
     />
+{:else if loadError}
+    <div class="flex min-h-screen items-center justify-center p-6">
+        <ErrorState
+            title="Couldn't load your organizations"
+            message={error ?? loadError}
+            onRetry={load}
+            {retrying}
+        >
+            {#snippet actions()}
+                <Button variant="ghost" onclick={handleSignOut}>Sign out</Button>
+            {/snippet}
+        </ErrorState>
+    </div>
 {/if}
