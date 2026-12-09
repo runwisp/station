@@ -1,9 +1,10 @@
 <script lang="ts">
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import { onMount, untrack, type Snippet } from "svelte";
-    import { Tabs, PageContainer, Card, AlertDialog, TickingNow } from "@runwisp/ui";
+    import { PageContainer, Card, AlertDialog, TickingNow } from "@runwisp/ui";
     import { runHealthLine, type RunHealth } from "../../utils/run-health.js";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
+    import PageTabs from "../PageTabs.svelte";
     import type { HeaderMetaItem } from "../EntityDetailHeader.svelte";
     import RunnerOverview from "./RunnerOverview.svelte";
     import RunnerSettings from "./RunnerSettings.svelte";
@@ -267,7 +268,7 @@
         }}
     />
 
-    <Tabs
+    <PageTabs
         tabs={[
             { id: "overview", label: "Overview", icon: Zap },
             { id: "runs", label: "Runs", icon: RotateCcwClock },
@@ -276,7 +277,6 @@
         ]}
         bind:activeTab={activeEditTab}
         onChange={onTabChange}
-        variant="underline"
         class="w-full"
     >
         {#snippet children(tabId)}
@@ -329,7 +329,7 @@
                 {/if}
             </div>
         {/snippet}
-    </Tabs>
+    </PageTabs>
 </PageContainer>
 
 <AlertDialog

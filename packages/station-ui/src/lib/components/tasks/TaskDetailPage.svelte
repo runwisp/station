@@ -2,8 +2,8 @@
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import { onMount, untrack, type Snippet } from "svelte";
     import { alreadyReported, isLongRunningTask } from "@runwisp/station-common";
-    import { Tabs, Card, PageContainer, AlertDialog, TickingNow } from "@runwisp/ui";
-
+    import { Card, PageContainer, AlertDialog, TickingNow } from "@runwisp/ui";
+    import PageTabs from "../PageTabs.svelte";
     import RunHistory from "./RunHistory.svelte";
     import TaskLiveLog from "./TaskLiveLog.svelte";
     import TaskEditTab from "./TaskEditTab.svelte";
@@ -396,10 +396,7 @@
         <OverriddenFieldsBanner fields={task.overriddenFields} onClear={resetOverrides} />
     {/if}
 
-    <!-- Phones drop the tab icons and scroll the row rather than the page. The
-         scrollbar is hidden, so the row fades out at its right edge to show
-         there is more; the padding lets the last tab scroll clear of the fade. -->
-    <Tabs
+    <PageTabs
         tabs={[
             ...(isLongRunning && !isService ? [{ id: "live", label: "Live", icon: Radio }] : []),
             { id: "history", label: "Runs", icon: RotateCcwClock },
@@ -430,9 +427,7 @@
         ]}
         bind:activeTab={activeEditTab}
         onChange={onTabChange}
-        variant="underline"
-        scrollable
-        class="w-full max-sm:[&_[role=tablist]]:pr-8 max-sm:[&_nav_button]:px-3 max-sm:[&_nav_svg]:hidden [&>.overflow-x-auto]:[scrollbar-width:none] max-sm:[&>.overflow-x-auto]:[mask-image:linear-gradient(to_right,black_calc(100%_-_2rem),transparent)]"
+        class="w-full"
     >
         {#snippet children(tabId)}
             <div>
@@ -497,7 +492,7 @@
                 {/if}
             </div>
         {/snippet}
-    </Tabs>
+    </PageTabs>
 </PageContainer>
 
 <AlertDialog

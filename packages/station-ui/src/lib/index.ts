@@ -10,6 +10,7 @@ export {
     publishTrail,
     rememberPageUrl,
 } from "./page-trail.svelte.js";
+export { default as PageTabs } from "./components/PageTabs.svelte";
 export { default as PageTitle } from "./components/PageTitle.svelte";
 export { default as Sidebar } from "./components/Sidebar.svelte";
 export { default as OrganizationSelect } from "./components/OrganizationSelect.svelte";

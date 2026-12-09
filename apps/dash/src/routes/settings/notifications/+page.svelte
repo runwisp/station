@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { PageContainer, Tabs } from "@runwisp/ui";
-    import { PageTitle } from "@runwisp/station-ui";
+    import { PageContainer } from "@runwisp/ui";
+    import { PageTabs, PageTitle } from "@runwisp/station-ui";
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
     import { MailCheck, Radio } from "@lucide/svelte";
@@ -40,7 +40,7 @@
     <PageContainer>
         <PageTitle title="Notifications" parents={[{ label: "Settings", href: "/settings" }]} />
 
-        <Tabs {tabs} {activeTab} onChange={setTab} class="mb-5" />
+        <PageTabs {tabs} {activeTab} onChange={setTab} class="mb-5" />
 
         {#if user?.activeOrgId}
             {#if activeTab === "channels"}
