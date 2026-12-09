@@ -3,6 +3,7 @@ import { unwrap } from "#lib/api/errors.js";
 import { toTask } from "#lib/api/mappers.js";
 import { getTaskRunner } from "#lib/api/runners.js";
 import { parseDate } from "#lib/utils.js";
+import { formatTomlValue } from "@runwisp/station-ui";
 import { taskRef } from "@runwisp/station-common";
 import type {
     Task,
@@ -76,11 +77,23 @@ export async function fetchTaskCopies(orgId: string, taskId: string): Promise<Ta
             params: { path: { orgId, taskId } },
         }),
     );
+    // Each copy's value of the differing fields, as the "Differs" marks show it.
+    const valueOf = (c: (typeof res.tasks)[number], key: string): unknown => {
+        if (key === "schedules") return c.schedules ?? [];
+        if (key === "triggers")
+            return (c.triggers ?? []).map((tr) => tr.targetName ?? tr.targetTaskId).join(", ");
+        return (c.task as Record<string, unknown>)[key];
+    };
     return {
-        copies: res.tasks.map(({ task: t }) => ({
-            id: t.id,
-            runnerId: t.runnerId,
-            lastRunStatus: t.lastRunStatus ?? null,
+        copies: res.tasks.map((c) => ({
+            id: c.task.id,
+            runnerId: c.task.runnerId,
+            lastRunStatus: c.task.lastRunStatus ?? null,
+            source: c.task.source,
+            enabled: c.task.enabled,
+            values: Object.fromEntries(
+                res.differs.map((k) => [k, formatTomlValue(k, valueOf(c, k)) ?? "not set"]),
+            ),
         })),
         differs: res.differs,
     };

@@ -3,6 +3,7 @@
     import TaskRuntime from "./TaskRuntime.svelte";
     import TaskScheduling from "./TaskScheduling.svelte";
     import TaskTriggers from "./TaskTriggers.svelte";
+    import Overridable from "./Overridable.svelte";
     import TaskParamList from "./TaskParamList.svelte";
     import type { pickTaskEditFields } from "./task-detail-state.js";
     import type { Task, TaskRunner, TaskSchedule, TaskTrigger } from "./types.js";
@@ -61,12 +62,14 @@
         />
     </fieldset>
     {#if onTriggersChange}
-        <TaskTriggers
-            {triggers}
-            targets={triggerTargets}
-            onSearch={onSearchTriggerTargets}
-            onChange={onTriggersChange}
-        />
+        <Overridable field="triggers">
+            <TaskTriggers
+                {triggers}
+                targets={triggerTargets}
+                onSearch={onSearchTriggerTargets}
+                onChange={onTriggersChange}
+            />
+        </Overridable>
     {/if}
 {:else if tabId === "runtime"}
     <fieldset disabled={readonly} class="min-w-0">

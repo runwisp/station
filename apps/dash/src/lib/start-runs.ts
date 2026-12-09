@@ -13,28 +13,30 @@ export interface RunTarget {
 
 /**
  * Starts one run per task and reports the outcome in toasts: how many
- * started (queued, for offline runners) and which couldn't.
+ * started (queued, for offline runners) and which couldn't. Returns the
+ * started runs' ids.
  */
 export async function startRuns(
     orgId: string,
     rows: RunTarget[],
     inputs?: Record<string, string>,
-): Promise<void> {
+): Promise<string[]> {
     const results = await Promise.allSettled(
         rows.map((t) => dispatchTask(orgId, t.runnerId, t.id, inputs)),
     );
-    let started = 0;
+    const ids: string[] = [];
     let queued = false;
     const failures: string[] = [];
     rows.forEach((t, i) => {
         const r = results[i];
         if (r.status === "fulfilled") {
-            started++;
+            ids.push(r.value);
             queued ||= t.runnerOnline === false;
         } else {
             failures.push(`${taskRef(t.runnerId, t.displayName)} (${errorMessage(r.reason)})`);
         }
     });
+    const started = ids.length;
     if (started > 0) {
         toast.success(
             `Started ${started} run${started === 1 ? "" : "s"}` +
@@ -42,4 +44,20 @@ export async function startRuns(
         );
     }
     if (failures.length > 0) toast.warning(`Couldn't start ${failures.join(", ")}.`);
+    return ids;
+}
+
+/**
+ * Refetches until every started run is listed: the scheduler inserts a run
+ * just after its 202 (~100-300ms). Gives up after ~3s, as a filter may hide them.
+ */
+export async function untilListed(
+    ids: string[],
+    refetch: () => Promise<void>,
+    listed: () => { id: string }[],
+): Promise<void> {
+    for (let i = 0; i < 12 && ids.some((id) => !listed().some((r) => r.id === id)); i++) {
+        if (i > 0) await new Promise((r) => setTimeout(r, 250));
+        await refetch();
+    }
 }

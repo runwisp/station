@@ -96,7 +96,11 @@
          * Write actions; omit for read-only members to hide their controls.
          * Without onSave the editors are read-only: no drafts, no leave guard.
          */
-        onSave?: (updatedTask: Task & { taskSchedules: TaskSchedule[] }) => Promise<void>;
+        onSave?: (
+            updatedTask: Task & { taskSchedules: TaskSchedule[] },
+            /** All runners scope: keys to set on every copy even if unchanged. */
+            forced: string[],
+        ) => Promise<void>;
         /** inputValues: the parameters set in the Run now form, absent for the defaults. */
         onRunNow?: (task: Task, inputValues?: Record<string, string>) => Promise<void>;
         /** May set parameter values (tasks.run.inputs); otherwise Run now takes the defaults. */
@@ -147,8 +151,12 @@
     }>();
 
     // All runners: task is the first copy, the runs are every copy's, and
-    // what one runner shows (live log, its presence) is left out.
+    // what one runner shows (live log, its presence) is left out. An edit
+    // applies to every copy.
     const allScope = $derived(!!runnerScope?.all);
+    // Keys the user chose to set on every copy though the shown value is
+    // unchanged ("Use this value on all runners"); cleared by a save or a load.
+    let forced = $state<string[]>([]);
 
     const isService = $derived(task.kind === "service");
     const fromToml = $derived(task.source === "toml");
@@ -187,6 +195,17 @@
         },
         get reset() {
             return trashed || !onClearOverrides ? undefined : resetOverrides;
+        },
+        get scope() {
+            if (!runnerScope || runnerScope.copies.length < 2) return undefined;
+            return {
+                all: allScope,
+                copies: runnerScope.copies,
+                differs: runnerScope.differs,
+                forced,
+                force: readonly ? undefined : (key: string) => (forced = [...forced, key]),
+                name: task.name,
+            };
         },
     });
 
@@ -291,16 +310,20 @@
         return createTaskSchedulesSnapshot(schedules) !== saved;
     });
 
-    // Runs per loaded task, not per schedule edit (hence untrack).
+    // Runs per loaded task and scope, not per schedule edit (hence untrack).
+    // The All scope keeps its own draft, as its edits go to every copy.
     $effect(() => {
         if (!task.id) return;
+        const draftId = allScope ? `${task.id}:all` : task.id;
         untrack(() => {
             if (schedules.some((s: TaskSchedule) => s.nextRunAt instanceof Date)) {
                 schedules = normalizeTaskSchedules(schedules);
             }
-            pageState.loadEntity(task, task.id);
+            forced = [];
+            pageState.loadEntity(task, draftId);
         });
     });
+    const dirty = $derived(pageState.hasUnsavedChanges || forced.length > 0);
 
     $effect(() => {
         if (!readonly) pageState.$effect_persistDraft();
@@ -314,11 +337,28 @@
 
     async function handleSave(): Promise<boolean> {
         if (!onSave || readonly) return false;
+        // A service can't have schedules, and its Scheduling tab is hidden,
+        // so the ones left from its task days go instead of failing the save.
+        const save = () =>
+            onSave({ ...currentTask, taskSchedules: isServiceForm ? [] : schedules }, forced);
+        // Only forced keys: nothing for pageState to save, so save them here.
+        if (!pageState.hasUnsavedChanges) {
+            if (forced.length === 0 || pageState.isSaving) return false;
+            try {
+                await save();
+                forced = [];
+                toast.success("Changes saved");
+                return true;
+            } catch (err) {
+                if (!alreadyReported(err))
+                    toast.error(extractErrorMessage(err, "Failed to save changes"));
+                return false;
+            }
+        }
         // A failure throws through to pageState, which toasts it once.
         return pageState.handleSave(async () => {
-            // A service can't have schedules, and its Scheduling tab is hidden,
-            // so the ones left from its task days go instead of failing the save.
-            await onSave?.({ ...currentTask, taskSchedules: isServiceForm ? [] : schedules });
+            await save();
+            forced = [];
             return { success: true };
         });
     }
@@ -351,7 +391,7 @@
         try {
             // Run now dispatches the saved task, so save pending edits first;
             // otherwise the user runs the old script without noticing.
-            if (canSave && pageState.hasUnsavedChanges && !(await handleSave())) return;
+            if (canSave && dirty && !(await handleSave())) return;
             // No success toast: onRunNow opens the new run's page.
             await onRunNow?.(task, inputValues);
         } catch (err) {
@@ -375,7 +415,7 @@
         {nextRunClock}
         {nextRunZoneClock}
         healthText={isService ? "" : runHealthLine(health, clock.now, task.lastRunAt)}
-        dirty={canSave && pageState.hasUnsavedChanges}
+        dirty={canSave && dirty}
         saving={pageState.isSaving}
         onSave={() => void handleSave()}
         onRunNow={onRunNow ? requestRunNow : undefined}
@@ -396,8 +436,8 @@
             class="border-outline bg-surface text-on-surface-muted rounded-[3px] border px-4 py-2.5 text-sm"
         >
             <span class="text-on-surface font-medium">Differs between runners:</span>
-            {runnerScope.differs.map(overrideLabel).join(", ")}. Shown here as on {task.runnerId};
-            pick a runner above to see its own.
+            {runnerScope.differs.map(overrideLabel).join(", ")}. Shown here as on {task.runnerId}. A
+            save sets only the fields you change on every runner.
         </p>
     {/if}
 

@@ -215,35 +215,37 @@
                         hint="What to do when the log cap is reached."
                     />
                 </Overridable>
-                <Select
-                    label="Log storage"
-                    bind:value={logStorage}
-                    options={[
-                        {
-                            value: "inherit",
-                            label: "Organization default",
-                            description: "Follow the organization's log storage setting.",
-                        },
-                        {
-                            value: "archive",
-                            label: "Upload when finished",
-                            description: "The runner uploads the log once the run ends.",
-                        },
-                        {
-                            value: "stream",
-                            label: "Upload while running",
-                            description:
-                                "The runner also uploads new output every few seconds, so the log survives losing the runner.",
-                        },
-                        {
-                            value: "runner",
-                            label: "Keep on runner",
-                            description:
-                                "Nothing is uploaded; logs are read from the runner while it is online.",
-                        },
-                    ]}
-                    hint="Where this task's logs are kept."
-                />
+                <Overridable field="logStorage">
+                    <Select
+                        label="Log storage"
+                        bind:value={logStorage}
+                        options={[
+                            {
+                                value: "inherit",
+                                label: "Organization default",
+                                description: "Follow the organization's log storage setting.",
+                            },
+                            {
+                                value: "archive",
+                                label: "Upload when finished",
+                                description: "The runner uploads the log once the run ends.",
+                            },
+                            {
+                                value: "stream",
+                                label: "Upload while running",
+                                description:
+                                    "The runner also uploads new output every few seconds, so the log survives losing the runner.",
+                            },
+                            {
+                                value: "runner",
+                                label: "Keep on runner",
+                                description:
+                                    "Nothing is uploaded; logs are read from the runner while it is online.",
+                            },
+                        ]}
+                        hint="Where this task's logs are kept."
+                    />
+                </Overridable>
                 <Overridable field="gracefulStop">
                     <DurationInput
                         label="Graceful stop"
@@ -266,7 +268,10 @@
         </h3>
         <Card padding="none">
             <div class="space-y-4 p-6">
-                <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                <Overridable
+                    field={["retentionInterval", "retentionRuns"]}
+                    class="grid grid-cols-1 gap-6 sm:grid-cols-2"
+                >
                     <UnitInput
                         label="Keep for"
                         bind:value={retentionInterval}
@@ -281,7 +286,7 @@
                         bind:value={retentionRuns}
                         placeholder={retentionInterval ? "No count limit" : "Organization default"}
                     />
-                </div>
+                </Overridable>
                 <p class="text-on-surface-muted text-sm">{retentionSummary}</p>
             </div>
         </Card>

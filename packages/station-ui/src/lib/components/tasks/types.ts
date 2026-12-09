@@ -102,13 +102,18 @@ export interface TaskCopy {
     id: string;
     runnerId: string;
     lastRunStatus?: string | null;
+    /** "station" or "toml" (TaskDTO.source). */
+    source?: string;
+    enabled?: boolean;
+    /** The copy's value of each differing field, as text to show. */
+    values?: Record<string, string>;
 }
 
 /** The task page's runner scope: one runner's copy, or all of them. */
 export interface RunnerScope {
     /** Every copy the viewer may read, the one on screen first. */
     copies: TaskCopy[];
-    /** The All runners scope: every copy, read-only for now. */
+    /** The All runners scope: every copy; an edit applies to each. */
     all: boolean;
     /** Fields whose value differs between the copies (task JSON keys). */
     differs: string[];

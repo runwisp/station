@@ -13,13 +13,18 @@
     import { watchServiceStatus } from "#lib/service-status.js";
     import { ApiError, errorMessage, toastError, unwrap } from "#lib/api/errors.js";
     import { getTaskRunner } from "#lib/api/runners.js";
+    import { fetchTaskDetail, searchTaskTargets } from "#lib/task-detail.js";
+    import { TaskCopiesState } from "#lib/task-copies.svelte.js";
+    import { untilListed } from "#lib/start-runs.js";
     import {
-        fetchTaskCopies,
-        fetchTaskDetail,
-        searchTaskTargets,
-        type TaskCopies,
-    } from "#lib/task-detail.js";
-    import { deleteTask, saveTask, saveTriggers, setTaskEnabled } from "#lib/task-edit.js";
+        deleteTask,
+        saveTask,
+        saveTaskOnRunners,
+        saveTriggers,
+        saveTriggersOnRunners,
+        setEnabledOnRunners,
+        setTaskEnabled,
+    } from "#lib/task-edit.js";
     import { fetchRunHealth } from "#lib/api/run-health.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { ErrorState, LinkButton } from "@runwisp/ui";
@@ -35,7 +40,6 @@
         type TaskSchedule,
         type TaskTrigger,
         type RunQuery,
-        type RunnerScope,
         type RunBulkOp,
         type RunHealth,
         type ServiceStatus,
@@ -53,52 +57,35 @@
     let perms = $derived(user?.permissions ?? []);
     // Checks on this task, so a grant scoped to it or its runner counts.
     let allowed = $derived((p: string) => canTask(perms, p, task?.id, task?.runnerId));
-    let canEdit = $derived(allowed("tasks.manage.edit"));
-    let canDelete = $derived(allowed("tasks.manage.delete"));
     let canCreate = $derived(can(perms, "tasks.manage.create"));
-    let canStart = $derived(allowed("tasks.run.start"));
     let canChooseInputs = $derived(allowed("tasks.run.inputs"));
     let bulkOps = $derived(allowedBulkOps(allowed));
     let canReadRunners = $derived(can(user?.permissions ?? [], "runners.read"));
     let canReadNotifications = $derived(can(user?.permissions ?? [], "notifications.read"));
     let canManageRules = $derived(can(user?.permissions ?? [], "notifications.manage.rules"));
     let taskId = $derived(page.params.id);
-    // ?runners=all: the task on all its runners, read-only for now; the page
-    // shows the first copy and every copy's runs.
+    // ?runners=all: the task on all its runners. The page shows the first
+    // copy and every copy's runs; an edit applies to every copy.
     let allScope = $derived(page.url.searchParams.get("runners") === "all");
-    let copies = $state<TaskCopies | null>(null);
-    async function loadCopies() {
-        if (!user?.activeOrgId || !taskId) return;
-        const id = taskId;
-        try {
-            const res = await fetchTaskCopies(user.activeOrgId, id);
-            if (taskId === id) copies = res;
-        } catch (err) {
-            // No picker; the page shows this runner's copy.
-            console.error("Failed to load the task's runners", err);
-            if (taskId === id) copies = { copies: [], differs: [] };
-        }
-    }
-    $effect(() => {
-        void taskId;
-        untrack(() => {
-            copies = null;
-            void loadCopies();
-        });
-    });
-    // The All scope needs at least two copies; with one it is that runner's.
-    let showAll = $derived(allScope && (copies?.copies.length ?? 0) > 1);
-    let runnerScope = $derived<RunnerScope | undefined>(
-        copies && copies.copies.length > 0 && (copies.copies.length > 1 || canCreate)
-            ? {
-                  copies: copies.copies,
-                  all: showAll,
-                  differs: copies.differs,
-                  onAddRunner: canCreate
-                      ? () => goto(`/tasks/new?from=${taskId}&add=1`)
-                      : undefined,
-              }
-            : undefined,
+    const taskCopies = new TaskCopiesState(
+        () => user?.activeOrgId,
+        () => taskId,
+    );
+    let copies = $derived(taskCopies.value);
+    let showAll = $derived(taskCopies.all(allScope));
+    // In the All scope an edit needs every copy, as it applies to each; a run
+    // or a delete acts on the copies that allow it.
+    const may = (p: string, every = false) =>
+        showAll ? taskCopies.may(perms, p, every) : allowed(p);
+    let canEdit = $derived(may("tasks.manage.edit", true));
+    let canDelete = $derived(may("tasks.manage.delete"));
+    let canStart = $derived(may("tasks.run.start"));
+    let allRunnerIds = $derived(copies?.copies.map((c) => c.runnerId) ?? []);
+    let runnerScope = $derived(
+        taskCopies.scope(
+            allScope,
+            canCreate ? () => goto(`/tasks/new?from=${taskId}&add=1`) : undefined,
+        ),
     );
 
     let task = $state<Task | null>(null);
@@ -131,6 +118,13 @@
     let loadError = $state<string | null>(null);
     let runners = $state<TaskRunner[]>([]);
     let schedules = $state<TaskSchedule[]>([]);
+    // The schedules as saved: what an All scope save compares the edit with.
+    // Copied, as the page edits the bound list's items in place.
+    let savedSchedules: TaskSchedule[] = [];
+    function keepSaved(list: TaskSchedule[]) {
+        savedSchedules = list.map((s) => ({ ...s }));
+        return list;
+    }
     let triggers = $state<TaskTrigger[]>([]);
     let triggerTargets = $state<{ id: string; name: string }[]>([]);
     let runs = $state<TaskRun[]>([]);
@@ -177,7 +171,7 @@
         untrack(() => {
             loadError = error;
             task = detail?.task ?? null;
-            schedules = detail?.schedules ?? [];
+            schedules = keepSaved(detail?.schedules ?? []);
             triggers = detail?.triggers ?? [];
             runners = detail?.runners ?? [];
             runPages.restore(data.runsCursors);
@@ -235,7 +229,7 @@
             // Navigated to another task meanwhile: this one isn't on screen.
             if (taskId !== id) return;
             task = res.task;
-            if (!keepSchedules) schedules = res.schedules;
+            if (!keepSchedules) schedules = keepSaved(res.schedules);
             triggers = res.triggers;
             runners = res.runners;
             loadError = null;
@@ -396,32 +390,59 @@
         await runBulk(user.activeOrgId, op, ids, () => loadRuns(true), runs);
     }
 
-    async function handleSave(updatedTask: Task & { taskSchedules: TaskSchedule[] }) {
+    // Each write reloads the copies too: what differs between them may change.
+    async function handleSave(
+        updatedTask: Task & { taskSchedules: TaskSchedule[] },
+        forced: string[],
+    ) {
         if (!user?.activeOrgId || !task) return;
-        await saveTask(user.activeOrgId, task.id, updatedTask);
-        await loadTask();
+        if (showAll) {
+            const baseline = { ...task, taskSchedules: savedSchedules };
+            await saveTaskOnRunners(
+                user.activeOrgId,
+                task.id,
+                allRunnerIds,
+                baseline,
+                updatedTask,
+                forced,
+            );
+        } else await saveTask(user.activeOrgId, task.id, updatedTask);
+        await Promise.all([loadTask(), taskCopies.load()]);
     }
 
     async function handleSetEnabled(enabled: boolean) {
         if (!user?.activeOrgId || !task) return;
-        await setTaskEnabled(user.activeOrgId, task.id, enabled);
-        await loadTask(true);
+        if (showAll) await setEnabledOnRunners(user.activeOrgId, task.id, allRunnerIds, enabled);
+        else await setTaskEnabled(user.activeOrgId, task.id, enabled);
+        await Promise.all([loadTask(true), taskCopies.load()]);
     }
 
     async function handleTriggersChange(next: TaskTrigger[]) {
         if (!user?.activeOrgId || !task) return;
-        triggers = await saveTriggers(user.activeOrgId, task.id, next);
+        if (showAll) await saveTriggersOnRunners(user.activeOrgId, task.id, allRunnerIds, next);
+        else triggers = await saveTriggers(user.activeOrgId, task.id, next);
+        await Promise.all([showAll && loadTask(true), taskCopies.load()]);
     }
 
     async function handleRunNow(t: Task, inputValues?: Record<string, string>) {
-        if (!user?.activeOrgId) return;
-        const runId = await dispatchTask(user.activeOrgId, t.runnerId, t.id, inputValues);
+        const orgId = user?.activeOrgId;
+        if (!orgId) return;
+        if (showAll) {
+            const ids = await taskCopies.startRuns(orgId, perms, t.displayName, inputValues);
+            return untilListed(
+                ids,
+                () => loadRuns(true),
+                () => runs,
+            );
+        }
+        const runId = await dispatchTask(orgId, t.runnerId, t.id, inputValues);
         await goto(`/tasks/${t.id}/runs/${runId}`); // keeps Run now busy until it opens
     }
 
     async function handleDelete(id: string) {
         if (!user?.activeOrgId) return;
-        await deleteTask(user.activeOrgId, id);
+        if (showAll) await taskCopies.deleteAll(user.activeOrgId, perms);
+        else await deleteTask(user.activeOrgId, id);
         goto("/tasks");
     }
 </script>
@@ -441,10 +462,10 @@
         onRunsBulk={bulkOps.length > 0 ? handleRunsBulk : undefined}
         runsBulkOps={bulkOps}
         bind:schedules
-        onSave={canEdit && !showAll ? handleSave : undefined}
-        onRunNow={canStart && !showAll ? handleRunNow : undefined}
+        onSave={canEdit ? handleSave : undefined}
+        onRunNow={canStart ? handleRunNow : undefined}
         {canChooseInputs}
-        onDelete={canDelete && !showAll ? handleDelete : undefined}
+        onDelete={canDelete ? handleDelete : undefined}
         onDuplicate={canCreate ? () => goto(`/tasks/new?from=${taskId}`) : undefined}
         onRunClick={(exec) => goto(`/tasks/${exec.taskId ?? taskId}/runs/${exec.id}`)}
         {liveRun}
@@ -456,11 +477,13 @@
         serviceControlActions={allowedServiceActions(allowed)}
         onRefreshServiceStatus={refreshServiceStatus}
         onClearOverrides={canEdit && !showAll ? handleClearOverrides : undefined}
-        onSetEnabled={canEdit && !showAll ? handleSetEnabled : undefined}
+        onSetEnabled={canEdit ? handleSetEnabled : undefined}
         {triggers}
         {triggerTargets}
         onSearchTriggerTargets={searchTriggerTargets}
-        onTriggersChange={canEdit && !showAll ? handleTriggersChange : undefined}
+        onTriggersChange={canEdit && !(showAll && copies?.differs.includes("triggers"))
+            ? handleTriggersChange
+            : undefined}
         notifications={canReadNotifications && !showAll ? notificationsTab : undefined}
         health={showAll ? null : health}
         changes={canReadAudit(user) && !showAll ? changesTab : undefined}

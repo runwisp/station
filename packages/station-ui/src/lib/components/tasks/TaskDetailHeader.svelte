@@ -22,6 +22,7 @@
     import TaskRunnerSwitcher from "./TaskRunnerSwitcher.svelte";
     import type {
         RunnerScope,
+        TaskCopy,
         ServiceControlAction,
         ServiceStatus,
         Task,
@@ -86,6 +87,25 @@
     const isService = $derived(task.kind === "service");
     const noun = $derived(isService ? "Service" : "Task");
     const fromToml = $derived(task.source === "toml");
+    // All runners: Delete removes the Station copies; a runwisp.toml copy
+    // stays, as its runner's TOML defines it.
+    const allCopies = $derived(runnerScope?.all ? runnerScope.copies : null);
+    const tomlKept = $derived(
+        allCopies?.filter((c: TaskCopy) => c.source === "toml").map((c: TaskCopy) => c.runnerId) ??
+            [],
+    );
+    const deleteText = $derived.by(() => {
+        const what = isService
+            ? " and its runs? Its instances stop."
+            : ", with its schedules and runs?";
+        if (!allCopies)
+            return `Delete ${taskRef(task.runnerId, task.name)}${what} This can't be undone.`;
+        const n = allCopies.length - tomlKept.length;
+        const kept = tomlKept.length
+            ? ` ${tomlKept.join(", ")} keep${tomlKept.length === 1 ? "s" : ""} it: ${tomlKept.length === 1 ? "its" : "their"} runwisp.toml defines it.`
+            : "";
+        return `Delete ${task.name} on ${n} runner${n === 1 ? "" : "s"}${what} This can't be undone.${kept}`;
+    });
     const trashed = $derived(task.deletedAt != null);
     const runnerOffline = $derived(runner?.online === false);
     // stationDispatch is only known once a daemon has connected.
@@ -198,11 +218,9 @@
     deleteAction={onDelete && {
         label: trashed ? "Delete permanently" : `Delete ${noun.toLowerCase()}`,
         modalTitle: trashed ? "Delete permanently?" : `Delete ${noun.toLowerCase()}?`,
-        modalDescription: isService
-            ? `Delete ${taskRef(task.runnerId, task.name)} and its runs? Its instances stop. This can't be undone.`
-            : `Delete ${taskRef(task.runnerId, task.name)}, with its schedules and runs? This can't be undone.`,
+        modalDescription: deleteText,
         onDelete: () => onDelete?.(task.id),
-        disabled: fromToml && !trashed,
+        disabled: allCopies ? tomlKept.length === allCopies.length : fromToml && !trashed,
         disabledReason:
             "Defined in the runner's runwisp.toml. Disable it instead, or remove it from the TOML.",
     }}

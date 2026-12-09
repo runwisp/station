@@ -72,6 +72,7 @@ export { default as RunsPage } from "./components/tasks/RunsPage.svelte";
 export { default as TaskRef } from "./components/tasks/TaskRef.svelte";
 export { default as TasksListPage } from "./components/tasks/TasksListPage.svelte";
 export { copiesOf, foldTaskRows } from "./components/tasks/task-rows.js";
+export { formatTomlValue } from "./components/tasks/overrides.js";
 export type {
     RunnerScope,
     Task,

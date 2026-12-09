@@ -103,6 +103,17 @@
     );
     const isService = $derived(kind === "service");
 
+    // On a task on several runners, a rename in one runner's scope splits
+    // that copy off; in the All scope it renames every copy.
+    const copyScope = $derived(overrides?.scope);
+    const renameHint = $derived(
+        copyScope && name !== copyScope.name
+            ? copyScope.all
+                ? "Renames it on every runner."
+                : `Renames it on ${runnerId} only; it becomes a separate task.`
+            : "Required. A short, unique name used in lists, logs and the API.",
+    );
+
     // The selected runners' advertised container support: any one saying no
     // disables the Container tab; all saying yes earn the "recommended" hint.
     const containerCaps: (RunnerCapabilities["container"] | undefined)[] = $derived(
@@ -216,7 +227,7 @@
             >
                 <Shapes size={16} /> Type
             </h3>
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Overridable field="kind" class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {#each kinds as option (option.value)}
                     {@const Icon = option.icon}
                     {@const active = isService === (option.value === "service")}
@@ -250,7 +261,7 @@
                         </div>
                     </button>
                 {/each}
-            </div>
+            </Overridable>
         </section>
 
         <!-- Details: what this task is called. -->
@@ -273,7 +284,7 @@
                                 ? "Set in the runner's runwisp.toml. Rename it there; the task keeps its runs."
                                 : adding
                                   ? "The same name on each runner makes it one task."
-                                  : "Required. A short, unique name used in lists, logs and the API."}
+                                  : renameHint}
                         />
                         <Overridable field="group">
                             <Input
@@ -422,49 +433,51 @@
         >
             <Terminal size={16} /> Script
         </h3>
-        <!-- No script: the task runs its TOML's command. -->
-        {#if fromToml && !script}
-            <TomlScript
-                runnerId={runnerId ?? ""}
-                resolved={resolvedScript}
-                {readonly}
-                onOverride={(execution) => (script = JSON.stringify(execution, null, 2))}
-            />
-        {:else}
-            {#if fromToml}
-                <div
-                    class="text-warning-soft-text bevel-warning-soft-text flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-transparent px-4 py-2.5 text-sm"
-                >
-                    <span class="flex items-center gap-2">
-                        <Pin size={14} class="shrink-0" />
-                        {scriptSaved
-                            ? "Overrides the command in runwisp.toml."
-                            : "Overrides the command in runwisp.toml once you save."}
-                    </span>
-                    {#if canRevertScript}
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            onclick={revertScript}
-                            loading={reverting}
-                        >
-                            {#snippet icon()}<RotateCcw size={14} />{/snippet}
-                            Back to runwisp.toml
-                        </Button>
-                    {/if}
-                </div>
+        <Overridable field="script">
+            <!-- No script: the task runs its TOML's command. -->
+            {#if fromToml && !script}
+                <TomlScript
+                    runnerId={runnerId ?? ""}
+                    resolved={resolvedScript}
+                    {readonly}
+                    onOverride={(execution) => (script = JSON.stringify(execution, null, 2))}
+                />
+            {:else}
+                {#if fromToml}
+                    <div
+                        class="text-warning-soft-text bevel-warning-soft-text flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-transparent px-4 py-2.5 text-sm"
+                    >
+                        <span class="flex items-center gap-2">
+                            <Pin size={14} class="shrink-0" />
+                            {scriptSaved
+                                ? "Overrides the command in runwisp.toml."
+                                : "Overrides the command in runwisp.toml once you save."}
+                        </span>
+                        {#if canRevertScript}
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                onclick={revertScript}
+                                loading={reverting}
+                            >
+                                {#snippet icon()}<RotateCcw size={14} />{/snippet}
+                                Back to runwisp.toml
+                            </Button>
+                        {/if}
+                    </div>
+                {/if}
+                <TaskScriptEditor
+                    bind:value={script}
+                    class="min-h-[500px]"
+                    executionAvailability={availability}
+                    recommendContainer={containerCaps.length > 0 &&
+                        containerCaps.every((c) => c?.available === true)}
+                    {readonly}
+                    revert={fromToml && canRevertScript
+                        ? { label: "Back to runwisp.toml", run: revertScript }
+                        : undefined}
+                />
             {/if}
-            <TaskScriptEditor
-                bind:value={script}
-                class="min-h-[500px]"
-                executionAvailability={availability}
-                recommendContainer={containerCaps.length > 0 &&
-                    containerCaps.every((c) => c?.available === true)}
-                {readonly}
-                revert={fromToml && canRevertScript
-                    ? { label: "Back to runwisp.toml", run: revertScript }
-                    : undefined}
-            />
-        {/if}
+        </Overridable>
     </section>
 </div>
