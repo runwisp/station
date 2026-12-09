@@ -39,7 +39,7 @@ export type TaskEditFields = Pick<
 // tab. Definition = identity + what/where; Scheduling = the catch-up recovery
 // knobs (the schedule list itself is tracked separately, as it isn't a flat
 // form field); Runtime = how it behaves once running.
-const DEFINITION_KEYS = [
+export const DEFINITION_KEYS = [
     "name",
     "group",
     "description",
@@ -48,13 +48,13 @@ const DEFINITION_KEYS = [
     "distribution",
 ] as const satisfies readonly (keyof TaskEditFields)[];
 
-const SCHEDULING_KEYS = [
+export const SCHEDULING_KEYS = [
     "catchUp",
     "maxCatchUpRuns",
     "jitter",
 ] as const satisfies readonly (keyof TaskEditFields)[];
 
-const RUNTIME_KEYS = [
+export const RUNTIME_KEYS = [
     "concurrencyLimit",
     "timeout",
     "concurrencyBehavior",
@@ -78,7 +78,7 @@ const RUNTIME_KEYS = [
     "retentionRuns",
 ] as const satisfies readonly (keyof TaskEditFields)[];
 
-const EDIT_FIELD_KEYS = [
+export const EDIT_FIELD_KEYS = [
     ...DEFINITION_KEYS,
     ...SCHEDULING_KEYS,
     ...RUNTIME_KEYS,
