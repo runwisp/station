@@ -115,29 +115,3 @@
         </div>
     {/if}
 </div>
-
-<style>
-    /* The active tab, pressed into the frost: the card's white (the page's
-       deepest tone in dark), a soft inner shadow and a white lower lip. */
-    .well {
-        background: var(--rw-surface-raised);
-        box-shadow:
-            inset 0 1px 2px color-mix(in oklab, var(--rw-on-surface) 10%, transparent),
-            inset 0 0 0 1px color-mix(in oklab, var(--rw-on-surface) 6%, transparent),
-            0 1px 0 rgb(255 255 255 / 0.95);
-    }
-    :global(.dark) .well {
-        background: var(--rw-surface-sunken);
-        box-shadow:
-            inset 0 1px 2px rgb(0 0 0 / 0.5),
-            inset 0 0 0 1px rgb(255 255 255 / 0.03),
-            0 1px 0 rgb(255 255 255 / 0.05);
-    }
-    /* Hover: the glass gets a touch whiter. */
-    .glass-hover:hover:not(:disabled) {
-        background: color-mix(in oklab, var(--rw-surface-raised) 55%, transparent);
-    }
-    :global(.dark) .glass-hover:hover:not(:disabled) {
-        background: rgb(255 255 255 / 0.035);
-    }
-</style>
