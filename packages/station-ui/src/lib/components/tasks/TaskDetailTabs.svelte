@@ -35,6 +35,7 @@
         onTabChange,
         liveLog = $bindable(null),
         showLive,
+        showRunner = false,
         isService,
         isServiceForm,
         dirty,
@@ -71,6 +72,8 @@
         onTabChange?: (tabId: string) => void;
         liveLog?: { onStream: (event: LogEvent) => void; reset: () => void } | null;
         showLive: boolean;
+        /** A Runner column in the runs, for one task's runs across its runners. */
+        showRunner?: boolean;
         isService: boolean;
         isServiceForm: boolean;
         /** Unsaved edits per editor tab, for the tab dots. */
@@ -162,6 +165,7 @@
                         onBulk={onRunsBulk}
                         bulkOps={runsBulkOps}
                         service={isService}
+                        {showRunner}
                         emptyHint={runsEmptyHint}
                     />
                 </Card>

@@ -19,7 +19,14 @@
     import TrashedTaskBanner from "./TrashedTaskBanner.svelte";
     import ServiceControls from "./ServiceControls.svelte";
     import { MANUAL_TRIGGER_OFF, type serviceListState } from "./status-display.js";
-    import type { ServiceControlAction, ServiceStatus, Task, TaskRunner } from "./types.js";
+    import TaskRunnerSwitcher from "./TaskRunnerSwitcher.svelte";
+    import type {
+        RunnerScope,
+        ServiceControlAction,
+        ServiceStatus,
+        Task,
+        TaskRunner,
+    } from "./types.js";
 
     let {
         task,
@@ -42,6 +49,7 @@
         serviceControlActions,
         onRefreshServiceStatus,
         runner,
+        runnerScope,
         serviceInFlight = $bindable(null),
     }: {
         task: Task;
@@ -70,6 +78,8 @@
         onRefreshServiceStatus?: () => void;
         /** The task's runner, when known; an offline one gets a warning. */
         runner?: TaskRunner;
+        /** Shows the runner picker in place of the runner link. */
+        runnerScope?: RunnerScope;
         serviceInFlight?: ServiceControlAction | null;
     } = $props();
 
@@ -107,6 +117,7 @@
     title={task.displayName}
     titlePrefix="{task.runnerId}/"
     titlePrefixHref="/runners/{task.runnerId}"
+    lead={runnerScope ? switcher : undefined}
     breadcrumbItems={[
         { label: "Tasks & Services", href: "/tasks" },
         // The strip under the trail links the runner, so the trail names the task alone.
@@ -228,6 +239,10 @@
         {/if}
     {/snippet}
 </EntityDetailHeader>
+
+{#snippet switcher()}
+    <TaskRunnerSwitcher scope={runnerScope!} />
+{/snippet}
 
 {#if task.deletedAt}
     <TrashedTaskBanner deletedAt={task.deletedAt} />

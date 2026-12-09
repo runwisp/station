@@ -5,6 +5,7 @@ import { getTaskRunner } from "#lib/api/runners.js";
 import { parseDate } from "#lib/utils.js";
 import type {
     Task,
+    TaskCopy,
     TaskRunner,
     TaskSchedule,
     TaskTrigger,
@@ -59,4 +60,27 @@ export function toTriggers(
         targetName:
             tr.targetName ?? known.find((k) => k.targetTaskId === tr.targetTaskId)?.targetName,
     }));
+}
+
+/** One task on every runner the viewer may read it on, the asked-for copy first. */
+export interface TaskCopies {
+    copies: TaskCopy[];
+    /** Fields whose value differs between the copies. */
+    differs: string[];
+}
+
+export async function fetchTaskCopies(orgId: string, taskId: string): Promise<TaskCopies> {
+    const res = unwrap(
+        await apiClient.GET("/api/v1/orgs/{orgId}/tasks/{taskId}/runners", {
+            params: { path: { orgId, taskId } },
+        }),
+    );
+    return {
+        copies: res.tasks.map(({ task: t }) => ({
+            id: t.id,
+            runnerId: t.runnerId,
+            lastRunStatus: t.lastRunStatus ?? null,
+        })),
+        differs: res.differs,
+    };
 }

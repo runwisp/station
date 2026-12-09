@@ -70,6 +70,7 @@
         title,
         titlePrefix,
         titlePrefixHref,
+        lead,
         id,
         breadcrumbItems = [],
         icon: Icon,
@@ -86,6 +87,8 @@
         titlePrefix?: string;
         /** Makes the prefix a link (e.g. the runner a task belongs to). */
         titlePrefixHref?: string;
+        /** Drawn where the prefix link goes, in its place (a picker, say). */
+        lead?: Snippet;
         id?: string;
         breadcrumbItems?: TrailItem[];
         icon?: Component;
@@ -148,7 +151,9 @@
             {#if Icon}
                 <Icon size={15} class="text-on-surface-faint -mr-1.5 shrink-0" strokeWidth={1.75} />
             {/if}
-            {#if titlePrefix && titlePrefixHref}
+            {#if lead}
+                {@render lead()}
+            {:else if titlePrefix && titlePrefixHref}
                 <a
                     href={titlePrefixHref}
                     class="hover:text-primary flex items-center gap-1.5 font-mono"

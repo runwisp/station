@@ -7,6 +7,7 @@ import { toastError, unwrap } from "#lib/api/errors.js";
 import { toMemberRole, toRole, toRunnerListItem, toTaskRow, toTaskRun } from "#lib/api/mappers.js";
 import { runListParams } from "#lib/run-query.js";
 import {
+    foldTaskRows,
     savedPageSize,
     type ApiToken,
     type MembersListPage,
@@ -70,7 +71,9 @@ export async function fetchTaskList(
     ]);
     return {
         ...taskRes,
-        tasks: taskRes.tasks.map(toTaskRow),
+        // A page holds every copy of its tasks; one row per task (and group,
+        // under the group order).
+        tasks: foldTaskRows(taskRes.tasks.map(toTaskRow), query.sortKey !== "name"),
         removedCount: removedRes.total ?? 0,
         hasRunners: runnerRes.runners.length > 0,
     };

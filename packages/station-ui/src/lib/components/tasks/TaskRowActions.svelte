@@ -4,6 +4,7 @@
     import { SquarePen, Trash, Play, Copy } from "@lucide/svelte";
     import { MANUAL_TRIGGER_OFF } from "./status-display.js";
     import type { TaskRow } from "./types.js";
+    import { copiesOf } from "./task-rows.js";
 
     // A task list row's actions menu.
     let {
@@ -28,6 +29,7 @@
         /** Labels the open action "Edit configuration" over "View configuration". */
         canEdit?: boolean;
     } = $props();
+    const runners = $derived(copiesOf(row).length);
 </script>
 
 <Dropdown
@@ -38,7 +40,7 @@
             ? []
             : [
                   {
-                      label: "Run now",
+                      label: runners > 1 ? `Run on ${runners} runners` : "Run now",
                       icon: Play,
                       disabled: row.deletedAt != null || starting || row.manualTrigger === false,
                       title: row.manualTrigger === false ? MANUAL_TRIGGER_OFF : undefined,
@@ -67,5 +69,7 @@
               ]
             : []),
     ]}
-    triggerLabel="Actions for {taskRef(row.runnerId, row.displayName)}"
+    triggerLabel="Actions for {runners > 1
+        ? row.displayName
+        : taskRef(row.runnerId, row.displayName)}"
 />

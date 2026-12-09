@@ -26,7 +26,12 @@ export const load: PageLoad = async ({ params, parent, url, untrack }) => {
     const orgId = user?.activeOrgId;
     if (!orgId) return empty;
 
-    const runsPage = firstRuns(orgId, params.id, runsQuery, runsCursors.at(-1));
+    // The All runners scope lists every copy's runs; the page reads those
+    // once it knows the copies.
+    const allRunners = url.searchParams.get("runners") === "all";
+    const runsPage = allRunners
+        ? Promise.resolve(null)
+        : firstRuns(orgId, params.id, runsQuery, runsCursors.at(-1));
     try {
         const canReadRunners = can(user.permissions, "runners.read");
         const detail = await fetchTaskDetail(orgId, params.id, canReadRunners);

@@ -31,6 +31,7 @@
     import TaskNameCell from "./TaskNameCell.svelte";
     import TaskLastRunCell from "./TaskLastRunCell.svelte";
     import TaskRowActions from "./TaskRowActions.svelte";
+    import { copiesOf } from "./task-rows.js";
 
     let {
         tasks = [] as TaskRow[],
@@ -74,13 +75,15 @@
         canConnectRunner?: boolean;
         /** Labels the row's open action "Edit configuration" over "View configuration". */
         canEdit?: boolean;
+        /** Opens the task; a row with several copies opens it on all its runners. */
         onEdit: (task: TaskRow) => void;
         /** Opens New task as a copy of the task. */
         onDuplicate?: (task: TaskRow) => void;
+        /** Deletes these task copies (ids), across runners. */
         onDelete?: (ids: string[]) => Promise<void>;
-        /** A task with parameters (hasParams) goes to its page to ask for them. */
+        /** Starts one copy's run and opens it; a task with parameters (hasParams) goes to its page to ask for them. */
         onRunNow?: (task: TaskRow) => Promise<void>;
-        /** Starts a run of each task and reports the outcome itself. */
+        /** Starts a run of each copy and reports the outcome itself. */
         onRunMany?: (tasks: TaskRow[]) => Promise<void>;
         initialQuery?: TableQuery;
         onQueryChange?: (query: TableQuery) => void;
@@ -152,7 +155,7 @@
     let currentPageSize = $state(iq?.pageSize ?? savedPageSize());
     let isListLoading = $state(false);
     let listConfirmOpen = $state(false);
-    let listToDeleteIds = $state<string[]>([]);
+    let listToDelete = $state<TaskRow[]>([]);
 
     // Tasks their runner's runwisp.toml dropped sit in the trash, a view of
     // their own: they don't run, and only they (and Station tasks) delete.
@@ -167,13 +170,18 @@
     const filtering = $derived(
         !!runnerFilter || Object.values(filterValues).some((v) => !isBlank(v) && v !== "all"),
     );
-    const deletable = (t: TaskRow) => t.source === "station" || t.deletedAt != null;
+    // A row acts on its copies, each by the rules of one task: only Station
+    // and removed copies delete; a service is never dispatched as a one-off run.
+    const deletableCopy = (t: TaskRow) => t.source === "station" || t.deletedAt != null;
+    const runnableCopy = (t: TaskRow) => t.kind !== "service" && t.enabled && t.deletedAt == null;
+    const deletable = (t: TaskRow) => copiesOf(t).some(deletableCopy);
     const deletableSelected = $derived(selectedRows.filter(deletable));
-    // A service is never dispatched as a one-off run.
+    // Rows with a copy that can start, and those copies.
+    const runnableRows = $derived(
+        selectedRows.filter((t: TaskRow) => copiesOf(t).some(runnableCopy)),
+    );
     const startableSelected = $derived(
-        selectedRows.filter(
-            (t: TaskRow) => t.kind !== "service" && t.enabled && t.deletedAt == null,
-        ),
+        selectedRows.flatMap((t: TaskRow) => copiesOf(t).filter(runnableCopy)),
     );
     // A task missing a required parameter value can't run without its page.
     const runnableSelected = $derived(startableSelected.filter((t: TaskRow) => !t.needsParams));
@@ -198,15 +206,21 @@
 
     const runnerOffline = (t: TaskRow) => t.runnerOnline === false;
 
-    // "Delete nightly/backup?" for one task, "Delete 3 tasks?" for several.
+    // "Delete nightly/backup?" for one task, "Delete backup on 3 runners?"
+    // for one on several, "Delete 3 tasks?" for several.
+    const deleteCopies = $derived(
+        listToDelete.flatMap((t: TaskRow) => copiesOf(t).filter(deletableCopy)),
+    );
     const deleteName = $derived.by(() => {
-        if (listToDeleteIds.length !== 1) return "";
-        const t = tasks.find((x: TaskRow) => x.id === listToDeleteIds[0]);
-        return t ? taskRef(t.runnerId, t.name) : "";
+        if (listToDelete.length !== 1) return "";
+        const t = listToDelete[0];
+        return deleteCopies.length > 1
+            ? `${t.name} on ${deleteCopies.length} runners`
+            : taskRef(deleteCopies[0]?.runnerId ?? t.runnerId, t.name);
     });
 
-    function listPromptDelete(ids: string[]) {
-        listToDeleteIds = ids;
+    function listPromptDelete(rows: TaskRow[]) {
+        listToDelete = rows;
         listConfirmOpen = true;
     }
 
@@ -214,10 +228,10 @@
         listConfirmOpen = false;
         isListLoading = true;
         try {
-            await onDelete?.(listToDeleteIds);
+            await onDelete?.(deleteCopies.map((t: TaskRow) => t.id));
             selectedRows = [];
             toast.success(
-                `Deleted ${listToDeleteIds.length} task${listToDeleteIds.length === 1 ? "" : "s"}`,
+                `Deleted ${listToDelete.length} task${listToDelete.length === 1 ? "" : "s"}`,
             );
         } catch {
             // onDelete reported it; keep the selection for a retry.
@@ -272,12 +286,34 @@
     }
     function requestRunNow(task: TaskRow) {
         // A task with parameters asks on its page, which confirms the queue itself.
-        if (runnerOffline(task) && !task.hasParams) {
-            confirmQueue(`${task.runnerId} is offline`, () => void handleRunNow(task));
+        const offline = task.hasParams
+            ? []
+            : [
+                  ...new Set(
+                      copiesOf(task)
+                          .filter(runnerOffline)
+                          .map((t: TaskRow) => t.runnerId),
+                  ),
+              ];
+        if (offline.length > 0) {
+            confirmQueue(
+                `${nameList(offline)} ${offline.length === 1 ? "is" : "are"} offline`,
+                () => void handleRunNow(task),
+            );
         } else void handleRunNow(task);
     }
     async function handleRunNow(task: TaskRow) {
         if (startingId) return;
+        // A task on several runners starts a run on each and stays here.
+        if (copiesOf(task).length > 1 && !task.hasParams) {
+            startingId = task.id;
+            try {
+                await onRunMany?.(copiesOf(task).filter(runnableCopy));
+            } finally {
+                startingId = null;
+            }
+            return;
+        }
         startingId = task.id;
         try {
             // No success toast: onRunNow opens the run, which says it started.
@@ -311,7 +347,7 @@
         {canEdit}
         onEdit={() => onEdit(row)}
         onDuplicate={onDuplicate ? () => onDuplicate(row) : undefined}
-        onDelete={onDelete ? () => listPromptDelete([row.id]) : undefined}
+        onDelete={onDelete ? () => listPromptDelete([row]) : undefined}
     />
 {/snippet}
 
@@ -368,12 +404,15 @@
                         variant="secondary"
                         size="sm"
                         loading={runningMany}
-                        title={runnableSelected.length < selectedRows.length
+                        title={runnableRows.length < selectedRows.length ||
+                        needParamsSelected.length > 0
                             ? "Services, disabled and removed tasks, and tasks that need parameter values, are skipped"
-                            : undefined}
+                            : runnableSelected.length > runnableRows.length
+                              ? `Starts ${runnableSelected.length} runs, one per runner`
+                              : undefined}
                         onclick={requestRunMany}
                     >
-                        {#snippet icon()}<Play size={14} />{/snippet} Run {startableSelected.length}
+                        {#snippet icon()}<Play size={14} />{/snippet} Run {runnableRows.length}
                     </Button>
                 {/if}
                 {#if onDelete && deletableSelected.length > 0}
@@ -383,8 +422,7 @@
                         title={deletableSelected.length < selectedRows.length
                             ? "runwisp.toml tasks are skipped: disable them, or remove them from the TOML"
                             : undefined}
-                        onclick={() =>
-                            listPromptDelete(deletableSelected.map((t: TaskRow) => t.id))}
+                        onclick={() => listPromptDelete(deletableSelected)}
                     >
                         {#snippet icon()}<Trash size={14} />{/snippet} Delete {deletableSelected.length}
                     </Button>
@@ -443,7 +481,7 @@
 
     <AlertDialog
         bind:open={listConfirmOpen}
-        title={deleteName ? `Delete ${deleteName}?` : `Delete ${listToDeleteIds.length} tasks?`}
+        title={deleteName ? `Delete ${deleteName}?` : `Delete ${listToDelete.length} tasks?`}
         confirmLabel="Delete"
         onConfirm={handleConfirmDelete}
     >
@@ -452,8 +490,8 @@
                 Delete <strong class="break-all">{deleteName}</strong>, with its schedules and runs?
                 This can't be undone.
             {:else}
-                Delete <strong>{listToDeleteIds.length} tasks</strong>, with their schedules and
-                runs? This can't be undone.
+                Delete <strong>{listToDelete.length} tasks</strong>, with their schedules and runs?
+                This can't be undone.
             {/if}
         </div>
     </AlertDialog>

@@ -11,9 +11,10 @@
     import { nextScheduledRun, zonedClock } from "./next-run.js";
     import { serviceListState } from "./status-display.js";
     import OverriddenFieldsBanner from "./OverriddenFieldsBanner.svelte";
-    import { setTaskOverrides } from "./overrides.js";
+    import { overrideLabel, setTaskOverrides } from "./overrides.js";
 
     import type {
+        RunnerScope,
         Task,
         TaskRunner,
         TaskRun,
@@ -79,6 +80,7 @@
         notifications,
         health = null,
         changes,
+        runnerScope,
     } = $props<{
         task: Task;
         runners: TaskRunner[];
@@ -140,7 +142,13 @@
         health?: RunHealth | null;
         /** The Changes tab's content (who changed the task lately); no tab without it. */
         changes?: Snippet;
+        /** The task's copies on other runners, for the runner picker and the All scope. */
+        runnerScope?: RunnerScope;
     }>();
+
+    // All runners: task is the first copy, the runs are every copy's, and
+    // what one runner shows (live log, its presence) is left out.
+    const allScope = $derived(!!runnerScope?.all);
 
     const isService = $derived(task.kind === "service");
     const fromToml = $derived(task.source === "toml");
@@ -319,7 +327,9 @@
 
     // Run now on an offline runner only queues the run; say so before, not after.
     let offlineConfirmOpen = $state(false);
-    const runner = $derived(runners.find((r: TaskRunner) => r.id === task.runnerId));
+    const runner = $derived(
+        allScope ? undefined : runners.find((r: TaskRunner) => r.id === task.runnerId),
+    );
     const runnerOffline = $derived(runner?.online === false);
     const serviceState = $derived(
         serviceListState(serviceStatusAvailable ? serviceStatus : null, runnerOffline),
@@ -377,8 +387,19 @@
         {serviceControlActions}
         {onRefreshServiceStatus}
         {runner}
+        {runnerScope}
         bind:serviceInFlight
     />
+
+    {#if allScope && runnerScope?.differs.length}
+        <p
+            class="border-outline bg-surface text-on-surface-muted rounded-[3px] border px-4 py-2.5 text-sm"
+        >
+            <span class="text-on-surface font-medium">Differs between runners:</span>
+            {runnerScope.differs.map(overrideLabel).join(", ")}. Shown here as on {task.runnerId};
+            pick a runner above to see its own.
+        </p>
+    {/if}
 
     {#if onClearOverrides && fromToml && !trashed && task.overriddenFields.length > 0}
         <OverriddenFieldsBanner fields={task.overriddenFields} onClear={resetOverrides} />
@@ -388,7 +409,8 @@
         bind:activeTab={activeEditTab}
         {onTabChange}
         bind:liveLog
-        showLive={isLongRunning && !isService}
+        showLive={isLongRunning && !isService && !allScope}
+        showRunner={allScope}
         {isService}
         {isServiceForm}
         dirty={{

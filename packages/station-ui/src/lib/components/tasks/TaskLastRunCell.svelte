@@ -3,6 +3,7 @@
     import { formatFullDateTime } from "@runwisp/ui/utils/format.js";
     import { getStatusDisplay } from "./status-display.js";
     import type { TaskRow } from "./types.js";
+    import { copiesOf } from "./task-rows.js";
 
     // The task list's Last run cell.
     let {
@@ -17,6 +18,10 @@
         wide: boolean;
         now: Date;
     } = $props();
+    // A folded row's last run may be another copy's.
+    const runTaskId = $derived(
+        copiesOf(row).find((c) => c.lastRunId === row.lastRunId)?.id ?? row.id,
+    );
 </script>
 
 <div class="flex items-center gap-2">
@@ -33,7 +38,7 @@
         <div class={["flex flex-col text-sm whitespace-nowrap", !wide && "sr-only"]}>
             {#if row.lastRunId}
                 <a
-                    href="/tasks/{row.id}/runs/{row.lastRunId}"
+                    href="/tasks/{runTaskId}/runs/{row.lastRunId}"
                     class="{status.textColor} hover:underline">{status.label}</a
                 >
             {:else}

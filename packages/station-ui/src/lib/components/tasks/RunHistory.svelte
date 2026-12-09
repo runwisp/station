@@ -55,6 +55,8 @@
         // spans tasks but is already scoped (a runner's runs): it names the
         // task alone, since every row shares the runner.
         showTask?: boolean;
+        // A Runner column, for one task's runs across its runners.
+        showRunner?: boolean;
         // Next-step hint under "No runs yet" (unfiltered, not trash).
         emptyHint?: string;
         // Where the run page's breadcrumb leads back to (?from=), when the
@@ -74,6 +76,7 @@
         service = false,
         scope,
         showTask = false,
+        showRunner = false,
         emptyHint,
         from,
     }: Props = $props();
@@ -196,6 +199,7 @@
                   { key: "taskId", label: "Task", width: "100%", render: taskCell },
               ]
             : []),
+        ...(showRunner ? [{ key: "runnerId", label: "Runner", render: runnerCell }] : []),
         { key: "status", label: "Status", render: statusCell },
         { key: "trigger", label: "Trigger", render: triggerCell },
         ...(trashView
@@ -222,7 +226,9 @@
     const columns = $derived(
         wide
             ? wideColumns
-            : wideColumns.filter((c) => ["startedAt", "taskId", "status"].includes(c.key)),
+            : wideColumns.filter((c) =>
+                  ["startedAt", "taskId", "runnerId", "status"].includes(c.key),
+              ),
     );
 
     function parseExitCode(value: string): number | undefined {
@@ -359,6 +365,10 @@
     {:else}
         <span class="text-on-surface-faint text-xs">&mdash;</span>
     {/if}
+{/snippet}
+
+{#snippet runnerCell(row: TaskRun)}
+    <span class="text-on-surface-muted font-mono text-sm whitespace-nowrap">{row.runnerId}</span>
 {/snippet}
 
 {#snippet taskCell(row: TaskRun)}

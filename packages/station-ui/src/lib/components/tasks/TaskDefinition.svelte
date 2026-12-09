@@ -40,6 +40,7 @@
         executionAvailability = {},
         fromToml = false,
         readonly = false,
+        takenRunners = [],
     } = $props<{
         name: string;
         group?: string;
@@ -64,7 +65,13 @@
         fromToml?: boolean;
         /** View only: every control is locked, the script editor included. */
         readonly?: boolean;
+        /**
+         * Adding a task to more runners: the runners it is on already (locked
+         * in the picker); its name is locked too, since the name makes it one task.
+         */
+        takenRunners?: string[];
     }>();
+    const adding = $derived(takenRunners.length > 0);
 
     // A runwisp.toml task's script override: unsaved, going back just drops
     // it; saved, the server resets it and the page reloads the TOML's command.
@@ -135,18 +142,19 @@
             .map((r: TaskRunner) => ({
                 value: r.id,
                 label: r.id,
-                description:
-                    r.stationDispatch === false
-                        ? "Station dispatch is off: only runs tasks from its runwisp.toml"
-                        : [
-                              r.online === true ? "Online" : r.online === false ? "Offline" : "",
-                              r.taskNames
-                                  ? `${r.taskNames.length} task${r.taskNames.length !== 1 ? "s" : ""}`
-                                  : "",
-                          ]
-                              .filter(Boolean)
-                              .join(" · ") || undefined,
-                disabled: r.stationDispatch === false,
+                description: takenRunners.includes(r.id)
+                    ? "Already has this task"
+                    : r.stationDispatch === false
+                      ? "Station dispatch is off: only runs tasks from its runwisp.toml"
+                      : [
+                            r.online === true ? "Online" : r.online === false ? "Offline" : "",
+                            r.taskNames
+                                ? `${r.taskNames.length} task${r.taskNames.length !== 1 ? "s" : ""}`
+                                : "",
+                        ]
+                            .filter(Boolean)
+                            .join(" · ") || undefined,
+                disabled: r.stationDispatch === false || takenRunners.includes(r.id),
             })),
     );
     const hasBlockedRunner = $derived(runners.some((r: TaskRunner) => r.stationDispatch === false));
@@ -260,10 +268,12 @@
                             label="Name"
                             bind:value={name}
                             placeholder="e.g. nightly-backup"
-                            disabled={fromToml}
+                            disabled={fromToml || adding}
                             hint={fromToml
                                 ? "Set in the runner's runwisp.toml. Rename it there; the task keeps its runs."
-                                : "Required. A short, unique name used in lists, logs and the API."}
+                                : adding
+                                  ? "The same name on each runner makes it one task."
+                                  : "Required. A short, unique name used in lists, logs and the API."}
                         />
                         <Overridable field="group">
                             <Input

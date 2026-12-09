@@ -30,6 +30,7 @@
         schedules = $bindable([]),
         from,
         runnerId,
+        takenRunners = [],
         onCreate,
     } = $props<{
         /** The runners to pick from: the first page, or the latest search's. */
@@ -42,10 +43,11 @@
         /** The runner to start on (New task from a runner); it must be in runners. */
         runnerId?: string;
         /**
-         * Reports its own failure (and rejects); the page reports success.
-         * Created on only some runners, it reports that and returns the
-         * runners it failed on: the form stays, with only those picked.
+         * Add to runner: from goes on more runners. These have it already;
+         * its name is locked, as the name makes it one task.
          */
+        takenRunners?: string[];
+        /** Reports its own failure (and rejects); the page reports success. */
         onCreate: (
             task: Omit<
                 Task,
@@ -246,8 +248,11 @@
 
 <PageContainer class="space-y-5">
     <EntityDetailHeader
-        title="New task"
-        breadcrumbItems={[{ label: "Tasks & Services", href: "/tasks" }, { label: "New task" }]}
+        title={takenRunners.length > 0 ? `Add ${name} to runners` : "New task"}
+        breadcrumbItems={[
+            { label: "Tasks & Services", href: "/tasks" },
+            { label: takenRunners.length > 0 ? "Add to runners" : "New task" },
+        ]}
         icon={ListTodo}
         meta={missing ? [{ label: missing, icon: Info }] : []}
         primaryAction={{
@@ -275,6 +280,7 @@
         editableRunner
         runners={shownRunners}
         {onSearchRunners}
+        {takenRunners}
         bind:script
     />
 

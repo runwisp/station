@@ -56,6 +56,13 @@ export const OVERRIDE_LABELS: Record<string, string> = {
     maxCatchUpRuns: "Max catch-up runs",
     jitter: "Jitter",
     failures: "Counts as failure",
+    // Not override keys: fields a task's copies on several runners can
+    // differ in (see the task page's runner scope).
+    kind: "Kind",
+    logStorage: "Log storage",
+    retentionRuns: "Runs kept",
+    retentionInterval: "Runs kept for",
+    triggers: "Triggers",
 };
 
 export const overrideLabel = (key: string) => OVERRIDE_LABELS[key] ?? key;

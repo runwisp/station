@@ -11,9 +11,17 @@
     } from "@lucide/svelte";
     import TaskRef from "./TaskRef.svelte";
     import type { TaskRow } from "./types.js";
+    import { copiesOf } from "./task-rows.js";
 
     let { row, now }: { row: TaskRow; now: Date } = $props();
 
+    // A task on several runners names them: "web-1, web-2 +1".
+    const runners = $derived(copiesOf(row).map((c) => c.runnerId));
+    const runnersLabel = $derived(
+        runners.length > 2
+            ? `${runners.slice(0, 2).join(", ")} +${runners.length - 2}`
+            : runners.join(", "),
+    );
     const fanOut = $derived(row.kind !== "service" && row.distribution === "fan-out");
     // The daemon files an ungrouped TOML task under "Tasks" and an ungrouped
     // service under "Services"; that fallback names no group, so hide it.
@@ -28,9 +36,11 @@
 <div class="sm:min-w-52">
     <!-- A real link, so middle-click and "open in new tab" work. -->
     <a
-        href="/tasks/{row.id}"
+        href={runners.length > 1 ? `/tasks/${row.id}?runners=all` : `/tasks/${row.id}`}
         class="flex w-0 min-w-full cursor-pointer items-start gap-2.5 text-left hover:opacity-75"
-        title={taskRef(row.runnerId, row.name)}
+        title={runners.length > 1
+            ? `${row.name} on ${runners.join(", ")}`
+            : taskRef(row.runnerId, row.name)}
     >
         <!-- A bare glyph on the name's line: the Schedule column spells the kind out. -->
         <span
@@ -50,7 +60,16 @@
                 class="text-on-surface flex items-center gap-2 truncate font-medium"
                 class:text-on-surface-muted={row.deletedAt || !row.enabled}
             >
-                <TaskRef runnerId={row.runnerId} name={row.displayName} fullName={row.name} />
+                {#if runners.length > 1}
+                    <span class="flex min-w-0 items-baseline gap-2">
+                        <span class="truncate">{row.displayName}</span>
+                        <span class="text-on-surface-muted shrink-0 text-xs font-normal"
+                            >{runnersLabel}</span
+                        >
+                    </span>
+                {:else}
+                    <TaskRef runnerId={row.runnerId} name={row.displayName} fullName={row.name} />
+                {/if}
                 {#if row.deletedAt}
                     <span
                         title="Removed from the runner's runwisp.toml. It doesn't run, comes back with its runs if the TOML declares it again, and is deleted a week after removal."

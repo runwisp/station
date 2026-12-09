@@ -90,7 +90,31 @@ export type TaskRow = Pick<
     hasParams?: boolean;
     /** A required parameter has no value or default: a run must pass it. */
     needsParams?: boolean;
+    /**
+     * The task on each of its runners, by runner, when it is on more than one
+     * (a name on several runners is one task); see foldTaskRows.
+     */
+    copies?: TaskRow[];
 };
+
+/** One task's copy on a runner (a name on several runners is one task). */
+export interface TaskCopy {
+    id: string;
+    runnerId: string;
+    lastRunStatus?: string | null;
+}
+
+/** The task page's runner scope: one runner's copy, or all of them. */
+export interface RunnerScope {
+    /** Every copy the viewer may read, the one on screen first. */
+    copies: TaskCopy[];
+    /** The All runners scope: every copy, read-only for now. */
+    all: boolean;
+    /** Fields whose value differs between the copies (task JSON keys). */
+    differs: string[];
+    /** Opens New task to put this task on another runner; omit to hide. */
+    onAddRunner?: () => void;
+}
 
 export interface Task {
     id: string;

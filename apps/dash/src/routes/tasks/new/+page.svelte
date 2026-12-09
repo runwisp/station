@@ -90,11 +90,14 @@
         }
 
         // Land on the new task: running it or checking its schedule is next.
-        // Several copies land on the list, filtered to them.
+        // A task on several runners (new ones, or added to) lands on all of them.
+        const first = created.tasks[0].task.id;
         goto(
-            created.tasks.length === 1
-                ? `/tasks/${created.tasks[0].task.id}`
-                : `/tasks?q=${encodeURIComponent(task.name)}`,
+            data.taken.length > 0
+                ? `/tasks/${data.source?.task.id ?? first}?runners=all`
+                : created.tasks.length === 1
+                  ? `/tasks/${first}`
+                  : `/tasks/${first}?runners=all`,
         );
     }
 </script>
@@ -104,6 +107,7 @@
         <TaskCreatePage
             {runners}
             from={data.source?.task}
+            takenRunners={data.taken}
             runnerId={page.url.searchParams.get("runner") ?? undefined}
             bind:schedules
             onSearchRunners={searchRunners}

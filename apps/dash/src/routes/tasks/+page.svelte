@@ -152,7 +152,7 @@
     }
 
     function handleNavigateEdit(task: TaskRow) {
-        goto(`/tasks/${task.id}`);
+        goto(task.copies ? `/tasks/${task.id}?runners=all` : `/tasks/${task.id}`);
     }
 
     async function handleDelete(ids: string[]) {
