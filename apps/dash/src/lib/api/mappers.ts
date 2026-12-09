@@ -379,7 +379,9 @@ export function serializeTaskPayload(
         retryBackoff: task.retryBackoff ?? undefined,
         maxRetries: task.maxRetries ?? undefined,
         timeout: task.timeout ?? undefined,
-        env: task.env ?? undefined,
+        // Sent even when empty: an omitted env is left unchanged, so removing
+        // the last variable has to go out as {} (the backend reads {} as none).
+        env: task.env ?? {},
         gracefulStop: task.gracefulStop ?? undefined,
         logMaxSize: task.logMaxSize ?? undefined,
         logOnFull: task.logOnFull ?? undefined,

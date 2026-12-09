@@ -25,8 +25,8 @@ describe("groupPatch", () => {
     test("forced keys go out unchanged", () => {
         expect(groupPatch(body(), body(), ["env"])).toEqual({ env: { A: "1" } });
     });
-    test("a forced empty env goes out as {}", () => {
-        expect(groupPatch(body(), body({ env: undefined }), ["env"])).toEqual({ env: {} });
+    test("an emptied env goes out as {}", () => {
+        expect(groupPatch(body(), body({ env: {} }), [])).toEqual({ env: {} });
     });
     test("clear lists only newly emptied or forced fields", () => {
         const base = body({ clear: ["maxRetries"] });

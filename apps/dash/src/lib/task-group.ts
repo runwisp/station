@@ -24,9 +24,6 @@ export function groupPatch(
         )
             out[key] = value;
     }
-    // The form omits an empty env (an omitted field is left as it is), so
-    // setting "no variables" on every copy has to send it as {}.
-    if (forced.includes("env") && edited.env === undefined) out.env = {};
     const clear = edited.clear.filter((k) => forced.includes(k) || !baseline.clear.includes(k));
     if (clear.length > 0) out.clear = clear;
     return out as Partial<TaskBody>;
