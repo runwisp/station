@@ -90,6 +90,8 @@
     const isService = $derived(task.kind === "service");
     const noun = $derived(isService ? "Service" : "Task");
     const fromToml = $derived(task.source === "toml");
+    // Several runners share this task: the picker names them, not the title.
+    const multi = $derived((runnerScope?.copies.length ?? 0) > 1);
     // Several runners picked: the actions apply to each. Delete removes the
     // Station copies; a runwisp.toml copy stays, as its runner's TOML defines it.
     const picked = $derived(
@@ -159,9 +161,9 @@
 
 <EntityDetailHeader
     title={task.displayName}
-    titlePrefix="{task.runnerId}/"
+    titlePrefix={multi ? undefined : `${task.runnerId}/`}
     titlePrefixHref="/runners/{task.runnerId}"
-    lead={runnerScope && runnerScope.copies.length > 1 ? picker : undefined}
+    lead={multi ? picker : undefined}
     breadcrumbItems={[
         { label: "Tasks & Services", href: "/tasks" },
         // The strip under the trail links the runner, so the trail names the task alone.
