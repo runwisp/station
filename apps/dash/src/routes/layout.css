@@ -6,6 +6,13 @@
 @source "../../../../node_modules/@runwisp/ui/src";
 @import "@runwisp/ui/src/lib/theme.css";
 
+/* Light-mode dialogs and drawers: @runwisp/ui tints the glass at 50%, which over
+   the grey scrim washes the card out and makes body text hard to read. Dark mode
+   (`:root[data-theme="dark"]`, more specific) keeps its own tint. */
+:root {
+    --rw-glass-tint: color-mix(in oklab, var(--rw-surface-raised) 88%, transparent);
+}
+
 /* The sign-in and setup screens: the page tone with a soft teal glow behind
    the glass card, like the daemon's login, so the card doesn't float on a void. */
 @utility auth-page {
