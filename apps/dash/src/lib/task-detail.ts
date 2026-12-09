@@ -3,6 +3,7 @@ import { unwrap } from "#lib/api/errors.js";
 import { toTask } from "#lib/api/mappers.js";
 import { getTaskRunner } from "#lib/api/runners.js";
 import { parseDate } from "#lib/utils.js";
+import { taskRef } from "@runwisp/station-common";
 import type {
     Task,
     TaskCopy,
@@ -83,4 +84,24 @@ export async function fetchTaskCopies(orgId: string, taskId: string): Promise<Ta
         })),
         differs: res.differs,
     };
+}
+
+/** The trigger picker's search: one short page of the org's tasks but self. */
+export async function searchTaskTargets(
+    orgId: string,
+    q: string,
+    self: string,
+): Promise<{ id: string; name: string }[]> {
+    const res = unwrap(
+        await apiClient.GET("/api/v1/orgs/{orgId}/tasks", {
+            params: {
+                path: { orgId },
+                query: { sort: "name", q: q.trim() || undefined, limit: 20 },
+            },
+        }),
+    );
+    // runner/task: the same name can exist on several runners.
+    return res.tasks
+        .filter((o) => o.id !== self)
+        .map((o) => ({ id: o.id, name: taskRef(o.runnerId, o.displayName) }));
 }

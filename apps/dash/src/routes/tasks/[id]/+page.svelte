@@ -13,7 +13,12 @@
     import { watchServiceStatus } from "#lib/service-status.js";
     import { ApiError, errorMessage, toastError, unwrap } from "#lib/api/errors.js";
     import { getTaskRunner } from "#lib/api/runners.js";
-    import { fetchTaskCopies, fetchTaskDetail, type TaskCopies } from "#lib/task-detail.js";
+    import {
+        fetchTaskCopies,
+        fetchTaskDetail,
+        searchTaskTargets,
+        type TaskCopies,
+    } from "#lib/task-detail.js";
     import { deleteTask, saveTask, saveTriggers, setTaskEnabled } from "#lib/task-edit.js";
     import { fetchRunHealth } from "#lib/api/run-health.js";
     import { liveRefresh } from "#lib/live-refresh.js";
@@ -250,19 +255,8 @@
         const self = task.id;
         const seq = ++targetSeq;
         try {
-            const res = unwrap(
-                await apiClient.GET("/api/v1/orgs/{orgId}/tasks", {
-                    params: {
-                        path: { orgId },
-                        query: { sort: "name", q: q.trim() || undefined, limit: 20 },
-                    },
-                }),
-            );
-            if (seq !== targetSeq) return;
-            // runner/task: the same name can exist on several runners.
-            triggerTargets = res.tasks
-                .filter((o) => o.id !== self)
-                .map((o) => ({ id: o.id, name: taskRef(o.runnerId, o.displayName) }));
+            const found = await searchTaskTargets(orgId, q, self);
+            if (seq === targetSeq) triggerTargets = found;
         } catch (err) {
             console.error("Failed to search tasks", err);
         }
