@@ -535,15 +535,17 @@ export async function markAllNotificationsRead(orgId: string): Promise<void> {
 
 export type MuteKind = "task" | "runner";
 
-/** Whether a task's or runner's notifications are off. */
-export async function isMuted(orgId: string, kind: MuteKind, id: string): Promise<boolean> {
+/** The tasks and runners whose notifications are off, as muteKey(kind, id). */
+export async function listMuted(orgId: string): Promise<Set<string>> {
     const res = unwrap(
         await apiClient.GET("/api/v1/orgs/{orgId}/notification-mutes", {
             params: { path: { orgId } },
         }),
     );
-    return (res.mutes ?? []).some((m) => m.kind === kind && m.targetId === id);
+    return new Set((res.mutes ?? []).map((m) => muteKey(m.kind as MuteKind, m.targetId)));
 }
+
+export const muteKey = (kind: MuteKind, id: string) => `${kind}:${id}`;
 
 /** Turns a task's or runner's notifications off (muted) or back on. */
 export async function setMuted(

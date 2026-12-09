@@ -30,9 +30,11 @@
         /** One task's or runner's notifications only, as its page lists them;
          * the unread count and Mark all read are then left out. */
         filter?: InboxFilter;
+        /** Name each item's runner (one task's copies on several runners). */
+        showRunner?: boolean;
     }
 
-    let { orgId, canManage, initial, filter }: Props = $props();
+    let { orgId, canManage, initial, filter, showRunner = false }: Props = $props();
 
     let notifications = $state<NotificationDTO[]>([]);
     let nextCursor = $state("");
@@ -186,12 +188,14 @@
                         >{formatTime(n.lastOccurredAt)}</span
                     >
                 </div>
-                {#if n.body || n.count > 1}
+                {#if n.body || n.count > 1 || (showRunner && n.runnerId)}
                     <!-- The body is the detail and the exit code; the title already
                      names the event. -->
                     <span
                         class="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-on-surface-muted"
                     >
+                        {#if showRunner && n.runnerId}<span class="shrink-0">{n.runnerId}</span
+                            >{/if}
                         {#if n.body}<span class="truncate" title={n.body}>{n.body}</span>{/if}
                         {#if n.count > 1}
                             <span
