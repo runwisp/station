@@ -64,6 +64,8 @@ type updateResult struct {
 	schedulesChange   bool
 	concurrencyChange bool
 	afterHasSched     bool
+	// fields is what the update changed, for the audit entry.
+	fields []string
 }
 
 // updateInTx applies the patch to one task inside the caller's transaction.
@@ -161,7 +163,12 @@ func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput,
 		res.concurrencyChange = true
 	}
 
+	triggersChange := false
 	if in.Triggers != nil {
+		before, err := tx.ListTaskTriggersBySource(ctx, taskID)
+		if err != nil {
+			return res, fmt.Errorf("list triggers: %w", err)
+		}
 		if err := tx.DeleteTaskTriggersBySource(ctx, taskID); err != nil {
 			return res, fmt.Errorf("delete triggers: %w", err)
 		}
@@ -170,6 +177,7 @@ func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput,
 			return res, err
 		}
 		out.Triggers = triggers
+		triggersChange = !sameTriggers(before, triggers)
 	} else {
 		triggers, err := tx.ListTaskTriggersBySource(ctx, taskID)
 		if err != nil {
@@ -178,6 +186,7 @@ func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput,
 		out.Triggers = triggers
 	}
 
+	res.fields = changedFields(existing, updated, res.schedulesChange, triggersChange)
 	return res, nil
 }
 
@@ -199,7 +208,7 @@ func (s *Service) afterUpdate(ctx context.Context, orgID string, res updateResul
 	if out.Task.Kind.IsService() {
 		s.publishServiceApply(ctx, orgID, out.Task)
 	}
-	s.recordTask(ctx, orgID, "task.update", out.Task, updateDetails(res.schedulesChange))
+	s.recordTask(ctx, orgID, "task.update", out.Task, updateDetails(res.fields))
 }
 
 // concurrencyChanged reports whether a task edit can change who may hold a
