@@ -8,28 +8,33 @@ import type { Task, TaskSchedule, TaskTrigger } from "@runwisp/station-ui";
 // The task page's writes. Each throws on a non-2xx, so the page's save flow
 // reports the failure and keeps its unsaved state instead of looking saved.
 
-/** Saves the task form and its schedules. */
-export async function saveTask(
-    orgId: string,
-    taskId: string,
-    updatedTask: Task & { taskSchedules: TaskSchedule[] },
-): Promise<void> {
+/** The PATCH body that saves the task form and its schedules. */
+export function taskBody(updatedTask: Task & { taskSchedules: TaskSchedule[] }) {
     // No script: a runwisp.toml task running its TOML's command; leave it be.
     const parsedScript = updatedTask.script ? parseJsonRecord(updatedTask.script) : undefined;
     // The form doesn't edit defaultInput; it round-trips from the loaded
     // task so the saved input is kept.
     const parsedInput = parseJsonStringRecord(updatedTask.defaultInput);
     const schedules = serializeSchedules(updatedTask.taskSchedules);
+    return {
+        ...serializeTaskPayload(updatedTask, parsedScript, parsedInput, schedules),
+        enabled: updatedTask.enabled,
+        // An omitted field is left unchanged, so an emptied input
+        // has to be cleared by name.
+        clear: CLEARABLE.filter((k) => updatedTask[k] == null),
+    };
+}
+
+/** Saves the task form and its schedules. */
+export async function saveTask(
+    orgId: string,
+    taskId: string,
+    updatedTask: Task & { taskSchedules: TaskSchedule[] },
+): Promise<void> {
     unwrapVoid(
         await apiClient.PATCH("/api/v1/orgs/{orgId}/tasks/{taskId}", {
             params: { path: { orgId, taskId } },
-            body: {
-                ...serializeTaskPayload(updatedTask, parsedScript, parsedInput, schedules),
-                enabled: updatedTask.enabled,
-                // An omitted field is left unchanged, so an emptied input
-                // has to be cleared by name.
-                clear: CLEARABLE.filter((k) => updatedTask[k] == null),
-            },
+            body: taskBody(updatedTask),
         }),
     );
 }
