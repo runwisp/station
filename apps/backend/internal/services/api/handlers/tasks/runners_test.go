@@ -1,8 +1,10 @@
 package taskshandlers_test
 
 import (
+	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/runwisp/station-backend/internal/testutil"
@@ -62,5 +64,44 @@ func TestGetTaskRunnersLeavesOutUnreadableCopies(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusForbidden {
 		t.Fatalf("anchor on r2: status = %d, want 403", res.StatusCode)
+	}
+}
+
+// One edit reaches every listed copy; a grant missing on one runner refuses
+// the whole request and names that runner.
+func TestUpdateTaskRunnersNeedsEditOnEveryCopy(t *testing.T) {
+	h := newHarness(t)
+	for _, r := range []string{"r1", "r2"} {
+		h.seedRunner("org-1", r)
+	}
+	admin := h.authedClient(t, "org-1", "*")
+	res := do(t, admin, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r1", "r2"}, "name": "backup", "kind": "task"}))
+	var created struct {
+		Tasks []struct {
+			Task struct{ ID string } `json:"task"`
+		} `json:"tasks"`
+	}
+	decode(t, res, &created)
+	url := h.srv.URL + "/api/v1/orgs/org-1/tasks/" + created.Tasks[0].Task.ID + "/runners"
+	body := testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r1", "r2"}, "description": "both"})
+
+	scoped := h.authedClient(t, "org-1", "runners.[r1].tasks.manage.edit", "runners.[r1].tasks.read")
+	res = do(t, scoped, http.MethodPatch, url, body)
+	msg, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden || !strings.Contains(string(msg), "runner r2") {
+		t.Fatalf("scoped: status = %d %s, want 403 naming r2", res.StatusCode, msg)
+	}
+
+	res = do(t, admin, http.MethodPatch, url, body)
+	var out struct {
+		Tasks []struct {
+			Task struct{ Description string } `json:"task"`
+		} `json:"tasks"`
+	}
+	decode(t, res, &out)
+	if len(out.Tasks) != 2 || out.Tasks[0].Task.Description != "both" || out.Tasks[1].Task.Description != "both" {
+		t.Fatalf("out = %+v", out)
 	}
 }

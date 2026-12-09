@@ -4405,6 +4405,227 @@ components:
       required:
         - task
       type: object
+    UpdateTaskRunnersInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateTaskRunnersInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        autostart:
+          description: "for services: bring instances up the moment the service is applied"
+          type: boolean
+        backoffResetAfter:
+          description: "for services: healthy-run threshold in milliseconds that resets the restart counter"
+          format: int64
+          minimum: 0
+          type: integer
+        catchUp:
+          description: missed-cron-tick policy
+          enum:
+            - latest
+            - all
+            - skip
+          type: string
+        clear:
+          description: optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field
+          items:
+            enum:
+              - concurrencyLimit
+              - maxQueueSize
+              - retryDelay
+              - retryBackoff
+              - maxRetries
+              - timeout
+              - gracefulStop
+              - logMaxSize
+              - maxCatchUpRuns
+              - jitter
+              - instances
+              - restartDelay
+              - restartBackoff
+              - backoffResetAfter
+              - retentionRuns
+              - retentionInterval
+              - failures
+            type: string
+          type: array
+        concurrencyBehavior:
+          enum:
+            - queue
+            - skip
+            - terminate
+          type: string
+        concurrencyLimit:
+          format: int64
+          type: integer
+        description:
+          type: string
+        distribution:
+          enum:
+            - load-balanced
+            - fan-out
+          type: string
+        enabled:
+          type: boolean
+        env:
+          additionalProperties:
+            type: string
+          type: object
+        failures:
+          description: "failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Omitted leaves it unchanged; an empty list means no end counts as failed; clear: [failures] resets it to the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply"
+          items:
+            type: string
+          maxItems: 64
+          type: array
+        gracefulStop:
+          description: SIGTERM→SIGKILL window in milliseconds
+          format: int64
+          minimum: 0
+          type: integer
+        group:
+          maxLength: 100
+          type: string
+        inputDefinition:
+          additionalProperties:
+            $ref: "#/components/schemas/TaskParam"
+          type: object
+        inputValues:
+          additionalProperties:
+            type: string
+          type: object
+        instances:
+          description: "for services: desired number of always-running instances"
+          format: int64
+          minimum: 1
+          type: integer
+        jitter:
+          description: cap on how far a scheduled fire may slip, in milliseconds, to spread tasks sharing a fire time
+          format: int64
+          minimum: 0
+          type: integer
+        kind:
+          description: task (scheduled/manual) or service (always-on)
+          enum:
+            - task
+            - service
+          type: string
+        logMaxSize:
+          description: per-run log cap in bytes
+          format: int64
+          minimum: 0
+          type: integer
+        logOnFull:
+          enum:
+            - drop_new
+            - drop_old
+            - kill
+          type: string
+        logStorage:
+          description: "where this task's run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand), or inherit (the org setting)"
+          enum:
+            - inherit
+            - archive
+            - stream
+            - runner
+          type: string
+        maxCatchUpRuns:
+          description: cap on catch-up runs when catchUp=all
+          format: int64
+          minimum: 1
+          type: integer
+        maxQueueSize:
+          description: cap on queued runs per runner; unset = 1, 0 = unlimited
+          format: int64
+          minimum: 0
+          type: integer
+        maxRetries:
+          format: int64
+          type: integer
+        name:
+          type: string
+        priority:
+          format: int64
+          type: integer
+        restartBackoff:
+          description: "for services: restart backoff curve"
+          enum:
+            - constant
+            - linear
+            - exponential
+          type: string
+        restartDelay:
+          description: "for services: base backoff before each instance restart, in milliseconds"
+          format: int64
+          minimum: 0
+          type: integer
+        restartPolicy:
+          enum:
+            - never
+            - always
+            - on-failure
+          type: string
+        retentionInterval:
+          description: retention age clamp in milliseconds
+          format: int64
+          minimum: 1
+          type: integer
+        retentionRuns:
+          format: int64
+          minimum: 1
+          type: integer
+        retryBackoff:
+          enum:
+            - linear
+            - exponential
+          type: string
+        retryDelay:
+          format: int64
+          type: integer
+        runnerId:
+          type: string
+        runnerIds:
+          description: the runners whose copy of the task the edit applies to
+          items:
+            type: string
+          maxItems: 200
+          minItems: 1
+          type: array
+        schedules:
+          items:
+            $ref: "#/components/schemas/ScheduleInputDTO"
+          type: array
+        script: {}
+        timeout:
+          format: int64
+          type: integer
+        triggers:
+          items:
+            $ref: "#/components/schemas/TriggerInputDTO"
+          type: array
+      required:
+        - runnerIds
+      type: object
+    UpdateTaskRunnersOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UpdateTaskRunnersOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        tasks:
+          items:
+            $ref: "#/components/schemas/TaskWithChildrenDTO"
+          type: array
+      required:
+        - tasks
+      type: object
     UpgradeRunnerInputBody:
       additionalProperties: false
       properties:
@@ -8354,6 +8575,42 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Get task on all its runners
+      tags:
+        - tasks
+    patch:
+      description: "Applies one edit to the task's copy on each of runnerIds, all or nothing: a runner that refuses rolls back every copy and the error names it. Omitted fields stay as they are on each copy, and a runwisp.toml copy keeps the edit as overrides. A trigger target on taskId's runner stands for the task of the same name on each runner."
+      operationId: tasks-update-runners
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTaskRunnersInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateTaskRunnersOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Update task on several runners
       tags:
         - tasks
   /api/v1/orgs/{orgId}/tasks/{taskId}/runs:

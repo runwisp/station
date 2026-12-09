@@ -1629,7 +1629,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update task on several runners
+         * @description Applies one edit to the task's copy on each of runnerIds, all or nothing: a runner that refuses rolls back every copy and the error names it. Omitted fields stay as they are on each copy, and a runwisp.toml copy keeps the edit as overrides. A trigger target on taskId's runner stands for the task of the same name on each runner.
+         */
+        patch: operations["tasks-update-runners"];
         trace?: never;
     };
     "/api/v1/orgs/{orgId}/tasks/{taskId}/runs": {
@@ -4305,6 +4309,135 @@ export interface components {
              */
             readonly $schema?: string;
             task: components["schemas"]["TaskWithChildrenDTO"];
+        };
+        UpdateTaskRunnersInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateTaskRunnersInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description for services: bring instances up the moment the service is applied */
+            autostart?: boolean;
+            /**
+             * Format: int64
+             * @description for services: healthy-run threshold in milliseconds that resets the restart counter
+             */
+            backoffResetAfter?: number;
+            /**
+             * @description missed-cron-tick policy
+             * @enum {string}
+             */
+            catchUp?: "latest" | "all" | "skip";
+            /** @description optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field */
+            clear?: ("concurrencyLimit" | "maxQueueSize" | "retryDelay" | "retryBackoff" | "maxRetries" | "timeout" | "gracefulStop" | "logMaxSize" | "maxCatchUpRuns" | "jitter" | "instances" | "restartDelay" | "restartBackoff" | "backoffResetAfter" | "retentionRuns" | "retentionInterval" | "failures")[];
+            /** @enum {string} */
+            concurrencyBehavior?: "queue" | "skip" | "terminate";
+            /** Format: int64 */
+            concurrencyLimit?: number;
+            description?: string;
+            /** @enum {string} */
+            distribution?: "load-balanced" | "fan-out";
+            enabled?: boolean;
+            env?: {
+                [key: string]: string;
+            };
+            /** @description failure classification in runwisp.toml failures grammar (reason names, exit codes or lo-hi ranges, output:<regex>; bare to replace the built-in default, +/- to adjust it). Omitted leaves it unchanged; an empty list means no end counts as failed; clear: [failures] resets it to the built-in default. On a runwisp.toml task a list is an override, resolved against the built-in default rather than the TOML's list. A runner's [defaults] failures does not apply */
+            failures?: string[];
+            /**
+             * Format: int64
+             * @description SIGTERM→SIGKILL window in milliseconds
+             */
+            gracefulStop?: number;
+            group?: string;
+            inputDefinition?: {
+                [key: string]: components["schemas"]["TaskParam"];
+            };
+            inputValues?: {
+                [key: string]: string;
+            };
+            /**
+             * Format: int64
+             * @description for services: desired number of always-running instances
+             */
+            instances?: number;
+            /**
+             * Format: int64
+             * @description cap on how far a scheduled fire may slip, in milliseconds, to spread tasks sharing a fire time
+             */
+            jitter?: number;
+            /**
+             * @description task (scheduled/manual) or service (always-on)
+             * @enum {string}
+             */
+            kind?: "task" | "service";
+            /**
+             * Format: int64
+             * @description per-run log cap in bytes
+             */
+            logMaxSize?: number;
+            /** @enum {string} */
+            logOnFull?: "drop_new" | "drop_old" | "kill";
+            /**
+             * @description where this task's run logs go: archive (uploaded when the run ends), stream (also uploaded in chunks while it runs, so a runner that dies mid-run still leaves its log), runner (stays on the runner, read on demand), or inherit (the org setting)
+             * @enum {string}
+             */
+            logStorage?: "inherit" | "archive" | "stream" | "runner";
+            /**
+             * Format: int64
+             * @description cap on catch-up runs when catchUp=all
+             */
+            maxCatchUpRuns?: number;
+            /**
+             * Format: int64
+             * @description cap on queued runs per runner; unset = 1, 0 = unlimited
+             */
+            maxQueueSize?: number;
+            /** Format: int64 */
+            maxRetries?: number;
+            name?: string;
+            /** Format: int64 */
+            priority?: number;
+            /**
+             * @description for services: restart backoff curve
+             * @enum {string}
+             */
+            restartBackoff?: "constant" | "linear" | "exponential";
+            /**
+             * Format: int64
+             * @description for services: base backoff before each instance restart, in milliseconds
+             */
+            restartDelay?: number;
+            /** @enum {string} */
+            restartPolicy?: "never" | "always" | "on-failure";
+            /**
+             * Format: int64
+             * @description retention age clamp in milliseconds
+             */
+            retentionInterval?: number;
+            /** Format: int64 */
+            retentionRuns?: number;
+            /** @enum {string} */
+            retryBackoff?: "linear" | "exponential";
+            /** Format: int64 */
+            retryDelay?: number;
+            runnerId?: string;
+            /** @description the runners whose copy of the task the edit applies to */
+            runnerIds: string[];
+            schedules?: components["schemas"]["ScheduleInputDTO"][];
+            script?: unknown;
+            /** Format: int64 */
+            timeout?: number;
+            triggers?: components["schemas"]["TriggerInputDTO"][];
+        };
+        UpdateTaskRunnersOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateTaskRunnersOutputBody.json
+             */
+            readonly $schema?: string;
+            tasks: components["schemas"]["TaskWithChildrenDTO"][];
         };
         UpgradeRunnerInputBody: {
             /**
@@ -8021,6 +8154,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GetTaskRunnersOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "tasks-update-runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTaskRunnersInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateTaskRunnersOutputBody"];
                 };
             };
             /** @description Error */
