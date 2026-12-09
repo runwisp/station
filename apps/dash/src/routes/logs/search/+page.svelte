@@ -1,5 +1,16 @@
+<script lang="ts" module>
+    import type { LogSearchResults as Results } from "@runwisp/station-ui";
+
+    // Searches left for a hit, by snapshot key: back or forward to one shows
+    // its results (extra pages included) as they were, instead of running it
+    // again. Module-level, as it outlives the page; a reload starts afresh.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- never rendered
+    const kept = new Map<string, Results>();
+    let keptSeq = 0;
+</script>
+
 <script lang="ts">
-    import { goto } from "$app/navigation";
+    import { goto, snapshot } from "$app/navigation";
     import { page } from "$app/state";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import { searchRunnerOptions, searchTaskOptions } from "#lib/list-pages.js";
@@ -37,6 +48,10 @@
             return;
         }
         const close = startLogSearch(orgId, filters, (r) => (results = r));
+        cancel = () => {
+            close();
+            closeMore();
+        };
         stop = () => {
             close();
             results = { ...results, status: "done", stopped: true };
@@ -48,6 +63,25 @@
     });
     let stop = $state<() => void>(() => {});
     let closeMore = () => {};
+    let cancel = () => {};
+
+    // Only a finished search is kept: one still streaming reruns on return.
+    snapshot<string>({
+        capture: () => {
+            if (results.status !== "done" || results.loadingMore) return "";
+            const key = `${Date.now()}-${++keptSeq}`;
+            kept.set(key, results);
+            // A handful of steps back is all anyone walks.
+            if (kept.size > 10) kept.delete(kept.keys().next().value!);
+            return key;
+        },
+        restore: (key) => {
+            const r = kept.get(key);
+            if (!r) return;
+            cancel();
+            results = r;
+        },
+    });
 
     // The next page of stored logs, as the end of the list scrolls into view.
     function onMore() {
