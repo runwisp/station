@@ -7,8 +7,10 @@ import type { PageLoad } from "./$types";
 // The first page of events arrives before the page swaps in, narrowed to
 // one target or one user when the URL says so (a "View all" link).
 export const load: PageLoad = async ({ parent, url }) => {
+    // targetId repeats for one task's copies on several runners.
+    const targetIds = url.searchParams.getAll("targetId");
     const filter = {
-        targetId: url.searchParams.get("targetId") || undefined,
+        targetId: targetIds.length ? targetIds : undefined,
         actor: url.searchParams.get("actor") || undefined,
     };
     const empty = {

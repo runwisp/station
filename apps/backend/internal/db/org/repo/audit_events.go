@@ -52,13 +52,13 @@ func (r *Repo) InsertAuditEvent(ctx context.Context, e domain.AuditEvent, purgeB
 // ListAuditEvents returns one page of the org's audit events, newest first.
 func (r *Repo) ListAuditEvents(ctx context.Context, f domain.AuditEventFilter) ([]domain.AuditEvent, error) {
 	rows, err := r.q.ListAuditEvents(ctx, orgsqlc.ListAuditEventsParams{
-		OrgID:        r.orgID,
-		Before:       f.Before,
-		ActorUserID:  f.ActorUserID,
-		ActionPrefix: f.ActionPrefix,
-		TargetKind:   f.TargetKind,
-		TargetID:     f.TargetID,
-		Limit:        int64(f.Limit),
+		OrgID:         r.orgID,
+		Before:        f.Before,
+		ActorUserID:   f.ActorUserID,
+		ActionPrefix:  f.ActionPrefix,
+		TargetKind:    f.TargetKind,
+		TargetIdsJson: idsJSON(f.TargetIDs),
+		Limit:         int64(f.Limit),
 	})
 	if err != nil {
 		return nil, err

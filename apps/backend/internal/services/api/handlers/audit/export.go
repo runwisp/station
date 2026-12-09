@@ -19,11 +19,11 @@ import (
 // ExportInput binds GET /api/v1/orgs/{orgId}/audit-events/export: the list's
 // filters, without paging.
 type ExportInput struct {
-	OrgID      string `path:"orgId"`
-	Actor      string `query:"actor" doc:"only events by this user id"`
-	Action     string `query:"action" doc:"only actions starting with this prefix, e.g. 'task.' or 'member.update'"`
-	TargetKind string `query:"targetKind" doc:"only events on this kind of target (task, runner, member, ...)"`
-	TargetID   string `query:"targetId" doc:"only events on this target id"`
+	OrgID      string   `path:"orgId"`
+	Actor      string   `query:"actor" doc:"only events by this user id"`
+	Action     string   `query:"action" doc:"only actions starting with this prefix, e.g. 'task.' or 'member.update'"`
+	TargetKind string   `query:"targetKind" doc:"only events on this kind of target (task, runner, member, ...)"`
+	TargetIDs  []string `query:"targetId,explode" maxItems:"200" doc:"only events on these target ids; repeat it for one task's copies on several runners"`
 }
 
 // ExportOutput streams the CSV.
@@ -54,7 +54,7 @@ func registerExport(api huma.API, deps Deps) {
 			ActorUserID:  in.Actor,
 			ActionPrefix: in.Action,
 			TargetKind:   in.TargetKind,
-			TargetID:     in.TargetID,
+			TargetIDs:    in.TargetIDs,
 			Limit:        auditlog.MaxPageSize,
 		}
 		// The first page is read up front, so a failure still gets a status.

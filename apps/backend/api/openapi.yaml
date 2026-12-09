@@ -5743,13 +5743,16 @@ paths:
           schema:
             description: only events on this kind of target (task, runner, member, ...)
             type: string
-        - description: only events on this target id
-          explode: false
+        - description: only events on these target ids; repeat it for one task's copies on several runners
+          explode: true
           in: query
           name: targetId
           schema:
-            description: only events on this target id
-            type: string
+            description: only events on these target ids; repeat it for one task's copies on several runners
+            items:
+              type: string
+            maxItems: 200
+            type: array
       responses:
         "200":
           content:
@@ -5797,13 +5800,16 @@ paths:
           schema:
             description: only events on this kind of target (task, runner, member, ...)
             type: string
-        - description: only events on this target id
-          explode: false
+        - description: only events on these target ids; repeat it for one task's copies on several runners
+          explode: true
           in: query
           name: targetId
           schema:
-            description: only events on this target id
-            type: string
+            description: only events on these target ids; repeat it for one task's copies on several runners
+            items:
+              type: string
+            maxItems: 200
+            type: array
       responses:
         "200":
           content:

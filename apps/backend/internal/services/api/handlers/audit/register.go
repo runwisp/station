@@ -24,13 +24,13 @@ type Deps struct {
 
 // ListInput binds GET /api/v1/orgs/{orgId}/audit-events.
 type ListInput struct {
-	OrgID      string `path:"orgId"`
-	After      string `query:"after" doc:"nextCursor of the previous page; empty for the newest events"`
-	Limit      int    `query:"limit" minimum:"1" maximum:"200" default:"50"`
-	Actor      string `query:"actor" doc:"only events by this user id"`
-	Action     string `query:"action" doc:"only actions starting with this prefix, e.g. 'task.' or 'member.update'"`
-	TargetKind string `query:"targetKind" doc:"only events on this kind of target (task, runner, member, ...)"`
-	TargetID   string `query:"targetId" doc:"only events on this target id"`
+	OrgID      string   `path:"orgId"`
+	After      string   `query:"after" doc:"nextCursor of the previous page; empty for the newest events"`
+	Limit      int      `query:"limit" minimum:"1" maximum:"200" default:"50"`
+	Actor      string   `query:"actor" doc:"only events by this user id"`
+	Action     string   `query:"action" doc:"only actions starting with this prefix, e.g. 'task.' or 'member.update'"`
+	TargetKind string   `query:"targetKind" doc:"only events on this kind of target (task, runner, member, ...)"`
+	TargetIDs  []string `query:"targetId,explode" maxItems:"200" doc:"only events on these target ids; repeat it for one task's copies on several runners"`
 }
 
 // AuditEventDTO is one audit log entry.
@@ -74,7 +74,7 @@ func Register(api huma.API, deps Deps) {
 			ActorUserID:  in.Actor,
 			ActionPrefix: in.Action,
 			TargetKind:   in.TargetKind,
-			TargetID:     in.TargetID,
+			TargetIDs:    in.TargetIDs,
 			Limit:        in.Limit,
 		})
 		if err != nil {

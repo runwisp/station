@@ -24,7 +24,7 @@
     let failed = $state(false);
 
     $effect(() => {
-        const query = { limit: 5, targetId, actor };
+        const query = { limit: 5, targetId: targetId ? [targetId] : undefined, actor };
         let stale = false;
         events = null;
         failed = false;

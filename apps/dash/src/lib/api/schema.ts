@@ -5621,8 +5621,8 @@ export interface operations {
                 action?: string;
                 /** @description only events on this kind of target (task, runner, member, ...) */
                 targetKind?: string;
-                /** @description only events on this target id */
-                targetId?: string;
+                /** @description only events on these target ids; repeat it for one task's copies on several runners */
+                targetId?: string[];
             };
             header?: never;
             path: {
@@ -5661,8 +5661,8 @@ export interface operations {
                 action?: string;
                 /** @description only events on this kind of target (task, runner, member, ...) */
                 targetKind?: string;
-                /** @description only events on this target id */
-                targetId?: string;
+                /** @description only events on these target ids; repeat it for one task's copies on several runners */
+                targetId?: string[];
             };
             header?: never;
             path: {

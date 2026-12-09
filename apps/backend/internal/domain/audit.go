@@ -44,6 +44,6 @@ type AuditEventFilter struct {
 	ActorUserID  string
 	ActionPrefix string
 	TargetKind   string
-	TargetID     string
+	TargetIDs    []string // any of them; empty: every target
 	Limit        int
 }

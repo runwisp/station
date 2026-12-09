@@ -16,19 +16,21 @@ export function canReadAudit(
 
 export interface AuditFilter {
     action?: string;
-    targetId?: string;
+    // Several: events on any of them (one task's copies on several runners).
+    targetId?: string | string[];
     actor?: string;
 }
 
 // The filter as a query string ("" without one), for the page and the export.
 export function auditQuery(filter: AuditFilter): string {
     const sp = new URLSearchParams();
-    for (const [k, v] of Object.entries(filter)) if (v) sp.set(k, v);
+    for (const [k, v] of Object.entries(filter))
+        for (const one of [v ?? []].flat()) if (one) sp.append(k, one);
     const q = sp.toString();
     return q ? `?${q}` : "";
 }
 
-// The audit log filtered to one target or one actor.
+// The audit log filtered to some targets or one actor.
 export function auditLogHref(filter: AuditFilter): string {
     return `/settings/audit-log${auditQuery(filter)}`;
 }

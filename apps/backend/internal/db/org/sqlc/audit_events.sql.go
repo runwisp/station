@@ -73,23 +73,25 @@ WHERE org_id = $1
   AND ($3::text = '' OR actor_user_id = $3::text)
   AND ($4::text = '' OR starts_with(action, $4::text))
   AND ($5::text = '' OR target_kind = $5::text)
-  AND ($6::text = '' OR target_id = $6::text)
+  AND (jsonb_array_length($6::text::jsonb) = 0
+       OR target_id IN (SELECT jsonb_array_elements_text($6::text::jsonb)))
 ORDER BY id DESC
 LIMIT $7::bigint
 `
 
 type ListAuditEventsParams struct {
-	OrgID        string
-	Before       string
-	ActorUserID  string
-	ActionPrefix string
-	TargetKind   string
-	TargetID     string
-	Limit        int64
+	OrgID         string
+	Before        string
+	ActorUserID   string
+	ActionPrefix  string
+	TargetKind    string
+	TargetIdsJson string
+	Limit         int64
 }
 
 // Newest first. before is the last id of the previous page (ids are ULIDs, so
 // id order is time order); an empty filter argument matches everything.
+// target_ids_json is a JSON array of target IDs, any of which matches.
 func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]AuditEvent, error) {
 	rows, err := q.db.QueryContext(ctx, listAuditEvents,
 		arg.OrgID,
@@ -97,7 +99,7 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 		arg.ActorUserID,
 		arg.ActionPrefix,
 		arg.TargetKind,
-		arg.TargetID,
+		arg.TargetIdsJson,
 		arg.Limit,
 	)
 	if err != nil {

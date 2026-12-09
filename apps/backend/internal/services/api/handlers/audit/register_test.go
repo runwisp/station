@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -40,7 +41,8 @@ func (r *repo) GetOrgRetention(context.Context) (domain.OrgRetention, error) {
 func (r *repo) ListAuditEvents(_ context.Context, f domain.AuditEventFilter) ([]domain.AuditEvent, error) {
 	out := []domain.AuditEvent{}
 	for _, e := range r.events {
-		if (f.Before == "" || e.ID < f.Before) && strings.HasPrefix(e.Action, f.ActionPrefix) && len(out) < f.Limit {
+		if (f.Before == "" || e.ID < f.Before) && strings.HasPrefix(e.Action, f.ActionPrefix) &&
+			(len(f.TargetIDs) == 0 || slices.Contains(f.TargetIDs, e.TargetID)) && len(out) < f.Limit {
 			out = append(out, e)
 		}
 	}
@@ -51,9 +53,9 @@ func (r *repo) Open(context.Context, string) (auditlog.Repo, func(), error) { re
 
 func TestListAuditEventsPermissionAndPages(t *testing.T) {
 	events := &repo{}
-	for _, id := range []string{"e3", "e2", "e1"} {
+	for i, id := range []string{"e3", "e2", "e1"} {
 		events.events = append(events.events, domain.AuditEvent{ID: id, ActorKind: domain.AuditActorUser, ActorUserID: "u1",
-			AuditEntry: domain.AuditEntry{Action: "task.update", TargetKind: "task", TargetID: "t1"}})
+			AuditEntry: domain.AuditEntry{Action: "task.update", TargetKind: "task", TargetID: []string{"t1", "t2", "t3"}[i]}})
 	}
 	cfg := config.APIConfig{}
 	cfg.Auth = config.AuthConfig{CookieName: "s"}
@@ -93,5 +95,12 @@ func TestListAuditEventsPermissionAndPages(t *testing.T) {
 	if code != http.StatusOK || page["nextCursor"] != nil || len(evs) != 1 ||
 		evs[0].(map[string]any)["id"] != "e1" {
 		t.Fatalf("last page: %d %v", code, page)
+	}
+
+	// targetId repeats, any of them matching.
+	code, page = get("owner", "?targetId=t1&targetId=t3")
+	evs = page["events"].([]any)
+	if code != http.StatusOK || len(evs) != 2 || evs[0].(map[string]any)["id"] != "e3" || evs[1].(map[string]any)["id"] != "e1" {
+		t.Fatalf("several targets: %d %v", code, page)
 	}
 }

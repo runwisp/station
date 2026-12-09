@@ -21,7 +21,7 @@ func TestAuditEventsPageFilterAndPurge(t *testing.T) {
 		if err := r.InsertAuditEvent(ctx, domain.AuditEvent{
 			ID: fmt.Sprintf("e%02d", i), At: base.Add(time.Duration(i) * time.Hour),
 			ActorUserID: actor, ActorKind: domain.AuditActorUser, ActorIP: "203.0.113.7",
-			AuditEntry: domain.AuditEntry{Action: action, TargetKind: "task", TargetID: "t1", Details: map[string]any{"n": i}},
+			AuditEntry: domain.AuditEntry{Action: action, TargetKind: "task", TargetID: fmt.Sprintf("t%d", i%3), Details: map[string]any{"n": i}},
 		}, purgeBefore); err != nil {
 			t.Fatal(err)
 		}
@@ -54,6 +54,9 @@ func TestAuditEventsPageFilterAndPurge(t *testing.T) {
 	}
 	if got := ids(domain.AuditEventFilter{Limit: 10, ActionPrefix: "task."}); !slices.Equal(got, []string{"e05", "e03", "e01"}) {
 		t.Fatalf("action filter = %v", got)
+	}
+	if got := ids(domain.AuditEventFilter{Limit: 10, TargetIDs: []string{"t1", "t2"}}); !slices.Equal(got, []string{"e05", "e04", "e02", "e01"}) {
+		t.Fatalf("target filter = %v", got)
 	}
 	if got := ids(domain.AuditEventFilter{Limit: 10, ActorUserID: "nobody"}); len(got) != 0 {
 		t.Fatalf("actor filter = %v", got)
