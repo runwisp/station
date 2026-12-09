@@ -374,7 +374,7 @@
     }
     // The runs filter, sort and page live in the URL, so back from a run or a
     // reload returns to them.
-    $effect(() => writeRunQuery(runsQuery, runPages.trail));
+    $effect(() => writeRunQuery(runsQuery, runPages.trail, { runners: runnersParam ?? "" }));
 
     // Refetch after: delete/restore move rows across the live/deleted
     // filter, so whichever one is showing is the list that needs a refresh.

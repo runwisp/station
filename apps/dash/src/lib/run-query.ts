@@ -59,8 +59,13 @@ export function readRunQuery(sp?: Pick<URLSearchParams, "get" | "entries">): Run
 }
 
 /** Mirrors the query and the page on screen (its cursor trail) to the URL. */
-export function writeRunQuery(q: RunQuery, trail: string[] = []): void {
-    writeTableQuery(toTableQuery(q), DEFAULTS, { after: trail });
+// extra: more page params to keep, such as the task page's ?runners=.
+export function writeRunQuery(
+    q: RunQuery,
+    trail: string[] = [],
+    extra: Record<string, string | string[]> = {},
+): void {
+    writeTableQuery(toTableQuery(q), DEFAULTS, { after: trail, ...extra });
 }
 
 export function sameRunQuery(a: RunQuery, b: RunQuery): boolean {
