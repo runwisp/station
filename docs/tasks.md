@@ -58,20 +58,26 @@ be deleted from the dashboard.
 Tasks with the same name are one task, whichever runners they are on and
 however they got there (created together, added later, or from each
 daemon's `runwisp.toml`). The task list shows them as one row naming their
-runners, and the task page has a runner switcher next to its title:
+runners, and the task page has a row of runner toggles next to its title.
+The runners you pick are what the page shows and acts on: their runs in
+one list, **Run now** starts a run on each, and the menu enables, disables
+or deletes the task on them. Every runner is picked when the page opens.
 
-1. **All runners** shows the runs of every runner in one list, starts a run
-   on each with **Run now**, and saves edits to every runner.
-2. A single runner shows and edits only that runner's copy, like a task on
-   one runner.
+Edits go to the picked runners. Each runner keeps its own unsaved edits,
+and picking other runners never moves or drops them; a pencil marks the
+runners that have some. A field whose value isn't the same on the picked
+runners says **Mixed** and lists each value with its runners: click one to
+pick just those runners, or **Set one value** to give them all the first
+runner's value. Editing needs permission to edit the task on every picked
+runner.
 
-A save in All runners changes only the fields you edited, so a value one
-runner has on its own stays. A field whose value isn't the same everywhere
-says **Differs on N runners**; hover it to see each runner's value, or pick
-**Use this value on all runners** to save the shown value to all of them.
-Editing in All runners needs permission to edit the task on every runner.
+The bar at the bottom names each unsaved edit and its runners. **Review**
+lists them runner by runner, and **Save** saves every runner's edits, also
+those of runners not picked (the bar says so, with **Pick them**). A save
+sends only the fields you edited, so a value a runner has on its own stays.
+The **Changes** tab shows one save across runners as one change.
 
-**Add to runner** in the switcher opens New task filled in from this task, to
+**Add to runner** opens New task filled in from this task, to
 put it on another runner. A new machine joining a
 [shared runner](runners.md) gets the runner's tasks by itself; that is the
 way to run a task on every machine, including future ones.
@@ -80,10 +86,10 @@ Each runner's copy still runs on its own: its own schedule firing,
 concurrency, queue, retention and run numbers, and its triggers fire on its
 own runs.
 
-Renaming in All runners renames the task everywhere. Renaming one runner's
-copy splits it off into a separate task. **Delete task** in All runners
-deletes the Station copies and names the runners whose `runwisp.toml` keeps
-the task.
+Renaming the task with every runner picked renames it everywhere; renaming
+it on some of them splits those off into a separate task. **Delete** removes
+the Station copies on the picked runners and names the runners whose
+`runwisp.toml` keeps the task.
 
 ## Concurrency
 

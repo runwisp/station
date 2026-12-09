@@ -108,16 +108,24 @@ test.describe("Tasks", () => {
             await page.getByRole("button", { name: "Create on 2 runners" }).click();
 
             await page.waitForURL(/\/tasks\/[^/?]+\?runners=all/, { timeout: 10000 });
-            await expect(page.getByRole("button", { name: "Pick the runner" })).toHaveText(
-                /All runners \(2\)/,
-            );
+            const picker = page.getByRole("group", { name: "Runners" });
+            for (const id of runnerIds) {
+                await expect(picker.getByRole("button", { name: id })).toHaveAttribute(
+                    "aria-pressed",
+                    "true",
+                );
+            }
         });
 
-        await test.step("Edit in the All runners scope saves to both", async () => {
+        await test.step("An edit with both runners picked saves to both", async () => {
             await page.getByRole("tab", { name: "Definition" }).click();
             await page.getByPlaceholder("What does this task do?").fill("on every runner");
-            await page.getByRole("button", { name: /Save changes/ }).click();
-            await expect(page.getByText("Changes saved")).toBeVisible({ timeout: 10000 });
+            const bar = page.getByRole("region", { name: "Unsaved edits" });
+            await expect(bar).toContainText("Description → all 2 runners");
+            await bar.getByRole("button", { name: "Save to all 2 runners" }).click();
+            await expect(page.getByText("Saved Description on all 2 runners.")).toBeVisible({
+                timeout: 10000,
+            });
 
             const taskId = new URL(page.url()).pathname.split("/").pop();
             const res = await page.request.get(`/api/v1/orgs/${orgId}/tasks/${taskId}/runners`);
