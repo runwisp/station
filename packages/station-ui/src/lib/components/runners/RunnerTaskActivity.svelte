@@ -132,7 +132,9 @@
 
 {#snippet whenCell(task: RunnerTask)}
     {#if task.lastRunAt}
-        {formatRelativeCompact(task.lastRunAt, clock.now)} ago
+        <!-- The task column's 100% width squeezes this one; keep "3h ago" whole. -->
+        <span class="whitespace-nowrap">{formatRelativeCompact(task.lastRunAt, clock.now)} ago</span
+        >
     {:else}
         <span class="text-on-surface-faint">—</span>
     {/if}
@@ -142,7 +144,7 @@
     {#if ACTIVE.has(task.lastRunStatus ?? "")}
         <span class="text-on-surface-faint">—</span>
     {:else if task.lastRunDurationMs != null}
-        {formatDuration(task.lastRunDurationMs)}
+        <span class="whitespace-nowrap">{formatDuration(task.lastRunDurationMs)}</span>
     {:else}
         <span class="text-on-surface-faint">—</span>
     {/if}
