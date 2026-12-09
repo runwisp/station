@@ -6,7 +6,7 @@
     import { loadInstanceOrgs, loadInstanceUsers } from "#lib/api/instance.js";
     import { untrack } from "svelte";
     import { MediaQuery } from "svelte/reactivity";
-    import { gotoForbidden } from "#lib/auth/permissions.js";
+    import { goto } from "$app/navigation";
     import PagedList from "./PagedList.svelte";
     import { Alert, Badge, Card, ErrorState, Link, PageContainer, type Column } from "@runwisp/ui";
     import {
@@ -44,7 +44,7 @@
     }
 
     $effect(() => {
-        if (!operator) gotoForbidden();
+        if (!operator) goto("/forbidden?reason=operator", { replace: true });
     });
 
     const SIGNUP: Record<string, string> = {

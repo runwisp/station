@@ -6,6 +6,8 @@
 
     let perm = $derived(page.url.searchParams.get("perm") ?? "");
     let label = $derived(perm ? permissionLabel(perm) : "");
+    // The station pages belong to whoever runs the station, not to an org.
+    let operatorOnly = $derived(page.url.searchParams.get("reason") === "operator");
 
     function goBack() {
         if (window.history.length > 1) {
@@ -28,7 +30,9 @@
         <div class="space-y-1">
             <h1 class="text-xl font-semibold text-on-surface">You don't have access</h1>
             <p class="text-sm text-on-surface-muted">
-                {#if label}
+                {#if operatorOnly}
+                    Only the station operator can open this page.
+                {:else if label}
                     This page requires the <strong>{label}</strong> permission. Ask an organization owner
                     to grant it.
                 {:else}
