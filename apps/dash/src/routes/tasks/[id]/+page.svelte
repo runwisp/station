@@ -73,6 +73,17 @@
     $effect(() => {
         pageTitle.detail = task ? taskRef(task.runnerId, task.displayName) : "";
     });
+    // Run now on a list sends a task with parameters here (?run=1) to ask for
+    // their values; start that flow once and drop the flag.
+    $effect(() => {
+        if (!taskDetailPage || !page.url.searchParams.has("run")) return;
+        untrack(() => {
+            if (canStart) taskDetailPage!.requestRunNow();
+            const url = new URL(page.url.href);
+            url.searchParams.delete("run");
+            void goto(url, { replace: true, reset: false });
+        });
+    });
     // Set when the first load fails, so the page shows why instead of
     // "Loading task…" forever (bad link, deleted task, no access).
     let loadError = $state<string | null>(null);

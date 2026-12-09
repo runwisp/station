@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
-import { formatRunTime } from "./format.js";
+import { formatRunTime, nameList } from "./format.js";
 
 describe("formatRunTime", () => {
   const now = new Date(2026, 11, 8, 15, 0, 0);
@@ -16,5 +16,16 @@ describe("formatRunTime", () => {
   });
   test("another year adds the year", () => {
     expect(formatRunTime(new Date(2025, 11, 7, 14, 43), now)).toContain("2025");
+  });
+});
+
+describe("nameList", () => {
+  test("joins a few names", () => {
+    expect(nameList([])).toBe("");
+    expect(nameList(["a"])).toBe("a");
+    expect(nameList(["a", "b", "c"])).toBe("a, b and c");
+  });
+  test("summarises past max", () => {
+    expect(nameList(["a", "b", "c", "d", "e"])).toBe("a, b, c and 2 more");
   });
 });

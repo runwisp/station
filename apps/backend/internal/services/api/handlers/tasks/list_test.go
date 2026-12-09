@@ -149,6 +149,42 @@ func TestListTasksDatesUnstartedRunByCreation(t *testing.T) {
 	}
 }
 
+// The list says which tasks take parameters, and which can't run without them.
+func TestListTasksFlagsParams(t *testing.T) {
+	h := newHarness(t)
+	h.seedRunner("org-1", "r")
+	c := h.authedClient(t, "org-1", "*")
+	for name, def := range map[string]map[string]any{
+		"plain":    nil,
+		"optional": {"p": map[string]any{"kind": "env"}},
+		"needed":   {"p": map[string]any{"kind": "env", "required": true}},
+	} {
+		res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
+			testutil.MustJSON(t, map[string]any{"runnerId": "r", "name": name, "kind": "task", "inputDefinition": def}))
+		if res.StatusCode != http.StatusCreated && res.StatusCode != http.StatusOK {
+			t.Fatalf("create %s: status %d", name, res.StatusCode)
+		}
+		_ = res.Body.Close()
+	}
+	var listed struct {
+		Tasks []struct {
+			Name        string `json:"name"`
+			HasParams   bool   `json:"hasParams"`
+			NeedsParams bool   `json:"needsParams"`
+		} `json:"tasks"`
+	}
+	decode(t, do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/tasks", ""), &listed)
+	want := map[string][2]bool{"plain": {false, false}, "optional": {true, false}, "needed": {true, true}}
+	if len(listed.Tasks) != len(want) {
+		t.Fatalf("tasks = %+v", listed.Tasks)
+	}
+	for _, tk := range listed.Tasks {
+		if w := want[tk.Name]; tk.HasParams != w[0] || tk.NeedsParams != w[1] {
+			t.Errorf("%s: hasParams/needsParams = %v/%v, want %v/%v", tk.Name, tk.HasParams, tk.NeedsParams, w[0], w[1])
+		}
+	}
+}
+
 func TestNestedListsReturnFreshShape(t *testing.T) {
 	h := newHarness(t)
 	h.seedRunner("org-1", "r")

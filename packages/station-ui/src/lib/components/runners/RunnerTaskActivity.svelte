@@ -7,7 +7,7 @@
 
 <script lang="ts">
     import { ChevronRight, Play, PowerOff, ArrowLeftRight, List } from "@lucide/svelte";
-    import { Card, Badge, Button, DataGrid, TickingNow } from "@runwisp/ui";
+    import { AlertDialog, Card, Badge, Button, DataGrid, TickingNow } from "@runwisp/ui";
     import { formatDuration } from "@runwisp/ui/utils/format.js";
     import { formatRelativeCompact } from "@runwisp/ui";
     import type { RunnerTask } from "./types.js";
@@ -23,6 +23,7 @@
         showDistribution?: boolean;
         /** True when the runner has no live connection; runs are paused. */
         offline?: boolean;
+        /** A task with parameters (hasParams) goes to its page to ask for them. */
         onRunTask?: (task: RunnerTask) => void | Promise<void>;
         onOpenTask?: (task: RunnerTask) => void;
     }
@@ -50,6 +51,17 @@
 
     // A run still going has no duration yet.
     const ACTIVE = new Set(["running", "dispatched", "stopping", "pending"]);
+
+    // Run now on an offline runner only queues the run; say so before, as the
+    // task page does (which also confirms a task with parameters).
+    let queueTask = $state<RunnerTask | null>(null);
+    let queueOpen = $state(false);
+    function requestRun(task: RunnerTask) {
+        if (offline && !task.hasParams) {
+            queueTask = task;
+            queueOpen = true;
+        } else void runTask(task);
+    }
 
     async function runTask(task: RunnerTask) {
         if (!onRunTask) return;
@@ -162,7 +174,7 @@
                 loading={runningId === task.id}
                 onclick={(e: MouseEvent) => {
                     e.stopPropagation();
-                    runTask(task);
+                    requestRun(task);
                 }}
             >
                 {#snippet icon()}<Play size={13} />{/snippet}
@@ -250,3 +262,13 @@
 {#snippet pager()}
     <CursorPager {pages} count={tasks.length} bind:pageSize={pages.pageSize} />
 {/snippet}
+
+<AlertDialog
+    bind:open={queueOpen}
+    title="The runner is offline"
+    description="The run will wait until the runner reconnects, then start."
+    confirmLabel="Queue run"
+    confirmVariant="primary"
+    cancelLabel="Cancel"
+    onConfirm={() => void (queueTask && runTask(queueTask))}
+/>

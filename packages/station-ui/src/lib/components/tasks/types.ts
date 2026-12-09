@@ -86,6 +86,10 @@ export type TaskRow = Pick<
 > & {
     /** Whether the task's runner has a live connection; undefined when unknown. */
     runnerOnline?: boolean;
+    /** Declares parameters: Run now opens the task page to ask for their values. */
+    hasParams?: boolean;
+    /** A required parameter has no value or default: a run must pass it. */
+    needsParams?: boolean;
 };
 
 export interface Task {

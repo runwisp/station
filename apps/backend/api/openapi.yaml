@@ -3713,6 +3713,9 @@ components:
           type: boolean
         group:
           type: string
+        hasParams:
+          description: "the task declares parameters: Run now asks for their values"
+          type: boolean
         id:
           type: string
         kind:
@@ -3739,6 +3742,9 @@ components:
           type: boolean
         name:
           type: string
+        needsParams:
+          description: a required parameter has no value or default, so a run must pass it
+          type: boolean
         nextRunAt:
           description: soonest enabled scheduled fire time
           format: date-time
@@ -3772,6 +3778,8 @@ components:
         - source
         - enabled
         - manualTrigger
+        - hasParams
+        - needsParams
       type: object
     TaskLogSearchHitDTO:
       additionalProperties: false

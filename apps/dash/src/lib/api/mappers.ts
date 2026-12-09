@@ -124,6 +124,7 @@ export function toRunnerTask(t: TaskListItemDTO): RunnerTask {
         lastRunAt: t.lastRunAt ?? undefined,
         lastRunDurationMs: t.lastRunDurationMs ?? undefined,
         lastRunId: t.lastRunId ?? undefined,
+        hasParams: t.hasParams,
         kind: t.kind === "service" ? "service" : "task",
         serviceStatus: t.serviceStatus ? toServiceStatus(t.serviceStatus) : null,
     };
@@ -192,6 +193,8 @@ export function toTaskRow(t: TaskListItemDTO): TaskRow {
         lastRunId: t.lastRunId ?? null,
         lastRunStatus: t.lastRunStatus ?? null,
         runnerOnline: t.runnerOnline,
+        hasParams: t.hasParams,
+        needsParams: t.needsParams,
     };
 }
 

@@ -362,6 +362,8 @@
 
     async function handleRunTask(task: RunnerTask) {
         if (!user?.activeOrgId || !runnerId) return;
+        // Its page asks for the parameter values first.
+        if (task.hasParams) return goto(`/tasks/${task.id}?run=1`);
         let runId: string;
         try {
             runId = await dispatchTask(user.activeOrgId, runnerId, task.id);

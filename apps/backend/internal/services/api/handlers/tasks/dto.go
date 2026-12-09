@@ -120,6 +120,8 @@ type TaskListItemDTO struct {
 	ManualTrigger bool       `json:"manualTrigger" doc:"false when runwisp.toml sets manual_trigger = false: Station can't start runs of it or control the service"`
 	DeletedAt     *time.Time `json:"deletedAt,omitempty"`
 	DesiredState  string     `json:"desiredState,omitempty" enum:"running,stopped" doc:"for services: the Station's desired running/stopped state"`
+	HasParams     bool       `json:"hasParams" doc:"the task declares parameters: Run now asks for their values"`
+	NeedsParams   bool       `json:"needsParams" doc:"a required parameter has no value or default, so a run must pass it"`
 	RunSummary
 	ServiceStatus *ServiceStatusDTO `json:"serviceStatus,omitempty" doc:"a service's live supervisor snapshot; absent when the runner is offline or the service hasn't reported"`
 	RunnerOnline  *bool             `json:"runnerOnline,omitempty" doc:"whether the task's runner has a live connection; absent when unknown"`
@@ -131,7 +133,9 @@ func toTaskListItemDTO(t domain.Task, nr *domain.TaskNextRun, lr *domain.TaskLat
 		ID: t.ID, RunnerID: t.RunnerID, Name: t.Name, DisplayName: full.DisplayName, Group: t.Group, Description: t.Description,
 		Kind: full.Kind, Distribution: full.Distribution, Source: full.Source,
 		Enabled: t.Enabled, ManualTrigger: full.ManualTrigger, DeletedAt: full.DeletedAt, DesiredState: full.DesiredState,
-		RunSummary: toRunSummary(nr, lr),
+		HasParams:   len(t.InputDefinition) > 0,
+		NeedsParams: len(t.InputDefinition.MissingRequired(t.InputValues)) > 0,
+		RunSummary:  toRunSummary(nr, lr),
 	}
 }
 

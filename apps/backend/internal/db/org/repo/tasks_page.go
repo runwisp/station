@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/runwisp/station-backend/internal/platform/ptr"
@@ -14,7 +15,7 @@ import (
 
 // taskPageColumns is all the task list shows; scripts, env and the TOML
 // snapshot stay behind, they hold up to hundreds of KB a task.
-const taskPageColumns = `id, runner_id, name, task_display_name(org_id, runner_id, id, name, compose_service), task_group, description, kind, distribution, sync, enabled, deleted_at, desired_state, updated_at, manual_trigger`
+const taskPageColumns = `id, runner_id, name, task_display_name(org_id, runner_id, id, name, compose_service), task_group, description, kind, distribution, sync, enabled, deleted_at, desired_state, updated_at, manual_trigger, input_definition, input_values`
 
 // ListTaskPage reads one page of the task list. Like the run list it is
 // hand-built rather than sqlc: the order and the keyset bound differ per
@@ -168,11 +169,23 @@ func scanTaskPageRow(rows *sql.Rows) (domain.Task, error) {
 		manualTrigger      int64
 		deletedAt          *int64
 		distribution       string
+		inputDef, inputs   *string
 	)
 	if err := rows.Scan(&t.ID, &t.RunnerID, &t.Name, &t.DisplayName, &group, &description, &kind, &distribution, &sync,
-		&enabled, &deletedAt, &desiredState, &updatedAt, &manualTrigger); err != nil {
+		&enabled, &deletedAt, &desiredState, &updatedAt, &manualTrigger, &inputDef, &inputs); err != nil {
 		return domain.Task{}, err
 	}
+	// The list says whether Run now must ask for parameter values.
+	if inputDef != nil && *inputDef != "" {
+		if err := json.Unmarshal([]byte(*inputDef), &t.InputDefinition); err != nil {
+			return domain.Task{}, fmt.Errorf("decode input_definition: %w", err)
+		}
+	}
+	values, err := jsonStringToMap(inputs)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("decode input_values: %w", err)
+	}
+	t.InputValues = values
 	t.Group = ptr.Deref(group)
 	t.Description = ptr.Deref(description)
 	// A NULL kind is a plain task, as in toDomainTask.

@@ -3900,6 +3900,8 @@ export interface components {
             distribution: string;
             enabled: boolean;
             group?: string;
+            /** @description the task declares parameters: Run now asks for their values */
+            hasParams: boolean;
             id: string;
             /** @enum {string} */
             kind: "task" | "service";
@@ -3920,6 +3922,8 @@ export interface components {
             /** @description false when runwisp.toml sets manual_trigger = false: Station can't start runs of it or control the service */
             manualTrigger: boolean;
             name: string;
+            /** @description a required parameter has no value or default, so a run must pass it */
+            needsParams: boolean;
             /**
              * Format: date-time
              * @description soonest enabled scheduled fire time

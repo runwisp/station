@@ -108,6 +108,8 @@ export interface RunnerTask {
     lastRunAt?: Date | string;
     lastRunDurationMs?: number;
     lastRunId?: string;
+    /** Declares parameters: Run now opens the task page to ask for their values. */
+    hasParams?: boolean;
     /** Services show their supervisor state, not a last run. */
     kind?: "task" | "service";
     serviceStatus?: ServiceStatus | null;

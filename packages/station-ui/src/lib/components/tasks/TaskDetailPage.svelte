@@ -340,7 +340,8 @@
     // A task with parameters asks for their values first, if the viewer may set them.
     let paramsOpen = $state(false);
 
-    function requestRunNow() {
+    /** Run now as the header's button does: parameters, then the offline confirm. */
+    export function requestRunNow() {
         if (canChooseInputs && taskParams(task).length > 0) paramsOpen = true;
         else if (runnerOffline) offlineConfirmOpen = true;
         else void handleRunNow();

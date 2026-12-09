@@ -174,6 +174,8 @@
 
     async function handleRunNow(task: TaskRow) {
         if (!user?.activeOrgId) return;
+        // Its page asks for the parameter values first.
+        if (task.hasParams) return goto(`/tasks/${task.id}?run=1`);
         try {
             const runId = await dispatchTask(user.activeOrgId, task.runnerId, task.id);
             // Awaited so the row stays on "Starting…" until the run opens.

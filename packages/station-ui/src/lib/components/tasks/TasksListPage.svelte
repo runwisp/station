@@ -2,7 +2,7 @@
     import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
-    import { taskRef } from "@runwisp/station-common";
+    import { nameList, taskRef } from "@runwisp/station-common";
     import {
         Dropdown,
         Button,
@@ -81,6 +81,7 @@
         /** Opens New task as a copy of the task. */
         onDuplicate?: (task: TaskRow) => void;
         onDelete?: (ids: string[]) => Promise<void>;
+        /** A task with parameters (hasParams) goes to its page to ask for them. */
         onRunNow?: (task: TaskRow) => Promise<void>;
         /** Starts a run of each task and reports the outcome itself. */
         onRunMany?: (tasks: TaskRow[]) => Promise<void>;
@@ -172,11 +173,14 @@
     const deletable = (t: TaskRow) => t.source === "station" || t.deletedAt != null;
     const deletableSelected = $derived(selectedRows.filter(deletable));
     // A service is never dispatched as a one-off run.
-    const runnableSelected = $derived(
+    const startableSelected = $derived(
         selectedRows.filter(
             (t: TaskRow) => t.kind !== "service" && t.enabled && t.deletedAt == null,
         ),
     );
+    // A task missing a required parameter value can't run without its page.
+    const runnableSelected = $derived(startableSelected.filter((t: TaskRow) => !t.needsParams));
+    const needParamsSelected = $derived(startableSelected.filter((t: TaskRow) => t.needsParams));
 
     const query = $derived<TableQuery>({
         values: runnerFilter ? { ...filterValues, runner: runnerFilter } : filterValues,
@@ -229,28 +233,58 @@
     // second click meanwhile can't start a second run.
     let startingId = $state<string | null>(null);
 
+    // Run now on an offline runner only queues the run; say so before, as
+    // the task page does.
+    let queueOpen = $state(false);
+    let queueTitle = $state("");
+    let queueAction = () => {};
+    function confirmQueue(title: string, action: () => void) {
+        queueTitle = title;
+        queueAction = action;
+        queueOpen = true;
+    }
+
     let runningMany = $state(false);
+    function requestRunMany() {
+        const offline = [
+            ...new Set(runnableSelected.filter(runnerOffline).map((t: TaskRow) => t.runnerId)),
+        ];
+        if (offline.length > 0) {
+            confirmQueue(
+                `${nameList(offline)} ${offline.length === 1 ? "is" : "are"} offline`,
+                handleRunMany,
+            );
+        } else void handleRunMany();
+    }
     async function handleRunMany() {
         if (runningMany) return;
         runningMany = true;
+        const skipped = needParamsSelected;
         try {
-            await onRunMany?.(runnableSelected);
+            if (skipped.length > 0) {
+                toast.warning(
+                    `Skipped ${nameList(skipped.map((t: TaskRow) => taskRef(t.runnerId, t.displayName)))}: ` +
+                        `${skipped.length === 1 ? "it needs" : "they need"} parameter values. Run ${skipped.length === 1 ? "it" : "each"} from its page.`,
+                );
+            }
+            if (runnableSelected.length > 0) await onRunMany?.(runnableSelected);
             selectedRows = [];
         } finally {
             runningMany = false;
         }
     }
+    function requestRunNow(task: TaskRow) {
+        // A task with parameters asks on its page, which confirms the queue itself.
+        if (runnerOffline(task) && !task.hasParams) {
+            confirmQueue(`${task.runnerId} is offline`, () => void handleRunNow(task));
+        } else void handleRunNow(task);
+    }
     async function handleRunNow(task: TaskRow) {
         if (startingId) return;
         startingId = task.id;
         try {
-            await onRunNow?.(task);
             // No success toast: onRunNow opens the run, which says it started.
-            if (task.runnerOnline === false) {
-                toast.warning(
-                    `${taskRef(task.runnerId, task.displayName)} is queued: ${task.runnerId} is offline. The run starts when it reconnects.`,
-                );
-            }
+            await onRunNow?.(task);
         } catch {
             // onRunNow reported it.
         } finally {
@@ -317,7 +351,7 @@
                               startingId != null ||
                               row.manualTrigger === false,
                           title: row.manualTrigger === false ? MANUAL_TRIGGER_OFF : undefined,
-                          onClick: () => handleRunNow(row),
+                          onClick: () => requestRunNow(row),
                       },
                   ]),
             {
@@ -396,17 +430,17 @@
                 {/if}
             {/snippet}
             {#snippet bulkActions()}
-                {#if onRunMany && runnableSelected.length > 0}
+                {#if onRunMany && startableSelected.length > 0}
                     <Button
                         variant="secondary"
                         size="sm"
                         loading={runningMany}
                         title={runnableSelected.length < selectedRows.length
-                            ? "Services, disabled and removed tasks are skipped"
+                            ? "Services, disabled and removed tasks, and tasks that need parameter values, are skipped"
                             : undefined}
-                        onclick={handleRunMany}
+                        onclick={requestRunMany}
                     >
-                        {#snippet icon()}<Play size={14} />{/snippet} Run {runnableSelected.length}
+                        {#snippet icon()}<Play size={14} />{/snippet} Run {startableSelected.length}
                     </Button>
                 {/if}
                 {#if onDelete && deletableSelected.length > 0}
@@ -463,6 +497,16 @@
             {/snippet}
         </DataGrid>
     </div>
+
+    <AlertDialog
+        bind:open={queueOpen}
+        title={queueTitle}
+        description="The run will wait until the runner reconnects, then start."
+        confirmLabel="Queue run"
+        confirmVariant="primary"
+        cancelLabel="Cancel"
+        onConfirm={() => queueAction()}
+    />
 
     <AlertDialog
         bind:open={listConfirmOpen}

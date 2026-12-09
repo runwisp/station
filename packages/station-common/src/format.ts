@@ -34,3 +34,10 @@ export function formatRunTime(
     d.getFullYear() === now.getFullYear() ? thisYearFormat : olderFormat
   ).format(d);
 }
+
+/** "a, b and c"; past `max` names, "a, b, c and 4 more". */
+export function nameList(names: string[], max = 3): string {
+  const shown = names.length > max ? names.slice(0, max) : names.slice(0, -1);
+  const rest = names.length > max ? `${names.length - max} more` : names.at(-1);
+  return shown.length ? `${shown.join(", ")} and ${rest}` : (rest ?? "");
+}
