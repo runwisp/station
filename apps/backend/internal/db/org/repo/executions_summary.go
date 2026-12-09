@@ -88,8 +88,12 @@ GROUP BY 1 ORDER BY 1`, p.args...)
 // so one set serves every part of the rollup.
 func summaryNarrow(p *params, f domain.ExecutionSummaryFilter) string {
 	var narrow []string
-	if f.TaskID != "" {
-		narrow = append(narrow, "task_id = "+p.add(f.TaskID))
+	if len(f.TaskIDs) > 0 {
+		ph := make([]string, len(f.TaskIDs))
+		for i, id := range f.TaskIDs {
+			ph[i] = p.add(id)
+		}
+		narrow = append(narrow, "task_id IN ("+strings.Join(ph, ", ")+")")
 	}
 	if f.RunnerID != "" {
 		narrow = append(narrow, "runner_id = "+p.add(f.RunnerID))

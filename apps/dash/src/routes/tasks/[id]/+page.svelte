@@ -145,7 +145,7 @@
     async function loadHealth() {
         if (!user?.activeOrgId || !taskId || isService) return;
         const id = taskId;
-        const h = await fetchRunHealth(user.activeOrgId, { taskId: id });
+        const h = await fetchRunHealth(user.activeOrgId, { taskId: [id] });
         if (taskId === id) health = h;
     }
     $effect(() => {

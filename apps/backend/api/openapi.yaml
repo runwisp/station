@@ -8014,7 +8014,7 @@ paths:
         - runs
   /api/v1/orgs/{orgId}/runs/summary:
     get:
-      description: Counts the org's runs (or one task's or runner's) by outcome bucket (succeeded/failed/active/pending) with the success rate, the most recent failure and success, the mean and median successful-run duration, and a 24-hour breakdown. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget and the task and runner health lines.
+      description: Counts the org's runs (or some tasks' or one runner's) by outcome bucket (succeeded/failed/active/pending) with the success rate, the most recent failure and success, the mean and median successful-run duration, and a 24-hour breakdown. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget and the task and runner health lines.
       operationId: runs-summary
       parameters:
         - in: path
@@ -8022,13 +8022,16 @@ paths:
           required: true
           schema:
             type: string
-        - description: only this task's runs
-          explode: false
+        - description: only runs of these tasks; repeat it for one task's copies on several runners
+          explode: true
           in: query
           name: taskId
           schema:
-            description: only this task's runs
-            type: string
+            description: only runs of these tasks; repeat it for one task's copies on several runners
+            items:
+              type: string
+            maxItems: 200
+            type: array
         - description: only this runner's runs
           explode: false
           in: query

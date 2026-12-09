@@ -3,12 +3,13 @@ import { unwrap } from "#lib/api/errors.js";
 import type { RunHealth } from "@runwisp/station-ui";
 
 /**
- * How one task's or runner's runs went over the last 7 days, for the line
- * under its page header. null when it can't be read: the line just hides.
+ * How some tasks' (one task's copies on its runners) or one runner's runs
+ * went over the last 7 days, for its page. null when it can't be read: the
+ * line just hides.
  */
 export async function fetchRunHealth(
     orgId: string,
-    of: { taskId: string } | { runnerId: string; excludeServices: boolean },
+    of: { taskId: string[] } | { runnerId: string; excludeServices: boolean },
 ): Promise<RunHealth | null> {
     try {
         const { summary: s } = unwrap(

@@ -1453,7 +1453,7 @@ export interface paths {
         };
         /**
          * Get a run-health rollup
-         * @description Counts the org's runs (or one task's or runner's) by outcome bucket (succeeded/failed/active/pending) with the success rate, the most recent failure and success, the mean and median successful-run duration, and a 24-hour breakdown. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget and the task and runner health lines.
+         * @description Counts the org's runs (or some tasks' or one runner's) by outcome bucket (succeeded/failed/active/pending) with the success rate, the most recent failure and success, the mean and median successful-run duration, and a 24-hour breakdown. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget and the task and runner health lines.
          */
         get: operations["runs-summary"];
         put?: never;
@@ -7672,8 +7672,8 @@ export interface operations {
     "runs-summary": {
         parameters: {
             query?: {
-                /** @description only this task's runs */
-                taskId?: string;
+                /** @description only runs of these tasks; repeat it for one task's copies on several runners */
+                taskId?: string[];
                 /** @description only this runner's runs */
                 runnerId?: string;
                 /** @description leave out service runs */

@@ -368,13 +368,13 @@ type RunTask struct {
 	StartedAt   *time.Time
 }
 
-// ExecutionSummaryFilter narrows the run-health rollup to one task, one
-// runner and the caller's scope (each optional), its outcome counts to runs
+// ExecutionSummaryFilter narrows the run-health rollup to some tasks (one
+// task's copies on several runners, say), one runner and the caller's scope (each optional), its outcome counts to runs
 // enqueued within Window. Bounding the window keeps the read independent of
 // kept history. NoServices leaves service runs out: they last for days and
 // end on a stop, which says little about how the runner is doing.
 type ExecutionSummaryFilter struct {
-	TaskID     string
+	TaskIDs    []string
 	RunnerID   string
 	Scope      *TaskScope
 	NoServices bool

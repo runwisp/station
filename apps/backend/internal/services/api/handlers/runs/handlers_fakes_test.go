@@ -120,7 +120,7 @@ func (r *fakeRepo) SummarizeExecutions(_ context.Context, _ time.Time, f domain.
 	var s domain.ExecutionSummary
 	var totalSuccessMs int64
 	for _, e := range r.s.executions {
-		if e.DeletedAt != nil || (f.TaskID != "" && e.TaskID != f.TaskID) || (f.RunnerID != "" && e.RunnerID != f.RunnerID) ||
+		if e.DeletedAt != nil || (len(f.TaskIDs) > 0 && !slices.Contains(f.TaskIDs, e.TaskID)) || (f.RunnerID != "" && e.RunnerID != f.RunnerID) ||
 			(f.Scope != nil && !slices.Contains(f.Scope.TaskIDs, e.TaskID) && !slices.Contains(f.Scope.RunnerIDs, e.RunnerID)) {
 			continue
 		}

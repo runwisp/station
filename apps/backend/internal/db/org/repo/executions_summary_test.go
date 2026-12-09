@@ -97,7 +97,18 @@ func TestSummarizeExecutionsWindow(t *testing.T) {
 			t.Fatalf("%+v: summary = %+v; want total 4, ok 2, no failure, active 1, pending 1", f, s)
 		}
 	}
-	s, err = r.SummarizeExecutions(ctx, since, domain.ExecutionSummaryFilter{TaskID: "nope"})
+	// One task's copies on several runners add up.
+	dbtest.InsertExecution(t, r.db, map[string]any{
+		"id": ulid.MustNew(ulid.Timestamp(recent), ulid.DefaultEntropy()).String(), "task_id": "t2", "runner_id": "r2",
+		"status": "ok", "started_at": recent.UnixMilli(), "finished_at": recent.UnixMilli() + 1000,
+	})
+	for ids, want := range map[string]int64{"t2": 1, "t1,t2": 3} {
+		s, err = r.SummarizeExecutions(ctx, since, domain.ExecutionSummaryFilter{TaskIDs: strings.Split(ids, ",")})
+		if err != nil || s.Succeeded != want {
+			t.Fatalf("tasks %s: summary = %+v (err %v), want %d succeeded", ids, s, err, want)
+		}
+	}
+	s, err = r.SummarizeExecutions(ctx, since, domain.ExecutionSummaryFilter{TaskIDs: []string{"nope"}})
 	if err != nil || s.Total != 0 || s.Active != 0 || s.Pending != 0 || s.MedianSuccessDurationMs != nil {
 		t.Fatalf("unknown task: summary = %+v (err %v), want empty", s, err)
 	}
@@ -136,7 +147,7 @@ func TestSummarizeExecutionsSeeksItsIndex(t *testing.T) {
 		index string
 	}{
 		{domain.ExecutionSummaryFilter{}, "executions_pkey"},
-		{domain.ExecutionSummaryFilter{TaskID: "t1"}, "idx_executions_task "},
+		{domain.ExecutionSummaryFilter{TaskIDs: []string{"t1"}}, "idx_executions_task "},
 		{domain.ExecutionSummaryFilter{RunnerID: "r1"}, "idx_executions_runner "},
 	} {
 		query, args := summaryQuery(dbtest.OrgID, fmt.Sprintf("%026d", 19000), c.f)
@@ -220,7 +231,7 @@ func TestCountExecutionsByHour(t *testing.T) {
 		}
 	}
 	// The hours narrow like the rollup.
-	if got, err := r.CountExecutionsByHour(ctx, h0, domain.ExecutionSummaryFilter{TaskID: "nope"}); err != nil || len(got) != 0 {
+	if got, err := r.CountExecutionsByHour(ctx, h0, domain.ExecutionSummaryFilter{TaskIDs: []string{"nope"}}); err != nil || len(got) != 0 {
 		t.Fatalf("unknown task: hours = %+v (err %v), want none", got, err)
 	}
 }

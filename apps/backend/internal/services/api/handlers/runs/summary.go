@@ -11,14 +11,14 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
-// SummaryInput binds GET .../runs/summary: the org's runs, or one task's or
-// runner's.
+// SummaryInput binds GET .../runs/summary: the org's runs, or some tasks'
+// or one runner's.
 type SummaryInput struct {
-	OrgID           string `path:"orgId"`
-	TaskID          string `query:"taskId" doc:"only this task's runs"`
-	RunnerID        string `query:"runnerId" doc:"only this runner's runs"`
-	ExcludeServices bool   `query:"excludeServices" doc:"leave out service runs"`
-	WindowHours     int    `query:"windowHours" enum:"24,168" default:"24" doc:"how far back the outcome counts reach: a day or a week"`
+	OrgID           string   `path:"orgId"`
+	TaskIDs         []string `query:"taskId,explode" maxItems:"200" doc:"only runs of these tasks; repeat it for one task's copies on several runners"`
+	RunnerID        string   `query:"runnerId" doc:"only this runner's runs"`
+	ExcludeServices bool     `query:"excludeServices" doc:"leave out service runs"`
+	WindowHours     int      `query:"windowHours" enum:"24,168" default:"24" doc:"how far back the outcome counts reach: a day or a week"`
 }
 
 // RunSummaryDTO is the run-health rollup. SuccessRate is
@@ -60,7 +60,7 @@ func registerSummary(api huma.API, deps Deps) {
 		Method:      http.MethodGet,
 		Path:        "/api/v1/orgs/{orgId}/runs/summary",
 		Summary:     "Get a run-health rollup",
-		Description: "Counts the org's runs (or one task's or runner's) by outcome bucket (succeeded/failed/active/pending) with the success rate, the most recent failure and success, the mean and median successful-run duration, and a 24-hour breakdown. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget and the task and runner health lines.",
+		Description: "Counts the org's runs (or some tasks' or one runner's) by outcome bucket (succeeded/failed/active/pending) with the success rate, the most recent failure and success, the mean and median successful-run duration, and a 24-hour breakdown. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget and the task and runner health lines.",
 		Tags:        []string{"runs"},
 		Metadata: map[string]any{
 			middleware.MetaPermissions: []string{"tasks.read"},
@@ -68,7 +68,7 @@ func registerSummary(api huma.API, deps Deps) {
 		},
 	}, func(ctx context.Context, in *SummaryInput) (*SummaryOutput, error) {
 		summary, err := deps.Service.SummarizeExecutions(ctx, in.OrgID, domain.ExecutionSummaryFilter{
-			TaskID: in.TaskID, RunnerID: in.RunnerID, Scope: middleware.TaskScopeFrom(ctx),
+			TaskIDs: in.TaskIDs, RunnerID: in.RunnerID, Scope: middleware.TaskScopeFrom(ctx),
 			NoServices: in.ExcludeServices, Window: time.Duration(in.WindowHours) * time.Hour,
 		})
 		if err != nil {
