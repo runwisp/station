@@ -17,6 +17,7 @@
     import { ageUnits, byteUnits, HOUR, KiB } from "./runtime-units.js";
     import KeyValueCollection, { type KeyValue } from "./script-editor/KeyValueCollection.svelte";
     import { fromEnvRows, toEnvRows } from "./env-rows.js";
+    import { untrack } from "svelte";
 
     let {
         concurrencyLimit = $bindable(),
@@ -76,10 +77,15 @@
     // in-progress edit.
     let envRows = $state<KeyValue[]>(toEnvRows(env));
     let envWritten = JSON.stringify(env ?? {});
+    // Only the rows may re-run the write: assigning a bound prop reads the
+    // parent's form, so a tracked write re-ran when the page loaded another
+    // copy and put the old rows over its env.
     $effect(() => {
         const next = fromEnvRows(envRows);
-        envWritten = JSON.stringify(next);
-        env = Object.keys(next).length ? next : undefined;
+        untrack(() => {
+            envWritten = JSON.stringify(next);
+            env = Object.keys(next).length ? next : undefined;
+        });
     });
     $effect(() => {
         const incoming = JSON.stringify(env ?? {});
