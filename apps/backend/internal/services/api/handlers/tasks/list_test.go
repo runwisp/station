@@ -122,13 +122,13 @@ func TestListTasksDatesUnstartedRunByCreation(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerId": "r", "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"}))
 	var created struct {
 		Task struct {
 			Task struct{ ID string } `json:"task"`
 		} `json:"task"`
 	}
-	decode(t, createRes, &created)
+	decodeCreated(t, createRes, &created)
 	taskID := created.Task.Task.ID
 
 	at := time.Now().Add(-20 * time.Minute).UTC().Truncate(time.Millisecond)
@@ -160,7 +160,7 @@ func TestListTasksFlagsParams(t *testing.T) {
 		"needed":   {"p": map[string]any{"kind": "env", "required": true}},
 	} {
 		res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-			testutil.MustJSON(t, map[string]any{"runnerId": "r", "name": name, "kind": "task", "inputDefinition": def}))
+			testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": name, "kind": "task", "inputDefinition": def}))
 		if res.StatusCode != http.StatusCreated && res.StatusCode != http.StatusOK {
 			t.Fatalf("create %s: status %d", name, res.StatusCode)
 		}
