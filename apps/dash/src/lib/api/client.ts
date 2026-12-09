@@ -93,10 +93,11 @@ export async function dispatchTask(
 
 // BulkOp is one of the four bulk run operations. Each takes an explicit list
 // of run IDs (the dashboard's checkbox selection) and returns how many
-// rows the operation actually changed, for a result toast.
+// rows the operation actually changed, and each run's outcome (why one was
+// skipped), for a result toast.
 export type BulkOp = "rerun" | "cancel" | "delete" | "restore";
 
-export async function bulkRuns(orgId: string, op: BulkOp, runIds: string[]): Promise<number> {
+export async function bulkRuns(orgId: string, op: BulkOp, runIds: string[]) {
     const params = { path: { orgId } };
     const body = { runIds };
     // openapi-fetch needs a literal path key, so dispatch per op rather than
@@ -118,7 +119,7 @@ export async function bulkRuns(orgId: string, op: BulkOp, runIds: string[]): Pro
                       params,
                       body,
                   });
-    return unwrap(res).applied;
+    return unwrap(res);
 }
 
 // controlService sends a start/stop/restart action to a service's runner

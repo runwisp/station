@@ -29,6 +29,7 @@ type BulkItemDTO struct {
 	ExecutionID    string `json:"runId"`
 	Outcome        string `json:"outcome" enum:"ok,skipped,not_found,forbidden"`
 	NewExecutionID string `json:"newRunId,omitempty" doc:"rerun only: the freshly-enqueued run"`
+	Reason         string `json:"reason,omitempty" doc:"why the run wasn't changed (skipped, not_found or forbidden), for people to read"`
 }
 
 // BulkOutput returns a per-ID outcome plus an applied count for a quick toast.
@@ -122,7 +123,7 @@ func mergeForbidden(ids []string, forbidden map[string]bool, results []dispatchm
 	out := make([]dispatchmgmt.BulkItemResult, 0, len(ids))
 	for _, id := range ids {
 		if forbidden[id] {
-			out = append(out, dispatchmgmt.BulkItemResult{ExecutionID: id, Outcome: dispatchmgmt.BulkOutcomeForbidden})
+			out = append(out, dispatchmgmt.BulkItemResult{ExecutionID: id, Outcome: dispatchmgmt.BulkOutcomeForbidden, Reason: "outside your access"})
 			continue
 		}
 		out = append(out, results[0])
@@ -142,6 +143,7 @@ func toBulkOutput(results []dispatchmgmt.BulkItemResult) *BulkOutput {
 			ExecutionID:    r.ExecutionID,
 			Outcome:        string(r.Outcome),
 			NewExecutionID: r.NewExecutionID,
+			Reason:         r.Reason,
 		}
 	}
 	return out

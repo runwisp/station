@@ -38,11 +38,26 @@ const (
 )
 
 // BulkItemResult is one execution's outcome. NewExecutionID is set only by
-// rerun, naming the freshly-enqueued execution.
+// rerun, naming the freshly-enqueued execution. Reason says why a row was
+// skipped, for the dashboard to show ("still running").
 type BulkItemResult struct {
 	ExecutionID    string
 	Outcome        BulkOutcome
 	NewExecutionID string
+	Reason         string
+}
+
+// startBlockedReason words canStart's refusal for a skipped rerun.
+func startBlockedReason(err error) string {
+	switch {
+	case errors.Is(err, ErrCannotDispatchService):
+		return "a service's runs can't be rerun"
+	case errors.Is(err, ErrTaskOutOfSync):
+		return "its task is in the trash"
+	case errors.Is(err, core.ErrManualTriggerOff):
+		return "manual runs are off for its task"
+	}
+	return "its task can't start runs"
 }
 
 // BulkRerun re-enqueues each terminal execution as a fresh manual run reusing
@@ -72,7 +87,7 @@ func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inp
 			exec, err := repo.GetExecutionByID(ctx, id)
 			if err != nil {
 				if errors.Is(err, core.ErrNotFound) {
-					res.Outcome = BulkOutcomeNotFound
+					res.Outcome, res.Reason = BulkOutcomeNotFound, "not found"
 					results = append(results, res)
 					continue
 				}
@@ -81,6 +96,7 @@ func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inp
 			// Rerunning a still-active run would double-execute the task; only
 			// terminal runs are re-enqueued.
 			if !exec.Status.IsTerminal() {
+				res.Reason = "still running"
 				results = append(results, res)
 				continue
 			}
@@ -98,7 +114,13 @@ func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inp
 				}
 				tasks[exec.TaskID] = task
 			}
-			if task == nil || canStart(*task) != nil {
+			if task == nil {
+				res.Reason = "its task was deleted"
+				results = append(results, res)
+				continue
+			}
+			if err := canStart(*task); err != nil {
+				res.Reason = startBlockedReason(err)
 				results = append(results, res)
 				continue
 			}
@@ -112,6 +134,7 @@ func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inp
 				runnerOn[task.RunnerID] = on
 			}
 			if !on {
+				res.Reason = "its runner is disabled"
 				results = append(results, res)
 				continue
 			}
@@ -120,11 +143,12 @@ func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inp
 			// narrowed to choices would otherwise fail on the runner.
 			merged := domain.MergeInputValues(task.InputValues, exec.InputValues)
 			if !maps.Equal(merged, task.InputValues) && !inputs.Allows(task.ID, task.RunnerID) {
-				res.Outcome = BulkOutcomeForbidden
+				res.Outcome, res.Reason = BulkOutcomeForbidden, "choosing its input values needs permission"
 				results = append(results, res)
 				continue
 			}
 			if task.InputDefinition.ValidateValues(merged) != nil || len(task.InputDefinition.MissingRequired(merged)) > 0 {
+				res.Reason = "its input values no longer fit the task's parameters"
 				results = append(results, res)
 				continue
 			}
@@ -179,13 +203,14 @@ func (s *Service) BulkCancel(ctx context.Context, orgID string, ids []string) ([
 			return gerr
 		}); err != nil {
 			if errors.Is(err, core.ErrNotFound) {
-				res.Outcome = BulkOutcomeNotFound
+				res.Outcome, res.Reason = BulkOutcomeNotFound, "not found"
 				results = append(results, res)
 				continue
 			}
 			return nil, err
 		}
 		if exec.Status.IsTerminal() {
+			res.Reason = "already finished"
 			results = append(results, res)
 			continue
 		}
@@ -230,9 +255,14 @@ func (s *Service) bulkSoftDeleteToggle(ctx context.Context, orgID string, ids []
 			if err != nil {
 				return err
 			}
-			if applied {
+			switch {
+			case applied:
 				res.Outcome = BulkOutcomeOK
 				deleted = deleted || del
+			case del:
+				res.Reason = "still running, or already deleted"
+			default:
+				res.Reason = "not deleted"
 			}
 			results = append(results, res)
 		}

@@ -3,10 +3,11 @@
 // it, so the runs filter and sort survive reload and are shareable, with the
 // page itself as its cursor trail (?after=).
 
-import { savedPageSize, type RunBulkOp, type RunQuery } from "@runwisp/station-ui";
+import { savedPageSize, type RunBulkOp, type RunQuery, type TaskRun } from "@runwisp/station-ui";
 import { toast } from "@runwisp/ui/utils/toast.svelte.js";
 import { bulkRuns } from "./api/client";
 import { toastError } from "./api/errors";
+import { bulkSkips } from "./bulk-skips";
 import { readTableQuery, sameTableQuery, writeTableQuery, type TableQuery } from "./table-state";
 
 const DEFAULTS = {
@@ -90,31 +91,36 @@ const BULK_VERB: Record<RunBulkOp, [doing: string, done: string]> = {
 };
 
 // runBulk applies a bulk run op for the task and org-wide runs lists, says how
-// many rows changed (the rest were ineligible or gone), offers Undo for a
-// delete (deleted runs sit in the trash until retention purges them), then
-// reloads. It rethrows a failure so RunHistory keeps the selection.
+// many rows changed and which were skipped and why (runs: the rows on screen,
+// to name them), offers Undo for a delete (deleted runs sit in the trash until
+// retention purges them), then reloads. It rethrows a failure so RunHistory
+// keeps the selection.
 export async function runBulk(
     orgId: string,
     op: RunBulkOp,
     ids: string[],
     reload: () => unknown,
+    runs: TaskRun[] = [],
 ): Promise<void> {
     const [doing, done] = BULK_VERB[op];
     let applied: number;
+    let skipped: string;
     try {
-        applied = await bulkRuns(orgId, op, ids);
+        const res = await bulkRuns(orgId, op, ids);
+        applied = res.applied;
+        skipped = bulkSkips(res.results, runs);
     } catch (err) {
         toastError(err, `Couldn't ${doing} the runs.`);
         throw err;
     }
     const undo =
         op === "delete" && applied > 0
-            ? { label: "Undo", onClick: () => void runBulk(orgId, "restore", ids, reload) }
+            ? { label: "Undo", onClick: () => void runBulk(orgId, "restore", ids, reload, runs) }
             : undefined;
     if (applied === ids.length) {
         toast.success(`${applied} run${applied === 1 ? "" : "s"} ${done}.`, { action: undo });
     } else {
-        toast.info(`${applied} of ${ids.length} ${done}; the rest were skipped.`, {
+        toast.info(`${applied} of ${ids.length} ${done}. Skipped ${skipped}`, {
             action: undo,
         });
     }

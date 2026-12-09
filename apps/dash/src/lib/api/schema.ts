@@ -1809,6 +1809,8 @@ export interface components {
             newRunId?: string;
             /** @enum {string} */
             outcome: "ok" | "skipped" | "not_found" | "forbidden";
+            /** @description why the run wasn't changed (skipped, not_found or forbidden), for people to read */
+            reason?: string;
             runId: string;
         };
         BulkOutputBody: {

@@ -354,7 +354,7 @@
     // filter, so whichever one is showing is the list that needs a refresh.
     async function handleRunsBulk(op: RunBulkOp, ids: string[]) {
         if (!user?.activeOrgId) return;
-        await runBulk(user.activeOrgId, op, ids, () => loadRuns(true));
+        await runBulk(user.activeOrgId, op, ids, () => loadRuns(true), runs);
     }
 
     async function handleSave(updatedTask: Task & { taskSchedules: TaskSchedule[] }) {

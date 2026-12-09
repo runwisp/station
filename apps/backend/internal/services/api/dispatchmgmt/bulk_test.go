@@ -99,6 +99,10 @@ func TestBulkRerunSkipsInvalidInputs(t *testing.T) {
 	if err != nil || res[0].Outcome != BulkOutcomeSkipped || pub.enqueues != 1 {
 		t.Fatalf("rerun missing a required parameter: %+v, %v, enqueues=%d", res, err, pub.enqueues)
 	}
+	// The dashboard names why.
+	if res[0].Reason == "" {
+		t.Fatalf("skipped rerun has no reason: %+v", res[0])
+	}
 }
 
 // Rerunning with values the task wouldn't use on its own is choosing them, so

@@ -110,7 +110,7 @@
 
     async function handleBulk(op: RunBulkOp, ids: string[]) {
         if (!user?.activeOrgId) return;
-        await runBulk(user.activeOrgId, op, ids, () => loadRuns(true));
+        await runBulk(user.activeOrgId, op, ids, () => loadRuns(true), runs);
     }
 </script>
 

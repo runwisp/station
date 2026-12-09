@@ -163,7 +163,7 @@
     let runsSeq = 0;
     async function handleRunsBulk(op: RunBulkOp, ids: string[]) {
         if (!user?.activeOrgId) return;
-        await runBulk(user.activeOrgId, op, ids, () => loadRuns(true));
+        await runBulk(user.activeOrgId, op, ids, () => loadRuns(true), runs);
     }
 
     async function loadRuns(background = false) {
