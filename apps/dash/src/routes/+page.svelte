@@ -86,6 +86,9 @@
     const offlineRunners = $derived(
         runners.filter((r) => isDown(r) && (r.taskCount > 0 || r.queued > 0)),
     );
+    // The Runners card already lists a runner that never connected; Needs
+    // attention adds it only once runs queue behind it.
+    const attentionRunners = $derived(offlineRunners.filter((r) => r.lastSeen || r.queued > 0));
     // An upcoming run on a down runner waits for it instead of counting down.
     const downIds = $derived(new Set(runners.filter(isDown).map((r) => r.id)));
 
@@ -125,7 +128,7 @@
     );
 
     // Something in Needs attention (when the checklist isn't showing instead).
-    const triage = $derived(!needsSetup && offlineRunners.length + failures.length > 0);
+    const triage = $derived(!needsSetup && attentionRunners.length + failures.length > 0);
 
     // Terse relative time ("just now", "4m ago") that ticks with `now`; `exact`
     // counts seconds instead, since an offline runner was never seen "just now".
@@ -257,11 +260,24 @@
         <!-- Every card sits in a cell that casts its lift (theme.css `lift`), so
              no card's shadow falls on its neighbour. Dense flow: the triage keys
              take the right column's top cell, Recent runs spans down beside them
-             and the right column fills in below; on a phone they stay first. -->
-        <div class="grid gap-5 lg:grid-flow-row-dense lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+             and the right column fills in below; on a phone they stay first.
+             The keys' row is auto and the next 1fr, so Recent runs' extra
+             height goes below the keys, not into a gap under them. -->
+        <div
+            class={[
+                "grid gap-5 lg:grid-flow-row-dense lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]",
+                triage && "lg:grid-rows-[auto_1fr]",
+            ]}
+        >
             {#if needsSetup || triage}
                 <div class={needsSetup ? "lg:col-span-2" : "lg:col-start-2"}>
-                    <Attention {offlineRunners} {failures} {relShort} {needsSetup} {setupSteps} />
+                    <Attention
+                        offlineRunners={attentionRunners}
+                        {failures}
+                        {relShort}
+                        {needsSetup}
+                        {setupSteps}
+                    />
                 </div>
             {/if}
             <!-- While the Get started checklist shows, its steps are the call to

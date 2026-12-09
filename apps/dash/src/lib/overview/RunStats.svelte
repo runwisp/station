@@ -66,9 +66,23 @@
     const inProgress = $derived(Math.max(0, summary.active - serviceTotal));
     const blocked = $derived(summary.pending > 0 && offlineCount > 0);
 
-    type Part = { key: keyof Counts; label: string; color: string };
-    const SUCCEEDED: Part = { key: "succeeded", label: "succeeded", color: "text-chart-good" };
-    const FAILED: Part = { key: "failed", label: "failed", color: "text-chart-bad" };
+    // A count opens the runs list filtered to it. The list's date filter is
+    // whole UTC days, so the window reaches back to the start of its first day.
+    // ponytail: failed links to status=err only (the count adds timeouts and
+    // crashes); the list filters on one status.
+    function runsHref(status: string, windowed: boolean): string {
+        const from = windowed && hours[0] ? hours[0].start.toISOString().slice(0, 10) : "";
+        return `/runs?status=${status}${from ? `&startedAtFrom=${from}` : ""}`;
+    }
+
+    type Part = { key: keyof Counts; label: string; color: string; status?: string };
+    const SUCCEEDED: Part = {
+        key: "succeeded",
+        label: "succeeded",
+        color: "text-chart-good",
+        status: "ok",
+    };
+    const FAILED: Part = { key: "failed", label: "failed", color: "text-chart-bad", status: "err" };
     const OTHER: Part = { key: "other", label: "other", color: "text-chart-other" };
     const LEGEND = [SUCCEEDED, FAILED, OTHER];
     // Top to bottom: failures last, so they sit on the baseline.
@@ -121,10 +135,21 @@
                     class="flex flex-wrap items-center gap-x-4 gap-y-1 pb-0.5 font-mono text-xs text-on-surface-muted tabular-nums"
                 >
                     {#each LEGEND as part (part.key)}
-                        <li class="flex items-center gap-1.5">
-                            <span class="size-2 rounded-full bg-current {part.color}"></span>
-                            <span class="font-semibold text-on-surface">{shown[part.key]}</span>
-                            {part.label}
+                        <!-- The day's counts link to their runs; an hour's don't. -->
+                        <li>
+                            <svelte:element
+                                this={part.status && !focus ? "a" : "span"}
+                                href={part.status && !focus
+                                    ? runsHref(part.status, true)
+                                    : undefined}
+                                class="flex items-center gap-1.5 {part.status && !focus
+                                    ? 'hover:text-on-surface hover:underline'
+                                    : ''}"
+                            >
+                                <span class="size-2 rounded-full bg-current {part.color}"></span>
+                                <span class="font-semibold text-on-surface">{shown[part.key]}</span>
+                                {part.label}
+                            </svelte:element>
                         </li>
                     {/each}
                 </ul>
@@ -252,12 +277,18 @@
                 class="flex items-center gap-1.5 font-mono text-xs whitespace-nowrap text-on-surface-faint tabular-nums"
             >
                 {#if inProgress > 0}<StatusDot tone="primary" pulse />{/if}
-                <span class={inProgress > 0 ? "text-on-surface" : ""}>{inProgress} running</span>
+                <!-- All-time counts: no time window on these links. -->
+                <a
+                    href={runsHref("running", false)}
+                    class="hover:underline {inProgress > 0 ? 'text-on-surface' : ''}"
+                    >{inProgress} running</a
+                >
                 <span aria-hidden="true">·</span>
-                <span
-                    class={blocked ? "text-danger-soft-text" : ""}
+                <a
+                    href={runsHref("pending", false)}
+                    class="hover:underline {blocked ? 'text-danger-soft-text' : ''}"
                     title={blocked ? "Waiting for an offline runner" : undefined}
-                    >{summary.pending} queued</span
+                    >{summary.pending} queued</a
                 >
             </p>
         </div>
