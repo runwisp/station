@@ -2,6 +2,7 @@ package taskmgmt
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"sync"
@@ -442,7 +443,14 @@ func (r *fakeRepo) ListLogPathsByTask(_ context.Context, taskID string) ([]strin
 }
 
 // createOne creates a task on its one runner and returns that copy.
+// testScript is a valid script for tests that don't care which.
+var testScript = json.RawMessage(`{"type":"shell","script":"echo hi"}`)
+
+// createOne creates in on its one runner, with testScript when in has none.
 func createOne(svc *Service, ctx context.Context, orgID string, in CreateTaskInput) (TaskWithChildren, error) {
+	if len(in.Script) == 0 {
+		in.Script = testScript
+	}
 	out, err := svc.CreateTask(ctx, orgID, in)
 	if err != nil {
 		return TaskWithChildren{}, err

@@ -2,6 +2,7 @@ package taskmgmt
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -176,7 +177,7 @@ func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInp
 				t.ID, t.RunnerID = ids[i], runnerID
 				created, err := createOnRunner(ctx, tx, t, in, now)
 				if err != nil {
-					if len(in.RunnerIDs) > 1 {
+					if len(in.RunnerIDs) > 1 || errors.Is(err, ErrRunnerCantRun) {
 						return &RunnerError{RunnerID: runnerID, Err: err}
 					}
 					return err
@@ -218,6 +219,9 @@ func createOnRunner(ctx context.Context, tx Repo, task domain.Task, in CreateTas
 	if runner.StationDispatch != nil && !*runner.StationDispatch {
 		return out, ErrStationDispatchOff
 	}
+	if err := checkRunnerCanRun(runner, task.Script); err != nil {
+		return out, err
+	}
 	if err := checkNameFree(ctx, tx, task.RunnerID, task.Name); err != nil {
 		return out, err
 	}
@@ -237,6 +241,22 @@ func createOnRunner(ctx context.Context, tx Repo, task domain.Task, in CreateTas
 		}
 	}
 	return out, nil
+}
+
+// checkRunnerCanRun refuses script on a runner whose newest connection said
+// it can't run the script's type: every run of it would be rejected. A runner
+// that never said (it never connected) may still gain it, so it is let be.
+func checkRunnerCanRun(runner domain.Runner, script json.RawMessage) error {
+	typ := domain.ScriptType(script)
+	b := runner.Backend(typ)
+	if b == nil || b.Available {
+		return nil
+	}
+	reason := "it reports it unavailable"
+	if b.Reason != nil && *b.Reason != "" {
+		reason = *b.Reason
+	}
+	return fmt.Errorf("%w: runner %s can't run %s scripts: %s", ErrRunnerCantRun, runner.ID, typ, reason)
 }
 
 // publishSchedule fires a schedule event and bumps the org's wake. Publish

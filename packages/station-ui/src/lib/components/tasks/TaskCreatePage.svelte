@@ -1,10 +1,16 @@
 <script lang="ts">
     import { onMount, untrack } from "svelte";
-    import { AlertDialog, PageContainer } from "@runwisp/ui";
+    import { AlertDialog, Button, PageContainer } from "@runwisp/ui";
     import { UnsavedEditController } from "../../utils/unsaved-edit-controller.svelte.js";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
 
     import TaskDefinition from "./TaskDefinition.svelte";
+    import {
+        EXECUTION_DEFAULTS,
+        containerRefusal,
+        parseExecution,
+        scriptProblem,
+    } from "./task-script-schema.js";
     import TaskRuntime from "./TaskRuntime.svelte";
     import TaskScheduling from "./TaskScheduling.svelte";
 
@@ -74,13 +80,21 @@
     let group = $state(src?.group ?? "");
     let description = $state(src?.description ?? "");
     // Start on the runner asked for. Otherwise preselect one that can take the
-    // task now: online first, then any that accepts Station tasks. A duplicate
-    // leaves the pick to the user.
+    // task now: online with containers (the recommended way to run a script),
+    // then online, then any that accepts Station tasks. A duplicate leaves the
+    // pick to the user.
     const usable = untrack(() => runners.filter((r: TaskRunner) => r.stationDispatch !== false));
     const asked = untrack(() => runners.find((r: TaskRunner) => r.id === runnerId));
+    const online = usable.filter((r: TaskRunner) => r.online);
     const preselected =
         asked?.id ??
-        (src ? undefined : (usable.find((r: TaskRunner) => r.online) ?? usable[0])?.id);
+        (src
+            ? undefined
+            : (
+                  online.find((r: TaskRunner) => r.capabilities?.container?.available) ??
+                  online[0] ??
+                  usable[0]
+              )?.id);
     let runnerIds = $state<string[]>(preselected ? [preselected] : []);
     // Every runner seen, so a picked one stays listed (with its capabilities)
     // after a search that doesn't match it.
@@ -95,21 +109,7 @@
     let kind = $state<TaskKind | undefined>(src?.kind ?? "task");
     let script = $state(
         // A runwisp.toml task running its TOML's command copies that command.
-        src?.script ||
-            src?.resolvedScript ||
-            JSON.stringify(
-                {
-                    type: "container",
-                    script: '#!/bin/sh\nset -eu\n\necho "Hello from RunWisp"',
-                    baseImage: "alpine",
-                    blocks: [],
-                    env: [],
-                    volumes: [],
-                    ports: [],
-                },
-                null,
-                2,
-            ),
+        src?.script || src?.resolvedScript || JSON.stringify(EXECUTION_DEFAULTS.container, null, 2),
     );
     let distribution = $state<TaskDistribution>(src?.distribution ?? "load-balanced");
     let concurrencyLimit = $state<number | null>(src ? src.concurrencyLimit : 1);
@@ -144,7 +144,14 @@
     const isService = $derived(kind === "service");
 
     const hasRunner = $derived(runnerIds.length > 0);
-    const isValid = $derived(name.trim() !== "" && hasRunner);
+    // The script editor says why either blocks Create; here they only gate it.
+    const scriptIssue = $derived(scriptProblem(script));
+    const refusal = $derived.by(() => {
+        const parsed = parseExecution(script);
+        if (!parsed.ok || parsed.data.type !== "container") return "";
+        return containerRefusal(shownRunners.filter((r: TaskRunner) => runnerIds.includes(r.id)));
+    });
+    const isValid = $derived(name.trim() !== "" && hasRunner && !scriptIssue && !refusal);
     // Said next to the title: a disabled button's tooltip never shows on touch.
     const missing = $derived(
         !name.trim() && !hasRunner
@@ -158,25 +165,29 @@
 
     // Leave guard: warn before navigating away from a half-filled form.
     // ponytail: only watches the fields worth losing (name, description,
-    // script body, schedules), not every runtime knob.
-    // Only the script body counts: on mount the editor rewrites the rest of the
-    // execution by itself (shell vs container for the preselected runner, a
-    // generated dockerfile, base image and blocks), so comparing it all reads
-    // a blank form as edited.
-    function scriptBody(text: string): string {
-        try {
-            return String(JSON.parse(text).script ?? "");
-        } catch {
-            return text;
-        }
+    // script, schedules), not every runtime knob.
+    // The script is compared without what the editor derives on its own (the
+    // generated dockerfile), and any type's untouched default counts as
+    // blank: on mount the editor may move a blank form to the runner's
+    // default (shell when it can't run containers).
+    function comparable(text: string): string {
+        const parsed = parseExecution(text);
+        if (!parsed.ok) return text;
+        const { dockerfile: _derived, ...rest } = parsed.data as { dockerfile?: string };
+        return JSON.stringify(rest);
     }
-    const initialScript = untrack(() => scriptBody(script));
+    const unedited = new Set(
+        untrack(() => [
+            comparable(script),
+            ...Object.values(EXECUTION_DEFAULTS).map((d) => comparable(JSON.stringify(d))),
+        ]),
+    );
     const initialSchedules = untrack(() => schedules.length);
     let created = false;
     const isDirty = $derived(
         name.trim() !== (src?.name ?? "") ||
             description.trim() !== (src?.description ?? "").trim() ||
-            scriptBody(script) !== initialScript ||
+            !unedited.has(comparable(script)) ||
             schedules.length !== initialSchedules,
     );
     const editController = new UnsavedEditController();
@@ -239,7 +250,7 @@
                 runnerIds.length > 1 ? `Created on ${runnerIds.length} runners` : "Task created",
             );
         } catch {
-            // onCreate reported it; the form stays as it was.
+            // onCreate toasted it; the form stays as it was.
         } finally {
             isSaving = false;
         }
@@ -255,17 +266,6 @@
         ]}
         icon={ListTodo}
         meta={missing ? [{ label: missing, icon: Info }] : []}
-        primaryAction={{
-            label: runnerIds.length > 1 ? `Create on ${runnerIds.length} runners` : "Create task",
-            onClick: handleCreate,
-            loading: isSaving,
-            disabled: !isValid,
-            title: !name.trim()
-                ? "Enter a task name first"
-                : !hasRunner
-                  ? "Pick a runner first"
-                  : undefined,
-        }}
     />
 
     <!-- One page, in the order a task is thought about: what and where
@@ -326,6 +326,27 @@
             />
         </div>
     </details>
+
+    <!-- Pinned like the task page's save bar, where the form is filled in: a
+         pale disabled button in the top bar went unnoticed. -->
+    <div
+        class="frost frost-raised shadow-float sticky bottom-4 z-30 flex max-w-4xl flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-[3px] border px-4 py-3 text-sm"
+    >
+        <Button
+            size="sm"
+            variant="primary"
+            loading={isSaving}
+            disabled={!isValid}
+            title={!name.trim()
+                ? "Enter a task name first"
+                : !hasRunner
+                  ? "Pick a runner first"
+                  : undefined}
+            onclick={handleCreate}
+        >
+            {runnerIds.length > 1 ? `Create on ${runnerIds.length} runners` : "Create task"}
+        </Button>
+    </div>
 </PageContainer>
 
 <AlertDialog

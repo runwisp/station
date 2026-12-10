@@ -134,7 +134,7 @@ func TestTasksUnauthenticatedReturns401(t *testing.T) {
 func TestTasksMissingPermissionReturns403(t *testing.T) {
 	h := newHarness(t)
 	c := h.authedClient(t, "org-1", "tasks.read")
-	body := testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"})
+	body := testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task", "script": testScript})
 	res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks", body)
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusForbidden {
@@ -146,7 +146,7 @@ func TestCreateTaskUnknownRunnerReturns404(t *testing.T) {
 	h := newHarness(t)
 	c := h.authedClient(t, "org-1", "*")
 	res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"missing"}, "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"missing"}, "name": "n", "kind": "task", "script": testScript}))
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", res.StatusCode)
@@ -162,7 +162,7 @@ func TestCreateTaskExplicitKindTask(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"runner-a"}, "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"runner-a"}, "name": "n", "kind": "task", "script": testScript}))
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", res.StatusCode)
@@ -189,6 +189,7 @@ func TestCreateTaskHappyPathWithSchedule(t *testing.T) {
 		"runnerIds": []string{"runner-a"},
 		"name":      "hello",
 		"kind":      "task",
+		"script":    testScript,
 		"schedules": []map[string]any{
 			{"cron": "*/5 * * * *", "timezone": "UTC"},
 		},
@@ -235,7 +236,7 @@ func TestTaskCRUDLifecycle(t *testing.T) {
 
 	// Create
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task", "script": testScript}))
 	if createRes.StatusCode != http.StatusOK {
 		t.Fatalf("create status = %d", createRes.StatusCode)
 	}
@@ -297,7 +298,7 @@ func TestUpdateTaskRunnerIDImmutableReturns400(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task", "script": testScript}))
 	var created struct {
 		Task struct {
 			Task struct{ ID string } `json:"task"`
@@ -349,8 +350,8 @@ func TestTriggerTargetNeedsRunPermission(t *testing.T) {
 		}
 		return res, out.Task.Task.ID
 	}
-	_, src := create(admin, map[string]any{"runnerIds": []string{"r"}, "name": "src", "kind": "task"})
-	_, other := create(admin, map[string]any{"runnerIds": []string{"r"}, "name": "other", "kind": "task"})
+	_, src := create(admin, map[string]any{"runnerIds": []string{"r"}, "name": "src", "kind": "task", "script": testScript})
+	_, other := create(admin, map[string]any{"runnerIds": []string{"r"}, "name": "other", "kind": "task", "script": testScript})
 
 	scoped := h.authedClient(t, "org-1", "tasks.["+src+"].manage", "tasks.["+src+"].run")
 	res := do(t, scoped, http.MethodPatch, h.srv.URL+"/api/v1/orgs/org-1/tasks/"+src,
@@ -380,10 +381,43 @@ func TestCreateTaskOnSeveralRunnersNamesTheOneThatRefuses(t *testing.T) {
 	h.seedRunner("org-1", "r")
 	c := h.authedClient(t, "org-1", "*")
 	res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r", "missing"}, "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r", "missing"}, "name": "n", "kind": "task", "script": testScript}))
 	var body struct{ Detail string }
 	decode(t, res, &body)
 	if res.StatusCode != http.StatusNotFound || body.Detail != "On runner missing: runner not found." {
 		t.Fatalf("status = %d, detail = %q", res.StatusCode, body.Detail)
+	}
+}
+
+// A script the daemon would refuse is a 400 naming the field; one the runner
+// said it can't run is a 409 naming the runner, once, however many runners
+// the create spans.
+func TestCreateTaskRefusesAScriptItCantRun(t *testing.T) {
+	h := newHarness(t)
+	h.seedRunner("org-1", "docker-box")
+	repo, _, _ := h.repo.Open(context.Background(), "org-1")
+	reason := "docker backend unavailable"
+	repo.(*fakeRepo).s.runners["bare-metal"] = domain.Runner{ID: "bare-metal", Enabled: true, Capabilities: &domain.RunnerCapabilities{
+		Container: domain.BackendCapability{Reason: &reason},
+	}}
+	c := h.authedClient(t, "org-1", "*")
+	create := func(runners []string, script any) (int, string) {
+		res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
+			testutil.MustJSON(t, map[string]any{"runnerIds": runners, "name": "n", "kind": "task", "script": script}))
+		var body struct{ Detail string }
+		decode(t, res, &body)
+		return res.StatusCode, body.Detail
+	}
+	bad := map[string]any{"type": "container", "script": "echo hi", "baseImage": "alpine", "ports": []map[string]any{{"host": 80, "container": 80, "protocol": "sctpx"}}}
+	if status, detail := create([]string{"docker-box"}, bad); status != http.StatusBadRequest ||
+		detail != `Invalid script: ports[0].protocol must be one of tcp, udp, sctp, not "sctpx".` {
+		t.Fatalf("bad script: %d %q", status, detail)
+	}
+	container := map[string]any{"type": "container", "script": "echo hi", "baseImage": "alpine"}
+	for _, runners := range [][]string{{"bare-metal"}, {"docker-box", "bare-metal"}} {
+		if status, detail := create(runners, container); status != http.StatusConflict ||
+			detail != "Runner bare-metal can't run container scripts: docker backend unavailable." {
+			t.Fatalf("%v: %d %q", runners, status, detail)
+		}
 	}
 }

@@ -13,7 +13,7 @@ func TestCreateTaskOnSeveralRunners(t *testing.T) {
 	seedRunner(t, repo, "org-1", "web-1")
 	seedRunner(t, repo, "org-1", "web-2")
 	out, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerIDs: []string{"web-1", "web-2"}, Name: "backup", Kind: domain.KindTask,
+		RunnerIDs: []string{"web-1", "web-2"}, Name: "backup", Kind: domain.KindTask, Script: testScript,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -29,14 +29,14 @@ func TestCreateTaskNamesTheRunnerThatRefuses(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "web-1")
 	_, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerIDs: []string{"web-1", "gone"}, Name: "backup", Kind: domain.KindTask,
+		RunnerIDs: []string{"web-1", "gone"}, Name: "backup", Kind: domain.KindTask, Script: testScript,
 	})
 	var re *RunnerError
 	if !errors.As(err, &re) || re.RunnerID != "gone" || !errors.Is(err, ErrUnknownRunner) {
 		t.Fatalf("err = %v, want a RunnerError for gone wrapping ErrUnknownRunner", err)
 	}
 	if _, err := svc.CreateTask(context.Background(), "org-1", CreateTaskInput{
-		RunnerIDs: []string{"web-1", "web-1"}, Name: "x", Kind: domain.KindTask,
+		RunnerIDs: []string{"web-1", "web-1"}, Name: "x", Kind: domain.KindTask, Script: testScript,
 	}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("duplicate runner: err = %v, want ErrInvalid", err)
 	}

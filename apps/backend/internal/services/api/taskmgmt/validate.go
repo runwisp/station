@@ -193,6 +193,11 @@ func validateTaskFields(f taskFields) error {
 	if err := validateTaskSize(f.Description, f.Script, f.Env); err != nil {
 		return err
 	}
+	if f.Script != nil {
+		if err := validateScript(*f.Script); err != nil {
+			return err
+		}
+	}
 	if f.Distribution != nil {
 		if err := validateDistribution(*f.Distribution); err != nil {
 			return err

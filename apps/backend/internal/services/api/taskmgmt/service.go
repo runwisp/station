@@ -56,6 +56,10 @@ var (
 	ErrInvalidInputDefinition = fmt.Errorf("%w input definition", ErrInvalid)
 	ErrInvalidInputValues     = fmt.Errorf("%w input values", ErrInvalid)
 	ErrInvalidFailures        = fmt.Errorf("%w failures list", ErrInvalid)
+	ErrInvalidScript          = fmt.Errorf("%w script", ErrInvalid)
+	// ErrRunnerCantRun refuses a script on a runner that said it can't run
+	// its type.
+	ErrRunnerCantRun = errors.New("taskmgmt: runner can't run the script")
 )
 
 // Repo is the per-org-DB surface taskmgmt needs. Production wraps

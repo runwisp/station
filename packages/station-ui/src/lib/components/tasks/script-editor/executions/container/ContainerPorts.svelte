@@ -18,6 +18,8 @@
         ports = ports.filter((_, i) => i !== index);
     }
 
+    // A cleared field stays NaN (blank), not a silent 0; the editor's save
+    // check names the port until it holds 1 to 65535.
     function updatePort(index: number, field: keyof PortMapping, value: number | string) {
         ports = ports.map((p, i) => (i === index ? { ...p, [field]: value } : p));
     }
@@ -59,6 +61,10 @@
                 <div class="grid grid-cols-[1fr_1fr_80px_40px] gap-2">
                     <Input
                         type="number"
+                        min="1"
+                        max="65535"
+                        step="1"
+                        class="[&_input]:px-2"
                         placeholder="8080"
                         disabled={readonly}
                         value={port.host}
@@ -66,11 +72,15 @@
                             updatePort(
                                 i,
                                 "host",
-                                parseInt((e.currentTarget as HTMLInputElement).value) || 0,
+                                (e.currentTarget as HTMLInputElement).valueAsNumber,
                             )}
                     />
                     <Input
                         type="number"
+                        min="1"
+                        max="65535"
+                        step="1"
+                        class="[&_input]:px-2"
                         placeholder="80"
                         disabled={readonly}
                         value={port.container}
@@ -78,7 +88,7 @@
                             updatePort(
                                 i,
                                 "container",
-                                parseInt((e.currentTarget as HTMLInputElement).value) || 0,
+                                (e.currentTarget as HTMLInputElement).valueAsNumber,
                             )}
                     />
                     <Select

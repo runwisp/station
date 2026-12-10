@@ -17,7 +17,7 @@ func TestListTasksExposesNextRun(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task", "script": testScript}))
 	var created struct {
 		Task struct {
 			Task struct{ ID string } `json:"task"`
@@ -65,7 +65,7 @@ func TestListTasksExposesLastRun(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task", "script": testScript}))
 	var created struct {
 		Task struct {
 			Task struct{ ID string } `json:"task"`
@@ -122,7 +122,7 @@ func TestListTasksDatesUnstartedRunByCreation(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task", "script": testScript}))
 	var created struct {
 		Task struct {
 			Task struct{ ID string } `json:"task"`
@@ -160,7 +160,7 @@ func TestListTasksFlagsParams(t *testing.T) {
 		"needed":   {"p": map[string]any{"kind": "env", "required": true}},
 	} {
 		res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-			testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": name, "kind": "task", "inputDefinition": def}))
+			testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": name, "kind": "task", "script": testScript, "inputDefinition": def}))
 		if res.StatusCode != http.StatusCreated && res.StatusCode != http.StatusOK {
 			t.Fatalf("create %s: status %d", name, res.StatusCode)
 		}
@@ -195,6 +195,7 @@ func TestNestedListsReturnFreshShape(t *testing.T) {
 			"runnerIds": []string{"r"},
 			"name":      "n",
 			"kind":      "task",
+			"script":    testScript,
 			"schedules": []map[string]any{{"cron": "* * * * *", "timezone": "UTC"}},
 		}))
 	var created struct {
@@ -232,7 +233,7 @@ func TestListExecutionsByTask(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "n", "kind": "task", "script": testScript}))
 	var created struct {
 		Task struct {
 			Task struct{ ID string } `json:"task"`
@@ -318,7 +319,7 @@ func TestTaskListPagesByCursor(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 	for _, name := range []string{"a", "b", "c"} {
 		res := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-			testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": name, "kind": "task"}))
+			testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": name, "kind": "task", "script": testScript}))
 		res.Body.Close()
 	}
 	type page struct {

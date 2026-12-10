@@ -1,17 +1,18 @@
 <script lang="ts">
     import { onMount, untrack } from "svelte";
     import { alreadyReported, isLongRunningTask } from "@runwisp/station-common";
-    import { PageContainer, AlertDialog, TickingNow } from "@runwisp/ui";
+    import { PageContainer, AlertDialog } from "@runwisp/ui";
 
     import TaskDetailTabs from "./TaskDetailTabs.svelte";
     import TaskDetailHeader from "./TaskDetailHeader.svelte";
     import RunParamsDialog from "./RunParamsDialog.svelte";
     import { taskParams } from "./params.js";
-    import { latestCopyRun, nextScheduledRun, soonestCopyRun, zonedClock } from "./next-run.js";
+    import { taskRunStats } from "./run-stats.svelte.js";
     import { serviceListState } from "./status-display.js";
     import OverriddenFieldsBanner from "./OverriddenFieldsBanner.svelte";
     import TaskSaveBar from "./TaskSaveBar.svelte";
     import { overrideLabel, runnerNames, setTaskOverrides } from "./overrides.js";
+    import { scriptProblem } from "./task-script-schema.js";
     import { syncRunnerForm } from "./runner-form.svelte.js";
     import type { PendingLine } from "./runner-edits.js";
 
@@ -31,9 +32,6 @@
     import { DetailPageState } from "../crud/detail-state.svelte.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
-    import { formatRelativeTime } from "@runwisp/ui";
-    import { runHealthLine } from "../../utils/run-health.js";
-    import { Activity, CalendarClock, Clock } from "@lucide/svelte";
 
     type TaskForm = ReturnType<typeof pickTaskEditFields>;
 
@@ -199,59 +197,14 @@
         if (!known.includes(activeEditTab)) activeEditTab = "history";
     });
 
-    // Ticks "Last run" and "Next run" without a refetch.
-    const clock = new TickingNow(1000);
-    $effect(() => clock.start());
-
     // Several runners picked: the run stats cover each one's copy.
-    const pickedCopies = $derived(
-        multi ? scope!.copies.filter((c) => scope!.selected.includes(c.runnerId)) : null,
-    );
-
-    // "Last run": when the task's newest run started, or was created when it
-    // never started (the route fills lastRunAt), so it dates the run the
-    // status comes from.
-    const lastRunAt = $derived(pickedCopies ? latestCopyRun(pickedCopies) : task.lastRunAt);
-    const lastRunText = $derived(lastRunAt ? formatRelativeTime(lastRunAt, clock.now) : "");
-
-    // Next scheduled fire, for the run stats and the empty Runs tab. One
-    // runner: its schedules as edited; several: the soonest saved one.
-    const nextRun = $derived(
-        pickedCopies
-            ? soonestCopyRun(pickedCopies)
-            : task.enabled
-              ? nextScheduledRun(schedules, task)
-              : null,
-    );
-    const nextRunText = $derived(nextRun ? formatRelativeTime(nextRun.at, clock.now) : "");
-    // In the viewer's zone like every other time; the schedule's own zone on hover.
-    const nextRunClock = $derived(nextRun ? zonedClock(nextRun.at) : "");
-    const nextRunZoneClock = $derived.by(() => {
-        const zoned = nextRun?.zone ? zonedClock(nextRun.at, nextRun.zone) : "";
-        return zoned === nextRunClock ? "" : zoned;
-    });
-
-    const runStats = $derived.by(() => {
-        if (isService) return [];
-        const health = runHealthLine(healthData, clock.now, lastRunAt);
-        return [
-            ...(lastRunText ? [{ label: `Last run ${lastRunText}`, icon: Clock }] : []),
-            // An offline runner's schedule doesn't fire: it waits, as the tasks list says.
-            ...(nextRunText
-                ? [
-                      runnerOffline
-                          ? { label: `Next run waits for ${task.runnerId}`, icon: CalendarClock }
-                          : {
-                                label: `Next run ${nextRunText} (${nextRunClock})`,
-                                icon: CalendarClock,
-                                title: nextRunZoneClock
-                                    ? `${nextRunZoneClock} in the schedule's time zone`
-                                    : undefined,
-                            },
-                  ]
-                : []),
-            ...(health ? [{ label: health, icon: Activity }] : []),
-        ];
+    const runStats = taskRunStats({
+        task: () => task,
+        schedules: () => schedules,
+        copies: () =>
+            multi ? scope!.copies.filter((c) => scope!.selected.includes(c.runnerId)) : null,
+        health: () => healthData,
+        runnerOffline: () => runnerOffline,
     });
 
     const currentTask = $derived({ ...task, ...pageState.form });
@@ -304,6 +257,9 @@
         if (!onSave || readonly) return false;
         // A failure throws through to pageState, which toasts it once.
         return pageState.handleSave(async () => {
+            // Not a script every run would fail on; the editor says why too.
+            const problem = scriptProblem(currentTask.script);
+            if (problem) return { success: false, error: `Can't save: ${problem}` };
             // A service can't have schedules, and its Scheduling tab is hidden,
             // so the ones left from its task days go instead of failing the save.
             await onSave({ ...currentTask, taskSchedules: isServiceForm ? [] : schedules });
@@ -318,6 +274,10 @@
         const total = scope.copies.length;
         savingRunners = true;
         try {
+            const problem = scope.drafts.edited
+                .map((id) => scriptProblem(scope.drafts.value(id, "script")))
+                .find(Boolean);
+            if (problem) throw new Error(`Can't save: ${problem}`);
             await onSaveRunners(scope.drafts.edited);
             const what = lines.map(
                 (l: PendingLine) => `${overrideLabel(l.key)} on ${runnerNames(l.runners, total)}`,
@@ -445,12 +405,8 @@
         {onRunsQueryChange}
         {onRunsBulk}
         {runsBulkOps}
-        {runStats}
-        runsEmptyHint={isService
-            ? "Each start of an instance shows up here as a run."
-            : nextRunText && !runnerOffline
-              ? `The next run is ${nextRunText} (${nextRunClock}), or press Run now above.`
-              : "Press Run now above to start one."}
+        runStats={runStats.items}
+        runsEmptyHint={runStats.emptyHint}
         loaded={pageState.loaded}
         bind:form={pageState.form}
         bind:schedules

@@ -10,7 +10,9 @@
     import ExecutionCompose from "./script-editor/executions/ExecutionCompose.svelte";
 
     import {
-        taskExecutionSchema,
+        EXECUTION_DEFAULTS as DEFAULTS,
+        parseExecution,
+        scriptProblem,
         type TaskExecution as TaskExecutionSchema,
         type TaskExecutionType,
     } from "./task-script-schema.js";
@@ -41,39 +43,6 @@
         revert,
     }: Props = $props();
 
-    // Scripts default to POSIX sh: a container runs them with /bin/sh and the
-    // default Alpine image has no bash.
-    const DEFAULT_SCRIPT = '#!/bin/sh\nset -eu\n\necho "Hello from RunWisp"';
-    const DEFAULTS: Record<TaskExecutionType, TaskExecutionSchema> = {
-        container: {
-            type: "container",
-            script: DEFAULT_SCRIPT,
-            baseImage: "alpine",
-            blocks: [],
-            env: [],
-            volumes: [],
-            ports: [],
-        },
-        shell: {
-            type: "shell",
-            script: DEFAULT_SCRIPT,
-        },
-        http: {
-            type: "http",
-            method: "POST",
-            url: "https://api.example.com/v1/tasks",
-            headers: [{ key: "Authorization", value: "Bearer ${TOKEN}" }],
-            body: { kind: "json", json: '{\n  "hello": "world"\n}' },
-        },
-        compose: {
-            type: "compose",
-            file: "docker-compose.yml",
-            projectName: "",
-            service: "",
-            mode: "run",
-        },
-    };
-
     // Container is the default backend only on a runner known to run it; a
     // runner without Docker, or one that never connected, starts on Shell.
     const defaultType = $derived<TaskExecutionType>(
@@ -85,25 +54,18 @@
     // Only the side in the draft is saved.
     let stash: Partial<Record<"container" | "shell", TaskExecutionSchema>> = {};
     let parseError = $state<string | null>(null);
+    // The container image is the task's or the user's choice: the editor only
+    // suggests one from the script (and switches to it) on a fresh draft.
+    let imagePicked = $state(false);
+    function fresh(type: TaskExecutionType): TaskExecutionSchema {
+        if (type === "container") imagePicked = false;
+        return structuredClone(DEFAULTS[type]);
+    }
     let draftDriven = $state(false);
     let jsonPreviewOpen = $derived(showJsonPreview);
-
-    function tryParse(
-        text: string,
-    ): { ok: true; data: TaskExecutionSchema } | { ok: false; error: string } {
-        if (!text.trim()) return { ok: false, error: "Empty JSON" };
-        try {
-            const parsed = taskExecutionSchema.safeParse(JSON.parse(text));
-            if (!parsed.success)
-                return {
-                    ok: false,
-                    error: parsed.error.issues[0]?.message ?? "Invalid task definition JSON",
-                };
-            return { ok: true, data: parsed.data };
-        } catch (err) {
-            return { ok: false, error: err instanceof Error ? err.message : "Invalid JSON" };
-        }
-    }
+    // A row a run would fail on (an env var without a name, port 0): the page
+    // refuses to save it, and this says why next to the rows.
+    const problem = $derived(readonly ? null : scriptProblem(value ?? ""));
 
     // Sync draft → value when user edits via form controls
     $effect.pre(() => {
@@ -122,11 +84,11 @@
         if (!text) {
             parseError = null;
             draftDriven = true;
-            draft = structuredClone(DEFAULTS[untrack(() => defaultType)]);
+            draft = fresh(untrack(() => defaultType));
             return;
         }
 
-        const result = tryParse(text);
+        const result = parseExecution(text);
         if (!result.ok) {
             parseError = result.error;
             draftDriven = false;
@@ -139,6 +101,7 @@
             if (JSON.stringify(draft) !== JSON.stringify(result.data)) {
                 draft = result.data;
             }
+            imagePicked = !isDefaultDraft();
         });
     });
 
@@ -218,7 +181,7 @@
         confirmDiscard(() => {
             draftDriven = true;
             stash = {};
-            draft = structuredClone(DEFAULTS[next === "script" ? defaultType : next]);
+            draft = fresh(next === "script" ? defaultType : next);
         });
     }
 
@@ -231,7 +194,7 @@
         stash[draft.type as "container" | "shell"] = draft;
         draftDriven = true;
         draft = {
-            ...(stash[next] ?? structuredClone(DEFAULTS[next])),
+            ...(stash[next] ?? fresh(next)),
             script,
         } as TaskExecutionSchema;
     }
@@ -241,17 +204,27 @@
             parseError = null;
             draftDriven = true;
             stash = {};
-            draft = structuredClone(DEFAULTS[defaultType]);
+            draft = fresh(defaultType);
         });
     }
 
-    // Picking another runner can disable the backend an untouched draft uses.
+    // Picking another runner moves an untouched draft to that runner's default:
+    // off a backend it can't run, and onto a container once it can run one
+    // (New task preselects the first online runner, which may lack Docker).
+    // Only on a change, so opening a saved shell task never flips it.
+    let lastDefault = untrack(() => defaultType);
     $effect(() => {
         const type = defaultType;
-        if (readonly || !executionAvailability[untrack(() => draft.type)]?.disabled) return;
+        const changed = type !== lastDefault;
+        lastDefault = type;
+        const current = untrack(() => draft.type);
+        const disabled = !!executionAvailability[current]?.disabled;
+        const rescript =
+            changed && current !== type && (current === "container" || current === "shell");
+        if (readonly || !(disabled || rescript)) return;
         if (!untrack(isDefaultDraft)) return;
         draftDriven = true;
-        draft = structuredClone(DEFAULTS[type]);
+        draft = fresh(type);
     });
 </script>
 
@@ -301,93 +274,117 @@
                 </Button>
             {/snippet}
         </Alert>
-    {/if}
-
-    <div class="bg-surface-raised shadow-card rounded-[3px] p-4">
-        <!-- Not the shared Tabs: a greyed-out choice here stays hoverable and
+        <!-- The real script, never the default in its place: saving that
+             would silently replace the task's script. -->
+        <CodeEditor bind:value language="json" {readonly} rows={16} />
+    {:else}
+        <div class="bg-surface-raised shadow-card rounded-[3px] p-4">
+            <!-- Not the shared Tabs: a greyed-out choice here stays hoverable and
              clickable, so it can say why it's off (tooltip, then a dialog). -->
-        {#snippet choices(
-            label: string,
-            items: Choice[],
-            current: string,
-            reasonOf: (id: string) => string | undefined,
-            pick: (c: Choice) => void,
-        )}
-            <div
-                class="border-outline bg-surface-sunken flex flex-wrap gap-1 rounded-[3px] border p-1"
-                role="radiogroup"
-                aria-label={label}
-            >
-                {#each items as c (c.id)}
-                    {@const Icon = c.icon}
-                    {@const active = current === c.id}
-                    {@const reason = reasonOf(c.id)}
-                    {#snippet choiceButton()}
-                        <button
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            aria-disabled={reason ? true : undefined}
-                            class={[
-                                "inline-flex items-center justify-center gap-2 rounded-[3px] px-4 py-2.5 font-mono text-sm",
-                                active
-                                    ? "text-primary-soft-text bevel-primary"
-                                    : "text-on-surface-muted",
-                                reason ? "cursor-help opacity-50" : !active && "hover:text-primary",
-                            ]}
-                            onclick={() => pick(c)}
-                        >
-                            <Icon
-                                size={16}
-                                class={active ? "text-primary" : "text-on-surface-faint"}
-                            />
-                            <span>{c.label}</span>
-                        </button>
-                    {/snippet}
-                    {#if reason}
-                        <Tooltip content={reason} wide>{@render choiceButton()}</Tooltip>
-                    {:else}
-                        {@render choiceButton()}
-                    {/if}
-                {/each}
+            {#snippet choices(
+                label: string,
+                items: Choice[],
+                current: string,
+                reasonOf: (id: string) => string | undefined,
+                pick: (c: Choice) => void,
+            )}
+                <div
+                    class="border-outline bg-surface-sunken flex flex-wrap gap-1 rounded-[3px] border p-1"
+                    role="radiogroup"
+                    aria-label={label}
+                >
+                    {#each items as c (c.id)}
+                        {@const Icon = c.icon}
+                        {@const active = current === c.id}
+                        {@const reason = reasonOf(c.id)}
+                        {#snippet choiceButton()}
+                            <button
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                aria-disabled={reason ? true : undefined}
+                                class={[
+                                    "inline-flex items-center justify-center gap-2 rounded-[3px] px-4 py-2.5 font-mono text-sm",
+                                    active
+                                        ? "text-primary-soft-text bevel-primary"
+                                        : "text-on-surface-muted",
+                                    reason
+                                        ? "cursor-help opacity-50"
+                                        : !active && "hover:text-primary",
+                                ]}
+                                onclick={() => pick(c)}
+                            >
+                                <Icon
+                                    size={16}
+                                    class={active ? "text-primary" : "text-on-surface-faint"}
+                                />
+                                <span>{c.label}</span>
+                            </button>
+                        {/snippet}
+                        {#if reason}
+                            <Tooltip content={reason} wide>{@render choiceButton()}</Tooltip>
+                        {:else}
+                            {@render choiceButton()}
+                        {/if}
+                    {/each}
+                </div>
+            {/snippet}
+
+            {@render choices(
+                "Execution type",
+                KINDS,
+                kind,
+                (id) => kindReason(id as Kind),
+                setKind,
+            )}
+
+            {#if kind === "script"}
+                <div class="mt-3 flex flex-wrap items-center gap-3">
+                    <span class="text-on-surface-muted text-sm">Runs in</span>
+                    {@render choices(
+                        "Runs in",
+                        RUNS_IN,
+                        draft.type,
+                        (id) => unavailableReason(id as TaskExecutionType),
+                        setRunsIn,
+                    )}
+                </div>
+            {/if}
+
+            {#if disabledReason}
+                <div
+                    class="text-warning-soft-text bevel-warning-soft-text mt-3 rounded-[3px] border border-transparent px-3 py-2 text-sm"
+                >
+                    {disabledReason}
+                </div>
+            {/if}
+
+            <div class="mt-4">
+                {#if draft.type === "container"}
+                    <ExecutionContainerComponent
+                        bind:execution={draft}
+                        bind:imagePicked
+                        {readonly}
+                    />
+                {:else if draft.type === "shell"}
+                    <ExecutionShell bind:execution={draft} {readonly} />
+                {:else if draft.type === "http"}
+                    <ExecutionHttp bind:execution={draft} {readonly} />
+                {:else if draft.type === "compose"}
+                    <ExecutionCompose bind:execution={draft} {readonly} />
+                {/if}
             </div>
-        {/snippet}
 
-        {@render choices("Execution type", KINDS, kind, (id) => kindReason(id as Kind), setKind)}
-
-        {#if kind === "script"}
-            <div class="mt-3 flex flex-wrap items-center gap-3">
-                <span class="text-on-surface-muted text-sm">Runs in</span>
-                {@render choices(
-                    "Runs in",
-                    RUNS_IN,
-                    draft.type,
-                    (id) => unavailableReason(id as TaskExecutionType),
-                    setRunsIn,
-                )}
-            </div>
-        {/if}
-
-        {#if disabledReason}
-            <div
-                class="text-warning-soft-text bevel-warning-soft-text mt-3 rounded-[3px] border border-transparent px-3 py-2 text-sm"
-            >
-                {disabledReason}
-            </div>
-        {/if}
-
-        <div class="mt-4">
-            {#if draft.type === "container"}
-                <ExecutionContainerComponent bind:execution={draft} {readonly} />
-            {:else if draft.type === "shell"}
-                <ExecutionShell bind:execution={draft} {readonly} />
-            {:else if draft.type === "http"}
-                <ExecutionHttp bind:execution={draft} {readonly} />
-            {:else if draft.type === "compose"}
-                <ExecutionCompose bind:execution={draft} {readonly} />
+            {#if problem}
+                <div
+                    class="text-danger-soft-text bevel-danger-soft-text mt-4 rounded-[3px] border border-transparent px-3 py-2 text-sm"
+                    role="alert"
+                >
+                    Can't save yet. {problem}
+                </div>
             {/if}
         </div>
-    </div>
+    {/if}
 
     {#if jsonPreviewOpen}
         <div class="space-y-2">

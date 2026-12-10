@@ -5,7 +5,7 @@
  */
 
 import type { BaseImageFamily, DetectedFeature, DockerfileBlock } from "./types.js";
-import { PACKAGE_REGISTRY } from "./package-registry.js";
+import { installCommand, PACKAGE_REGISTRY } from "./package-registry.js";
 import { BASE_IMAGES, getImageRef } from "./base-images.js";
 import { filterBuiltinPackages } from "./script-analyzer.js";
 
@@ -31,11 +31,7 @@ export function packageInstall(
     const label = `Install ${entry.label}`;
     if (install.trimStart().startsWith("RUN ")) return { label, dockerfile: install };
 
-    const dockerfile =
-        pm === "apk"
-            ? `apk add --no-cache ${install}`
-            : `apt-get install -y --no-install-recommends ${install}`;
-    return { label, dockerfile, managedPackages: { [pm]: install } };
+    return { label, dockerfile: installCommand(pm, install), managedPackages: { [pm]: install } };
 }
 
 function createBlockForPackage(
@@ -55,6 +51,20 @@ function createBlockForPackage(
     };
 }
 
+/**
+ * An unmodified registry package block, regenerated for the base image's
+ * package manager; any other block unchanged.
+ */
+function refreshPackageBlock(
+    block: DockerfileBlock,
+    baseImageFamily: BaseImageFamily,
+): DockerfileBlock {
+    if (block.modified) return block;
+    return regenerateBlock(block, baseImageFamily) ?? block;
+}
+
+const NOT_DETECTED = " (no longer detected in script)";
+
 function reconcileAutoDetectedBlock(
     block: DockerfileBlock,
     featureMap: Map<string, DetectedFeature>,
@@ -69,7 +79,11 @@ function reconcileAutoDetectedBlock(
         return fresh ? { ...fresh, enabled: block.enabled, pinned: block.pinned } : block;
     }
     if (block.pinned || block.modified) {
-        return { ...block, reason: `${block.reason} (no longer detected in script)` };
+        const kept = refreshPackageBlock(block, baseImageFamily);
+        const reason = kept.reason.endsWith(NOT_DETECTED)
+            ? kept.reason
+            : `${kept.reason}${NOT_DETECTED}`;
+        return { ...kept, reason };
     }
     return null;
 }
@@ -83,6 +97,10 @@ function reconcileAutoDetectedBlock(
  * 3. Detection removed + block NOT pinned/modified → remove block
  * 4. Detection removed + block IS pinned or modified → keep block, mark as no longer auto-detected
  * 5. User-added blocks (not autoDetected) → always keep
+ * 6. Unmodified package blocks (detected or added by hand) follow the base
+ *    image's package manager
+ * 7. One block per id: a hand-added package the script also uses stays one
+ *    block (the block list is keyed by id; a duplicate crashes it)
  */
 export function reconcileBlocks(
     currentBlocks: DockerfileBlock[],
@@ -92,21 +110,23 @@ export function reconcileBlocks(
     const relevantFeatures = filterBuiltinPackages(features, baseImageFamily);
     const featureMap = new Map(relevantFeatures.map((f) => [f.packageKey, f]));
     const result: DockerfileBlock[] = [];
-    const processedKeys = new Set<string>();
+    const seenIds = new Set<string>();
 
     for (const block of currentBlocks) {
+        // Also drops duplicates saved before ids were kept unique.
+        if (seenIds.has(block.id)) continue;
+        seenIds.add(block.id);
+
         if (!block.autoDetected) {
-            result.push(block);
+            result.push(refreshPackageBlock(block, baseImageFamily));
             continue;
         }
-
-        processedKeys.add(block.id.replace(/^pkg-/, ""));
         const reconciled = reconcileAutoDetectedBlock(block, featureMap, baseImageFamily);
         if (reconciled) result.push(reconciled);
     }
 
     for (const feature of relevantFeatures) {
-        if (processedKeys.has(feature.packageKey)) continue;
+        if (seenIds.has(`pkg-${feature.packageKey}`)) continue;
         const block = createBlockForPackage(feature, baseImageFamily);
         if (block) result.push(block);
     }
@@ -136,13 +156,7 @@ export function assembleDockerfile(
     const flushBatchedPackages = () => {
         if (batchPackages.length === 0) return;
         lines.push(`# Install packages`);
-        if (pm === "apk") {
-            lines.push(`RUN apk add --no-cache ${batchPackages.join(" ")}`);
-        } else if (pm === "apt") {
-            lines.push(
-                `RUN apt-get update && apt-get install -y --no-install-recommends ${batchPackages.join(" ")} && rm -rf /var/lib/apt/lists/*`,
-            );
-        }
+        lines.push(`RUN ${installCommand(pm, batchPackages.join(" "))}`);
         lines.push("");
         batchPackages = [];
     };
@@ -165,12 +179,17 @@ export function assembleDockerfile(
     lines.push("WORKDIR /task");
     lines.push("");
 
-    if (script.trim()) {
-        lines.push("COPY script.sh /task/script.sh");
-        lines.push("RUN chmod +x /task/script.sh");
-        lines.push("");
-        lines.push('CMD ["/task/script.sh"]');
-    }
+    // Always run the script, even an empty one: without a CMD the base image's
+    // default command would run instead and report success.
+    lines.push("COPY script.sh /task/script.sh");
+    // CRLF line endings break the shebang (`/bin/sh\r: not found`) and every line.
+    if (script.includes("\r")) lines.push(String.raw`RUN sed -i 's/\r$//' /task/script.sh`);
+    lines.push("RUN chmod +x /task/script.sh");
+    lines.push("");
+    // Without a shebang the kernel can't exec the file (Exec format error).
+    lines.push(
+        script.startsWith("#!") ? 'CMD ["/task/script.sh"]' : 'CMD ["/bin/sh", "/task/script.sh"]',
+    );
 
     return lines.join("\n");
 }
@@ -185,7 +204,9 @@ export function regenerateBlock(
 ): DockerfileBlock | null {
     if (!block.id.startsWith("pkg-")) return null;
     const install = packageInstall(block.id.replace(/^pkg-/, ""), baseImageFamily);
-    return install ? { ...block, ...install, modified: false } : null;
+    // managedPackages reset: a full-command install has none, and a stale one
+    // would batch the old package names instead of the new command.
+    return install ? { ...block, managedPackages: undefined, ...install, modified: false } : null;
 }
 
 /** Create a user-custom block with a unique ID. */

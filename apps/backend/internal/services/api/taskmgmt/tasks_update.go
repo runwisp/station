@@ -2,9 +2,11 @@ package taskmgmt
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 )
@@ -100,15 +102,19 @@ func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput,
 		}
 	}
 
-	// A script override runs Station's def instead of the TOML task,
-	// which a runner without Station dispatch rejects.
-	if existing.Sync != nil && !domain.IsConfigScript(patched.Script) && !sameScript(patched.Script, existing.Script) {
+	// A new script must suit the runner. A script override runs Station's
+	// def instead of the TOML task, which a runner without Station dispatch
+	// rejects.
+	if !domain.IsConfigScript(patched.Script) && !sameScript(patched.Script, existing.Script) {
 		runner, err := tx.GetRunnerByID(ctx, existing.RunnerID)
-		if err != nil {
+		if err != nil && !errors.Is(err, core.ErrNotFound) {
 			return res, err
 		}
-		if runner.StationDispatch != nil && !*runner.StationDispatch {
+		if existing.Sync != nil && runner.StationDispatch != nil && !*runner.StationDispatch {
 			return res, ErrStationDispatchOff
+		}
+		if err := checkRunnerCanRun(runner, patched.Script); err != nil {
+			return res, err
 		}
 	}
 

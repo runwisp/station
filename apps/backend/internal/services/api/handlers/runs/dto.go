@@ -12,6 +12,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/logobject"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
 )
 
@@ -198,7 +199,7 @@ type RunDTO struct {
 // DTO while the row is pending.
 func ToRunDTO(e domain.Execution, runnerOnline *bool) RunDTO {
 	dto := RunDTO{
-		HasStoredLog:       e.Status.IsTerminal() && e.LogPath != nil && *e.LogPath != "",
+		HasStoredLog:       hasStoredLog(e),
 		ID:                 e.ID,
 		TaskID:             e.TaskID,
 		TaskName:           e.TaskName,
@@ -248,6 +249,16 @@ func ToRunDTO(e domain.Execution, runnerOnline *bool) RunDTO {
 		dto.DurationMs = &ms
 	}
 	return dto
+}
+
+// hasStoredLog reports whether a terminal run's log is stored on the station.
+// A streamed run's log_path is its chunk prefix from dispatch on, so one that
+// never started (the runner rejected it) points at no chunks at all.
+func hasStoredLog(e domain.Execution) bool {
+	if !e.Status.IsTerminal() || e.LogPath == nil || *e.LogPath == "" {
+		return false
+	}
+	return e.StartedAt != nil || !logobject.IsChunkPrefix(*e.LogPath)
 }
 
 // ListRunsInput binds GET /api/v1/orgs/{orgId}/runs: the paging, filters and

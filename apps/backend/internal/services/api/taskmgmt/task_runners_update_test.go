@@ -2,7 +2,6 @@ package taskmgmt
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"testing"
@@ -21,7 +20,7 @@ func TestUpdateTaskOnRunnersPinsTOMLCopies(t *testing.T) {
 	toml := syncOne(t, svc, "org-1", "web-1", "v1", SyncTaskInput{Name: "backup", Timeout: new(10)})
 	station, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{
 		RunnerIDs: []string{"web-2", "web-3"}, Name: "backup", Kind: domain.KindTask,
-		Script: json.RawMessage(`{"command":"echo hi"}`),
+		Script: testScript,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +67,7 @@ func TestUpdateTaskOnRunnersRename(t *testing.T) {
 	syncOne(t, svc, "org-1", "web-3", "v1", SyncTaskInput{Name: "backup"})
 	station, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{
 		RunnerIDs: []string{"web-1", "web-2"}, Name: "backup", Kind: domain.KindTask,
-		Script: json.RawMessage(`{"command":"echo hi"}`),
+		Script: testScript,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +124,7 @@ func TestResolveTriggersOnRunners(t *testing.T) {
 		seedRunner(t, repo, "org-1", r)
 	}
 	mk := func(runners []string, name string) []TaskWithChildren {
-		out, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{RunnerIDs: runners, Name: name, Kind: domain.KindTask})
+		out, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{RunnerIDs: runners, Name: name, Kind: domain.KindTask, Script: testScript})
 		if err != nil {
 			t.Fatal(err)
 		}
