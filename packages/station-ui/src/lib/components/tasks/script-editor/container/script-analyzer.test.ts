@@ -75,3 +75,26 @@ test("shebang interpreters count as commands", () => {
 test("CRLF scripts are analyzed like LF ones", () => {
     expect(keys("#!/bin/bash\r\njq . f\r\n").sort()).toEqual(["bash", "jq"]);
 });
+
+test("strings a shell runs as a script are analyzed as code", () => {
+    const cases: [string, string][] = [
+        [`sh -c "jq . f.json"`, "jq"],
+        [`bash -ec 'curl -fsS https://example.com'`, "curl"],
+        [`su app -c "node server.js"`, "node"],
+        [`ssh -p 22 deploy@web1 'psql -c "select 1"'`, "postgresql_client"],
+        [`eval "git pull"`, "git"],
+        [`ls *.jpg | xargs -n1 sh -c 'convert "$0" "$0.png"'`, "imagemagick"],
+        [`find . -name '*.mov' -exec sh -c 'ffmpeg -i "$1" out.mp4' _ {} \;`, "ffmpeg"],
+    ];
+    for (const [script, key] of cases) expect(keys(script)).toContain(key);
+});
+
+test("echo and printf strings stay text, even when they mention sh -c", () => {
+    expect(keys(`echo "sh -c jq"; echo 'ssh host node'`)).toEqual([]);
+    expect(keys(`printf 'bash -c %s\\n' "node"`)).toEqual([]);
+});
+
+test("gradle installs Gradle; ./gradlew only needs the JDK", () => {
+    expect(keys("gradle build")).toEqual(["gradle"]);
+    expect(keys("./gradlew build")).toEqual(["java"]);
+});

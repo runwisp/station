@@ -23,10 +23,19 @@ function shebangInterpreter(script: string): string {
 }
 
 /**
+ * A line ending where a quoted string is run as a script: `sh -c`, `bash -ec`,
+ * `su user -c` (also behind `xargs` or `find -exec`), `eval`, or the remote
+ * command of `ssh host`.
+ */
+const RUNS_STRING =
+    /(?:^|[\s;&|(])(?:(?:sh|bash|dash|ash|zsh|ksh|su)\b[^;&|\n]*\s-[a-z]*c|eval|ssh\b[^;&|\n]*)\s+$/;
+
+/**
  * Reduce a shell script to the text that runs as commands, so a word inside a
  * comment, quoted string or heredoc body (`echo "node is up"`) isn't taken for
  * a command. Command substitutions inside double quotes stay (`"$(jq ...)"`
- * runs jq) and start a command, like backticks. Naive by design: not a shell
+ * runs jq) and start a command, like backticks, and so does a string handed to
+ * a shell to run (`sh -c '...'`, see RUNS_STRING). Naive by design: not a shell
  * parser, it only has to be good enough for detection.
  */
 export function codeOnly(script: string): string {
@@ -53,9 +62,15 @@ export function codeOnly(script: string): string {
             if (ch === "\\") {
                 out += " ";
                 i += 2;
+            } else if (
+                (ch === "'" || ch === '"') &&
+                RUNS_STRING.test(out.slice(out.lastIndexOf("\n") + 1))
+            ) {
+                const end = closingQuote(ch);
+                out += `;${codeOnly(script.slice(i + 1, end))};`;
+                i = end + 1;
             } else if (ch === "'") {
-                const end = script.indexOf("'", i + 1);
-                i = end < 0 ? script.length : end + 1;
+                i = closingQuote(ch) + 1;
                 out += " ";
             } else if (ch === '"') {
                 i++;
@@ -86,6 +101,14 @@ export function codeOnly(script: string): string {
             }
         }
         return out;
+    };
+
+    // Index of the quote closing the one at i (the script's end if unclosed).
+    const closingQuote = (quote: string): number => {
+        let j = i + 1;
+        while (j < script.length && script[j] !== quote)
+            j += quote === '"' && script[j] === "\\" ? 2 : 1;
+        return Math.min(j, script.length);
     };
 
     // Drops a double-quoted string's text, keeping its command substitutions.
