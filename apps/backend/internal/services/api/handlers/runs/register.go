@@ -10,6 +10,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/auth/middleware"
 	"github.com/runwisp/station-backend/internal/core"
+	"github.com/runwisp/station-backend/internal/platform/httpx"
 	"github.com/runwisp/station-backend/internal/rbac"
 	"github.com/runwisp/station-backend/internal/services/api/dispatchmgmt"
 	"github.com/runwisp/station-backend/internal/services/api/logreplay"
@@ -318,6 +319,8 @@ func mapErr(err error) error {
 		return huma.Error400BadRequest("This task doesn't belong to this runner.")
 	case errors.Is(err, dispatchmgmt.ErrTaskOutOfSync):
 		return huma.Error409Conflict("This task is no longer in the runner's configuration.")
+	case errors.Is(err, dispatchmgmt.ErrRunnerCantRun):
+		return huma.Error409Conflict(httpx.ErrDetail(err, dispatchmgmt.ErrRunnerCantRun))
 	case errors.Is(err, dispatchmgmt.ErrRunnerDisabled):
 		return huma.Error409Conflict("This runner is disabled. Enable it to run tasks.")
 	case errors.Is(err, dispatchmgmt.ErrCannotDispatchService):

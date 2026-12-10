@@ -103,6 +103,29 @@ type RunnerCapabilities struct {
 	Compose *BackendCapability
 }
 
+// Backend is what the runner's newest connection said of the backend that
+// runs spec type typ; nil when it said nothing (it never connected, or its
+// daemon predates the type), so the runner may still run it.
+func (r Runner) Backend(typ string) *BackendCapability {
+	c := r.Capabilities
+	if c == nil {
+		return nil
+	}
+	switch typ {
+	case "shell":
+		return &c.Shell
+	case "container":
+		return &c.Container
+	case "http":
+		return &c.HTTP
+	case "config":
+		return &c.Config
+	case "compose":
+		return c.Compose
+	}
+	return nil
+}
+
 // Optional daemon features a station acts on (hello.features in the daemon
 // protocol). Everything else in the protocol is baseline. A spec type X needs
 // "exec." + X.

@@ -20,7 +20,7 @@ func TestGetTaskRunnersLeavesOutUnreadableCopies(t *testing.T) {
 	}
 	admin := h.authedClient(t, "org-1", "*")
 	res := do(t, admin, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r1", "r2", "r3"}, "name": "backup", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r1", "r2", "r3"}, "name": "backup", "kind": "task", "script": testScript}))
 	var created struct {
 		Tasks []struct {
 			Task struct{ ID, RunnerID string } `json:"task"`
@@ -76,7 +76,7 @@ func TestUpdateTaskRunnersNeedsEditOnEveryCopy(t *testing.T) {
 	}
 	admin := h.authedClient(t, "org-1", "*")
 	res := do(t, admin, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r1", "r2"}, "name": "backup", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r1", "r2"}, "name": "backup", "kind": "task", "script": testScript}))
 	var created struct {
 		Tasks []struct {
 			Task struct{ ID string } `json:"task"`

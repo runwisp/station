@@ -60,7 +60,7 @@ func TestGetServiceStatusOnNonServiceReturns400(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 
 	createRes := do(t, c, http.MethodPost, h.srv.URL+"/api/v1/orgs/org-1/tasks",
-		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "plain", "kind": "task"}))
+		testutil.MustJSON(t, map[string]any{"runnerIds": []string{"r"}, "name": "plain", "kind": "task", "script": testScript}))
 	var created struct {
 		Task struct {
 			Task struct{ ID string } `json:"task"`

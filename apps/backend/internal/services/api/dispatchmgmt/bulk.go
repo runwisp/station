@@ -138,6 +138,11 @@ func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inp
 				results = append(results, res)
 				continue
 			}
+			if why := s.cantRun(ctx, orgID, task.RunnerID, task.Script); why != "" {
+				res.Reason = "its runner " + why
+				results = append(results, res)
+				continue
+			}
 			// The old run's values against the task's current parameters, as
 			// a manual run is checked: a parameter since made required or
 			// narrowed to choices would otherwise fail on the runner.

@@ -20,7 +20,7 @@ func TestGetTaskRunnersAndDiffers(t *testing.T) {
 	hourly := []ScheduleInput{{Cron: "0 * * * *"}}
 	out, err := svc.CreateTask(ctx, "org-1", CreateTaskInput{
 		RunnerIDs: []string{"web-1", "web-2", "web-3"}, Name: "backup", Kind: domain.KindTask,
-		Script:    json.RawMessage(`{"command":"echo hi"}`),
+		Script:    testScript,
 		Schedules: &hourly,
 	})
 	if err != nil {

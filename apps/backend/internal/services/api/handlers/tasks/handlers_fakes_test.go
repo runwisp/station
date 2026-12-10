@@ -416,3 +416,6 @@ func (p *recordingPublisher) Publish(_ context.Context, topic string, payload an
 }
 
 func (r *fakeRepo) ListLogPathsByTask(context.Context, string) ([]string, error) { return nil, nil }
+
+// testScript is a valid script for tests that don't care which.
+var testScript = map[string]any{"type": "shell", "script": "echo hi"}

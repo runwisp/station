@@ -70,7 +70,7 @@ func registerList(api huma.API, deps Deps) {
 		Description: "One page of the org's tasks, as the task list shows them; get one task for its script, env and settings. " +
 			"The list pages by task: a name on several runners is one task, and a page holds each of its copies (one item per runner, in runner order) " +
 			"that the filters keep. limit and the total count tasks, not items.",
-		Tags:        []string{"tasks"},
+		Tags: []string{"tasks"},
 		Metadata: map[string]any{
 			middleware.MetaPermissions: []string{"tasks.read"},
 			middleware.MetaScopedList:  true,
@@ -284,8 +284,9 @@ func requireRunnableTargets(ctx context.Context, deps Deps, orgID, sourceTaskID 
 }
 
 func mapErr(err error) error {
-	// A refusal on one runner of several says which runner refused.
-	if re, ok := errors.AsType[*taskmgmt.RunnerError](err); ok {
+	// A refusal on one runner of several says which runner refused (one
+	// that a runner can't run the script names it already).
+	if re, ok := errors.AsType[*taskmgmt.RunnerError](err); ok && !errors.Is(err, taskmgmt.ErrRunnerCantRun) {
 		return prefixRunner(re.RunnerID, mapErr(re.Err))
 	}
 	switch {
@@ -305,6 +306,8 @@ func mapErr(err error) error {
 		// The validation text names the field and value; the router drops the
 		// package prefix and makes it a sentence.
 		return huma.Error400BadRequest(err.Error())
+	case errors.Is(err, taskmgmt.ErrRunnerCantRun):
+		return huma.Error409Conflict(httpx.ErrDetail(err, taskmgmt.ErrRunnerCantRun))
 	case errors.Is(err, taskmgmt.ErrTaskNameConflict):
 		return huma.Error409Conflict("This runner already has a task with this name.")
 	case errors.Is(err, taskmgmt.ErrStationDispatchOff):

@@ -10,6 +10,7 @@ package dispatchmgmt
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -42,6 +43,8 @@ var (
 	ErrExecutionRunnerMismatch = errors.New("dispatchmgmt: execution does not belong to runner")
 	ErrLogNotAvailable         = errors.New("dispatchmgmt: log archive not available")
 	ErrInvalidInputValues      = errors.New("dispatchmgmt: invalid input values")
+	// ErrRunnerCantRun refuses a run no live daemon of its runner can run.
+	ErrRunnerCantRun = errors.New("dispatchmgmt: runner can't run the task")
 )
 
 // Repo is the per-org-DB surface dispatchmgmt depends on. Reads back the
@@ -111,6 +114,7 @@ type Service struct {
 	wake              *memstate.WakeIndex
 	clock             timex.Clock
 	audit             core.AuditRecorder
+	live              core.LiveConnectionLister
 
 	searchMu sync.Mutex
 	searches map[string]chan struct{} // org -> its stored-log scan slots (logsearch.go)
@@ -133,6 +137,9 @@ type Deps struct {
 	Clock timex.Clock
 	// Audit (optional) records manual runs and stops in the audit log.
 	Audit core.AuditRecorder
+	// Live (optional) is the live registry: a run no connected daemon of
+	// its runner can run is refused up front.
+	Live core.LiveConnectionLister
 }
 
 // New constructs a Service.
@@ -146,6 +153,7 @@ func New(d Deps) *Service {
 		wake:              d.Wake,
 		clock:             d.Clock,
 		audit:             d.Audit,
+		live:              d.Live,
 	}
 }
 
@@ -196,6 +204,9 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) (string, error
 	}); err != nil {
 		return "", err
 	}
+	if why := s.cantRun(ctx, in.OrgID, in.RunnerID, task.Script); why != "" {
+		return "", fmt.Errorf("%w: runner %s %s", ErrRunnerCantRun, in.RunnerID, why)
+	}
 
 	// The daemon runs every input value as an environment variable of the
 	// process, so a caller who may only run the task must not pick names the
@@ -238,6 +249,33 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) (string, error
 		Details: map[string]any{"taskId": task.ID},
 	})
 	return executionID, nil
+}
+
+// cantRun is why no live daemon of the runner can run script ("" when one
+// can): each lacks its type's backend, so the hub would refuse the dispatch
+// and the run end rejected. An offline runner is left to queue, as it may
+// come back able to; so is a registry read that fails, which the hub's own
+// check still covers.
+func (s *Service) cantRun(ctx context.Context, orgID, runnerID string, script json.RawMessage) string {
+	typ := domain.ScriptType(script)
+	if s.live == nil || typ == "" {
+		return ""
+	}
+	conns, err := s.live.ListForOrg(ctx, orgID, runnerID)
+	if err != nil {
+		return ""
+	}
+	why := ""
+	for _, c := range conns {
+		ok, reason := c.Feature(domain.FeatureExecPrefix + typ)
+		if ok {
+			return ""
+		}
+		if why == "" {
+			why = fmt.Sprintf("can't run %s scripts: %s", typ, reason)
+		}
+	}
+	return why
 }
 
 // canStart refuses a run of a task that can't start one (domain.Task.CanStartRuns),

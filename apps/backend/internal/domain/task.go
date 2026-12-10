@@ -80,11 +80,16 @@ func (t Task) CanStartRuns() bool { return !t.Trashed() && !t.Kind.IsService() }
 // IsConfigScript reports whether script is a reference to a task in the
 // runner's own runwisp.toml (spec type "config"), rather than a script the
 // station holds.
-func IsConfigScript(script json.RawMessage) bool {
+func IsConfigScript(script json.RawMessage) bool { return ScriptType(script) == "config" }
+
+// ScriptType is a script's spec type ("container", "shell", "config", ...);
+// "" when it names none.
+func ScriptType(script json.RawMessage) string {
 	var head struct {
 		Type string `json:"type"`
 	}
-	return json.Unmarshal(script, &head) == nil && head.Type == "config"
+	_ = json.Unmarshal(script, &head)
+	return head.Type
 }
 
 // RunsAutomatically reports whether cron and trigger chains start the task.
