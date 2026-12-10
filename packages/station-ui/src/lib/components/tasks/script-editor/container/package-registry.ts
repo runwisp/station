@@ -319,6 +319,17 @@ export const PACKAGE_REGISTRY: Record<string, PackageRegistryEntry> = {
         detect: [cmd("mvn")],
         install: { apk: "maven", apt: "maven" },
     },
+    gradle: {
+        label: "Gradle",
+        // `./gradlew` brings its own Gradle and needs only the JDK (java entry).
+        detect: [cmd("gradle")],
+        install: {
+            apk: "gradle",
+            // Ubuntu's gradle is 4.4, too old for its JDK 21: use the official
+            // distribution, pinned to Alpine's 8.14 line.
+            apt: `RUN ${installCommand("apt", "default-jdk-headless curl unzip")} && curl -fsSL https://services.gradle.org/distributions/gradle-8.14.8-bin.zip -o /tmp/gradle.zip && unzip -q /tmp/gradle.zip -d /opt && ln -s /opt/gradle-8.14.8/bin/gradle /usr/local/bin/gradle && rm /tmp/gradle.zip`,
+        },
+    },
     dotnet: {
         label: ".NET SDK",
         detect: [cmd("dotnet")],
