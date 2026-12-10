@@ -84,3 +84,24 @@ func TestToExecutionDTO_DispatchedSurfacesAckAttemptsNotPendingFields(t *testing
 		t.Fatalf("NextDispatchAt = %v, want nil for a dispatched row", dto.NextDispatchAt)
 	}
 }
+
+// hasStoredLog is true only when there is a log to fetch: a rejected
+// streamed run keeps the chunk prefix it was dispatched with but never
+// uploaded a chunk.
+func TestToRunDTO_HasStoredLog(t *testing.T) {
+	started := time.UnixMilli(1_700_000_000_000)
+	for name, tc := range map[string]struct {
+		e    domain.Execution
+		want bool
+	}{
+		"archive":         {domain.Execution{Status: domain.ExecutionStatusOK, LogPath: new("o/2026-01/e.log.gz"), StartedAt: &started}, true},
+		"streamed":        {domain.Execution{Status: domain.ExecutionStatusCrashed, LogPath: new("o/chunks/e/"), StartedAt: &started}, true},
+		"rejected stream": {domain.Execution{Status: domain.ExecutionStatusErr, LogPath: new("o/chunks/e/")}, false},
+		"no log":          {domain.Execution{Status: domain.ExecutionStatusErr, StartedAt: &started}, false},
+		"running":         {domain.Execution{Status: domain.ExecutionStatusRunning, LogPath: new("o/chunks/e/"), StartedAt: &started}, false},
+	} {
+		if got := runshandlers.ToRunDTO(tc.e, nil).HasStoredLog; got != tc.want {
+			t.Errorf("%s: hasStoredLog = %v, want %v", name, got, tc.want)
+		}
+	}
+}
