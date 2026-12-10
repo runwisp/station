@@ -245,10 +245,20 @@
         });
     }
 
-    // Picking another runner can disable the backend an untouched draft uses.
+    // Picking another runner moves an untouched draft to that runner's default:
+    // off a backend it can't run, and onto a container once it can run one
+    // (New task preselects the first online runner, which may lack Docker).
+    // Only on a change, so opening a saved shell task never flips it.
+    let lastDefault = untrack(() => defaultType);
     $effect(() => {
         const type = defaultType;
-        if (readonly || !executionAvailability[untrack(() => draft.type)]?.disabled) return;
+        const changed = type !== lastDefault;
+        lastDefault = type;
+        const current = untrack(() => draft.type);
+        const disabled = !!executionAvailability[current]?.disabled;
+        const rescript =
+            changed && current !== type && (current === "container" || current === "shell");
+        if (readonly || !(disabled || rescript)) return;
         if (!untrack(isDefaultDraft)) return;
         draftDriven = true;
         draft = structuredClone(DEFAULTS[type]);
