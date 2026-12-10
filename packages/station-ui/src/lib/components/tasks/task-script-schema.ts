@@ -1,11 +1,14 @@
 import { z } from "zod";
+import type { TaskRunner } from "./types.js";
 
 // The station's CSP forbids eval; skip zod's new Function() probe so it
 // doesn't log a CSP violation on every page load.
 z.config({ jitless: true });
 
+// Loose on purpose: a row the user is still filling in (no name yet, a blank
+// port) must load back into the form. saveRulesSchema below rejects it at save.
 const taskKeyValueSchema = z.object({
-    key: z.string().min(1),
+    key: z.string(),
     value: z.string(),
 });
 
@@ -53,8 +56,9 @@ const volumeMountSchema = z.object({
 export type VolumeMount = z.infer<typeof volumeMountSchema>;
 
 const portMappingSchema = z.object({
-    host: z.number().int().min(1).max(65535),
-    container: z.number().int().min(1).max(65535),
+    // A cleared field is NaN in the editor and null in the JSON.
+    host: z.number().catch(NaN),
+    container: z.number().catch(NaN),
     protocol: z.enum(["tcp", "udp"]).default("tcp"),
 });
 
@@ -99,7 +103,7 @@ const composePullSchema = z.enum(["missing", "always", "never"]);
 
 const taskComposeExecutionSchema = z.object({
     type: z.literal("compose"),
-    file: z.string().min(1),
+    file: z.string().min(1, "The compose file is empty."),
     projectName: z.string(),
     service: z.string().optional(),
     mode: composeModeSchema,
@@ -139,7 +143,7 @@ export type TaskHttpBody = z.infer<typeof taskHttpBodySchema>;
 const taskHttpExecutionSchema = z.object({
     type: z.literal("http"),
     method: httpMethodSchema,
-    url: z.string().min(1),
+    url: z.string().min(1, "The URL is empty."),
     headers: z.array(taskKeyValueSchema).optional(),
     body: taskHttpBodySchema.optional(),
 });
@@ -156,3 +160,118 @@ export const taskExecutionSchema = z.discriminatedUnion("type", [
 ]);
 
 export type TaskExecution = z.infer<typeof taskExecutionSchema>;
+
+// What a fresh draft of each type starts as. Scripts default to POSIX sh: a
+// container runs them with /bin/sh and the default Alpine image has no bash.
+const DEFAULT_SCRIPT = '#!/bin/sh\nset -eu\n\necho "Hello from RunWisp"';
+export const EXECUTION_DEFAULTS: Record<TaskExecutionType, TaskExecution> = {
+    container: {
+        type: "container",
+        script: DEFAULT_SCRIPT,
+        baseImage: "alpine",
+        blocks: [],
+        env: [],
+        volumes: [],
+        ports: [],
+    },
+    shell: {
+        type: "shell",
+        script: DEFAULT_SCRIPT,
+    },
+    http: {
+        type: "http",
+        method: "POST",
+        url: "https://api.example.com/v1/tasks",
+        headers: [{ key: "Authorization", value: "Bearer ${TOKEN}" }],
+        body: { kind: "json", json: '{\n  "hello": "world"\n}' },
+    },
+    compose: {
+        type: "compose",
+        file: "docker-compose.yml",
+        projectName: "",
+        service: "",
+        mode: "run",
+    },
+};
+
+// ── Save rules ────────────────────────────────────────────────
+
+// Rows the form lets through but every run would fail on ("=value" env,
+// mounting "", port 0). Checked before a save, not on load, so a task saved
+// before these rules still opens in the form to be fixed.
+const port = (side: string) => {
+    const error = `the ${side} port must be a whole number from 1 to 65535`;
+    return z.number({ error }).int(error).min(1, error).max(65535, error);
+};
+const namedRows = z.array(z.object({ key: z.string().min(1, "the name is empty") })).optional();
+const saveRulesSchema = z.object({
+    // Container and shell only: http and compose have no script field.
+    script: z
+        .string()
+        .refine((s) => s.trim() !== "", "The script is empty.")
+        .optional(),
+    env: namedRows,
+    headers: namedRows,
+    body: z.object({ fields: namedRows }).optional(),
+    volumes: z
+        .array(
+            z.object({
+                host: z.string().trim().min(1, "the host path is empty"),
+                container: z.string().trim().min(1, "the container path is empty"),
+            }),
+        )
+        .optional(),
+    ports: z.array(z.object({ host: port("host"), container: port("container") })).optional(),
+});
+
+const ROWS: Record<string, string> = {
+    env: "Environment variable",
+    headers: "Header",
+    fields: "Form field",
+    volumes: "Volume",
+    ports: "Port",
+};
+
+// The first issue, saying which row it is in: "Port 2: the host port must ...".
+function describe(error: z.ZodError): string {
+    const issue = error.issues[0];
+    if (!issue) return "Invalid task definition JSON";
+    const at = issue.path.findIndex((p) => typeof p === "number");
+    const row = at > 0 ? ROWS[String(issue.path[at - 1])] : undefined;
+    if (row) return `${row} ${Number(issue.path[at]) + 1}: ${issue.message}.`;
+    // A refine's message is a whole sentence; zod's own need the field.
+    return issue.path.length && issue.code !== "custom"
+        ? `${issue.path.join(".")}: ${issue.message}`
+        : issue.message;
+}
+
+export function parseExecution(
+    text: string,
+): { ok: true; data: TaskExecution } | { ok: false; error: string } {
+    try {
+        const parsed = taskExecutionSchema.safeParse(JSON.parse(text));
+        return parsed.success
+            ? { ok: true, data: parsed.data }
+            : { ok: false, error: describe(parsed.error) };
+    } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Invalid JSON" };
+    }
+}
+
+/** The runners that say they can't run containers, named; "" when none. */
+export function containerRefusal(runners: TaskRunner[]): string {
+    const ids = runners
+        .filter((r) => r.capabilities?.container?.available === false)
+        .map((r) => r.id);
+    return ids.length ? `${ids.join(", ")} can't run containers` : "";
+}
+
+/** Why a script can't be saved, in words for the user; null when it can. */
+export function scriptProblem(text: unknown): string | null {
+    // No script: a runwisp.toml task running its TOML's command.
+    if (typeof text !== "string" || !text.trim()) return null;
+    const parsed = parseExecution(text);
+    if (!parsed.ok) return parsed.error;
+    const rules = saveRulesSchema.safeParse(JSON.parse(text));
+    return rules.success ? null : describe(rules.error);
+}

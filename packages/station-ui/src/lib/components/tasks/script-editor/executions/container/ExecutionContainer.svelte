@@ -19,10 +19,16 @@
 
     interface Props {
         execution: TaskContainerExecution;
+        /** The image is chosen (saved, or picked): the script's suggestion isn't applied. */
+        imagePicked?: boolean;
         readonly?: boolean;
     }
 
-    let { execution = $bindable(), readonly = false }: Props = $props();
+    let {
+        execution = $bindable(),
+        imagePicked = $bindable(false),
+        readonly = false,
+    }: Props = $props();
 
     type ContainerTab = "script" | "build" | "runtime";
 
@@ -30,7 +36,6 @@
     let debounceTimer: ReturnType<typeof setTimeout> | undefined;
     let detectedFeatures = $state<DetectedFeature[]>([]);
     let suggestedImage = $state<BaseImageFamily | undefined>(undefined);
-    let imageOverriddenByUser = $state(false);
 
     // The child tabs bind to these arrays. The `?? []` reads below stay: the
     // parent can swap in a new execution object without remounting this.
@@ -79,8 +84,8 @@
         const suggested = suggestBaseImage(features);
         suggestedImage = suggested;
 
-        // Auto-switch image only if user hasn't overridden
-        if (suggested && !imageOverriddenByUser) {
+        // Auto-switch only a fresh draft's image; otherwise the Build tab offers it.
+        if (suggested && !imagePicked && !readonly) {
             execution.baseImage = suggested;
         }
 
@@ -103,7 +108,7 @@
     });
 
     function handleBaseImageChange(family: BaseImageFamily) {
-        imageOverriddenByUser = true;
+        imagePicked = true;
         execution.baseImage = family;
         // Re-reconcile blocks for the new image
         execution.blocks = reconcileBlocks(execution.blocks ?? [], detectedFeatures, family);
@@ -116,6 +121,7 @@
         {activeTab}
         onChange={(tab) => (activeTab = tab as ContainerTab)}
         variant="underline"
+        scrollable
     />
 
     <div class="mt-4">

@@ -20,7 +20,7 @@
     import TaskScriptEditor from "./TaskScriptEditor.svelte";
     import TomlScript from "./TomlScript.svelte";
     import Overridable from "./Overridable.svelte";
-    import type { TaskExecutionType } from "./task-script-schema.js";
+    import { containerRefusal, type TaskExecutionType } from "./task-script-schema.js";
     import type { TaskKind, TaskDistribution, TaskRunner } from "./types.js";
     import type { RunnerCapabilities } from "../runners/types.js";
 
@@ -120,6 +120,7 @@
         selectedRunners.map((r: TaskRunner) => r.capabilities?.container),
     );
     const noContainer = $derived(containerCaps.find((c) => c && !c.available));
+    const noContainerRunners = $derived(containerRefusal(selectedRunners));
     const composeCaps: (RunnerCapabilities["compose"] | undefined)[] = $derived(
         selectedRunners.map((r: TaskRunner) => r.capabilities?.compose),
     );
@@ -129,7 +130,10 @@
             ? {
                   container: {
                       disabled: true,
-                      reason: noContainer.reason || "This runner can't run containers.",
+                      // Named: with several runners picked, "this runner" is none of them.
+                      reason: noContainer.reason
+                          ? `${noContainerRunners}: ${noContainer.reason}`
+                          : `${noContainerRunners}.`,
                   },
               }
             : {}),

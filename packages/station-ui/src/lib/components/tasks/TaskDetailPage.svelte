@@ -12,6 +12,7 @@
     import OverriddenFieldsBanner from "./OverriddenFieldsBanner.svelte";
     import TaskSaveBar from "./TaskSaveBar.svelte";
     import { overrideLabel, runnerNames, setTaskOverrides } from "./overrides.js";
+    import { scriptProblem } from "./task-script-schema.js";
     import { syncRunnerForm } from "./runner-form.svelte.js";
     import type { PendingLine } from "./runner-edits.js";
 
@@ -304,6 +305,9 @@
         if (!onSave || readonly) return false;
         // A failure throws through to pageState, which toasts it once.
         return pageState.handleSave(async () => {
+            // Not a script every run would fail on; the editor says why too.
+            const problem = scriptProblem(currentTask.script);
+            if (problem) return { success: false, error: `Can't save: ${problem}` };
             // A service can't have schedules, and its Scheduling tab is hidden,
             // so the ones left from its task days go instead of failing the save.
             await onSave({ ...currentTask, taskSchedules: isServiceForm ? [] : schedules });
@@ -318,6 +322,10 @@
         const total = scope.copies.length;
         savingRunners = true;
         try {
+            const problem = scope.drafts.edited
+                .map((id) => scriptProblem(scope.drafts.value(id, "script")))
+                .find(Boolean);
+            if (problem) throw new Error(`Can't save: ${problem}`);
             await onSaveRunners(scope.drafts.edited);
             const what = lines.map(
                 (l: PendingLine) => `${overrideLabel(l.key)} on ${runnerNames(l.runners, total)}`,

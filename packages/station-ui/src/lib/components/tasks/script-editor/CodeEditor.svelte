@@ -114,6 +114,7 @@
                         EditorView.editable.of(!readonly),
                     ]),
                     placeholderConf.of(placeholder ? placeholderExt(placeholder) : []),
+                    EditorView.contentAttributes.of({ "aria-describedby": `${id}-tab-hint` }),
                     EditorView.updateListener.of((update) => {
                         if (update.docChanged) {
                             const newValue = update.state.doc.toString();
@@ -221,7 +222,7 @@
     {/if}
 
     <div
-        class="border-outline flex min-h-0 flex-1 flex-col overflow-hidden rounded-[3px] border bg-mist-950"
+        class="group/editor border-outline flex min-h-0 flex-1 flex-col overflow-hidden rounded-[3px] border bg-mist-950"
         data-language={language}
     >
         <div
@@ -236,7 +237,15 @@
                     >· {lineCount} {lineCount === 1 ? "line" : "lines"}</span
                 >
             </div>
-            {#if readonly}
+            {#if !readonly}
+                <!-- Tab indents here (indentWithTab), so say how to Tab out. -->
+                <span
+                    id="{id}-tab-hint"
+                    class="text-on-surface-faint hidden text-xs group-focus-within/editor:inline"
+                >
+                    Esc then Tab to leave
+                </span>
+            {:else}
                 <span
                     class="text-on-surface-faint rounded-[3px] border border-mist-800 bg-mist-900 px-2 py-0.5 text-xs"
                 >

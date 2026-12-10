@@ -5,6 +5,12 @@
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
 
     import TaskDefinition from "./TaskDefinition.svelte";
+    import {
+        EXECUTION_DEFAULTS,
+        containerRefusal,
+        parseExecution,
+        scriptProblem,
+    } from "./task-script-schema.js";
     import TaskRuntime from "./TaskRuntime.svelte";
     import TaskScheduling from "./TaskScheduling.svelte";
 
@@ -67,6 +73,9 @@
     }>();
 
     let isSaving = $state(false);
+    // What the station refused the last create with (a 409: a runner that
+    // can't run the script, a name taken there), until the form changes.
+    let refused = $state<{ message: string; for: string } | null>(null);
 
     // Read once: the form is the user's from here on.
     const src: Task | undefined = untrack(() => from);
@@ -103,21 +112,7 @@
     let kind = $state<TaskKind | undefined>(src?.kind ?? "task");
     let script = $state(
         // A runwisp.toml task running its TOML's command copies that command.
-        src?.script ||
-            src?.resolvedScript ||
-            JSON.stringify(
-                {
-                    type: "container",
-                    script: '#!/bin/sh\nset -eu\n\necho "Hello from RunWisp"',
-                    baseImage: "alpine",
-                    blocks: [],
-                    env: [],
-                    volumes: [],
-                    ports: [],
-                },
-                null,
-                2,
-            ),
+        src?.script || src?.resolvedScript || JSON.stringify(EXECUTION_DEFAULTS.container, null, 2),
     );
     let distribution = $state<TaskDistribution>(src?.distribution ?? "load-balanced");
     let concurrencyLimit = $state<number | null>(src ? src.concurrencyLimit : 1);
@@ -152,7 +147,21 @@
     const isService = $derived(kind === "service");
 
     const hasRunner = $derived(runnerIds.length > 0);
-    const isValid = $derived(name.trim() !== "" && hasRunner);
+    const scriptIssue = $derived(scriptProblem(script));
+    // A container script can't go to a runner that can't run one: the create
+    // would fail there with the daemon's error, naming no runner.
+    const refusal = $derived.by(() => {
+        const parsed = parseExecution(script);
+        if (!parsed.ok || parsed.data.type !== "container") return "";
+        const who = containerRefusal(
+            shownRunners.filter((r: TaskRunner) => runnerIds.includes(r.id)),
+        );
+        return who && `${who}: pick other runners or run the script without a container`;
+    });
+    const serverRefusal = $derived(
+        refused?.for === JSON.stringify([runnerIds, script, name]) ? refused.message : "",
+    );
+    const isValid = $derived(name.trim() !== "" && hasRunner && !scriptIssue && !refusal);
     // Said next to the title: a disabled button's tooltip never shows on touch.
     const missing = $derived(
         !name.trim() && !hasRunner
@@ -161,30 +170,34 @@
               ? "Needs a name"
               : !hasRunner
                 ? "Needs a runner"
-                : "",
+                : refusal || scriptIssue || "",
     );
 
     // Leave guard: warn before navigating away from a half-filled form.
     // ponytail: only watches the fields worth losing (name, description,
-    // script body, schedules), not every runtime knob.
-    // Only the script body counts: on mount the editor rewrites the rest of the
-    // execution by itself (shell vs container for the preselected runner, a
-    // generated dockerfile, base image and blocks), so comparing it all reads
-    // a blank form as edited.
-    function scriptBody(text: string): string {
-        try {
-            return String(JSON.parse(text).script ?? "");
-        } catch {
-            return text;
-        }
+    // script, schedules), not every runtime knob.
+    // The script is compared without what the editor derives on its own (the
+    // generated dockerfile), and any type's untouched default counts as
+    // blank: on mount the editor may move a blank form to the runner's
+    // default (shell when it can't run containers).
+    function comparable(text: string): string {
+        const parsed = parseExecution(text);
+        if (!parsed.ok) return text;
+        const { dockerfile: _derived, ...rest } = parsed.data as { dockerfile?: string };
+        return JSON.stringify(rest);
     }
-    const initialScript = untrack(() => scriptBody(script));
+    const unedited = new Set(
+        untrack(() => [
+            comparable(script),
+            ...Object.values(EXECUTION_DEFAULTS).map((d) => comparable(JSON.stringify(d))),
+        ]),
+    );
     const initialSchedules = untrack(() => schedules.length);
     let created = false;
     const isDirty = $derived(
         name.trim() !== (src?.name ?? "") ||
             description.trim() !== (src?.description ?? "").trim() ||
-            scriptBody(script) !== initialScript ||
+            !unedited.has(comparable(script)) ||
             schedules.length !== initialSchedules,
     );
     const editController = new UnsavedEditController();
@@ -246,8 +259,14 @@
             toast.success(
                 runnerIds.length > 1 ? `Created on ${runnerIds.length} runners` : "Task created",
             );
-        } catch {
-            // onCreate reported it; the form stays as it was.
+        } catch (err) {
+            // onCreate toasted it; the form stays as it was. A conflict names
+            // what to change, so it also stays by the button until it is.
+            const status = (err as { status?: number } | null)?.status;
+            if (status === 409 && err instanceof Error && err.message) {
+                const message = err.message.charAt(0).toUpperCase() + err.message.slice(1);
+                refused = { message, for: JSON.stringify([runnerIds, script, name]) };
+            }
         } finally {
             isSaving = false;
         }
@@ -329,6 +348,9 @@
     <div
         class="frost frost-raised shadow-float sticky bottom-4 z-30 flex max-w-4xl flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-[3px] border px-4 py-3 text-sm"
     >
+        {#if serverRefusal}
+            <p class="text-warning-soft-text min-w-0 flex-1" role="alert">{serverRefusal}</p>
+        {/if}
         <Button
             size="sm"
             variant="primary"
@@ -338,7 +360,7 @@
                 ? "Enter a task name first"
                 : !hasRunner
                   ? "Pick a runner first"
-                  : undefined}
+                  : refusal || scriptIssue || undefined}
             onclick={handleCreate}
         >
             {runnerIds.length > 1 ? `Create on ${runnerIds.length} runners` : "Create task"}
