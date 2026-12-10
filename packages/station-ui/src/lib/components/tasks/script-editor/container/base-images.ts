@@ -19,7 +19,7 @@ export const BASE_IMAGES: Record<BaseImageFamily, BaseImageDef> = {
     ubuntu: {
         family: "ubuntu",
         label: "Ubuntu",
-        tag: "24",
+        tag: "24.04",
         description: "Full-featured Linux. Best when you need broad package availability.",
         packageManager: "apt",
         builtinRuntimes: [],
@@ -71,6 +71,7 @@ export const BASE_IMAGES: Record<BaseImageFamily, BaseImageDef> = {
         family: "go",
         label: "Go",
         tag: "1-alpine",
+        dockerImage: "golang",
         description: "Go latest stable on Alpine (~250 MB). For building and running Go programs.",
         packageManager: "apk",
         builtinRuntimes: ["go"],
