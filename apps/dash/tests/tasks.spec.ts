@@ -45,7 +45,7 @@ test.describe("Tasks", () => {
         await test.step("Fill the name and submit", async () => {
             await page.getByLabel("Name", { exact: true }).fill(taskName);
 
-            // The primary "Create task" button lives in the EntityDetailHeader.
+            // The "Create task" button lives in the bar pinned to the bottom.
             // It's disabled until a name and a runner are set; the first
             // usable runner comes preselected.
             const createBtn = page.getByRole("button", { name: /create task/i });

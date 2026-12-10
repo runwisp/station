@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount, untrack } from "svelte";
-    import { AlertDialog, PageContainer } from "@runwisp/ui";
+    import { AlertDialog, Button, PageContainer } from "@runwisp/ui";
     import { UnsavedEditController } from "../../utils/unsaved-edit-controller.svelte.js";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
 
@@ -74,13 +74,21 @@
     let group = $state(src?.group ?? "");
     let description = $state(src?.description ?? "");
     // Start on the runner asked for. Otherwise preselect one that can take the
-    // task now: online first, then any that accepts Station tasks. A duplicate
-    // leaves the pick to the user.
+    // task now: online with containers (the recommended way to run a script),
+    // then online, then any that accepts Station tasks. A duplicate leaves the
+    // pick to the user.
     const usable = untrack(() => runners.filter((r: TaskRunner) => r.stationDispatch !== false));
     const asked = untrack(() => runners.find((r: TaskRunner) => r.id === runnerId));
+    const online = usable.filter((r: TaskRunner) => r.online);
     const preselected =
         asked?.id ??
-        (src ? undefined : (usable.find((r: TaskRunner) => r.online) ?? usable[0])?.id);
+        (src
+            ? undefined
+            : (
+                  online.find((r: TaskRunner) => r.capabilities?.container?.available) ??
+                  online[0] ??
+                  usable[0]
+              )?.id);
     let runnerIds = $state<string[]>(preselected ? [preselected] : []);
     // Every runner seen, so a picked one stays listed (with its capabilities)
     // after a search that doesn't match it.
@@ -255,17 +263,6 @@
         ]}
         icon={ListTodo}
         meta={missing ? [{ label: missing, icon: Info }] : []}
-        primaryAction={{
-            label: runnerIds.length > 1 ? `Create on ${runnerIds.length} runners` : "Create task",
-            onClick: handleCreate,
-            loading: isSaving,
-            disabled: !isValid,
-            title: !name.trim()
-                ? "Enter a task name first"
-                : !hasRunner
-                  ? "Pick a runner first"
-                  : undefined,
-        }}
     />
 
     <!-- One page, in the order a task is thought about: what and where
@@ -326,6 +323,27 @@
             />
         </div>
     </details>
+
+    <!-- Pinned like the task page's save bar, where the form is filled in: a
+         pale disabled button in the top bar went unnoticed. -->
+    <div
+        class="frost frost-raised shadow-float sticky bottom-4 z-30 flex max-w-4xl flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-[3px] border px-4 py-3 text-sm"
+    >
+        <Button
+            size="sm"
+            variant="primary"
+            loading={isSaving}
+            disabled={!isValid}
+            title={!name.trim()
+                ? "Enter a task name first"
+                : !hasRunner
+                  ? "Pick a runner first"
+                  : undefined}
+            onclick={handleCreate}
+        >
+            {runnerIds.length > 1 ? `Create on ${runnerIds.length} runners` : "Create task"}
+        </Button>
+    </div>
 </PageContainer>
 
 <AlertDialog
