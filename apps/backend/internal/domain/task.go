@@ -92,6 +92,17 @@ func ScriptType(script json.RawMessage) string {
 	return head.Type
 }
 
+// BuildsContainer reports whether a run of the task builds a container image
+// before it starts; a task synced from runwisp.toml says so in its resolved
+// script.
+func (t Task) BuildsContainer() bool {
+	script := t.Script
+	if len(t.ResolvedScript) > 0 {
+		script = t.ResolvedScript
+	}
+	return ScriptType(script) == "container"
+}
+
 // RunsAutomatically reports whether cron and trigger chains start the task.
 // Disabling a task stops only those: a manual or bulk run, and a retry of any
 // run, still start.

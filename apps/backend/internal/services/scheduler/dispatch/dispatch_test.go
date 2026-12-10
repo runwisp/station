@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"testing"
 	"time"
@@ -190,6 +191,28 @@ func TestDecide_Happy_ArmsAckDeadline(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("missing dispatched timeline event: %+v", repo.events)
+	}
+}
+
+// A container run builds its image before the daemon starts its timeout, so
+// its deadline leaves room for the build; a synced task says so in its
+// resolved script.
+func TestDecide_ContainerDeadlineAllowsBuild(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	timeout := 5_000
+	for _, task := range []domain.Task{
+		{ID: "t1", Enabled: true, Timeout: &timeout, Script: json.RawMessage(`{"type":"container"}`)},
+		{ID: "t2", Enabled: true, Timeout: &timeout, Script: json.RawMessage(`{"type":"config"}`), ResolvedScript: json.RawMessage(`{"type":"container"}`)},
+	} {
+		repo := &fakeRepo{}
+		d := newDispatcher(liveRegistry(domain.RunnerConnection{ID: "c1"}), memstate.NewConcurrencyChecker(nil), &fakePublisher{}, timex.NewFakeAt(now))
+		if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{}); err != nil {
+			t.Fatalf("Decide: %v", err)
+		}
+		want := now.Add(40*time.Second + timeouts.ContainerBuildGrace)
+		if repo.dispatchedDeadline == nil || !repo.dispatchedDeadline.Equal(want) {
+			t.Errorf("%s: deadline=%v want %v", task.ID, repo.dispatchedDeadline, want)
+		}
 	}
 }
 

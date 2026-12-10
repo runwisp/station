@@ -9,6 +9,13 @@ import "time"
 // before scheduler treats a `running` row as crashed.
 const ExpectedTerminalGrace = 30 * time.Second
 
+// ContainerBuildGrace is extra slack on a container run's deadline: the
+// daemon builds the image before it starts the task's timeout, so a cold
+// build would otherwise outlive the deadline of a run that is fine.
+// ponytail: a fixed allowance; a daemon "build done" update would let the
+// deadline start at the container's start instead.
+const ContainerBuildGrace = 30 * time.Minute
+
 // AckTimeout is how long a dispatched execution may sit unacked before the
 // scheduler re-publishes the dispatch cmd (or terminalizes when the
 // re-dispatch budget is spent). It is also the delivery slack of the stop

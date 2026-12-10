@@ -306,6 +306,9 @@ func (d *Dispatcher) Decide(ctx context.Context, repo ExecutionRepo, inserter Re
 		conn = conns[h.Sum32()%uint32(len(conns))]
 	}
 	deadline := timeouts.DeadlineFor(now, task.Timeout, task.GracefulStop)
+	if deadline != nil && task.BuildsContainer() {
+		*deadline = deadline.Add(timeouts.ContainerBuildGrace)
+	}
 	rows, err := repo.MarkExecutionDispatched(ctx, exec.ID, conn.ID, conn.Fingerprint, deadline, now.Add(d.ackTimeout), d.dispatchLogPath(orgID, exec.ID, task), now)
 	if err != nil {
 		// Best-effort release of the slot we just claimed.
