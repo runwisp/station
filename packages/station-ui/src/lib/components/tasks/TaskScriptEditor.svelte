@@ -265,8 +265,7 @@
             <div class="space-y-2">
                 <div>{parseError}</div>
                 <div class="text-on-surface-muted">
-                    This is the task's saved JSON. Fix it below and the editor comes back, or start
-                    fresh, which replaces it.
+                    The editor will not overwrite it until you start fresh.
                 </div>
             </div>
             {#snippet actions()}

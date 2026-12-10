@@ -73,9 +73,6 @@
     }>();
 
     let isSaving = $state(false);
-    // What the station refused the last create with (a 409: a runner that
-    // can't run the script, a name taken there), until the form changes.
-    let refused = $state<{ message: string; for: string } | null>(null);
 
     // Read once: the form is the user's from here on.
     const src: Task | undefined = untrack(() => from);
@@ -147,20 +144,13 @@
     const isService = $derived(kind === "service");
 
     const hasRunner = $derived(runnerIds.length > 0);
+    // The script editor says why either blocks Create; here they only gate it.
     const scriptIssue = $derived(scriptProblem(script));
-    // A container script can't go to a runner that can't run one: the create
-    // would fail there with the daemon's error, naming no runner.
     const refusal = $derived.by(() => {
         const parsed = parseExecution(script);
         if (!parsed.ok || parsed.data.type !== "container") return "";
-        const who = containerRefusal(
-            shownRunners.filter((r: TaskRunner) => runnerIds.includes(r.id)),
-        );
-        return who && `${who}: pick other runners or run the script without a container`;
+        return containerRefusal(shownRunners.filter((r: TaskRunner) => runnerIds.includes(r.id)));
     });
-    const serverRefusal = $derived(
-        refused?.for === JSON.stringify([runnerIds, script, name]) ? refused.message : "",
-    );
     const isValid = $derived(name.trim() !== "" && hasRunner && !scriptIssue && !refusal);
     // Said next to the title: a disabled button's tooltip never shows on touch.
     const missing = $derived(
@@ -170,7 +160,7 @@
               ? "Needs a name"
               : !hasRunner
                 ? "Needs a runner"
-                : refusal || scriptIssue || "",
+                : "",
     );
 
     // Leave guard: warn before navigating away from a half-filled form.
@@ -259,14 +249,8 @@
             toast.success(
                 runnerIds.length > 1 ? `Created on ${runnerIds.length} runners` : "Task created",
             );
-        } catch (err) {
-            // onCreate toasted it; the form stays as it was. A conflict names
-            // what to change, so it also stays by the button until it is.
-            const status = (err as { status?: number } | null)?.status;
-            if (status === 409 && err instanceof Error && err.message) {
-                const message = err.message.charAt(0).toUpperCase() + err.message.slice(1);
-                refused = { message, for: JSON.stringify([runnerIds, script, name]) };
-            }
+        } catch {
+            // onCreate toasted it; the form stays as it was.
         } finally {
             isSaving = false;
         }
@@ -348,9 +332,6 @@
     <div
         class="frost frost-raised shadow-float sticky bottom-4 z-30 flex max-w-4xl flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-[3px] border px-4 py-3 text-sm"
     >
-        {#if serverRefusal}
-            <p class="text-warning-soft-text min-w-0 flex-1" role="alert">{serverRefusal}</p>
-        {/if}
         <Button
             size="sm"
             variant="primary"
@@ -360,7 +341,7 @@
                 ? "Enter a task name first"
                 : !hasRunner
                   ? "Pick a runner first"
-                  : refusal || scriptIssue || undefined}
+                  : undefined}
             onclick={handleCreate}
         >
             {runnerIds.length > 1 ? `Create on ${runnerIds.length} runners` : "Create task"}
