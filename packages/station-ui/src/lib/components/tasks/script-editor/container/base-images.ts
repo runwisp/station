@@ -22,7 +22,7 @@ export const BASE_IMAGES: Record<BaseImageFamily, BaseImageDef> = {
         tag: "24.04",
         description: "Full-featured Linux. Best when you need broad package availability.",
         packageManager: "apt",
-        builtinRuntimes: [],
+        builtinRuntimes: ["bash"],
     },
     python: {
         family: "python",
@@ -39,7 +39,7 @@ export const BASE_IMAGES: Record<BaseImageFamily, BaseImageDef> = {
         tag: "22-alpine",
         description: "Node.js 22 LTS on Alpine (~70 MB). For JavaScript/TypeScript tasks.",
         packageManager: "apk",
-        builtinRuntimes: ["node", "npm", "npx"],
+        builtinRuntimes: ["node", "npm", "npx", "yarn"],
     },
     bun: {
         family: "bun",
@@ -65,7 +65,8 @@ export const BASE_IMAGES: Record<BaseImageFamily, BaseImageDef> = {
         tag: "8-cli-alpine",
         description: "PHP 8 CLI on Alpine (~30 MB). For PHP scripts and Composer-based tools.",
         packageManager: "apk",
-        builtinRuntimes: ["php", "composer"],
+        // No composer: the official PHP image doesn't ship it.
+        builtinRuntimes: ["php"],
     },
     go: {
         family: "go",
