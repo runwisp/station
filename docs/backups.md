@@ -82,7 +82,7 @@ writes for long: a step that can't get its lock within 2 seconds backs off and
 tries again. Daemons reconnect on their own.
 
 `compose.yml` tracks the `0.1` tag (the latest 0.1.x release). Pin a full
-version (`ghcr.io/runwisp/station:X.Y.Z`) if you want to choose when upgrades
+version (`docker.io/runwisp/station:X.Y.Z`) if you want to choose when upgrades
 happen.
 
 ### Before 1.0
@@ -135,7 +135,7 @@ echo "RUNWISP_AUTH_SECRET_KEY=$(openssl rand -hex 32)" > station.env
 echo "RUNWISP_DATABASE_URL=postgres://station:secret@db.internal/station" >> station.env
 docker run -d --name runwisp-station --restart=unless-stopped \
   --env-file station.env -p 8787:8787 -v station-data:/data \
-  ghcr.io/runwisp/station:0.1
+  docker.io/runwisp/station:0.1
 ```
 
 The setup link is in `docker logs runwisp-station`. Keep `station.env`: the

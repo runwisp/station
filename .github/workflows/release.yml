@@ -1,8 +1,9 @@
 # Release: push a `v*` tag →
 #   - ci:       the full CI workflow; nothing publishes from a red tag;
 #   - image:    build the station image (dashboard included) for linux/amd64 +
-#               arm64 with SBOM + provenance, push it to GHCR, sign it with
-#               cosign (keyless), then pull it back and check it;
+#               arm64 with SBOM + provenance, push it to Docker Hub
+#               (DOCKERHUB_USERNAME repo variable, DOCKERHUB_TOKEN secret), sign it
+#               with cosign (keyless), then pull it back and check it;
 #   - binaries: build static linux/amd64 + arm64 `station` binaries and attach
 #               them to the GitHub release with a cosign-signed SHA256SUMS
 #               and THIRD_PARTY_NOTICES.txt.
@@ -24,7 +25,7 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/station
+  IMAGE: docker.io/runwisp/station
 
 jobs:
   ci:
@@ -36,7 +37,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
       id-token: write # cosign keyless signing
     steps:
       - uses: actions/checkout@v7
@@ -62,9 +62,8 @@ jobs:
 
       - uses: docker/login-action@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # The root Dockerfile builds the dashboard and the binary itself.
       - uses: docker/build-push-action@v7

@@ -22,7 +22,7 @@ Security fixes ship only on the latest release; there are no patch backports for
 Images and the `SHA256SUMS` attached to each release are signed with cosign (keyless, from this repository's release workflow):
 
 ```sh
-cosign verify ghcr.io/runwisp/station:<tag> \
+cosign verify docker.io/runwisp/station:<tag> \
   --certificate-identity-regexp '^https://github.com/runwisp/station/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
