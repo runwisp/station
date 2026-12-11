@@ -359,7 +359,7 @@ async function capture() {
       .fill(PASSWORD);
     await page.keyboard.press("Enter");
     await page.waitForURL(`${BASE}/`);
-    await page.getByText("All runners connected").waitFor();
+    await page.getByText("4/4 online").waitFor();
     await page.waitForLoadState("networkidle");
     const png = join(WORK_DIR, "overview.png");
     await page.screenshot({ path: png });
