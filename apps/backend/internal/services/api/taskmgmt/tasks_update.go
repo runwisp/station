@@ -87,61 +87,16 @@ func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput,
 	}
 
 	patched := applyTaskPatch(existing, in, now)
-
-	if in.InputDefinition != nil || in.InputValues != nil {
-		if err := validateInputValues(patched.InputDefinition, patched.InputValues); err != nil {
-			return res, err
-		}
+	if err := checkPatched(ctx, tx, existing, patched, in); err != nil {
+		return res, err
 	}
 
-	// The scheduler never fires a service, so it may not keep (or gain)
-	// schedules, also when a task is turned into one.
-	if patched.Kind.IsService() {
-		if err := requireNoSchedules(ctx, tx, taskID, in.Schedules); err != nil {
-			return res, err
-		}
-	}
-
-	// A new script must suit the runner. A script override runs Station's
-	// def instead of the TOML task, which a runner without Station dispatch
-	// rejects.
-	if !domain.IsConfigScript(patched.Script) && !sameScript(patched.Script, existing.Script) {
-		runner, err := tx.GetRunnerByID(ctx, existing.RunnerID)
-		if err != nil && !errors.Is(err, core.ErrNotFound) {
-			return res, err
-		}
-		if existing.Sync != nil && runner.StationDispatch != nil && !*runner.StationDispatch {
-			return res, ErrStationDispatchOff
-		}
-		if err := checkRunnerCanRun(runner, patched.Script); err != nil {
-			return res, err
-		}
-	}
-
-	// Without a stored TOML entry, diffOverrides compares the edit with
-	// the schedules it replaces.
 	var prevSchedules []domain.Schedule
-	if in.Schedules != nil {
-		if existing.Sync != nil {
-			if prevSchedules, err = tx.ListSchedulesByTaskID(ctx, taskID); err != nil {
-				return res, fmt.Errorf("list schedules: %w", err)
-			}
-		}
-		schedules, changed, err := replaceSchedules(ctx, tx, taskID, *in.Schedules, false, now)
-		if err != nil {
-			return res, err
-		}
-		out.Schedules = schedules
-		res.afterHasSched = len(schedules) > 0
-		res.schedulesChange = changed
-	} else {
-		schedules, err := tx.ListSchedulesByTaskID(ctx, taskID)
-		if err != nil {
-			return res, fmt.Errorf("list schedules: %w", err)
-		}
-		out.Schedules = schedules
-		res.afterHasSched = len(schedules) > 0
+	out.Schedules, prevSchedules, res.schedulesChange, err = updateSchedules(ctx, tx, existing, in, now)
+	if err != nil {
+		return res, err
 	}
+	res.afterHasSched = len(out.Schedules) > 0
 
 	// Pin the fields now off their TOML value so later syncs keep them
 	// (see buildSyncedTask). The running/stopped dimension is owned by
@@ -169,31 +124,89 @@ func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput,
 		res.concurrencyChange = true
 	}
 
-	triggersChange := false
-	if in.Triggers != nil {
-		before, err := tx.ListTaskTriggersBySource(ctx, taskID)
-		if err != nil {
-			return res, fmt.Errorf("list triggers: %w", err)
-		}
-		if err := tx.DeleteTaskTriggersBySource(ctx, taskID); err != nil {
-			return res, fmt.Errorf("delete triggers: %w", err)
-		}
-		triggers, err := insertTriggers(ctx, tx, taskID, *in.Triggers)
-		if err != nil {
-			return res, err
-		}
-		out.Triggers = triggers
-		triggersChange = !sameTriggers(before, triggers)
-	} else {
-		triggers, err := tx.ListTaskTriggersBySource(ctx, taskID)
-		if err != nil {
-			return res, fmt.Errorf("list triggers: %w", err)
-		}
-		out.Triggers = triggers
+	var triggersChange bool
+	if out.Triggers, triggersChange, err = updateTriggers(ctx, tx, taskID, in); err != nil {
+		return res, err
 	}
 
 	res.fields = changedFields(existing, updated, res.schedulesChange, triggersChange)
 	return res, nil
+}
+
+// checkPatched checks the patched task against its inputs, kind and runner.
+func checkPatched(ctx context.Context, tx Repo, existing, patched domain.Task, in UpdateTaskInput) error {
+	if in.InputDefinition != nil || in.InputValues != nil {
+		if err := validateInputValues(patched.InputDefinition, patched.InputValues); err != nil {
+			return err
+		}
+	}
+
+	// The scheduler never fires a service, so it may not keep (or gain)
+	// schedules, also when a task is turned into one.
+	if patched.Kind.IsService() {
+		if err := requireNoSchedules(ctx, tx, existing.ID, in.Schedules); err != nil {
+			return err
+		}
+	}
+
+	// A new script must suit the runner. A script override runs Station's
+	// def instead of the TOML task, which a runner without Station dispatch
+	// rejects.
+	if domain.IsConfigScript(patched.Script) || sameScript(patched.Script, existing.Script) {
+		return nil
+	}
+	runner, err := tx.GetRunnerByID(ctx, existing.RunnerID)
+	if err != nil && !errors.Is(err, core.ErrNotFound) {
+		return err
+	}
+	if existing.Sync != nil && runner.StationDispatch != nil && !*runner.StationDispatch {
+		return ErrStationDispatchOff
+	}
+	return checkRunnerCanRun(runner, patched.Script)
+}
+
+// updateSchedules replaces the task's schedules when the update sets them,
+// and returns the task's schedules after it. prev is what a synced task had
+// before: without a stored TOML entry, diffOverrides compares the edit with
+// the schedules it replaces.
+func updateSchedules(ctx context.Context, tx Repo, existing domain.Task, in UpdateTaskInput, now time.Time) (schedules, prev []domain.Schedule, changed bool, err error) {
+	if in.Schedules == nil {
+		schedules, err = tx.ListSchedulesByTaskID(ctx, existing.ID)
+		if err != nil {
+			return nil, nil, false, fmt.Errorf("list schedules: %w", err)
+		}
+		return schedules, nil, false, nil
+	}
+	if existing.Sync != nil {
+		if prev, err = tx.ListSchedulesByTaskID(ctx, existing.ID); err != nil {
+			return nil, nil, false, fmt.Errorf("list schedules: %w", err)
+		}
+	}
+	schedules, changed, err = replaceSchedules(ctx, tx, existing.ID, *in.Schedules, false, now)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	return schedules, prev, changed, nil
+}
+
+// updateTriggers replaces the task's triggers when the update sets them,
+// and returns the task's triggers after it.
+func updateTriggers(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput) ([]domain.TaskTrigger, bool, error) {
+	before, err := tx.ListTaskTriggersBySource(ctx, taskID)
+	if err != nil {
+		return nil, false, fmt.Errorf("list triggers: %w", err)
+	}
+	if in.Triggers == nil {
+		return before, false, nil
+	}
+	if err := tx.DeleteTaskTriggersBySource(ctx, taskID); err != nil {
+		return nil, false, fmt.Errorf("delete triggers: %w", err)
+	}
+	triggers, err := insertTriggers(ctx, tx, taskID, *in.Triggers)
+	if err != nil {
+		return nil, false, err
+	}
+	return triggers, !sameTriggers(before, triggers), nil
 }
 
 // afterUpdate publishes what a committed task update changed.
