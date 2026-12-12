@@ -27,10 +27,68 @@ Every server runs the [RunWisp daemon](https://github.com/runwisp/runwisp), a si
 
 ## Quick Start
 
-With Docker or Podman:
+Save this as `compose.yml`:
+
+```yaml
+name: runwisp-station
+
+services:
+  station:
+    image: docker.io/runwisp/station:0.1
+    environment:
+      RUNWISP_AUTH_SECRET_KEY: ${RUNWISP_AUTH_SECRET_KEY:?set RUNWISP_AUTH_SECRET_KEY in .env}
+      RUNWISP_DATABASE_URL: postgres://station:${RUNWISP_DB_PASSWORD}@postgres:5432/station?sslmode=disable
+      RUNWISP_DATA_DIR: /data
+      RUNWISP_METRICS_ADDR: ":9787"
+    ports:
+      - "8787:8787" # dashboard, API, daemon WebSocket
+      - "127.0.0.1:9787:9787" # /healthz /readyz /metrics
+    volumes:
+      - station-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/station", "healthcheck"]
+      interval: 10s
+      start_period: 30s
+    restart: unless-stopped
+
+  postgres:
+    image: docker.io/library/postgres:18
+    environment:
+      POSTGRES_USER: station
+      POSTGRES_PASSWORD: ${RUNWISP_DB_PASSWORD:?set RUNWISP_DB_PASSWORD in .env}
+      POSTGRES_DB: station
+      POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-U",
+          "station",
+          "-d",
+          "station",
+        ]
+      interval: 5s
+      retries: 10
+      start_period: 30s
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+volumes:
+  station-data:
+  postgres-data:
+```
+
+Then, next to it:
 
 ```sh
-git clone https://github.com/runwisp/station.git && cd station
 echo "RUNWISP_AUTH_SECRET_KEY=$(openssl rand -hex 32)" > .env
 echo "RUNWISP_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
 docker compose up -d        # or: podman-compose up -d
