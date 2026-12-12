@@ -78,7 +78,7 @@ jobs:
             VERSION=${{ github.ref_name }}
           tags: ${{ steps.tags.outputs.TAGS }}
 
-      - uses: sigstore/cosign-installer@v4
+      - uses: sigstore/cosign-installer@v4.1.4
 
       # Signing the digest covers every tag that points at it.
       - name: Sign the image
@@ -175,7 +175,7 @@ jobs:
           (cd "${RUNNER_TEMP}/out" && sha256sum runwisp-station-* > SHA256SUMS)
           cp internal/platform/webui/dist/THIRD_PARTY_NOTICES.txt "${RUNNER_TEMP}/out/"
 
-      - uses: sigstore/cosign-installer@v4
+      - uses: sigstore/cosign-installer@v4.1.4
 
       # One signature over SHA256SUMS vouches for every binary it lists.
       - name: Sign the checksums
