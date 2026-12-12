@@ -35,49 +35,56 @@ func (s *Service) GetTaskRunners(ctx context.Context, orgID, taskID string) ([]T
 				}
 			}
 		}
-		ids := make([]string, len(tasks))
-		for i, t := range tasks {
-			ids[i] = t.ID
-		}
-		nr, err := repo.NextRunByTask(ctx, ids)
-		if err != nil {
-			return err
-		}
-		lr, err := repo.LatestExecByTask(ctx, ids)
-		if err != nil {
-			return err
-		}
-		out = make([]TaskWithChildren, len(tasks))
-		var targets []string
-		for i, t := range tasks {
-			c := TaskWithChildren{Task: t}
-			if c.Schedules, err = repo.ListSchedulesByTaskID(ctx, t.ID); err != nil {
-				return err
-			}
-			if c.Triggers, err = repo.ListTaskTriggersBySource(ctx, t.ID); err != nil {
-				return err
-			}
-			for _, tr := range c.Triggers {
-				targets = append(targets, tr.TargetTaskID)
-			}
-			if v, ok := nr[t.ID]; ok {
-				c.NextRun = &v
-			}
-			if v, ok := lr[t.ID]; ok {
-				c.LastRun = &v
-			}
-			out[i] = c
-		}
-		names, err := repo.TaskRefsByID(ctx, targets)
-		if err != nil {
-			return err
-		}
-		for i := range out {
-			out[i].TargetNames = names
-		}
-		return nil
+		out, err = withChildren(ctx, repo, tasks)
+		return err
 	}); err != nil {
 		return nil, fmt.Errorf("taskmgmt: task runners: %w", err)
+	}
+	return out, nil
+}
+
+// withChildren loads each task's schedules, triggers (with their targets'
+// names), next run and last run.
+func withChildren(ctx context.Context, repo Repo, tasks []domain.Task) ([]TaskWithChildren, error) {
+	ids := make([]string, len(tasks))
+	for i, t := range tasks {
+		ids[i] = t.ID
+	}
+	nr, err := repo.NextRunByTask(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	lr, err := repo.LatestExecByTask(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TaskWithChildren, len(tasks))
+	var targets []string
+	for i, t := range tasks {
+		c := TaskWithChildren{Task: t}
+		if c.Schedules, err = repo.ListSchedulesByTaskID(ctx, t.ID); err != nil {
+			return nil, err
+		}
+		if c.Triggers, err = repo.ListTaskTriggersBySource(ctx, t.ID); err != nil {
+			return nil, err
+		}
+		for _, tr := range c.Triggers {
+			targets = append(targets, tr.TargetTaskID)
+		}
+		if v, ok := nr[t.ID]; ok {
+			c.NextRun = &v
+		}
+		if v, ok := lr[t.ID]; ok {
+			c.LastRun = &v
+		}
+		out[i] = c
+	}
+	names, err := repo.TaskRefsByID(ctx, targets)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].TargetNames = names
 	}
 	return out, nil
 }
