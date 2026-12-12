@@ -2,14 +2,15 @@
     import { can, canSomeTasks, missingToConnectRunner } from "#lib/auth/permissions.js";
     import { goto } from "$app/navigation";
     import { apiClient, dispatchTask } from "#lib/api/client.js";
-    import { errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
+    import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { ErrorState } from "@runwisp/ui";
     import { startRuns } from "#lib/start-runs.js";
     import { untrack } from "svelte";
-    import { CursorPages, TasksListPage, type TaskRow } from "@runwisp/station-ui";
+    import { TasksListPage, type TaskRow } from "@runwisp/station-ui";
     import { sameTableQuery, writeTableQuery, type TableQuery } from "#lib/table-state.js";
     import { LIST_DEFAULTS, fetchTaskList } from "#lib/list-pages.js";
+    import { PagedList } from "#lib/paged-list.svelte.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
 
@@ -23,72 +24,36 @@
     let canStart = $derived(canSomeTasks(perms, "tasks.run.start"));
     let canConnectRunner = $derived(!missingToConnectRunner(perms));
 
-    let tasks = $state<TaskRow[]>([]);
-    let hasRunners = $state(true);
-    let removedCount = $state(0);
     let showRemoved = $state(untrack(() => data.showRemoved));
     // The trash view the rows on screen are for (see the effect below).
     let shownRemoved = untrack(() => data.showRemoved);
     // Seeded from the URL by the load, so a shared/reloaded link restores
     // the exact view.
     let query = $derived<TableQuery>(data.query);
-    const pages = new CursorPages();
-    let loading = $state(true);
-    // A failed first load must not fall through to the "connect a runner"
-    // empty state; later reloads keep the table and only toast.
-    let loaded = false;
-    let loadError = $state<string | null>(null);
-    // The query of the rows on screen, so the refetch effect below skips
-    // what the load already brought.
-    let shownKey = "";
-    const keyOf = () => JSON.stringify([query, pages.after, showRemoved]);
+    const list = new PagedList(
+        (after) =>
+            user?.activeOrgId
+                ? fetchTaskList(user.activeOrgId, query, after, showRemoved)
+                : undefined,
+        () => [query, showRemoved],
+        (p) => p.tasks,
+        "Failed to load tasks.",
+    );
+    let tasks = $derived(list.page?.tasks ?? []);
+    let hasRunners = $derived(list.page?.hasRunners ?? true);
+    let removedCount = $derived(list.page?.removedCount ?? 0);
+    const pages = list.pages;
+    const loadData = (background = false) => list.load(background);
 
     // Adopt the load's first page before it renders.
     $effect.pre(() => {
-        const { list, loadError: error } = data;
+        const { list: page, loadError, cursors } = data;
         untrack(() => {
-            loadError = error;
-            loaded = !!list;
-            loading = false;
-            pages.restore(data.cursors);
             showRemoved = data.showRemoved;
             shownRemoved = showRemoved;
-            tasks = list?.tasks ?? [];
-            if (list) {
-                pages.settle(list, list.tasks.length);
-                removedCount = list.removedCount;
-                hasRunners = list.hasRunners;
-            }
-            shownKey = keyOf();
+            list.adopt(page, loadError, cursors);
         });
     });
-
-    // background: a quiet refetch (live refresh) that keeps the rows on
-    // screen and only reports a failure while nothing has loaded yet. Only the
-    // newest request lands, so an older one finishing late can't roll it back.
-    let loadSeq = 0;
-    async function loadData(background = false) {
-        if (!user?.activeOrgId) return;
-        const orgId = user.activeOrgId;
-        const seq = ++loadSeq;
-        if (!background) loading = true;
-        try {
-            const res = await fetchTaskList(orgId, query, pages.after, showRemoved);
-            if (seq !== loadSeq) return;
-            tasks = res.tasks;
-            pages.settle(res, tasks.length);
-            removedCount = res.removedCount;
-            hasRunners = res.hasRunners;
-            loaded = true;
-            loadError = null;
-        } catch (err) {
-            if (seq !== loadSeq) return;
-            if (!loaded) loadError = errorMessage(err, "Failed to load tasks.");
-            else if (!background) toastError(err, "Failed to load tasks.");
-        } finally {
-            if (seq === loadSeq) loading = false;
-        }
-    }
 
     async function searchRunners(q: string) {
         if (!user?.activeOrgId) return [];
@@ -125,15 +90,7 @@
     // Load the page on screen when the filter, sort, page or trash view
     // changes. A short wait folds a burst of keystrokes in the search box
     // into one request.
-    $effect(() => {
-        const key = keyOf();
-        if (!user?.activeOrgId || key === shownKey) return;
-        const t = setTimeout(() => {
-            shownKey = key;
-            untrack(() => loadData());
-        }, 150);
-        return () => clearTimeout(t);
-    });
+    $effect(() => list.refetch(!!user?.activeOrgId, 150));
     // Toggling the trash view starts over from the first page; the first
     // run is skipped so it doesn't drop the loaded page's cursor.
     $effect(() => {
@@ -204,18 +161,18 @@
 </script>
 
 <RequireOrg {user}>
-    {#if loadError}
+    {#if list.error}
         <div class="p-8">
             <ErrorState
                 title="Couldn't load tasks"
-                message={loadError}
+                message={list.error}
                 onRetry={() => loadData()}
             />
         </div>
     {:else}
         <TasksListPage
             {tasks}
-            {loading}
+            loading={list.loading}
             {searchRunners}
             {hasRunners}
             {pages}
