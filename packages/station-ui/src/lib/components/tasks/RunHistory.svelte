@@ -392,7 +392,11 @@
     </div>
 {/snippet}
 
-<div class="border-outline bg-surface/30 border-b px-4 py-1" bind:clientWidth={listWidth}>
+{#snippet pager()}
+    <CursorPager {pages} count={runs.length} bind:pageSize />
+{/snippet}
+
+<div class="flex flex-col space-y-4" bind:clientWidth={listWidth}>
     <CrudToolbar
         selectedCount={bulkEnabled ? selectedRows.length : 0}
         onClearSelection={() => (selectedRows = [])}
@@ -422,51 +426,47 @@
             {/if}
         {/snippet}
     </CrudToolbar>
-</div>
-
-{#snippet pager()}
-    <CursorPager {pages} count={runs.length} bind:pageSize />
-{/snippet}
-<DataGrid
-    footer={pagerVisible(pages, runs.length) ? pager : undefined}
-    {columns}
-    data={runs}
-    selectable={bulkEnabled}
-    bind:selectedRows
-    {sortKey}
-    {sortDirection}
-    onSort={handleSort}
-    {loading}
-    compact
-    hoverable
-    emptyMessage={trashView ? "Trash is empty" : "No runs found"}
-    rowKey="id"
-    onRowClick={trashView ? undefined : onRowClick}
->
-    {#snippet emptyState()}
-        <div class="text-on-surface-faint flex flex-col items-center gap-2 py-8">
-            {#if trashView}
-                <Trash size={28} class="opacity-40" />
-                <span class="text-sm">
-                    {hasActiveFilters ? "No deleted runs match filters" : "No deleted runs"}
-                </span>
-            {:else}
-                <Clock size={28} class="opacity-40" />
-                <span class="text-sm">
-                    {hasActiveFilters ? "No runs match filters" : "No runs yet"}
-                </span>
-                {#if emptyHint && !hasActiveFilters}
-                    <span class="text-xs">{emptyHint}</span>
+    <DataGrid
+        footer={pagerVisible(pages, runs.length) ? pager : undefined}
+        {columns}
+        data={runs}
+        selectable={bulkEnabled}
+        bind:selectedRows
+        {sortKey}
+        {sortDirection}
+        onSort={handleSort}
+        {loading}
+        compact
+        hoverable
+        emptyMessage={trashView ? "Trash is empty" : "No runs found"}
+        rowKey="id"
+        onRowClick={trashView ? undefined : onRowClick}
+    >
+        {#snippet emptyState()}
+            <div class="text-on-surface-faint flex flex-col items-center gap-2 py-8">
+                {#if trashView}
+                    <Trash size={28} class="opacity-40" />
+                    <span class="text-sm">
+                        {hasActiveFilters ? "No deleted runs match filters" : "No deleted runs"}
+                    </span>
+                {:else}
+                    <Clock size={28} class="opacity-40" />
+                    <span class="text-sm">
+                        {hasActiveFilters ? "No runs match filters" : "No runs yet"}
+                    </span>
+                    {#if emptyHint && !hasActiveFilters}
+                        <span class="text-xs">{emptyHint}</span>
+                    {/if}
                 {/if}
-            {/if}
-            {#if hasActiveFilters}
-                <button
-                    class="text-primary hover:text-primary-soft-text mt-1 text-xs font-medium"
-                    onclick={clearFilters}
-                >
-                    Clear all filters
-                </button>
-            {/if}
-        </div>
-    {/snippet}
-</DataGrid>
+                {#if hasActiveFilters}
+                    <button
+                        class="text-primary hover:text-primary-soft-text mt-1 text-xs font-medium"
+                        onclick={clearFilters}
+                    >
+                        Clear all filters
+                    </button>
+                {/if}
+            </div>
+        {/snippet}
+    </DataGrid>
+</div>

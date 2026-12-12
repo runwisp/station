@@ -6,7 +6,7 @@
 
 <script lang="ts">
     import PageTitle from "../PageTitle.svelte";
-    import { Card, PageContainer } from "@runwisp/ui";
+    import { PageContainer } from "@runwisp/ui";
     import type { SelectOption } from "@runwisp/ui/components/Select.svelte";
     import RunHistory from "./RunHistory.svelte";
     import type { RunBulkOp, RunQuery, TaskRun } from "./types.js";
@@ -42,19 +42,17 @@
 
 <PageContainer>
     <PageTitle title="Runs" />
-    <Card padding="none">
-        <RunHistory
-            {runs}
-            {pages}
-            {loading}
-            {initialQuery}
-            {onQueryChange}
-            {onRowClick}
-            {onBulk}
-            {bulkOps}
-            scope={{ searchTasks, searchRunners }}
-            from="runs"
-            emptyHint="Runs show up here when a task runs, on its schedule or via Run now."
-        />
-    </Card>
+    <RunHistory
+        {runs}
+        {pages}
+        {loading}
+        {initialQuery}
+        {onQueryChange}
+        {onRowClick}
+        {onBulk}
+        {bulkOps}
+        scope={{ searchTasks, searchRunners }}
+        from="runs"
+        emptyHint="Runs show up here when a task runs, on its schedule or via Run now."
+    />
 </PageContainer>

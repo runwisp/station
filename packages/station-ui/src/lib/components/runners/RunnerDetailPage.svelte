@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import { onMount, untrack, type Snippet } from "svelte";
-    import { PageContainer, Card, AlertDialog, TickingNow } from "@runwisp/ui";
+    import { PageContainer, AlertDialog, TickingNow } from "@runwisp/ui";
     import { runHealthLine, type RunHealth } from "../../utils/run-health.js";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
     import PageTabs from "../PageTabs.svelte";
@@ -320,19 +320,17 @@
                 {:else if tabId === "changes"}
                     {@render changes?.()}
                 {:else if tabId === "runs"}
-                    <Card padding="none">
-                        <RunHistory
-                            {runs}
-                            pages={runPages}
-                            loading={runsLoading}
-                            initialQuery={runsInitialQuery}
-                            onQueryChange={onRunsQueryChange}
-                            onRowClick={onRunClick}
-                            onBulk={onRunsBulk}
-                            bulkOps={runsBulkOps}
-                            showTask
-                        />
-                    </Card>
+                    <RunHistory
+                        {runs}
+                        pages={runPages}
+                        loading={runsLoading}
+                        initialQuery={runsInitialQuery}
+                        onQueryChange={onRunsQueryChange}
+                        onRowClick={onRunClick}
+                        onBulk={onRunsBulk}
+                        bulkOps={runsBulkOps}
+                        showTask
+                    />
                 {/if}
             </div>
         {/snippet}
