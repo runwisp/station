@@ -4,17 +4,19 @@
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { ApiError, toastError } from "#lib/api/errors.js";
     import {
-        CHANNEL_SPECS,
-        channelSpec,
         createNotifier,
         testNotifier,
         updateNotifier,
-        type ChannelField,
-        type ChannelSpec,
         type NotifierDTO,
         type NotifierInput,
         type NotifierType,
     } from "#lib/api/notifications.js";
+    import {
+        CHANNEL_SPECS,
+        channelSpec,
+        type ChannelField,
+        type ChannelSpec,
+    } from "#lib/notifications/catalog.js";
 
     interface Props {
         open: boolean;

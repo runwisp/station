@@ -3,9 +3,9 @@ import {
     listInbox,
     markAllNotificationsRead,
     markNotificationRead,
-    RECOVERY_KINDS,
     type NotificationDTO,
 } from "#lib/api/notifications.js";
+import { RECOVERY_KINDS } from "#lib/notifications/catalog.js";
 
 const SSE_RETRY_BASE_MS = 1000;
 const SSE_RETRY_MAX_MS = 30_000;

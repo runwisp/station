@@ -18,7 +18,6 @@
     import { errorMessage, toastError } from "#lib/api/errors.js";
     import NotifierForm from "#lib/notifications/NotifierForm.svelte";
     import {
-        channelLabel,
         deleteNotifier,
         listNotifiers,
         testNotifier,
@@ -26,6 +25,7 @@
         type NotifierDTO,
         type NotifierType,
     } from "#lib/api/notifications.js";
+    import { channelLabel } from "#lib/notifications/catalog.js";
 
     interface Props {
         orgId: string;
