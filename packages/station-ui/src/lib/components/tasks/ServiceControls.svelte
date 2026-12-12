@@ -2,12 +2,11 @@
      that make sense for its state show, stop and restart ask first, and a
      sent action stays busy until a snapshot shows the daemon did it. -->
 <script lang="ts">
+    import { toastFailure } from "../../utils/toast-failure.js";
     import { Button, AlertDialog, Dropdown } from "@runwisp/ui";
     import type { Component } from "svelte";
-    import { alreadyReported } from "@runwisp/station-common";
     import { Play, Square, RotateCw, Ellipsis } from "@lucide/svelte";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
     import { serviceActions } from "./status-display.js";
     import type { ServiceStatus, ServiceControlAction, ServiceDesiredState } from "./types.js";
 
@@ -118,8 +117,7 @@
                 );
             }
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, `Failed to ${action} the service`));
+            toastFailure(err, `Failed to ${action} the service`);
         } finally {
             busy = null;
             onRefresh?.();

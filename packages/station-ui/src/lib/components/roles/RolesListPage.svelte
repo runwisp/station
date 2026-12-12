@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { toastFailure } from "../../utils/toast-failure.js";
     import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
@@ -25,8 +26,7 @@
     import type { Role } from "./utils.js";
     import { LICENSE_ROLES_REASON, MANAGE_ROLES_REASON } from "./utils.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
-    import { alreadyReported, can } from "@runwisp/station-common";
+    import { can } from "@runwisp/station-common";
 
     let {
         roles = [] as Role[],
@@ -140,8 +140,7 @@
             selectedRows = [];
             toast.success("Roles removed");
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Failed to remove roles"));
+            toastFailure(err, "Failed to remove roles");
         } finally {
             isListLoading = false;
         }

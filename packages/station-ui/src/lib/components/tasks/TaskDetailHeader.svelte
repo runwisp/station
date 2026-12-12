@@ -1,7 +1,7 @@
 <script lang="ts">
-    import { alreadyReported, taskRef } from "@runwisp/station-common";
+    import { toastFailure } from "../../utils/toast-failure.js";
+    import { taskRef } from "@runwisp/station-common";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
     import {
         CalendarClock,
         Copy,
@@ -137,8 +137,7 @@
                 `${noun} ${enabled ? "disabled" : "enabled"}${picked ? ` on ${pickedNames}` : ""}`,
             );
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Failed to update the task"));
+            toastFailure(err, "Failed to update the task");
         } finally {
             togglingEnabled = false;
         }

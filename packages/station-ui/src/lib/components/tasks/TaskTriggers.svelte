@@ -1,10 +1,8 @@
 <script lang="ts">
+    import { toastFailure } from "../../utils/toast-failure.js";
     import { untrack } from "svelte";
     import { ArrowRight, Link2, Plus, X } from "@lucide/svelte";
     import { AccordionItem, Button, Select } from "@runwisp/ui";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
-    import { alreadyReported } from "@runwisp/station-common";
     import type { TaskTrigger, TaskTriggerCondition } from "./types.js";
 
     // Trigger chains: when this task finishes, run another one. Changes save
@@ -50,8 +48,7 @@
             await onChange(next);
             return true;
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Failed to save triggers"));
+            toastFailure(err, "Failed to save triggers");
             return false;
         } finally {
             busy = false;

@@ -1,8 +1,7 @@
-import { alreadyReported } from "@runwisp/station-common";
+import { toastFailure } from "../../utils/toast-failure.js";
 import { readDraft, removeDraft, writeDraft } from "../../utils/draft.js";
 import { UnsavedEditController } from "../../utils/unsaved-edit-controller.svelte.js";
 import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
 import { createDraftPayload as defaultCreateDraftPayload } from "../../utils/detail-state.js";
 import type { DetailPageConfig, DetailPageSaveResult } from "./detail-types.js";
 
@@ -188,9 +187,7 @@ export class DetailPageState<
                 return false;
             }
         } catch (err) {
-            // A thrown error the API client already toasted needs no second toast.
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Failed to save changes"));
+            toastFailure(err, "Failed to save changes");
             return false;
         } finally {
             this.isSaving = false;
