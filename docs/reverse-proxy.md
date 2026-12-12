@@ -1,8 +1,10 @@
 # Reverse proxy
 
 Station listens on plain HTTP (`:8787`). Anything reachable from outside your
-own network needs TLS in front of it, because daemons send their runner token
-and every command over that connection.
+own network needs TLS in front of it: your team signs in over it, and daemons
+upload log archives to it. The daemon connection itself never sends the runner
+token and is encrypted with keys derived from it, but log uploads over plain
+HTTP are not.
 
 Daemons use the same base URL as the browser, and Station must sit at the
 domain root (no `/station/` path prefix).

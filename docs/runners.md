@@ -79,7 +79,7 @@ sudo RUNWISP_STATION_URL=https://station.example.com \
 | `RUNWISP_STATION_URL` | The station's address as the machine sees it, `https://...` (not `wss://`). From inside a container `localhost` is the container itself, so the wizard swaps in `host.docker.internal` when you're connecting the station's own host. |
 | `RUNWISP_STATION_TOKEN` | The runner token. Keep it secret; whoever holds it can run as that runner. |
 | `RUNWISP_ALLOW` | What Station may do on the machine. `station-defaults` lets it run tasks created in Station, restart the daemon and upgrade a binary install, plus whatever later daemon releases add. To pin the list, name `station-dispatch` and `station-upgrade` instead. Without it, the daemon only runs the tasks in its own `runwisp.toml`. |
-| `RUNWISP_STATION_ALLOW_INSECURE` | Needed for an `http://` station. The wizard adds it for you. Use it only on a network you trust; the token and every command travel unencrypted. |
+| `RUNWISP_STATION_ALLOW_INSECURE` | Needed for an `http://` station. The wizard adds it for you. Use it only on a network you trust: the token never travels and the connection stays encrypted, but log archives upload unencrypted. |
 
 The Docker socket and the `-docker` image let scripts run in a container,
 and `runwisp.toml` Compose tasks start, on the host. That also means anyone
