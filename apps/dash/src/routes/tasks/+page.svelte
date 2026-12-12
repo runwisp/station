@@ -2,14 +2,14 @@
     import { can, canSomeTasks, missingToConnectRunner } from "#lib/auth/permissions.js";
     import { goto } from "$app/navigation";
     import { apiClient, dispatchTask } from "#lib/api/client.js";
-    import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
+    import { toastError, unwrapVoid } from "#lib/api/errors.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { ErrorState } from "@runwisp/ui";
     import { startRuns } from "#lib/start-runs.js";
     import { untrack } from "svelte";
     import { TasksListPage, type TaskRow } from "@runwisp/station-ui";
     import { sameTableQuery, writeTableQuery, type TableQuery } from "#lib/table-state.js";
-    import { LIST_DEFAULTS, fetchTaskList } from "#lib/list-pages.js";
+    import { LIST_DEFAULTS, fetchTaskList, searchRunnerOptions } from "#lib/list-pages.js";
     import { PagedList } from "#lib/paged-list.svelte.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
@@ -55,23 +55,8 @@
         });
     });
 
-    async function searchRunners(q: string) {
-        if (!user?.activeOrgId) return [];
-        try {
-            const res = unwrap(
-                await apiClient.GET("/api/v1/orgs/{orgId}/runners", {
-                    params: {
-                        path: { orgId: user.activeOrgId },
-                        query: { q: q || undefined, limit: 20 },
-                    },
-                }),
-            );
-            return res.runners.map((r) => ({ value: r.id, label: r.id }));
-        } catch (err) {
-            toastError(err, "Couldn't search the runners.");
-            return [];
-        }
-    }
+    const searchRunners = (q: string) =>
+        user?.activeOrgId ? searchRunnerOptions(user.activeOrgId, q) : Promise.resolve([]);
 
     function handleQueryChange(q: TableQuery) {
         if (sameTableQuery(q, query, LIST_DEFAULTS)) return;
