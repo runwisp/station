@@ -27,7 +27,7 @@ type TaskListItemDTO = components["schemas"]["TaskListItemDTO"];
 type RoleDTO = components["schemas"]["RoleDTO"];
 type ServiceStatusDTO = components["schemas"]["ServiceStatusDTO"];
 
-export function deriveRunnerStatus(
+function deriveRunnerStatus(
     enabled: boolean,
     activeConnections: number,
 ): "active" | "offline" | "disabled" {
@@ -72,7 +72,7 @@ export function toTaskRunner(r: RunnerDTO): TaskRunner {
     };
 }
 
-export function toRunnerConnection(c: RunnerConnectionDTO): RunnerConnection {
+function toRunnerConnection(c: RunnerConnectionDTO): RunnerConnection {
     return {
         id: c.id,
         runnerId: c.runnerId,
@@ -488,12 +488,4 @@ export function serviceStatusFrameToStatus(
             runId: i.runId || undefined,
         })),
     };
-}
-
-// approxTotalFromPage approximates a "total rows" count for pagination UIs
-// that need one but the backing endpoint doesn't return it. Returns the
-// known offset+page when fewer than `limit` rows came back (last page),
-// otherwise overestimates by 1 to signal "more available".
-export function approxTotalFromPage(rows: number, limit: number, offset: number): number {
-    return rows < limit ? offset + rows : offset + rows + 1;
 }

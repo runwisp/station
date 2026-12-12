@@ -37,9 +37,7 @@ interface SseFrame {
  * silent, empty console again. The state enum is single-sourced in station-ui
  * so the banner and this client can never drift.
  */
-export type { StreamStatusState };
-
-export interface StreamStatusFrame {
+interface StreamStatusFrame {
     runId: string;
     state: StreamStatusState;
     detail?: string;
@@ -53,7 +51,7 @@ export interface StreamStatusFrame {
  *   - stderr: "[ERR] " prefix
  *   - anything else (system, custom): "[" + uppercase(stream) + "] " prefix
  */
-export function formatLine(stream: string, text: string): string {
+function formatLine(stream: string, text: string): string {
     if (stream === "stdout") return text;
     if (stream === "stderr") return `[ERR] ${text}`;
     return `[${stream.toUpperCase()}] ${text}`;

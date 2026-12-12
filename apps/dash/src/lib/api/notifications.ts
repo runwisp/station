@@ -326,7 +326,7 @@ const SYSTEM_KIND_LABELS: Record<string, string> = {
     "notification.delivery_failed": "Delivery failed",
 };
 
-export function kindLabel(kind: string): string {
+function kindLabel(kind: string): string {
     return (
         NOTIFICATION_KINDS.find((k) => k.value === kind)?.label ?? SYSTEM_KIND_LABELS[kind] ?? kind
     );

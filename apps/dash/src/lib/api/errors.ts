@@ -2,8 +2,8 @@ import { alreadyReported } from "@runwisp/station-common";
 import { toast } from "@runwisp/ui/utils/toast.svelte.js";
 import type { components } from "./schema";
 
-export type ApiErrorModel = components["schemas"]["ErrorModel"];
-export type ApiErrorDetail = components["schemas"]["ErrorDetail"];
+type ApiErrorModel = components["schemas"]["ErrorModel"];
+type ApiErrorDetail = components["schemas"]["ErrorDetail"];
 
 export class ApiError extends Error {
     readonly status: number;

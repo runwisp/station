@@ -1,15 +1,7 @@
 // Layout
 export { default as Header } from "./components/Header.svelte";
 export { default as TopSearch, type TopSearchItem } from "./components/TopSearch.svelte";
-export {
-    pageActions,
-    pageStrip,
-    pageTrail,
-    publishActions,
-    publishStrip,
-    publishTrail,
-    rememberPageUrl,
-} from "./page-trail.svelte.js";
+export { pageTrail, publishTrail, rememberPageUrl } from "./page-trail.svelte.js";
 export { default as PageTabs } from "./components/PageTabs.svelte";
 export { default as PageTitle } from "./components/PageTitle.svelte";
 export { default as Sidebar } from "./components/Sidebar.svelte";
@@ -71,10 +63,9 @@ export { default as TaskDetailPage } from "./components/tasks/TaskDetailPage.sve
 export { default as RunsPage } from "./components/tasks/RunsPage.svelte";
 export { default as TaskRef } from "./components/tasks/TaskRef.svelte";
 export { default as TasksListPage } from "./components/tasks/TasksListPage.svelte";
-export { copiesOf, foldTaskRows } from "./components/tasks/task-rows.js";
-export { formatTomlValue, overrideLabel } from "./components/tasks/overrides.js";
+export { foldTaskRows } from "./components/tasks/task-rows.js";
+export { overrideLabel } from "./components/tasks/overrides.js";
 export { RunnerDrafts } from "./components/tasks/runner-drafts.svelte.js";
-export type { FieldValues } from "./components/tasks/runner-edits.js";
 export type {
     RunnerScope,
     Task,
@@ -109,4 +100,4 @@ export type {
 export { CursorPages, type CursorPage } from "./utils/cursor-pages.svelte.js";
 export { savedPageSize } from "./utils/page-size.js";
 export { default as CursorPager, pagerVisible } from "./components/crud/CursorPager.svelte";
-export { runHealthLine, type RunHealth } from "./utils/run-health.js";
+export type { RunHealth } from "./utils/run-health.js";
