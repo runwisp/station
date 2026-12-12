@@ -155,10 +155,8 @@ func registerInstance(api huma.API, deps Deps) {
 			return nil, err
 		}
 		var afterName, afterID string
-		if in.After != "" {
-			if err := pagecursor.Decode(in.After, instanceOrgSort, &afterName, &afterID); err != nil {
-				return nil, huma.Error400BadRequest("invalid cursor")
-			}
+		if err := pagecursor.Decode(in.After, instanceOrgSort, &afterName, &afterID); err != nil {
+			return nil, huma.Error400BadRequest("invalid cursor")
 		}
 		orgs, more, total, err := deps.Instance.Orgs(ctx, in.Q, afterName, afterID, in.Limit)
 		if err != nil {
