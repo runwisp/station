@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 First public release. Station needs RunWisp daemon 1.13.0 or newer.
 
 ### Added
@@ -90,4 +92,5 @@ First public release. Station needs RunWisp daemon 1.13.0 or newer.
 - Changing an account's email tells the old address
 - Per-organization caps on invites, uploads, live log bandwidth, run updates and queued notifications, so one organization can't starve the others
 
-[Unreleased]: https://github.com/runwisp/station/commits/main
+[Unreleased]: https://github.com/runwisp/station/compare/v0.1.0...main
+[0.1.0]: https://github.com/runwisp/station/releases/tag/v0.1.0
