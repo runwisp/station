@@ -10,6 +10,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // SyncTaskInput is one task in a SyncRunnerTasksInput snapshot. The daemon
@@ -177,7 +178,7 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 	in.Tasks = tasks
 
 	now := s.clock.Now().UTC()
-	syncIDPtr := nullableString(in.SyncID)
+	syncIDPtr := ptr.NilIfZero(in.SyncID)
 
 	var (
 		summary    SyncSummary
@@ -387,13 +388,6 @@ func reconcileSchedules(ctx context.Context, tx Repo, taskID string, in []Schedu
 		return scheduleEvent{}, err
 	}
 	return scheduleEvent{taskID: taskID, hasNow: len(after) > 0, changed: changed}, nil
-}
-
-func nullableString(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
 }
 
 // normalizeSyncTask fills t's defaults and validates it.

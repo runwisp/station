@@ -2,7 +2,6 @@ package magiclink
 
 import (
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -11,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/oklog/ulid/v2"
+	"github.com/runwisp/station-backend/internal/util"
 )
 
 // generate creates a new signed magic-link token for identifier, valid until
@@ -20,7 +19,7 @@ import (
 //
 // Format: {shortULID}.{base64url(HMAC-SHA256(key, shortULID+identifier+expiresAt.Unix))}
 func generate(key []byte, identifier string, expiresAt time.Time) string {
-	id := ulid.MustNew(ulid.Now(), rand.Reader).String()
+	id := util.NewULID()
 	return id + "." + sign(key, id, identifier, expiresAt)
 }
 

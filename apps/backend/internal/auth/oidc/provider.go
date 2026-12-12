@@ -25,6 +25,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/util"
 )
 
 // Errors returned by Finish and Refresh.
@@ -252,7 +253,7 @@ func (p *Provider) identity(idt *gooidc.IDToken) (Identity, error) {
 	if len(idt.Audience) > 1 && c.AuthorizedParty != p.cfg.ClientID {
 		return Identity{}, fmt.Errorf("%w: issued to another client", ErrInvalidToken)
 	}
-	email := strings.ToLower(strings.TrimSpace(c.Email))
+	email := util.NormalizeEmail(c.Email)
 	at := strings.LastIndexByte(email, '@')
 	if at <= 0 || at == len(email)-1 {
 		return Identity{}, fmt.Errorf("%w: no email claim (is the email scope granted?)", ErrEmailUnverified)
