@@ -71,111 +71,18 @@ func startBlockedReason(err error) string {
 // ID, in order.
 func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inputs *domain.TaskScope) ([]BulkItemResult, error) {
 	results := make([]BulkItemResult, 0, len(ids))
-	// Cache task and runner lookups: a selection is often many runs of the
-	// same task.
-	tasks := map[string]*domain.Task{}
-	runnerOn := map[string]bool{}
-
-	var pending []struct {
-		index int
-		cmd   msg.ExecutionEnqueueCmd
-	}
-
+	var cmds []msg.ExecutionEnqueueCmd
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+		b := rerunBatch{s: s, orgID: orgID, repo: repo, inputs: inputs, tasks: map[string]*domain.Task{}, runnerOn: map[string]bool{}}
 		for _, id := range ids {
 			res := BulkItemResult{ExecutionID: id, Outcome: BulkOutcomeSkipped}
-			exec, err := repo.GetExecutionByID(ctx, id)
+			cmd, err := b.plan(ctx, &res)
 			if err != nil {
-				if errors.Is(err, core.ErrNotFound) {
-					res.Outcome, res.Reason = BulkOutcomeNotFound, "not found"
-					results = append(results, res)
-					continue
-				}
 				return err
 			}
-			// Rerunning a still-active run would double-execute the task; only
-			// terminal runs are re-enqueued.
-			if !exec.Status.IsTerminal() {
-				res.Reason = "still running"
-				results = append(results, res)
-				continue
+			if cmd != nil {
+				cmds = append(cmds, *cmd)
 			}
-			task, ok := tasks[exec.TaskID]
-			if !ok {
-				t, terr := repo.GetTaskByID(ctx, exec.TaskID)
-				if terr != nil {
-					if errors.Is(terr, core.ErrNotFound) {
-						task = nil
-					} else {
-						return terr
-					}
-				} else {
-					task = &t
-				}
-				tasks[exec.TaskID] = task
-			}
-			if task == nil {
-				res.Reason = "its task was deleted"
-				results = append(results, res)
-				continue
-			}
-			if err := canStart(*task); err != nil {
-				res.Reason = startBlockedReason(err)
-				results = append(results, res)
-				continue
-			}
-			on, ok := runnerOn[task.RunnerID]
-			if !ok {
-				runner, rerr := repo.GetRunnerByID(ctx, task.RunnerID)
-				if rerr != nil && !errors.Is(rerr, core.ErrNotFound) {
-					return rerr
-				}
-				on = rerr == nil && runner.Enabled
-				runnerOn[task.RunnerID] = on
-			}
-			if !on {
-				res.Reason = "its runner is disabled"
-				results = append(results, res)
-				continue
-			}
-			if why := s.cantRun(ctx, orgID, task.RunnerID, task.Script); why != "" {
-				res.Reason = "its runner " + why
-				results = append(results, res)
-				continue
-			}
-			// The old run's values against the task's current parameters, as
-			// a manual run is checked: a parameter since made required or
-			// narrowed to choices would otherwise fail on the runner.
-			merged := domain.MergeInputValues(task.InputValues, exec.InputValues)
-			if !maps.Equal(merged, task.InputValues) && !inputs.Allows(task.ID, task.RunnerID) {
-				res.Outcome, res.Reason = BulkOutcomeForbidden, "choosing its input values needs permission"
-				results = append(results, res)
-				continue
-			}
-			if task.InputDefinition.ValidateValues(merged) != nil || len(task.InputDefinition.MissingRequired(merged)) > 0 {
-				res.Reason = "its input values no longer fit the task's parameters"
-				results = append(results, res)
-				continue
-			}
-			newID := ulid.Make().String()
-			pending = append(pending, struct {
-				index int
-				cmd   msg.ExecutionEnqueueCmd
-			}{
-				index: len(results),
-				cmd: msg.ExecutionEnqueueCmd{
-					OrgID:       orgID,
-					ExecutionID: newID,
-					TaskID:      exec.TaskID,
-					TriggeredBy: string(domain.TriggerManual),
-					InputValues: merged,
-					Priority:    exec.Priority,
-					RequestedAt: s.clock.Now().UTC(),
-					UserID:      actorUserID(ctx),
-				},
-			})
-			res.Outcome = BulkOutcomeOK
-			res.NewExecutionID = newID
 			results = append(results, res)
 		}
 		return nil
@@ -185,13 +92,121 @@ func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inp
 
 	// Publish outside the repo scope. A publish failure aborts the whole batch
 	// (the row was never created) rather than leaving a half-applied result set.
-	for _, p := range pending {
-		if err := s.publisher.PublishEnqueueCmd(ctx, orgID, p.cmd); err != nil {
+	for _, cmd := range cmds {
+		if err := s.publisher.PublishEnqueueCmd(ctx, orgID, cmd); err != nil {
 			return nil, fmt.Errorf("dispatchmgmt: bulk rerun publish: %w", err)
 		}
 	}
 	s.recordBulk(ctx, orgID, "run.bulk_rerun", results)
 	return results, nil
+}
+
+// rerunBatch decides the rows of one BulkRerun. It caches task and runner
+// lookups: a selection is often many runs of the same task.
+type rerunBatch struct {
+	s        *Service
+	orgID    string
+	repo     Repo
+	inputs   *domain.TaskScope
+	tasks    map[string]*domain.Task // nil: deleted
+	runnerOn map[string]bool
+}
+
+// plan decides one row: it returns the command that reruns res.ExecutionID,
+// or nil with res's outcome and reason saying why it doesn't.
+func (b *rerunBatch) plan(ctx context.Context, res *BulkItemResult) (*msg.ExecutionEnqueueCmd, error) {
+	exec, err := b.repo.GetExecutionByID(ctx, res.ExecutionID)
+	if errors.Is(err, core.ErrNotFound) {
+		res.Outcome, res.Reason = BulkOutcomeNotFound, "not found"
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Rerunning a still-active run would double-execute the task; only
+	// terminal runs are re-enqueued.
+	if !exec.Status.IsTerminal() {
+		res.Reason = "still running"
+		return nil, nil
+	}
+	task, err := b.task(ctx, exec.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	if task == nil {
+		res.Reason = "its task was deleted"
+		return nil, nil
+	}
+	if err := canStart(*task); err != nil {
+		res.Reason = startBlockedReason(err)
+		return nil, nil
+	}
+	on, err := b.runnerEnabled(ctx, task.RunnerID)
+	if err != nil {
+		return nil, err
+	}
+	if !on {
+		res.Reason = "its runner is disabled"
+		return nil, nil
+	}
+	if why := b.s.cantRun(ctx, b.orgID, task.RunnerID, task.Script); why != "" {
+		res.Reason = "its runner " + why
+		return nil, nil
+	}
+	// The old run's values against the task's current parameters, as
+	// a manual run is checked: a parameter since made required or
+	// narrowed to choices would otherwise fail on the runner.
+	merged := domain.MergeInputValues(task.InputValues, exec.InputValues)
+	if !maps.Equal(merged, task.InputValues) && !b.inputs.Allows(task.ID, task.RunnerID) {
+		res.Outcome, res.Reason = BulkOutcomeForbidden, "choosing its input values needs permission"
+		return nil, nil
+	}
+	if task.InputDefinition.ValidateValues(merged) != nil || len(task.InputDefinition.MissingRequired(merged)) > 0 {
+		res.Reason = "its input values no longer fit the task's parameters"
+		return nil, nil
+	}
+	res.Outcome = BulkOutcomeOK
+	res.NewExecutionID = ulid.Make().String()
+	return &msg.ExecutionEnqueueCmd{
+		OrgID:       b.orgID,
+		ExecutionID: res.NewExecutionID,
+		TaskID:      exec.TaskID,
+		TriggeredBy: string(domain.TriggerManual),
+		InputValues: merged,
+		Priority:    exec.Priority,
+		RequestedAt: b.s.clock.Now().UTC(),
+		UserID:      actorUserID(ctx),
+	}, nil
+}
+
+// task returns the execution's task, nil when it was deleted.
+func (b *rerunBatch) task(ctx context.Context, id string) (*domain.Task, error) {
+	if task, ok := b.tasks[id]; ok {
+		return task, nil
+	}
+	t, err := b.repo.GetTaskByID(ctx, id)
+	switch {
+	case errors.Is(err, core.ErrNotFound):
+		b.tasks[id] = nil
+	case err != nil:
+		return nil, err
+	default:
+		b.tasks[id] = &t
+	}
+	return b.tasks[id], nil
+}
+
+// runnerEnabled reports whether the runner exists and is enabled.
+func (b *rerunBatch) runnerEnabled(ctx context.Context, id string) (bool, error) {
+	if on, ok := b.runnerOn[id]; ok {
+		return on, nil
+	}
+	runner, err := b.repo.GetRunnerByID(ctx, id)
+	if err != nil && !errors.Is(err, core.ErrNotFound) {
+		return false, err
+	}
+	b.runnerOn[id] = err == nil && runner.Enabled
+	return b.runnerOn[id], nil
 }
 
 // BulkCancel stops each non-terminal execution, reusing the single-stop
