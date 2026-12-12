@@ -46,117 +46,11 @@ const maxCreateRunners = 200
 // back every copy. Returns the copies in RunnerIDs order. Publishes
 // events.schedule.{orgID}.upsert for each copy with a schedule.
 func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInput) ([]TaskWithChildren, error) {
-	if len(in.RunnerIDs) == 0 {
-		return nil, fmt.Errorf("%w: runnerId required", ErrUnknownRunner)
-	}
-	if len(in.RunnerIDs) > maxCreateRunners {
-		return nil, fmt.Errorf("%w: a task is created on at most %d runners at once", ErrInvalid, maxCreateRunners)
-	}
-	seen := make(map[string]bool, len(in.RunnerIDs))
-	for _, id := range in.RunnerIDs {
-		if id == "" {
-			return nil, fmt.Errorf("%w: runnerId required", ErrUnknownRunner)
-		}
-		if seen[id] {
-			return nil, fmt.Errorf("%w: runner %s is listed twice", ErrInvalid, id)
-		}
-		seen[id] = true
-	}
-	if in.Name == "" {
-		return nil, fmt.Errorf("taskmgmt: name required")
-	}
-	if in.Distribution == "" {
-		in.Distribution = domain.DistributionLoadBalanced
-	}
-	if in.ConcurrencyBehavior == "" {
-		in.ConcurrencyBehavior = domain.ConcurrencyBehaviorQueue
-	}
-	if in.RestartPolicy == "" {
-		in.RestartPolicy = domain.RestartNever
-	}
-	if err := validateTaskFields(taskFields{
-		Description:         &in.Description,
-		Script:              &in.Script,
-		Env:                 &in.Env,
-		Distribution:        &in.Distribution,
-		ConcurrencyBehavior: &in.ConcurrencyBehavior,
-		RestartPolicy:       &in.RestartPolicy,
-		RetryBackoff:        in.RetryBackoff,
-		CatchUp:             &in.CatchUp,
-		MaxCatchUpRuns:      in.MaxCatchUpRuns,
-		Jitter:              in.Jitter,
-		Kind:                &in.Kind,
-		Instances:           in.Instances,
-		RestartBackoff:      in.RestartBackoff,
-		RetentionRuns:       in.RetentionRuns,
-		RetentionInterval:   in.RetentionInterval,
-		Schedules:           in.Schedules,
-		Triggers:            in.Triggers,
-		InputDefinition:     &in.InputDefinition,
-		Failures:            &in.Failures,
-	}); err != nil {
+	if err := prepareCreate(&in); err != nil {
 		return nil, err
 	}
-	if err := validateInputValues(in.InputDefinition, in.InputValues); err != nil {
-		return nil, err
-	}
-	if in.Kind.IsService() && in.Schedules != nil && len(*in.Schedules) > 0 {
-		return nil, ErrServiceSchedules
-	}
-	// A TOML task comes from the runner's sync; a Station copy referencing one
-	// would be a second, unmanaged duplicate of it.
-	if domain.IsConfigScript(in.Script) {
-		return nil, fmt.Errorf("%w: a Station task can't reference a runwisp.toml task", ErrInvalid)
-	}
-
 	now := s.clock.Now().UTC()
-	priority := 0
-	if in.Priority != nil {
-		priority = *in.Priority
-	}
-	enabled := true
-	if in.Enabled != nil {
-		enabled = *in.Enabled
-	}
-
-	task := domain.Task{
-		Name:                in.Name,
-		Group:               in.Group,
-		Description:         in.Description,
-		Distribution:        in.Distribution,
-		ConcurrencyLimit:    in.ConcurrencyLimit,
-		ConcurrencyBehavior: in.ConcurrencyBehavior,
-		MaxQueueSize:        in.MaxQueueSize,
-		RestartPolicy:       in.RestartPolicy,
-		RetryDelay:          in.RetryDelay,
-		RetryBackoff:        in.RetryBackoff,
-		MaxRetries:          in.MaxRetries,
-		Timeout:             in.Timeout,
-		Env:                 in.Env,
-		GracefulStop:        in.GracefulStop,
-		LogMaxSize:          in.LogMaxSize,
-		LogOnFull:           in.LogOnFull,
-		LogStorage:          in.LogStorage,
-		Failures:            in.Failures,
-		CatchUp:             in.CatchUp,
-		MaxCatchUpRuns:      in.MaxCatchUpRuns,
-		Jitter:              in.Jitter,
-		Kind:                in.Kind,
-		Instances:           in.Instances,
-		Autostart:           in.Autostart,
-		DesiredState:        initialDesiredState(in.Kind, in.Autostart),
-		RestartDelay:        in.RestartDelay,
-		RestartBackoff:      in.RestartBackoff,
-		BackoffResetAfter:   in.BackoffResetAfter,
-		Priority:            priority,
-		Script:              in.Script,
-		Enabled:             enabled,
-		InputDefinition:     in.InputDefinition,
-		InputValues:         in.InputValues,
-		RetentionRuns:       in.RetentionRuns,
-		RetentionInterval:   in.RetentionInterval,
-		UpdatedAt:           now,
-	}
+	task := newTask(in, now)
 	// Minted outside the transaction so a retried attempt reuses them.
 	ids := make([]string, len(in.RunnerIDs))
 	for i := range ids {
@@ -202,6 +96,126 @@ func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInp
 		s.recordTask(ctx, orgID, "task.create", c.Task, nil)
 	}
 	return out, nil
+}
+
+// prepareCreate checks a create's runners and fields, and fills in the
+// defaults it leaves empty.
+func prepareCreate(in *CreateTaskInput) error {
+	if len(in.RunnerIDs) == 0 {
+		return fmt.Errorf("%w: runnerId required", ErrUnknownRunner)
+	}
+	if len(in.RunnerIDs) > maxCreateRunners {
+		return fmt.Errorf("%w: a task is created on at most %d runners at once", ErrInvalid, maxCreateRunners)
+	}
+	seen := make(map[string]bool, len(in.RunnerIDs))
+	for _, id := range in.RunnerIDs {
+		if id == "" {
+			return fmt.Errorf("%w: runnerId required", ErrUnknownRunner)
+		}
+		if seen[id] {
+			return fmt.Errorf("%w: runner %s is listed twice", ErrInvalid, id)
+		}
+		seen[id] = true
+	}
+	if in.Name == "" {
+		return fmt.Errorf("taskmgmt: name required")
+	}
+	if in.Distribution == "" {
+		in.Distribution = domain.DistributionLoadBalanced
+	}
+	if in.ConcurrencyBehavior == "" {
+		in.ConcurrencyBehavior = domain.ConcurrencyBehaviorQueue
+	}
+	if in.RestartPolicy == "" {
+		in.RestartPolicy = domain.RestartNever
+	}
+	if err := validateTaskFields(taskFields{
+		Description:         &in.Description,
+		Script:              &in.Script,
+		Env:                 &in.Env,
+		Distribution:        &in.Distribution,
+		ConcurrencyBehavior: &in.ConcurrencyBehavior,
+		RestartPolicy:       &in.RestartPolicy,
+		RetryBackoff:        in.RetryBackoff,
+		CatchUp:             &in.CatchUp,
+		MaxCatchUpRuns:      in.MaxCatchUpRuns,
+		Jitter:              in.Jitter,
+		Kind:                &in.Kind,
+		Instances:           in.Instances,
+		RestartBackoff:      in.RestartBackoff,
+		RetentionRuns:       in.RetentionRuns,
+		RetentionInterval:   in.RetentionInterval,
+		Schedules:           in.Schedules,
+		Triggers:            in.Triggers,
+		InputDefinition:     &in.InputDefinition,
+		Failures:            &in.Failures,
+	}); err != nil {
+		return err
+	}
+	if err := validateInputValues(in.InputDefinition, in.InputValues); err != nil {
+		return err
+	}
+	if in.Kind.IsService() && in.Schedules != nil && len(*in.Schedules) > 0 {
+		return ErrServiceSchedules
+	}
+	// A TOML task comes from the runner's sync; a Station copy referencing one
+	// would be a second, unmanaged duplicate of it.
+	if domain.IsConfigScript(in.Script) {
+		return fmt.Errorf("%w: a Station task can't reference a runwisp.toml task", ErrInvalid)
+	}
+	return nil
+}
+
+// newTask is the task a create inserts on each runner, without its id and
+// runner.
+func newTask(in CreateTaskInput, now time.Time) domain.Task {
+	priority := 0
+	if in.Priority != nil {
+		priority = *in.Priority
+	}
+	enabled := true
+	if in.Enabled != nil {
+		enabled = *in.Enabled
+	}
+
+	return domain.Task{
+		Name:                in.Name,
+		Group:               in.Group,
+		Description:         in.Description,
+		Distribution:        in.Distribution,
+		ConcurrencyLimit:    in.ConcurrencyLimit,
+		ConcurrencyBehavior: in.ConcurrencyBehavior,
+		MaxQueueSize:        in.MaxQueueSize,
+		RestartPolicy:       in.RestartPolicy,
+		RetryDelay:          in.RetryDelay,
+		RetryBackoff:        in.RetryBackoff,
+		MaxRetries:          in.MaxRetries,
+		Timeout:             in.Timeout,
+		Env:                 in.Env,
+		GracefulStop:        in.GracefulStop,
+		LogMaxSize:          in.LogMaxSize,
+		LogOnFull:           in.LogOnFull,
+		LogStorage:          in.LogStorage,
+		Failures:            in.Failures,
+		CatchUp:             in.CatchUp,
+		MaxCatchUpRuns:      in.MaxCatchUpRuns,
+		Jitter:              in.Jitter,
+		Kind:                in.Kind,
+		Instances:           in.Instances,
+		Autostart:           in.Autostart,
+		DesiredState:        initialDesiredState(in.Kind, in.Autostart),
+		RestartDelay:        in.RestartDelay,
+		RestartBackoff:      in.RestartBackoff,
+		BackoffResetAfter:   in.BackoffResetAfter,
+		Priority:            priority,
+		Script:              in.Script,
+		Enabled:             enabled,
+		InputDefinition:     in.InputDefinition,
+		InputValues:         in.InputValues,
+		RetentionRuns:       in.RetentionRuns,
+		RetentionInterval:   in.RetentionInterval,
+		UpdatedAt:           now,
+	}
 }
 
 // createOnRunner inserts one runner's copy of a new task, inside CreateTask's
