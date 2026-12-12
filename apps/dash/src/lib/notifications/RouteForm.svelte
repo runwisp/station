@@ -15,17 +15,19 @@
     import { toastError } from "#lib/api/errors.js";
     import { listTaskRunners } from "#lib/api/runners.js";
     import {
-        channelName,
         createRoute,
-        FAILURE_KINDS,
-        isFailureKinds,
-        NOTIFICATION_KINDS,
-        SEVERITIES,
         updateRoute,
         type NotifierDTO,
         type RouteDTO,
         type RouteInput,
     } from "#lib/api/notifications.js";
+    import {
+        channelName,
+        FAILURE_KINDS,
+        isFailureKinds,
+        NOTIFICATION_KINDS,
+        SEVERITIES,
+    } from "#lib/notifications/catalog.js";
 
     interface Props {
         open: boolean;

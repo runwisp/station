@@ -5,10 +5,10 @@
 -->
 
 <script lang="ts">
+    import { toastFailure } from "../../utils/toast-failure.js";
     import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
     import { Check, Copy, Key, Plus, Trash, TriangleAlert } from "@lucide/svelte";
     import {
         Alert,
@@ -27,13 +27,7 @@
         Select,
     } from "@runwisp/ui";
     import { formatDateTime } from "@runwisp/ui/utils/format.js";
-    import {
-        alreadyReported,
-        can,
-        permissionLabel,
-        SYSTEM_PERMISSIONS,
-        taskRef,
-    } from "@runwisp/station-common";
+    import { can, permissionLabel, SYSTEM_PERMISSIONS, taskRef } from "@runwisp/station-common";
     import type { ApiToken, ApiTokenInput } from "./types.js";
     import { requiresPermission } from "../members/utils.js";
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
@@ -165,8 +159,7 @@
             await onRevoke(target.id);
             toast.success(`Revoked ${target.name}`);
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Failed to revoke the token"));
+            toastFailure(err, "Failed to revoke the token");
         }
     }
 </script>

@@ -35,38 +35,11 @@ func (s *Service) GetTask(ctx context.Context, orgID, taskID string) (TaskWithCh
 		if err != nil {
 			return err
 		}
-		out.Task = t
-		schedules, err := repo.ListSchedulesByTaskID(ctx, taskID)
+		all, err := withChildren(ctx, repo, []domain.Task{t})
 		if err != nil {
 			return err
 		}
-		out.Schedules = schedules
-		triggers, err := repo.ListTaskTriggersBySource(ctx, taskID)
-		if err != nil {
-			return err
-		}
-		out.Triggers = triggers
-		targets := make([]string, len(triggers))
-		for i, tr := range triggers {
-			targets[i] = tr.TargetTaskID
-		}
-		if out.TargetNames, err = repo.TaskRefsByID(ctx, targets); err != nil {
-			return err
-		}
-		nr, err := repo.NextRunByTask(ctx, []string{taskID})
-		if err != nil {
-			return err
-		}
-		lr, err := repo.LatestExecByTask(ctx, []string{taskID})
-		if err != nil {
-			return err
-		}
-		if v, ok := nr[taskID]; ok {
-			out.NextRun = &v
-		}
-		if v, ok := lr[taskID]; ok {
-			out.LastRun = &v
-		}
+		out = all[0]
 		return nil
 	}); err != nil {
 		return TaskWithChildren{}, err

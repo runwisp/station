@@ -13,30 +13,9 @@ import (
 
 // InsertTask writes a new task row, JSON-encoding script + input fields.
 func (r *Repo) InsertTask(ctx context.Context, task domain.Task) (domain.Task, error) {
-	inputDefStr, err := jsonAnyToString(task.InputDefinition)
+	c, err := encodeTaskColumns(task)
 	if err != nil {
-		return domain.Task{}, fmt.Errorf("encode input_definition: %w", err)
-	}
-	inputValuesStr, err := jsonAnyToString(task.InputValues)
-	if err != nil {
-		return domain.Task{}, fmt.Errorf("encode input_values: %w", err)
-	}
-	envStr, err := mapToJSONString(task.Env)
-	if err != nil {
-		return domain.Task{}, fmt.Errorf("encode env: %w", err)
-	}
-	overriddenStr, err := sliceToJSONString(task.OverriddenFields)
-	if err != nil {
-		return domain.Task{}, fmt.Errorf("encode overridden_fields: %w", err)
-	}
-	failuresStr, err := sliceToJSONString(task.Failures)
-	if err != nil {
-		return domain.Task{}, fmt.Errorf("encode failures: %w", err)
-	}
-	var retryBackoff *string
-	if task.RetryBackoff != nil {
-		s := string(*task.RetryBackoff)
-		retryBackoff = &s
+		return domain.Task{}, err
 	}
 	row, err := r.q.InsertTask(ctx, orgsqlc.InsertTaskParams{
 		OrgID:               r.orgID,
@@ -47,8 +26,8 @@ func (r *Repo) InsertTask(ctx context.Context, task domain.Task) (domain.Task, e
 		RestartBackoff:      serviceBackoffToString(task.RestartBackoff),
 		BackoffResetAfter:   nullableIntToInt64(task.BackoffResetAfter),
 		DesiredState:        ptr.NilIfZero(string(task.DesiredState)),
-		OverriddenFields:    overriddenStr,
-		Failures:            failuresStr,
+		OverriddenFields:    c.overriddenFields,
+		Failures:            c.failures,
 		ID:                  task.ID,
 		RunnerID:            task.RunnerID,
 		Name:                task.Name,
@@ -62,14 +41,14 @@ func (r *Repo) InsertTask(ctx context.Context, task domain.Task) (domain.Task, e
 		MaxQueueSize:        nullableIntToInt64(task.MaxQueueSize),
 		RestartPolicy:       string(task.RestartPolicy),
 		RetryDelay:          nullableIntToInt64(task.RetryDelay),
-		RetryBackoff:        retryBackoff,
+		RetryBackoff:        c.retryBackoff,
 		MaxRetries:          nullableIntToInt64(task.MaxRetries),
 		Timeout:             nullableIntToInt64(task.Timeout),
 		GracefulStop:        nullableIntToInt64(task.GracefulStop),
 		LogMaxSize:          task.LogMaxSize,
 		LogOnFull:           ptr.NilIfZero(task.LogOnFull),
 		LogStorage:          ptr.NilIfZero(string(task.LogStorage)),
-		Env:                 envStr,
+		Env:                 c.env,
 		CatchUp:             ptr.NilIfZero(string(task.CatchUp)),
 		MaxCatchUpRuns:      nullableIntToInt64(task.MaxCatchUpRuns),
 		Jitter:              nullableIntToInt64(task.Jitter),
@@ -80,8 +59,8 @@ func (r *Repo) InsertTask(ctx context.Context, task domain.Task) (domain.Task, e
 		Enabled:             boolToInt64(task.Enabled),
 		DeletedAt:           nullableTimeToEpochMS(task.DeletedAt),
 		TomlSnapshot:        rawJSONToString(task.TOMLSnapshot),
-		InputDefinition:     inputDefStr,
-		InputValues:         inputValuesStr,
+		InputDefinition:     c.inputDefinition,
+		InputValues:         c.inputValues,
 		RetentionRuns:       nullableIntToInt64(task.RetentionRuns),
 		RetentionInterval:   nullableDurationToInt64MS(task.RetentionInterval),
 		UpdatedAt:           timeToEpochMS(task.UpdatedAt),
@@ -96,30 +75,9 @@ func (r *Repo) InsertTask(ctx context.Context, task domain.Task) (domain.Task, e
 // immutable and must be enforced by callers: the underlying SQL does not
 // touch the runner_id column.
 func (r *Repo) UpdateTask(ctx context.Context, task domain.Task) (domain.Task, error) {
-	inputDefStr, err := jsonAnyToString(task.InputDefinition)
+	c, err := encodeTaskColumns(task)
 	if err != nil {
-		return domain.Task{}, fmt.Errorf("encode input_definition: %w", err)
-	}
-	inputValuesStr, err := jsonAnyToString(task.InputValues)
-	if err != nil {
-		return domain.Task{}, fmt.Errorf("encode input_values: %w", err)
-	}
-	envStr, err := mapToJSONString(task.Env)
-	if err != nil {
-		return domain.Task{}, fmt.Errorf("encode env: %w", err)
-	}
-	overriddenStr, err := sliceToJSONString(task.OverriddenFields)
-	if err != nil {
-		return domain.Task{}, fmt.Errorf("encode overridden_fields: %w", err)
-	}
-	failuresStr, err := sliceToJSONString(task.Failures)
-	if err != nil {
-		return domain.Task{}, fmt.Errorf("encode failures: %w", err)
-	}
-	var retryBackoff *string
-	if task.RetryBackoff != nil {
-		s := string(*task.RetryBackoff)
-		retryBackoff = &s
+		return domain.Task{}, err
 	}
 	row, err := r.q.UpdateTask(ctx, orgsqlc.UpdateTaskParams{
 		OrgID:               r.orgID,
@@ -130,8 +88,8 @@ func (r *Repo) UpdateTask(ctx context.Context, task domain.Task) (domain.Task, e
 		RestartBackoff:      serviceBackoffToString(task.RestartBackoff),
 		BackoffResetAfter:   nullableIntToInt64(task.BackoffResetAfter),
 		DesiredState:        ptr.NilIfZero(string(task.DesiredState)),
-		OverriddenFields:    overriddenStr,
-		Failures:            failuresStr,
+		OverriddenFields:    c.overriddenFields,
+		Failures:            c.failures,
 		Name:                task.Name,
 		TaskGroup:           ptr.NilIfZero(task.Group),
 		ComposeService:      ptr.NilIfZero(task.ComposeService),
@@ -143,14 +101,14 @@ func (r *Repo) UpdateTask(ctx context.Context, task domain.Task) (domain.Task, e
 		MaxQueueSize:        nullableIntToInt64(task.MaxQueueSize),
 		RestartPolicy:       string(task.RestartPolicy),
 		RetryDelay:          nullableIntToInt64(task.RetryDelay),
-		RetryBackoff:        retryBackoff,
+		RetryBackoff:        c.retryBackoff,
 		MaxRetries:          nullableIntToInt64(task.MaxRetries),
 		Timeout:             nullableIntToInt64(task.Timeout),
 		GracefulStop:        nullableIntToInt64(task.GracefulStop),
 		LogMaxSize:          task.LogMaxSize,
 		LogOnFull:           ptr.NilIfZero(task.LogOnFull),
 		LogStorage:          ptr.NilIfZero(string(task.LogStorage)),
-		Env:                 envStr,
+		Env:                 c.env,
 		CatchUp:             ptr.NilIfZero(string(task.CatchUp)),
 		MaxCatchUpRuns:      nullableIntToInt64(task.MaxCatchUpRuns),
 		Jitter:              nullableIntToInt64(task.Jitter),
@@ -161,8 +119,8 @@ func (r *Repo) UpdateTask(ctx context.Context, task domain.Task) (domain.Task, e
 		Enabled:             boolToInt64(task.Enabled),
 		DeletedAt:           nullableTimeToEpochMS(task.DeletedAt),
 		TomlSnapshot:        rawJSONToString(task.TOMLSnapshot),
-		InputDefinition:     inputDefStr,
-		InputValues:         inputValuesStr,
+		InputDefinition:     c.inputDefinition,
+		InputValues:         c.inputValues,
 		RetentionRuns:       nullableIntToInt64(task.RetentionRuns),
 		RetentionInterval:   nullableDurationToInt64MS(task.RetentionInterval),
 		UpdatedAt:           timeToEpochMS(task.UpdatedAt),
@@ -172,6 +130,37 @@ func (r *Repo) UpdateTask(ctx context.Context, task domain.Task) (domain.Task, e
 		return domain.Task{}, mapNotFound(err)
 	}
 	return toDisplayedTask(row.Task, row.DisplayName)
+}
+
+// taskColumns are the task fields stored as encoded text (JSON or enum
+// strings), shared by InsertTask and UpdateTask so both write them alike.
+type taskColumns struct {
+	inputDefinition, inputValues, env, overriddenFields, failures, retryBackoff *string
+}
+
+func encodeTaskColumns(task domain.Task) (taskColumns, error) {
+	var c taskColumns
+	var err error
+	if c.inputDefinition, err = jsonAnyToString(task.InputDefinition); err != nil {
+		return c, fmt.Errorf("encode input_definition: %w", err)
+	}
+	if c.inputValues, err = jsonAnyToString(task.InputValues); err != nil {
+		return c, fmt.Errorf("encode input_values: %w", err)
+	}
+	if c.env, err = mapToJSONString(task.Env); err != nil {
+		return c, fmt.Errorf("encode env: %w", err)
+	}
+	if c.overriddenFields, err = sliceToJSONString(task.OverriddenFields); err != nil {
+		return c, fmt.Errorf("encode overridden_fields: %w", err)
+	}
+	if c.failures, err = sliceToJSONString(task.Failures); err != nil {
+		return c, fmt.Errorf("encode failures: %w", err)
+	}
+	if task.RetryBackoff != nil {
+		s := string(*task.RetryBackoff)
+		c.retryBackoff = &s
+	}
+	return c, nil
 }
 
 // GetTaskByID fetches a task by primary key.

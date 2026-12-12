@@ -158,10 +158,16 @@ design is probably wrong.
 - **DTO slice fields**: initialize to `[]T{}`, never leave them `nil`. Go
   marshals a nil slice as JSON `null`, and the dashboard expects an array (see
   the `if x == nil { x = []T{} }` guards in `handlers/*/dto.go`).
-- **Behaviour-preserving refactors**: keep them small and independently
-  revertable. A behaviour change is its own, clearly labelled commit. If you
-  find a bug in the middle of a cleanup, raise it instead of folding the fix
-  in silently.
+- **Behaviour-preserving refactors**: keep them small (about 400 changed
+  lines at most) and independently revertable. A behaviour change is its
+  own, clearly labelled commit. If you find a bug in the middle of a cleanup,
+  raise it instead of folding the fix in silently. When the code and its
+  tests disagree on what is intended, ask.
+- **Reuse before writing**: logic that shows up a third time gets one home.
+  Check first for what already exists, e.g. `toastFailure` (station-ui, a
+  failed action's toast), `PagedList` (dash, a list page), `RunList`
+  (dash, a Runs tab), `CursorPages` (paging), `pagecursor` and
+  `httpx.ErrDetail` (Go handlers). Export only what another module imports.
 - **Comment load-bearing oddities** instead of removing them: code that looks
   droppable but isn't gets a comment saying why it must stay.
 - **`RunInTx` closures may run more than once**: transactions are

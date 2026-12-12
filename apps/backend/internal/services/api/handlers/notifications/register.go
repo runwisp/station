@@ -47,10 +47,8 @@ func registerNotifierRoutes(api huma.API, deps Deps) {
 		Metadata:    map[string]any{middleware.MetaPermissions: []string{permRead}},
 	}, func(ctx context.Context, in *ListNotifiersInput) (*ListNotifiersOutput, error) {
 		var after string
-		if in.After != "" {
-			if err := pagecursor.Decode(in.After, idListSort, &after); err != nil {
-				return nil, huma.Error400BadRequest("invalid cursor")
-			}
+		if err := pagecursor.Decode(in.After, idListSort, &after); err != nil {
+			return nil, huma.Error400BadRequest("invalid cursor")
 		}
 		list, more, total, err := deps.Service.ListNotifiers(ctx, in.OrgID, after, in.Limit)
 		if err != nil {
@@ -176,10 +174,8 @@ func registerRouteRoutes(api huma.API, deps Deps) {
 		Metadata:    map[string]any{middleware.MetaPermissions: []string{permRead}},
 	}, func(ctx context.Context, in *ListRoutesInput) (*ListRoutesOutput, error) {
 		var after string
-		if in.After != "" {
-			if err := pagecursor.Decode(in.After, idListSort, &after); err != nil {
-				return nil, huma.Error400BadRequest("invalid cursor")
-			}
+		if err := pagecursor.Decode(in.After, idListSort, &after); err != nil {
+			return nil, huma.Error400BadRequest("invalid cursor")
 		}
 		list, more, total, err := deps.Service.ListRoutes(ctx, in.OrgID, after, in.Limit)
 		if err != nil {

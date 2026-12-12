@@ -58,10 +58,8 @@ func registerMine(api huma.API, deps Deps) {
 			return nil, huma.Error401Unauthorized("You are not signed in.")
 		}
 		var after string
-		if in.After != "" {
-			if err := pagecursor.Decode(in.After, myInviteListSort, &after); err != nil {
-				return nil, huma.Error400BadRequest("invalid cursor")
-			}
+		if err := pagecursor.Decode(in.After, myInviteListSort, &after); err != nil {
+			return nil, huma.Error400BadRequest("invalid cursor")
 		}
 		invites, more, total, err := deps.Service.ListMyInvites(ctx, sess, after, in.Limit)
 		if err != nil {

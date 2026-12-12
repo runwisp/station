@@ -112,12 +112,10 @@ const images = import.meta.glob<string>("../../../../docs/images/*.svg", {
     eager: true,
 });
 
-export { headingId };
-
 const repoBlob = "https://github.com/runwisp/station/blob/main/";
 
 /** Points links between docs at their /docs pages; other repo files at GitHub. */
-export function docHref(href: string): string {
+function docHref(href: string): string {
     if (/^([a-z]+:|#|\/)/i.test(href)) return href;
     const [path, hash] = href.split("#");
     const file = path.replace(/^(\.\.\/|\.\/)+/, "").replace(/^docs\//, "");

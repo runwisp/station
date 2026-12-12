@@ -69,7 +69,7 @@ func (r *Repo) InsertRunnerConnection(ctx context.Context, conn domain.RunnerCon
 }
 
 // MarkRunnerConnectionDisconnected stamps disconnected_at on a connection
-// audit row, with the hub's reason for the close ('' when unknown).
+// audit row, with the hub's reason for the close (empty when unknown).
 func (r *Repo) MarkRunnerConnectionDisconnected(ctx context.Context, connectionID string, at time.Time, reason string) error {
 	ms := timeToEpochMS(at)
 	return r.q.MarkRunnerConnectionDisconnected(ctx, orgsqlc.MarkRunnerConnectionDisconnectedParams{

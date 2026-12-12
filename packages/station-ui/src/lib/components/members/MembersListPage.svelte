@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { toastFailure } from "../../utils/toast-failure.js";
     import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
@@ -27,8 +28,7 @@
     import type { MemberStatus, Role } from "./utils.js";
     import { LAST_OWNER_REASON, requiresPermission } from "./utils.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
-    import { alreadyReported, can } from "@runwisp/station-common";
+    import { can } from "@runwisp/station-common";
 
     interface MemberRow {
         id: string;
@@ -168,8 +168,7 @@
                 window.prompt("Copy the invite link:", url);
             }
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Failed to create an invite link"));
+            toastFailure(err, "Failed to create an invite link");
         }
     }
 
@@ -181,8 +180,7 @@
             selectedRows = [];
             toast.success("Members removed");
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Failed to remove members"));
+            toastFailure(err, "Failed to remove members");
         } finally {
             isListLoading = false;
         }

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { toastFailure } from "../../utils/toast-failure.js";
     import { onMount, type Snippet } from "svelte";
     import { Avatar, StatusIndicator, PageContainer, AlertDialog, copyText } from "@runwisp/ui";
     import EntityDetailHeader, { type HeaderMetaItem } from "../EntityDetailHeader.svelte";
@@ -6,8 +7,7 @@
     import { LAST_OWNER_REASON, requiresPermission } from "./utils.js";
     import type { RoleId, MemberStatus, Role, Member } from "./utils.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
-    import { alreadyReported, can } from "@runwisp/station-common";
+    import { can } from "@runwisp/station-common";
     import MemberAccessEditor from "./MemberAccessEditor.svelte";
     import { DetailPageState } from "../crud/detail-state.svelte.js";
     import { pickMemberEditFields, createMemberEditSnapshot } from "./member-detail-state.js";
@@ -110,8 +110,7 @@
             await onResendInvite?.();
             toast.success(`Invite re-sent to ${member.email}`);
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Failed to re-send invite"));
+            toastFailure(err, "Failed to re-send invite");
         } finally {
             isResending = false;
         }
@@ -131,8 +130,7 @@
                 window.prompt("Copy the invite link:", url);
             }
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Failed to create an invite link"));
+            toastFailure(err, "Failed to create an invite link");
         } finally {
             isCopying = false;
         }

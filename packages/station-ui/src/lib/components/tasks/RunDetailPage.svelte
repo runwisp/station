@@ -1,11 +1,12 @@
 <script lang="ts">
+    import { toastFailure } from "../../utils/toast-failure.js";
     import { tick, untrack } from "svelte";
     import { AlertDialog, PageContainer, LogConsole, TickingNow } from "@runwisp/ui";
     import type { FindPage, FindQuery } from "@runwisp/ui";
     import { LogFind } from "@runwisp/ui/log-console/log-find.svelte.js";
     import LogFindBar from "@runwisp/ui/log-console/LogFindBar.svelte";
     import { isTypingTarget } from "@runwisp/ui/utils/typing-target.js";
-    import { alreadyReported, isTerminalExecStatus, runNumber } from "@runwisp/station-common";
+    import { isTerminalExecStatus, runNumber } from "@runwisp/station-common";
     import type {
         TaskRun,
         RunEvent,
@@ -16,8 +17,6 @@
     } from "./types.js";
     import type { StreamStatusState } from "./stream-state.js";
     import type { FetchLogsFn, LogEvent } from "@runwisp/ui/log-console/types.js";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
     import { runStory } from "./run-story.js";
     import { runContext } from "./run-context.js";
     import RunLine from "./RunLine.svelte";
@@ -179,8 +178,7 @@
         try {
             await onRerun?.();
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Couldn't start a new run"));
+            toastFailure(err, "Couldn't start a new run");
         } finally {
             rerunning = false;
         }
@@ -200,8 +198,7 @@
         try {
             await onDownloadLogs?.();
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Couldn't download the log"));
+            toastFailure(err, "Couldn't download the log");
         }
     }
 
@@ -211,8 +208,7 @@
         try {
             await onRestore?.();
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Couldn't restore the run"));
+            toastFailure(err, "Couldn't restore the run");
         } finally {
             restoring = false;
         }

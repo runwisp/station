@@ -69,8 +69,11 @@ func Encode(sort string, keys ...any) string {
 }
 
 // Decode fills keys (pointers, in Encode's order) from raw, which must have
-// been made for sort.
+// been made for sort. An empty raw is the first page: keys stay as they are.
 func Decode(raw, sort string, keys ...any) error {
+	if raw == "" {
+		return nil
+	}
 	b, err := base64.RawURLEncoding.DecodeString(raw)
 	if err != nil {
 		return ErrInvalid

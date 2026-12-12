@@ -3,7 +3,6 @@ import { ApiError, unwrap, unwrapVoid } from "#lib/api/errors.js";
 import type { components } from "#lib/api/schema.js";
 
 export type UserDTO = components["schemas"]["UserDTO"];
-export type OrgDTO = components["schemas"]["OrgDTO"];
 export type MeOutputBody = components["schemas"]["MeOutputBody"];
 export type InstanceInfo = components["schemas"]["InstanceDTO"];
 export type OrgStruct = components["schemas"]["OrgStruct"];

@@ -3,8 +3,8 @@
     import { resetPassword } from "#lib/auth/session.js";
     import { afterNavigate, goto } from "$app/navigation";
 
-    import { Input, Button, Logo, Alert } from "@runwisp/ui";
-    import { Wordmark } from "@runwisp/station-ui";
+    import { Input, Button, Alert } from "@runwisp/ui";
+    import { AuthCard } from "@runwisp/station-ui";
     import { page } from "$app/state";
     import { Lock, ArrowRight } from "@lucide/svelte";
 
@@ -61,81 +61,62 @@
     }
 </script>
 
-<div class="flex min-h-screen items-center justify-center p-6 auth-page">
-    <div class="w-full max-w-md">
-        <div class="rounded-[3px] frost p-8 shadow-float frost-raised">
-            <div class="space-y-6">
-                <!-- Header -->
-                <div class="flex flex-col items-center space-y-2 text-center">
-                    <div class="flex items-center gap-2">
-                        <Logo size="xl" />
-                        <h1><Wordmark class="text-2xl" /></h1>
-                    </div>
-                    <p class="text-base text-on-surface-muted">Set new password</p>
-                </div>
+<AuthCard subtitle="Set new password">
+    {#if success}
+        <Alert variant="success" title="Success">Password reset. Taking you to sign in…</Alert>
+    {:else}
+        {#if error}
+            <Alert variant="danger" title="Couldn't reset your password">
+                {error}
+                <a href="/forgot-password" class="font-medium underline">Request a new link</a>
+            </Alert>
+        {/if}
 
-                {#if success}
-                    <Alert variant="success" title="Success">
-                        Password reset. Taking you to sign in…
-                    </Alert>
-                {:else}
-                    {#if error}
-                        <Alert variant="danger" title="Couldn't reset your password">
-                            {error}
-                            <a href="/forgot-password" class="font-medium underline"
-                                >Request a new link</a
-                            >
-                        </Alert>
-                    {/if}
+        <form
+            class="space-y-4"
+            onsubmit={(e) => {
+                e.preventDefault();
+                handleResetPassword();
+            }}
+        >
+            <Input
+                label="New password"
+                type="password"
+                placeholder="••••••••"
+                hint="8 to 72 characters."
+                autocomplete="new-password"
+                bind:value={password}
+                disabled={busy}
+                required
+                minlength={8}
+                maxlength={72}
+            >
+                {#snippet leadingIcon()}<Lock size={18} />{/snippet}
+            </Input>
+            <Input
+                label="Confirm password"
+                type="password"
+                placeholder="••••••••"
+                autocomplete="new-password"
+                bind:value={confirmPassword}
+                disabled={busy}
+                required
+                error={mismatch ? "Passwords don't match." : undefined}
+                oninput={() => (mismatch = false)}
+            >
+                {#snippet leadingIcon()}<Lock size={18} />{/snippet}
+            </Input>
 
-                    <form
-                        class="space-y-4"
-                        onsubmit={(e) => {
-                            e.preventDefault();
-                            handleResetPassword();
-                        }}
-                    >
-                        <Input
-                            label="New password"
-                            type="password"
-                            placeholder="••••••••"
-                            hint="8 to 72 characters."
-                            autocomplete="new-password"
-                            bind:value={password}
-                            disabled={busy}
-                            required
-                            minlength={8}
-                            maxlength={72}
-                        >
-                            {#snippet leadingIcon()}<Lock size={18} />{/snippet}
-                        </Input>
-                        <Input
-                            label="Confirm password"
-                            type="password"
-                            placeholder="••••••••"
-                            autocomplete="new-password"
-                            bind:value={confirmPassword}
-                            disabled={busy}
-                            required
-                            error={mismatch ? "Passwords don't match." : undefined}
-                            oninput={() => (mismatch = false)}
-                        >
-                            {#snippet leadingIcon()}<Lock size={18} />{/snippet}
-                        </Input>
-
-                        <Button
-                            variant="primary"
-                            fullWidth
-                            type="submit"
-                            disabled={busy || !password}
-                            loading={busy}
-                        >
-                            Reset password
-                            <ArrowRight size={16} class="ml-2 opacity-60" />
-                        </Button>
-                    </form>
-                {/if}
-            </div>
-        </div>
-    </div>
-</div>
+            <Button
+                variant="primary"
+                fullWidth
+                type="submit"
+                disabled={busy || !password}
+                loading={busy}
+            >
+                Reset password
+                <ArrowRight size={16} class="ml-2 opacity-60" />
+            </Button>
+        </form>
+    {/if}
+</AuthCard>

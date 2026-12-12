@@ -155,5 +155,3 @@ export async function clearTaskOverrides(
         }),
     );
 }
-
-export type { paths } from "./schema";

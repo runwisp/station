@@ -1,12 +1,12 @@
 <script lang="ts">
+    import { toastFailure } from "../../utils/toast-failure.js";
     import { Button, CopyFeedback, Input, LinkButton, PageContainer } from "@runwisp/ui";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
     import { Check, Copy, UserPlus } from "@lucide/svelte";
     import { requiresPermission } from "./utils.js";
     import type { RoleId, MemberStatus, Role } from "./utils.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
-    import { alreadyReported, can } from "@runwisp/station-common";
+    import { can } from "@runwisp/station-common";
     import MemberAccessEditor from "./MemberAccessEditor.svelte";
 
     let {
@@ -78,8 +78,7 @@
                     : `Invitation sent to ${inviteForm.email}`,
             );
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Failed to invite member"));
+            toastFailure(err, "Failed to invite member");
         } finally {
             isInviteSaving = false;
         }

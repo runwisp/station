@@ -2,18 +2,16 @@ package magiclink
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/url"
 	"time"
 
-	"github.com/oklog/ulid/v2"
-
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/platform/notifyx"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/util"
 )
 
 // ErrEmailDisabled is returned by sendMail when SMTP is unconfigured.
@@ -57,7 +55,7 @@ func (s *Sender) issueToken(ctx context.Context, op, identifier string, ttl time
 
 	fullToken := generate([]byte(s.auth.SecretKey), identifier, expiresAt)
 
-	id := ulid.MustNew(ulid.Now(), rand.Reader).String()
+	id := util.NewULID()
 	v := domain.Verification{
 		ID:         id,
 		Identifier: identifier,

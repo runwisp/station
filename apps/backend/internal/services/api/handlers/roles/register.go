@@ -41,10 +41,8 @@ func registerList(api huma.API, deps Deps) {
 		},
 	}, func(ctx context.Context, in *ListRolesInput) (*ListRolesOutput, error) {
 		var after string
-		if in.After != "" {
-			if err := pagecursor.Decode(in.After, roleListSort, &after); err != nil {
-				return nil, huma.Error400BadRequest("invalid cursor")
-			}
+		if err := pagecursor.Decode(in.After, roleListSort, &after); err != nil {
+			return nil, huma.Error400BadRequest("invalid cursor")
 		}
 		roles, more, total, err := deps.Service.ListRoles(ctx, in.OrgID, in.Q, after, in.Limit)
 		if err != nil {

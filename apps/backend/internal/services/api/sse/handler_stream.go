@@ -114,127 +114,143 @@ func (h *Handler) streamLive(r *http.Request, w http.ResponseWriter, flusher htt
 		writeStatus(w, flusher, p.executionID, statusWaitingForDaemon, "")
 	}
 
-	// listen asks Hub to stream from the line after the last one the client
-	// has, so the daemon sends neither a gap nor the backlog the replay page
-	// already covered. Without a page, the client's own fromLine.
-	listen := func() {
-		cmd := p.listenCmd
-		cmd.FromLine = p.fromLine
-		if highestN >= 0 {
-			cmd.FromLine = highestN + 1
-		}
-		if err := h.publisher.Publish(r.Context(), p.listenTopic, cmd); err != nil {
-			h.logger.Warn("sse: publish log.listen", "executionId", p.executionID, "err", err)
-		}
-	}
-	listen()
+	t := &liveTail{h: h, r: r, w: w, flusher: flusher, p: p, viewerCh: viewerCh, highestN: highestN, publishStop: publishStop}
+	t.listen()
 
 	keepalive := time.NewTicker(h.keepalive)
 	defer keepalive.Stop()
-	live := false
-
-	// forward writes one coalesced batch, dropping lines that overlap the
-	// replay page the client already has. False means the client is gone.
-	forward := func(ev msg.ExecutionLogEvent) bool {
-		lines := make([]sseLine, 0, len(ev.Lines))
-		for _, l := range ev.Lines {
-			if l.N <= highestN {
-				continue // overlap with the replay page; client has it
-			}
-			highestN = l.N
-			lines = append(lines, sseLine{
-				N:         l.N,
-				Ts:        l.Ts,
-				Stream:    l.Stream,
-				Text:      l.Text,
-				Continued: l.Continued,
-				Truncated: l.Truncated,
-			})
-		}
-		if len(lines) == 0 {
-			return true
-		}
-		// First live line: announce `live` before the log frame so the
-		// dashboard swaps "waiting for runner" for the streaming view.
-		if !live {
-			live = true
-			if !writeStatus(w, flusher, p.executionID, statusLive, "") {
-				return false
-			}
-		}
-		return writeFrame(w, flusher, sseFrame{ExecutionID: p.executionID, Lines: lines})
-	}
-
-	// finish ends the stream on a terminal execution. The terminal update and
-	// the log tail ride separate subscriptions, so the update can overtake the
-	// last lines the daemon sent before it; keep forwarding until the tail has
-	// been quiet for terminalTailSettle, then emit the terminal+final pair.
-	finish := func(status string) {
-		settle := time.NewTimer(terminalTailSettle)
-		defer settle.Stop()
-	drain:
-		for {
-			select {
-			case <-r.Context().Done():
-				return
-			case ev, open := <-viewerCh:
-				if !open {
-					break drain
-				}
-				if !forward(ev) {
-					return
-				}
-				settle.Reset(terminalTailSettle)
-			case <-settle.C:
-				break drain
-			}
-		}
-		writeStatus(w, flusher, p.executionID, statusTerminal, status)
-		writeFrame(w, flusher, sseFrame{ExecutionID: p.executionID, Final: true})
-		publishStop()
-	}
-
 	for {
 		select {
 		case <-r.Context().Done():
 			return
 		case ev, open := <-viewerCh:
-			if !open {
-				return
-			}
-			if !forward(ev) {
+			if !open || !t.forward(ev) {
 				return
 			}
 		case <-terminalCh:
-			finish("")
+			t.finish("")
 			return
 		case <-keepalive.C:
-			// Re-assert the listen so Hub's viewer lease stays fresh and,
-			// after the daemon reconnects, the hub re-subscribes from where
-			// this client is: the live tail resumes after a reconnect with no
-			// user action. Best-effort: a lost re-publish is recovered by the
-			// next tick.
-			listen()
-			// Backstop the lossy best-effort terminal event: an instant task that
-			// finished before terminalCh was wired (or whose update event was
-			// dropped after we went live) leaves this loop spinning on
-			// heartbeats forever. One cheap status read per active viewer per
-			// tick (only while a stream is open and non-terminal) catches it.
-			// When terminal, emit the same terminal+final pair as terminalCh.
-			if h.status != nil {
-				if st, serr := h.status.ExecutionStatus(r.Context(), p.orgID, p.runnerID, p.executionID); serr == nil && st.IsTerminal() {
-					finish(string(st))
-					return
-				}
-			}
-			if !writeStatus(w, flusher, p.executionID, statusHeartbeat, "") {
-				return
-			}
-			if !writeFrame(w, flusher, sseFrame{ExecutionID: p.executionID}) {
+			if !t.tick() {
 				return
 			}
 		}
 	}
+}
+
+// liveTail is one client's live log tail, after the replay page.
+type liveTail struct {
+	h           *Handler
+	r           *http.Request
+	w           http.ResponseWriter
+	flusher     http.Flusher
+	p           streamParams
+	viewerCh    <-chan msg.ExecutionLogEvent
+	publishStop func()
+	// highestN is the last line the client has; live is set once the first
+	// live line went out.
+	highestN int64
+	live     bool
+}
+
+// listen asks Hub to stream from the line after the last one the client
+// has, so the daemon sends neither a gap nor the backlog the replay page
+// already covered. Without a page, the client's own fromLine.
+func (t *liveTail) listen() {
+	cmd := t.p.listenCmd
+	cmd.FromLine = t.p.fromLine
+	if t.highestN >= 0 {
+		cmd.FromLine = t.highestN + 1
+	}
+	if err := t.h.publisher.Publish(t.r.Context(), t.p.listenTopic, cmd); err != nil {
+		t.h.logger.Warn("sse: publish log.listen", "executionId", t.p.executionID, "err", err)
+	}
+}
+
+// forward writes one coalesced batch, dropping lines that overlap the
+// replay page the client already has. False means the client is gone.
+func (t *liveTail) forward(ev msg.ExecutionLogEvent) bool {
+	lines := make([]sseLine, 0, len(ev.Lines))
+	for _, l := range ev.Lines {
+		if l.N <= t.highestN {
+			continue // overlap with the replay page; client has it
+		}
+		t.highestN = l.N
+		lines = append(lines, sseLine{
+			N:         l.N,
+			Ts:        l.Ts,
+			Stream:    l.Stream,
+			Text:      l.Text,
+			Continued: l.Continued,
+			Truncated: l.Truncated,
+		})
+	}
+	if len(lines) == 0 {
+		return true
+	}
+	// First live line: announce `live` before the log frame so the
+	// dashboard swaps "waiting for runner" for the streaming view.
+	if !t.live {
+		t.live = true
+		if !writeStatus(t.w, t.flusher, t.p.executionID, statusLive, "") {
+			return false
+		}
+	}
+	return writeFrame(t.w, t.flusher, sseFrame{ExecutionID: t.p.executionID, Lines: lines})
+}
+
+// tick runs on each keepalive. False means the stream is over (client gone,
+// or the run finished).
+func (t *liveTail) tick() bool {
+	// Re-assert the listen so Hub's viewer lease stays fresh and,
+	// after the daemon reconnects, the hub re-subscribes from where
+	// this client is: the live tail resumes after a reconnect with no
+	// user action. Best-effort: a lost re-publish is recovered by the
+	// next tick.
+	t.listen()
+	// Backstop the lossy best-effort terminal event: an instant task that
+	// finished before terminalCh was wired (or whose update event was
+	// dropped after we went live) leaves this loop spinning on
+	// heartbeats forever. One cheap status read per active viewer per
+	// tick (only while a stream is open and non-terminal) catches it.
+	// When terminal, emit the same terminal+final pair as terminalCh.
+	if t.h.status != nil {
+		if st, serr := t.h.status.ExecutionStatus(t.r.Context(), t.p.orgID, t.p.runnerID, t.p.executionID); serr == nil && st.IsTerminal() {
+			t.finish(string(st))
+			return false
+		}
+	}
+	return writeStatus(t.w, t.flusher, t.p.executionID, statusHeartbeat, "") &&
+		writeFrame(t.w, t.flusher, sseFrame{ExecutionID: t.p.executionID})
+}
+
+// finish ends the stream on a terminal execution. The terminal update and
+// the log tail ride separate subscriptions, so the update can overtake the
+// last lines the daemon sent before it; keep forwarding until the tail has
+// been quiet for terminalTailSettle, then emit the terminal+final pair.
+func (t *liveTail) finish(status string) {
+	settle := time.NewTimer(terminalTailSettle)
+	defer settle.Stop()
+drain:
+	for {
+		select {
+		case <-t.r.Context().Done():
+			return
+		case ev, open := <-t.viewerCh:
+			if !open {
+				break drain
+			}
+			if !t.forward(ev) {
+				return
+			}
+			settle.Reset(terminalTailSettle)
+		case <-settle.C:
+			break drain
+		}
+	}
+	writeStatus(t.w, t.flusher, t.p.executionID, statusTerminal, status)
+	writeFrame(t.w, t.flusher, sseFrame{ExecutionID: t.p.executionID, Final: true})
+	t.publishStop()
 }
 
 // subscribeTerminal watches the execution's update events and closes the

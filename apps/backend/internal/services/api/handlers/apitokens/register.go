@@ -40,10 +40,8 @@ func Register(api huma.API, deps Deps) {
 		Metadata:    meta,
 	}, func(ctx context.Context, in *ListAPITokensInput) (*ListAPITokensOutput, error) {
 		var after string
-		if in.After != "" {
-			if err := pagecursor.Decode(in.After, apiTokenListSort, &after); err != nil {
-				return nil, huma.Error400BadRequest("invalid cursor")
-			}
+		if err := pagecursor.Decode(in.After, apiTokenListSort, &after); err != nil {
+			return nil, huma.Error400BadRequest("invalid cursor")
 		}
 		tokens, more, total, err := deps.Service.ListAPITokens(ctx, in.OrgID, after, in.Limit)
 		if err != nil {

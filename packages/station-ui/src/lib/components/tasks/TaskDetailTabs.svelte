@@ -1,6 +1,5 @@
 <script lang="ts">
     import type { Component, Snippet } from "svelte";
-    import { Card } from "@runwisp/ui";
     import PageTabs from "../PageTabs.svelte";
     import {
         Bell,
@@ -170,21 +169,19 @@
                         {/each}
                     </ul>
                 {/if}
-                <Card padding="none">
-                    <RunHistory
-                        {runs}
-                        pages={runPages}
-                        loading={runsLoading}
-                        initialQuery={runsInitialQuery}
-                        onQueryChange={onRunsQueryChange}
-                        onRowClick={onRunClick}
-                        onBulk={onRunsBulk}
-                        bulkOps={runsBulkOps}
-                        service={isService}
-                        {showRunner}
-                        emptyHint={runsEmptyHint}
-                    />
-                </Card>
+                <RunHistory
+                    {runs}
+                    pages={runPages}
+                    loading={runsLoading}
+                    initialQuery={runsInitialQuery}
+                    onQueryChange={onRunsQueryChange}
+                    onRowClick={onRunClick}
+                    onBulk={onRunsBulk}
+                    bulkOps={runsBulkOps}
+                    service={isService}
+                    {showRunner}
+                    emptyHint={runsEmptyHint}
+                />
             {:else if tabId === "notifications"}
                 {@render notifications?.()}
             {:else if tabId === "changes"}

@@ -1,11 +1,13 @@
 <script lang="ts">
+    import { toastFailure } from "../../utils/toast-failure.js";
     import { onMount, untrack } from "svelte";
-    import { alreadyReported, isLongRunningTask } from "@runwisp/station-common";
+    import { isLongRunningTask } from "@runwisp/station-common";
     import { PageContainer, AlertDialog } from "@runwisp/ui";
 
     import TaskDetailTabs from "./TaskDetailTabs.svelte";
     import TaskDetailHeader from "./TaskDetailHeader.svelte";
     import RunParamsDialog from "./RunParamsDialog.svelte";
+    import QueueRunDialog from "../QueueRunDialog.svelte";
     import { taskParams } from "./params.js";
     import { taskRunStats } from "./run-stats.svelte.js";
     import { serviceListState } from "./status-display.js";
@@ -31,8 +33,6 @@
     import { isDraftPayload } from "../../utils/detail-state.js";
     import { DetailPageState } from "../crud/detail-state.svelte.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { extractErrorMessage } from "@runwisp/ui/utils/error.js";
-
     type TaskForm = ReturnType<typeof pickTaskEditFields>;
 
     let {
@@ -289,8 +289,7 @@
             });
             return true;
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Failed to save changes"));
+            toastFailure(err, "Failed to save changes");
             return false;
         } finally {
             savingRunners = false;
@@ -334,8 +333,7 @@
             // No success toast: onRunNow opens the new run's page.
             await onRunNow?.(task, inputValues);
         } catch (err) {
-            if (!alreadyReported(err))
-                toast.error(extractErrorMessage(err, "Failed to start the run"));
+            toastFailure(err, "Failed to start the run");
         } finally {
             isRunningTask = false;
         }
@@ -429,13 +427,9 @@
     {/if}
 </PageContainer>
 
-<AlertDialog
+<QueueRunDialog
     bind:open={offlineConfirmOpen}
     title="{task.runnerId} is offline"
-    description="The run will wait until the runner reconnects, then start."
-    confirmLabel="Queue run"
-    confirmVariant="primary"
-    cancelLabel="Cancel"
     onConfirm={() => handleRunNow()}
 />
 

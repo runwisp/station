@@ -7,11 +7,12 @@
 
 <script lang="ts">
     import { ChevronRight, Play, PowerOff, ArrowLeftRight, List } from "@lucide/svelte";
-    import { AlertDialog, Card, Badge, Button, DataGrid, TickingNow } from "@runwisp/ui";
+    import { Card, Badge, Button, DataGrid, TickingNow } from "@runwisp/ui";
     import { formatDuration } from "@runwisp/ui/utils/format.js";
     import { formatRelativeCompact } from "@runwisp/ui";
     import type { RunnerTask } from "./types.js";
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
+    import QueueRunDialog from "../QueueRunDialog.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import { getStatusDisplay, serviceListState } from "../tasks/status-display.js";
 
@@ -265,12 +266,8 @@
     <CursorPager {pages} count={tasks.length} bind:pageSize={pages.pageSize} />
 {/snippet}
 
-<AlertDialog
+<QueueRunDialog
     bind:open={queueOpen}
     title="The runner is offline"
-    description="The run will wait until the runner reconnects, then start."
-    confirmLabel="Queue run"
-    confirmVariant="primary"
-    cancelLabel="Cancel"
     onConfirm={() => void (queueTask && runTask(queueTask))}
 />

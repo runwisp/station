@@ -2,10 +2,9 @@ package log
 
 import (
 	"context"
-	"crypto/rand"
 	"log/slog"
 
-	"github.com/oklog/ulid/v2"
+	"github.com/runwisp/station-backend/internal/util"
 )
 
 type ctxKey int
@@ -35,5 +34,5 @@ func FromContext(ctx context.Context) *slog.Logger {
 
 // NewRequestID returns a fresh ULID string.
 func NewRequestID() string {
-	return ulid.MustNew(ulid.Now(), rand.Reader).String()
+	return util.NewULID()
 }

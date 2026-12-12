@@ -129,6 +129,18 @@
     </dl>
 {/snippet}
 
+{#snippet invitation()}
+    <p class="text-center text-sm text-on-surface-muted">
+        {invite!.invitedBy ? `${invite!.invitedBy} invited you` : "You've been invited"} to join
+        <strong class="text-on-surface">{invite!.orgName}</strong>{#if invite!.roleName}
+            as <strong class="text-on-surface">{invite!.roleName}</strong>{/if}.
+    </p>
+    {@render details([
+        ["Invited", invite!.email],
+        ["Expires", expires],
+    ])}
+{/snippet}
+
 <div class="flex min-h-screen items-center justify-center p-6 auth-page">
     <div class="w-full max-w-md">
         {#if invalid}
@@ -179,16 +191,7 @@
             {@render panel(UserX, "warning", "This invitation is for someone else", body)}
         {:else if invite && user && confirm}
             {#snippet body()}
-                <p class="text-center text-sm text-on-surface-muted">
-                    {invite!.invitedBy ? `${invite!.invitedBy} invited you` : "You've been invited"} to
-                    join
-                    <strong class="text-on-surface">{invite!.orgName}</strong>{#if invite!.roleName}
-                        as <strong class="text-on-surface">{invite!.roleName}</strong>{/if}.
-                </p>
-                {@render details([
-                    ["Invited", invite!.email],
-                    ["Expires", expires],
-                ])}
+                {@render invitation()}
                 <div class="space-y-2">
                     <Button
                         variant="primary"
@@ -215,16 +218,7 @@
             {@render panel(MailOpen, "primary", `Join ${invite.orgName}`, body)}
         {:else if invite && !user}
             {#snippet body()}
-                <p class="text-center text-sm text-on-surface-muted">
-                    {invite!.invitedBy ? `${invite!.invitedBy} invited you` : "You've been invited"} to
-                    join
-                    <strong class="text-on-surface">{invite!.orgName}</strong>{#if invite!.roleName}
-                        as <strong class="text-on-surface">{invite!.roleName}</strong>{/if}.
-                </p>
-                {@render details([
-                    ["Invited", invite!.email],
-                    ["Expires", expires],
-                ])}
+                {@render invitation()}
                 <Button variant="primary" fullWidth onclick={continueToAuth}>
                     {invite!.hasAccount ? "Sign in to accept" : "Create account to accept"}
                 </Button>

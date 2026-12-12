@@ -36,7 +36,7 @@ export function auditLogHref(filter: AuditFilter): string {
 }
 
 // Action codes in words; an action added later shows its code until it is listed.
-export const ACTION_TEXT: Record<string, string> = {
+const ACTION_TEXT: Record<string, string> = {
     "task.create": "Created a task",
     "task.update": "Changed a task",
     "task.delete": "Deleted a task",

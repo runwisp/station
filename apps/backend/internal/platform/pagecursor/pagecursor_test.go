@@ -27,6 +27,13 @@ func TestRoundTripAndSortMismatch(t *testing.T) {
 	}
 }
 
+func TestDecodeEmptyIsFirstPage(t *testing.T) {
+	name := "kept"
+	if err := Decode("", "name.asc", &name); err != nil || name != "kept" {
+		t.Fatalf("Decode(\"\") = %v, name %q; want nil, unchanged", err, name)
+	}
+}
+
 func TestSetTotalCaps(t *testing.T) {
 	var p Page
 	p.SetTotal(CountCap + 1)

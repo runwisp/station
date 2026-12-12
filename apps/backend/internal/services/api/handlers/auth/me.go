@@ -56,10 +56,8 @@ func RegisterMyOrgs(api huma.API, deps Deps) {
 			return nil, huma.Error401Unauthorized("You are not signed in.")
 		}
 		var afterName, afterID string
-		if in.After != "" {
-			if err := pagecursor.Decode(in.After, myOrgListSort, &afterName, &afterID); err != nil {
-				return nil, huma.Error400BadRequest("invalid cursor")
-			}
+		if err := pagecursor.Decode(in.After, myOrgListSort, &afterName, &afterID); err != nil {
+			return nil, huma.Error400BadRequest("invalid cursor")
 		}
 		orgs, more, total, err := deps.Service.ListMyOrgs(ctx, sess, in.Q, afterName, afterID, in.Limit)
 		if err != nil {

@@ -138,7 +138,7 @@ function toRunRow(e: RunDTO): RunRow {
 
 // Folds failed runs (newest first) into one row per task, keeping the
 // newest run's details. Rows stay newest-first.
-export function groupFailures(failed: RunDTO[]): FailureRow[] {
+function groupFailures(failed: RunDTO[]): FailureRow[] {
     const byTask = new Map<string, FailureRow>();
     for (const e of failed) {
         const row = byTask.get(e.taskId);

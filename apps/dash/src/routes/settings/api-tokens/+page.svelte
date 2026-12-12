@@ -1,73 +1,41 @@
 <script lang="ts">
     import { apiClient } from "#lib/api/client.js";
-    import { errorMessage, unwrap, unwrapVoid } from "#lib/api/errors.js";
+    import { unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { ErrorState } from "@runwisp/ui";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { can, gotoForbidden } from "#lib/auth/permissions.js";
-    import {
-        ApiTokensPage,
-        CursorPages,
-        type ApiToken,
-        type ApiTokenInput,
-    } from "@runwisp/station-ui";
+    import { ApiTokensPage, type ApiTokenInput } from "@runwisp/station-ui";
     import { untrack } from "svelte";
     import { LIST_DEFAULTS, fetchApiTokens } from "#lib/list-pages.js";
+    import { PagedList } from "#lib/paged-list.svelte.js";
+    import { writeTableQuery } from "#lib/table-state.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
     let user = $derived(data.user);
 
-    let tokens = $state<ApiToken[]>([]);
-    const pages = new CursorPages();
     let pageSize = $state(LIST_DEFAULTS.pageSize);
-    // Only the newest load may write: a slow earlier page must not replace
-    // the one on screen.
-    let loadSeq = 0;
     // Fills the curl example with real ids, from the load.
     let tasks = $derived(data.tasks);
-    // Hold the list until the first load so its "No …" empty state doesn't
-    // flash, and so a failed first load shows an error instead of it.
-    let loaded = $state(false);
-    let loadError = $state<string | null>(null);
-    // The page on screen, so the refetch effect below skips what the load
-    // already brought.
-    let shownKey = "";
-    const keyOf = () => JSON.stringify([pages.after, pageSize]);
+    let allowed = $derived(!!user?.activeOrgId && can(user.permissions, "org.manage.tokens"));
+    const list = new PagedList(
+        (after) => (allowed ? fetchApiTokens(user!.activeOrgId!, pageSize, after) : undefined),
+        () => pageSize,
+        (p) => p.tokens,
+        "Failed to load API tokens.",
+    );
+    let tokens = $derived(list.page?.tokens ?? []);
+    const pages = list.pages;
+    const loadTokens = () => list.load();
 
     // Adopt the load's first page before it renders.
     $effect.pre(() => {
-        const { list, loadError: error } = data;
-        untrack(() => {
-            loadError = error;
-            loaded = !!list;
-            pages.reset();
-            tokens = list?.tokens ?? [];
-            if (list) pages.settle(list, list.tokens.length);
-            shownKey = keyOf();
-        });
+        const { list: page, loadError, cursors } = data;
+        untrack(() => list.adopt(page, loadError, cursors));
     });
 
-    async function loadTokens() {
-        if (!user?.activeOrgId) return;
-        const orgId = user.activeOrgId;
-        const seq = ++loadSeq;
-        try {
-            const res = await fetchApiTokens(orgId, pageSize, pages.after);
-            if (seq !== loadSeq) return;
-            tokens = res.tokens;
-            pages.settle(res, tokens.length);
-            loaded = true;
-            loadError = null;
-        } catch (err) {
-            if (loaded) toast.error(errorMessage(err, "Failed to load API tokens."));
-            else loadError = errorMessage(err, "Failed to load API tokens.");
-        }
-    }
-
     $effect(() => {
-        if (user?.activeOrgId && !can(user.permissions, "org.manage.tokens"))
-            gotoForbidden("org.manage.tokens");
+        if (user?.activeOrgId && !allowed) gotoForbidden("org.manage.tokens");
     });
 
     // A new page size starts over from the first page; the first run is
@@ -79,13 +47,15 @@
         untrack(() => pages.reset());
     });
 
-    $effect(() => {
-        const key = keyOf();
-        if (!user?.activeOrgId || !can(user.permissions, "org.manage.tokens") || key === shownKey)
-            return;
-        shownKey = key;
-        untrack(() => loadTokens());
-    });
+    // The page lives in the URL, so a reload returns to it. The page size
+    // isn't written: a reload starts from the one last picked anyway.
+    $effect(() =>
+        writeTableQuery({ values: {}, page: 1, pageSize: LIST_DEFAULTS.pageSize }, LIST_DEFAULTS, {
+            after: pages.trail,
+        }),
+    );
+
+    $effect(() => list.refetch(allowed));
 
     async function handleCreate(input: ApiTokenInput): Promise<string> {
         const orgId = user!.activeOrgId!;
@@ -113,11 +83,15 @@
 </script>
 
 <RequireOrg {user}>
-    {#if loadError}
+    {#if list.error}
         <div class="p-8">
-            <ErrorState title="Couldn't load API tokens" message={loadError} onRetry={loadTokens} />
+            <ErrorState
+                title="Couldn't load API tokens"
+                message={list.error}
+                onRetry={loadTokens}
+            />
         </div>
-    {:else if loaded}
+    {:else if list.loaded}
         <ApiTokensPage
             {tokens}
             {pages}

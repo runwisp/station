@@ -1,11 +1,6 @@
 <script lang="ts">
-    import {
-        isFailureKinds,
-        kindPhrase,
-        SEVERITIES,
-        type NotifierDTO,
-        type RouteDTO,
-    } from "#lib/api/notifications.js";
+    import { type NotifierDTO, type RouteDTO } from "#lib/api/notifications.js";
+    import { isFailureKinds, kindPhrase, SEVERITIES } from "#lib/notifications/catalog.js";
 
     let { route, notifiers }: { route: RouteDTO; notifiers: NotifierDTO[] } = $props();
 

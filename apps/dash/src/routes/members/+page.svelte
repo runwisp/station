@@ -1,15 +1,15 @@
 <script lang="ts">
     import { goto } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
-    import { errorMessage, unwrap, unwrapVoid } from "#lib/api/errors.js";
+    import { unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { ErrorState } from "@runwisp/ui";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { can, gotoForbidden } from "#lib/auth/permissions.js";
-    import { CursorPages, MembersListPage, type MemberRole as Role } from "@runwisp/station-ui";
+    import { MembersListPage } from "@runwisp/station-ui";
     import { LIST_DEFAULTS, fetchMemberList, type MembersListRow } from "#lib/list-pages.js";
     import type { TableQuery } from "@runwisp/ui";
     import { untrack } from "svelte";
     import { sameTableQuery, writeTableQuery } from "#lib/table-state.js";
+    import { PagedList } from "#lib/paged-list.svelte.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
 
     import type { PageData } from "./$types";
@@ -20,80 +20,39 @@
     // Seeded from the URL by the load, so a shared/reloaded link restores
     // the exact view.
     let query = $derived<TableQuery>(data.query);
-    const pages = new CursorPages();
-
-    let members = $state<MembersListRow[]>([]);
-    let availableRoles = $state<Role[]>([]);
-    // Hold the list until the first load so its "No …" empty state doesn't
-    // flash, and so a failed first load shows an error instead of it.
-    let loaded = $state(false);
-    let loadError = $state<string | null>(null);
-    // The query of the rows on screen, so the refetch effect below skips
-    // what the load already brought.
-    let shownKey = "";
-    const keyOf = () => JSON.stringify([query, pages.after]);
+    let allowed = $derived(!!user?.activeOrgId && can(user.permissions, "members.read"));
+    const list = new PagedList(
+        (after) => (allowed ? fetchMemberList(user!.activeOrgId!, query, after) : undefined),
+        () => query,
+        (p) => p.members,
+        "Failed to load members.",
+    );
+    let members = $derived(list.page?.members ?? []);
+    let availableRoles = $derived(list.page?.availableRoles ?? []);
+    const pages = list.pages;
+    const loadData = () => list.load();
 
     // Adopt the load's first page before it renders.
     $effect.pre(() => {
-        const { list, loadError: error } = data;
-        untrack(() => {
-            loadError = error;
-            loaded = !!list;
-            pages.reset();
-            members = list?.members ?? [];
-            if (list) {
-                pages.settle(list, list.members.length);
-                availableRoles = list.availableRoles;
-            }
-            shownKey = keyOf();
-        });
+        const { list: page, loadError, cursors } = data;
+        untrack(() => list.adopt(page, loadError, cursors));
     });
-
-    // Only the newest load may write: a slow earlier page must not replace
-    // the one on screen.
-    let loadSeq = 0;
-
-    async function loadData() {
-        if (!user?.activeOrgId) return;
-        const orgId = user.activeOrgId;
-        const seq = ++loadSeq;
-        try {
-            const res = await fetchMemberList(orgId, query, pages.after);
-            if (seq !== loadSeq) return;
-            members = res.members;
-            availableRoles = res.availableRoles;
-            pages.settle(res, members.length);
-            loaded = true;
-            loadError = null;
-        } catch (err) {
-            if (loaded) toast.error(errorMessage(err, "Failed to load members."));
-            else loadError = errorMessage(err, "Failed to load members.");
-        }
-    }
 
     function handleQueryChange(q: TableQuery) {
         if (sameTableQuery(q, query, LIST_DEFAULTS)) return;
-        writeTableQuery(q, LIST_DEFAULTS);
         query = q;
         pages.reset();
     }
+    // The filter and page live in the URL, so back from a member or a
+    // reload returns to them.
+    $effect(() => writeTableQuery(query, LIST_DEFAULTS, { after: pages.trail }));
 
+    $effect(() => {
+        if (user?.activeOrgId && !allowed) gotoForbidden("members.read");
+    });
     // Load the page on screen when the filter or page changes. A short wait
     // folds a burst of keystrokes in the search box into one request.
-    $effect(() => {
-        const key = keyOf();
-        if (!user?.activeOrgId) return;
-        if (!can(user.permissions, "members.read")) {
-            gotoForbidden("members.read");
-            return;
-        }
-        if (key === shownKey) return;
-        const t = setTimeout(() => {
-            shownKey = key;
-            untrack(() => loadData());
-        }, 150);
-        return () => clearTimeout(t);
-    });
+    $effect(() => list.refetch(allowed, 150));
 
     function handleCreate() {
         goto("/members/invite");
@@ -138,11 +97,11 @@
 </script>
 
 <RequireOrg {user}>
-    {#if loadError}
+    {#if list.error}
         <div class="p-8">
-            <ErrorState title="Couldn't load members" message={loadError} onRetry={loadData} />
+            <ErrorState title="Couldn't load members" message={list.error} onRetry={loadData} />
         </div>
-    {:else if loaded}
+    {:else if list.loaded}
         <MembersListPage
             {members}
             {pages}
