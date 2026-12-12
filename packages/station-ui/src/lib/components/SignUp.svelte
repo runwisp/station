@@ -1,8 +1,8 @@
 <script lang="ts">
     import { ArrowRight, KeyRound, Lock, Mail, User } from "@lucide/svelte";
 
-    import { Button, Input, Alert, Logo } from "@runwisp/ui";
-    import Wordmark from "./Wordmark.svelte";
+    import { Button, Input, Alert } from "@runwisp/ui";
+    import AuthCard from "./AuthCard.svelte";
 
     interface Props {
         busy?: boolean;
@@ -62,113 +62,86 @@
     }
 </script>
 
-<div class="auth-page flex min-h-screen items-center justify-center p-6 {className}">
-    <div class="w-full max-w-md">
-        <div class="frost frost-raised shadow-float rounded-[3px] p-8">
-            <div class="space-y-6">
-                <!-- Header -->
-                <div class="flex flex-col items-center space-y-2 text-center">
-                    <div class="flex items-center gap-2">
-                        <Logo size="xl" />
-                        <h1><Wordmark class="text-2xl" /></h1>
-                    </div>
-                    <p class="text-on-surface-muted text-base">{subtitle}</p>
-                </div>
+<AuthCard class={className} {subtitle}>
+    {#if error}
+        <Alert variant="danger" title="Sign up failed">
+            {error}
+        </Alert>
+    {/if}
 
-                {#if error}
-                    <Alert variant="danger" title="Sign up failed">
-                        {error}
-                    </Alert>
-                {/if}
-
-                {#if onSso}
-                    <Button
-                        variant="secondary"
-                        fullWidth
-                        type="button"
-                        disabled={busy}
-                        onclick={onSso}
-                    >
-                        <KeyRound size={16} class="mr-2 opacity-60" />
-                        Continue with {ssoName}
-                    </Button>
-                    {#if passwordSignup}
-                        <div class="text-on-surface-muted flex items-center gap-3 text-xs">
-                            <span class="border-outline flex-1 border-t"></span>
-                            or
-                            <span class="border-outline flex-1 border-t"></span>
-                        </div>
-                    {/if}
-                {/if}
-
-                {#if passwordSignup}
-                    <form class="space-y-4" onsubmit={handleSubmit}>
-                        <Input
-                            label="Full name"
-                            placeholder="Jane Doe"
-                            autocomplete="name"
-                            bind:value={name}
-                            disabled={busy}
-                            required
-                            autofocus
-                        >
-                            {#snippet leadingIcon()}<User size={18} />{/snippet}
-                        </Input>
-
-                        <Input
-                            label="Email"
-                            type="email"
-                            autocomplete="email"
-                            placeholder="you@example.com"
-                            bind:value={email}
-                            disabled={busy || emailLocked}
-                            required
-                        >
-                            {#snippet leadingIcon()}<Mail size={18} />{/snippet}
-                        </Input>
-
-                        <Input
-                            label="Password"
-                            type="password"
-                            autocomplete="new-password"
-                            placeholder="••••••••"
-                            hint="8 to 72 characters."
-                            bind:value={password}
-                            disabled={busy}
-                            required
-                            minlength={8}
-                            maxlength={72}
-                        >
-                            {#snippet leadingIcon()}<Lock size={18} />{/snippet}
-                        </Input>
-
-                        <Button
-                            variant="primary"
-                            fullWidth
-                            type="submit"
-                            disabled={busy}
-                            loading={busy}
-                        >
-                            Sign up
-                            <ArrowRight size={16} class="ml-2 opacity-60" />
-                        </Button>
-                    </form>
-                {/if}
-
-                {#if onLogin}
-                    <div class="text-on-surface-muted text-center text-sm">
-                        Already have an account?
-                        <button
-                            type="button"
-                            class="text-primary hover:text-primary-soft-text font-medium hover:underline"
-                            onclick={onLogin}
-                            disabled={busy}
-                        >
-                            Sign in
-                        </button>
-                    </div>
-                {/if}
+    {#if onSso}
+        <Button variant="secondary" fullWidth type="button" disabled={busy} onclick={onSso}>
+            <KeyRound size={16} class="mr-2 opacity-60" />
+            Continue with {ssoName}
+        </Button>
+        {#if passwordSignup}
+            <div class="text-on-surface-muted flex items-center gap-3 text-xs">
+                <span class="border-outline flex-1 border-t"></span>
+                or
+                <span class="border-outline flex-1 border-t"></span>
             </div>
+        {/if}
+    {/if}
+
+    {#if passwordSignup}
+        <form class="space-y-4" onsubmit={handleSubmit}>
+            <Input
+                label="Full name"
+                placeholder="Jane Doe"
+                autocomplete="name"
+                bind:value={name}
+                disabled={busy}
+                required
+                autofocus
+            >
+                {#snippet leadingIcon()}<User size={18} />{/snippet}
+            </Input>
+
+            <Input
+                label="Email"
+                type="email"
+                autocomplete="email"
+                placeholder="you@example.com"
+                bind:value={email}
+                disabled={busy || emailLocked}
+                required
+            >
+                {#snippet leadingIcon()}<Mail size={18} />{/snippet}
+            </Input>
+
+            <Input
+                label="Password"
+                type="password"
+                autocomplete="new-password"
+                placeholder="••••••••"
+                hint="8 to 72 characters."
+                bind:value={password}
+                disabled={busy}
+                required
+                minlength={8}
+                maxlength={72}
+            >
+                {#snippet leadingIcon()}<Lock size={18} />{/snippet}
+            </Input>
+
+            <Button variant="primary" fullWidth type="submit" disabled={busy} loading={busy}>
+                Sign up
+                <ArrowRight size={16} class="ml-2 opacity-60" />
+            </Button>
+        </form>
+    {/if}
+
+    {#if onLogin}
+        <div class="text-on-surface-muted text-center text-sm">
+            Already have an account?
+            <button
+                type="button"
+                class="text-primary hover:text-primary-soft-text font-medium hover:underline"
+                onclick={onLogin}
+                disabled={busy}
+            >
+                Sign in
+            </button>
         </div>
-    </div>
-</div>
+    {/if}
+</AuthCard>

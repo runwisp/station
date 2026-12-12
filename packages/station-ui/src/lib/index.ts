@@ -16,6 +16,7 @@ export { default as EmailSent } from "./components/EmailSent.svelte";
 export { default as SetupNeeded } from "./components/SetupNeeded.svelte";
 export { default as EmailVerification } from "./components/EmailVerification.svelte";
 export { default as Onboarding } from "./components/Onboarding.svelte";
+export { default as AuthCard } from "./components/AuthCard.svelte";
 
 // Members
 export { default as MemberDetailPage } from "./components/members/MemberDetailPage.svelte";
