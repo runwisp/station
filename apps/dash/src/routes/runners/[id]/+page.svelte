@@ -12,11 +12,10 @@
     import RecentChanges from "#lib/components/RecentChanges.svelte";
     import { page } from "$app/state";
     import { apiClient } from "#lib/api/client.js";
-    import { ApiError, errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
+    import { errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { Alert, ErrorState, LinkButton } from "@runwisp/ui";
-    import { toTaskRun } from "#lib/api/mappers.js";
     import { fetchRunnerDetail, type RunnerDetail } from "#lib/runner-detail.js";
     import { fetchRunHealth } from "#lib/api/run-health.js";
     import {
@@ -28,7 +27,8 @@
         tokenExpiryLabel,
     } from "@runwisp/station-ui";
     import { dispatchTask } from "#lib/api/client.js";
-    import { runBulk, runListParams, sameRunQuery, writeRunQuery } from "#lib/run-query.js";
+    import { runBulk, writeRunQuery } from "#lib/run-query.js";
+    import { RunList } from "#lib/run-list.svelte.js";
     import { goto } from "$app/navigation";
     import { untrack } from "svelte";
     import type {
@@ -39,7 +39,6 @@
         RunnerToken,
         RunnerTask,
         TaskRun,
-        RunQuery,
         RunBulkOp,
     } from "@runwisp/station-ui";
     import type { PageData } from "./$types";
@@ -97,17 +96,23 @@
     // One entry per live daemon, newest first.
     let daemonStats = $state<RunnerSystemStats[]>([]);
 
-    let runs = $state<TaskRun[]>([]);
-    const runPages = new CursorPages();
-    let runsLoading = $state(false);
-    // Seeded from the URL by the load, so a reload restores the view.
-    let runsQuery = $derived<RunQuery>(data.runsQuery);
-    // The task page and the runs query on screen, so the refetch effects
-    // below skip what the load already brought.
+    const runList = new RunList(
+        () => data.runsQuery,
+        (params) => {
+            const orgId = user?.activeOrgId;
+            if (!orgId || !runnerId) return undefined;
+            return apiClient
+                .GET("/api/v1/orgs/{orgId}/runners/{runnerId}/runs", {
+                    params: { path: { orgId, runnerId }, query: params },
+                })
+                .then(unwrap);
+        },
+        () => runnerId,
+    );
+    // The task page on screen, so the refetch effect below skips what the
+    // load already brought.
     let tasksKey = "";
-    let runsKey = "";
     const tasksKeyOf = () => JSON.stringify([runnerId, taskPages.after, taskPages.pageSize]);
-    const runsKeyOf = () => JSON.stringify([runnerId, runsQuery, runPages.after]);
 
     function applyDetail(d: RunnerDetail) {
         activeConnections = d.activeConnections;
@@ -130,11 +135,8 @@
             runner = null;
             if (detail) applyDetail(detail);
             tasksKey = tasksKeyOf();
-            runPages.restore(data.runsCursors);
-            runs = runsPage?.runs ?? [];
-            if (runsPage) runPages.settle(runsPage);
-            // A list the load couldn't fetch is fetched (and explained) again.
-            runsKey = runsPage ? runsKeyOf() : "";
+            // Seeded from the URL by the load, so a reload restores the view.
+            runList.adopt(data.runsQuery, data.runsCursors, runsPage);
         });
     });
 
@@ -167,40 +169,9 @@
         }
     }
 
-    // Only the newest runs request lands: a live refresh with the old filter
-    // mustn't overwrite the new one's rows or hide its spinner.
-    let runsSeq = 0;
     async function handleRunsBulk(op: RunBulkOp, ids: string[]) {
         if (!user?.activeOrgId) return;
-        await runBulk(user.activeOrgId, op, ids, () => loadRuns(true), runs);
-    }
-
-    async function loadRuns(background = false) {
-        if (!user?.activeOrgId || !runnerId) return;
-        const orgId = user.activeOrgId;
-        const seq = ++runsSeq;
-        if (!background) runsLoading = true;
-        try {
-            const res = unwrap(
-                await apiClient.GET("/api/v1/orgs/{orgId}/runners/{runnerId}/runs", {
-                    params: {
-                        path: { orgId, runnerId },
-                        query: runListParams(runsQuery, runPages.after),
-                    },
-                }),
-            );
-            if (seq !== runsSeq) return;
-            runs = res.runs.map(toTaskRun);
-            runPages.settle(res);
-        } catch (err) {
-            if (seq !== runsSeq) return;
-            // A missing runner already gets the page-level error state.
-            if (!background && !(err instanceof ApiError && err.status === 404)) {
-                toastError(err, "Couldn't load runs.");
-            }
-        } finally {
-            if (seq === runsSeq) runsLoading = false;
-        }
+        await runBulk(user.activeOrgId, op, ids, () => runList.load(true), runList.runs);
     }
 
     // Refetch when the Task activity page changes. tasksKeyOf() reads the
@@ -218,7 +189,7 @@
     const hasRunner = $derived(runner != null);
     $effect(() => {
         if (!hasRunner) return;
-        return liveRefresh(() => Promise.all([loadData(true), loadRuns(true), loadHealth()]));
+        return liveRefresh(() => Promise.all([loadData(true), runList.load(true), loadHealth()]));
     });
 
     // The open tab lives in ?tab= so back from a run, or a reload, returns to it.
@@ -228,24 +199,12 @@
         void goto(url, { replace: true, reset: false });
     }
 
-    // Refetch the runs when the filter, sort or page changes. runsKeyOf()
-    // reads them all synchronously, which is what subscribes the effect.
-    $effect(() => {
-        const key = runsKeyOf();
-        // Not behind the error page: Retry brings the runner, then its runs.
-        if (!user?.activeOrgId || !runner || key === runsKey) return;
-        runsKey = key;
-        void loadRuns();
-    });
-
-    function handleRunsQueryChange(query: RunQuery) {
-        if (sameRunQuery(query, runsQuery)) return;
-        runsQuery = query;
-        runPages.reset();
-    }
+    // Refetch the runs when the filter, sort or page changes. Not behind the
+    // error page: Retry brings the runner, then its runs.
+    $effect(() => runList.refetch(!!user?.activeOrgId && !!runner));
     // The runs filter, sort and page live in the URL, so back from a run or a
     // reload returns to them.
-    $effect(() => writeRunQuery(runsQuery, runPages.trail));
+    $effect(() => writeRunQuery(runList.query, runList.pages.trail));
 
     function handleRunClick(run: TaskRun) {
         const taskId = (run as { taskId?: string }).taskId;
@@ -430,11 +389,11 @@
         {activeTokens}
         systemStats={daemonStats[0] ?? null}
         {daemonStats}
-        {runs}
-        {runPages}
-        {runsLoading}
+        runs={runList.runs}
+        runPages={runList.pages}
+        runsLoading={runList.loading}
         runsInitialQuery={data.runsQuery}
-        onRunsQueryChange={handleRunsQueryChange}
+        onRunsQueryChange={(q) => runList.setQuery(q)}
         onRunsBulk={bulkOps.length > 0 ? handleRunsBulk : undefined}
         runsBulkOps={bulkOps}
         onRunClick={handleRunClick}

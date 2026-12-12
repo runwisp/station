@@ -6,7 +6,7 @@
     import { page } from "$app/state";
     import { dispatchTask, controlService, clearTaskOverrides } from "#lib/api/client.js";
     import { watchServiceStatus } from "#lib/service-status.js";
-    import { ApiError, errorMessage, toastError } from "#lib/api/errors.js";
+    import { errorMessage, toastError } from "#lib/api/errors.js";
     import { fetchTaskDetail, fetchTaskRuns, searchTaskTargets } from "#lib/task-detail.js";
     import { manyAsked, TaskCopiesState } from "#lib/task-copies.svelte.js";
     import { untilListed } from "#lib/start-runs.js";
@@ -21,24 +21,21 @@
     import { fetchRunHealth } from "#lib/api/run-health.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { ErrorState, LinkButton } from "@runwisp/ui";
-    import { toTaskRun } from "#lib/api/mappers.js";
     import { isLongRunningTask, isTerminalExecStatus } from "@runwisp/station-common";
     import { createRunLogStreaming } from "#lib/log-streaming.js";
     import {
-        CursorPages,
         TaskDetailPage,
         type Task,
         type TaskRunner,
-        type TaskRun,
         type TaskSchedule,
         type TaskTrigger,
-        type RunQuery,
         type RunBulkOp,
         type RunHealth,
         type ServiceStatus,
         type ServiceControlAction,
     } from "@runwisp/station-ui";
-    import { runBulk, runListParams, sameRunQuery, writeRunQuery } from "#lib/run-query.js";
+    import { runBulk, writeRunQuery } from "#lib/run-query.js";
+    import { RunList } from "#lib/run-list.svelte.js";
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
     import EntityNotifications from "#lib/notifications/EntityNotifications.svelte";
@@ -131,9 +128,21 @@
     let schedules = $state<TaskSchedule[]>([]);
     let triggers = $state<TaskTrigger[]>([]);
     let triggerTargets = $state<{ id: string; name: string }[]>([]);
-    let runs = $state<TaskRun[]>([]);
-    const runPages = new CursorPages();
-    let runsLoading = $state(false);
+    // With several runners picked, they decide the list, so their arrival
+    // (or a new pick) loads it.
+    const runList = new RunList(
+        () => data.runsQuery,
+        (params) =>
+            user?.activeOrgId && taskId
+                ? fetchTaskRuns(
+                      user.activeOrgId,
+                      taskId,
+                      showAll ? pickedCopies.map((c) => c.id) : null,
+                      params,
+                  )
+                : undefined,
+        () => [taskId, showAll ? picked : null],
+    );
     let taskDetailPage = $state<ReturnType<typeof TaskDetailPage> | undefined>();
 
     let serviceStatus = $state<ServiceStatus | null>(null);
@@ -157,19 +166,6 @@
         });
     });
 
-    // Seeded from the URL by the load, so a shared/reloaded link restores
-    // the exact view.
-    let runsQuery = $derived<RunQuery>(data.runsQuery);
-    // The query and cursor of the runs on screen, so the refetch effect
-    // below skips what the load already brought.
-    let runsKey = "";
-    // Bumped per runs request (and per task adopted); only the newest lands.
-    let runsSeq = 0;
-    // With several runners picked, they decide the list, so their arrival
-    // (or a new pick) loads it.
-    const runsKeyOf = (runners = showAll ? picked : null) =>
-        JSON.stringify([taskId, runsQuery, runPages.after, runners]);
-
     // Adopt each load (this task, or another one the page navigated to)
     // before it renders; the page edits these copies from then on.
     $effect.pre(() => {
@@ -180,13 +176,9 @@
             schedules = detail?.schedules ?? [];
             triggers = detail?.triggers ?? [];
             runners = detail?.runners ?? [];
-            runPages.restore(data.runsCursors);
-            runsSeq++; // drop the previous task's runs still in flight
-            runs = runsPage?.runs ?? [];
-            if (runsPage) runPages.settle(runsPage);
-            // A list the load couldn't fetch is fetched (and explained) again;
-            // the load fetches this copy's runs alone.
-            runsKey = runsPage ? runsKeyOf(null) : "";
+            // Seeded from the URL by the load, so a shared/reloaded link
+            // restores the exact view. The load fetches this copy's runs alone.
+            runList.adopt(data.runsQuery, data.runsCursors, runsPage, [taskId, null]);
         });
     });
 
@@ -194,7 +186,7 @@
 
     const liveRun = $derived(
         isLongRunning && !showAll
-            ? (runs.find(
+            ? (runList.runs.find(
                   (e) =>
                       e.status === "running" || e.status === "pending" || e.status === "stopping",
               ) ?? null)
@@ -209,7 +201,7 @@
             taskDetailPage?.reset();
         },
         onFinished() {
-            void loadRuns();
+            void runList.load();
         },
         isStillActive: () => !!liveRun && !isTerminalExecStatus(liveRun.status),
     });
@@ -283,43 +275,11 @@
         }
     }
 
-    // background: a quiet refetch (live refresh) that keeps the rows and
-    // stays silent on failure. Only the newest request lands, so a slow
-    // refetch can't undo a filter change.
-    async function loadRuns(background = false) {
-        if (!user?.activeOrgId || !taskId) return;
-        const orgId = user.activeOrgId;
-        const seq = ++runsSeq;
-        if (!background) runsLoading = true;
-        try {
-            const res = await fetchTaskRuns(
-                orgId,
-                taskId,
-                showAll ? pickedCopies.map((c) => c.id) : null,
-                runListParams(runsQuery, runPages.after),
-            );
-            if (seq !== runsSeq) return;
-            runs = res.runs.map(toTaskRun);
-            runPages.settle(res);
-        } catch (err) {
-            // A missing task already gets the page-level error state.
-            if (
-                !background &&
-                seq === runsSeq &&
-                !(err instanceof ApiError && err.status === 404)
-            ) {
-                toastError(err, "Failed to load runs.");
-            }
-        } finally {
-            if (seq === runsSeq) runsLoading = false;
-        }
-    }
-
     // Runs change status on their own; keep the Runs tab and the header's
     // runner and last-run state current while the page is open.
     $effect(() => {
         if (!user?.activeOrgId || !taskId) return;
-        return liveRefresh(() => Promise.all([loadRuns(true), refreshLive(), loadHealth()]));
+        return liveRefresh(() => Promise.all([runList.load(true), refreshLive(), loadHealth()]));
     });
 
     async function handleServiceControl(action: ServiceControlAction): Promise<boolean> {
@@ -355,33 +315,23 @@
         return watch.stop;
     });
 
-    // Refetch the runs when the filter, sort or page changes. runsKeyOf()
-    // reads them all synchronously, which is what subscribes the effect.
-    $effect(() => {
-        const key = runsKeyOf();
-        // Not behind the error page: Retry brings the task, then its runs.
-        // A link picking several runners waits for the copies, so it doesn't
-        // flash one runner's runs.
-        if (!user?.activeOrgId || !task || key === runsKey || (manyAsked(runnersParam) && !copies))
-            return;
-        runsKey = key;
-        void loadRuns();
-    });
-
-    function handleRunsQueryChange(query: RunQuery) {
-        if (sameRunQuery(query, runsQuery)) return;
-        runsQuery = query;
-        runPages.reset();
-    }
+    // Refetch the runs when the filter, sort or page changes. Not behind the
+    // error page: Retry brings the task, then its runs. A link picking several
+    // runners waits for the copies, so it doesn't flash one runner's runs.
+    $effect(() =>
+        runList.refetch(!!user?.activeOrgId && !!task && !(manyAsked(runnersParam) && !copies)),
+    );
     // The runs filter, sort and page live in the URL, so back from a run or a
     // reload returns to them.
-    $effect(() => writeRunQuery(runsQuery, runPages.trail, { runners: runnersParam ?? "" }));
+    $effect(() =>
+        writeRunQuery(runList.query, runList.pages.trail, { runners: runnersParam ?? "" }),
+    );
 
     // Refetch after: delete/restore move rows across the live/deleted
     // filter, so whichever one is showing is the list that needs a refresh.
     async function handleRunsBulk(op: RunBulkOp, ids: string[]) {
         if (!user?.activeOrgId) return;
-        await runBulk(user.activeOrgId, op, ids, () => loadRuns(true), runs);
+        await runBulk(user.activeOrgId, op, ids, () => runList.load(true), runList.runs);
     }
 
     // Each write reloads the copies too: the picker and the drafts read them.
@@ -427,8 +377,8 @@
             );
             return untilListed(
                 ids,
-                () => loadRuns(true),
-                () => runs,
+                () => runList.load(true),
+                () => runList.runs,
             );
         }
         const runId = await dispatchTask(orgId, t.runnerId, t.id, inputValues);
@@ -455,11 +405,11 @@
         onTabChange={setTab}
         {task}
         {runners}
-        {runs}
-        {runPages}
-        {runsLoading}
+        runs={runList.runs}
+        runPages={runList.pages}
+        runsLoading={runList.loading}
         runsInitialQuery={data.runsQuery}
-        onRunsQueryChange={handleRunsQueryChange}
+        onRunsQueryChange={(q) => runList.setQuery(q)}
         onRunsBulk={bulkOps.length > 0 ? handleRunsBulk : undefined}
         runsBulkOps={bulkOps}
         bind:schedules
