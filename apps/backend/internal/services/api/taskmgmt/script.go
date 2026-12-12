@@ -324,3 +324,29 @@ func oneOf(field, v string, allowed []string) error {
 	named := slices.DeleteFunc(slices.Clone(allowed), func(s string) bool { return s == "" })
 	return fmt.Errorf("%s must be one of %s, not %q", field, strings.Join(named, ", "), v)
 }
+
+// sameScript compares two execution defs as JSON values, so key order and
+// whitespace don't matter. An empty def matches nothing.
+func sameScript(a, b json.RawMessage) bool {
+	ka, ok := scriptKey(a)
+	if !ok {
+		return false
+	}
+	kb, ok := scriptKey(b)
+	return ok && ka == kb
+}
+
+// scriptKey is a def's canonical JSON (object keys sorted, whitespace
+// dropped), equal for two defs exactly when their values are; false for an
+// empty or malformed def.
+func scriptKey(raw json.RawMessage) (string, bool) {
+	if len(raw) == 0 {
+		return "", false
+	}
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return "", false
+	}
+	b, err := json.Marshal(v)
+	return string(b), err == nil
+}
