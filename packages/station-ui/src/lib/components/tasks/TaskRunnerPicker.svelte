@@ -25,11 +25,7 @@
         }`;
 </script>
 
-<div
-    class="inline-flex flex-wrap gap-0.5"
-    role="group"
-    aria-label="Runners"
->
+<div class="inline-flex flex-wrap gap-0.5" role="group" aria-label="Runners">
     {#if scope.copies.length > 1}
         <button
             type="button"
