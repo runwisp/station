@@ -1,11 +1,7 @@
 import type { ServiceStatus } from "@runwisp/station-ui";
 import { apiClient } from "#lib/api/client.js";
 import { unwrap } from "#lib/api/errors.js";
-import {
-    serviceStatusFrameToStatus,
-    toServiceStatus,
-    type ServiceStatusFrame,
-} from "#lib/api/mappers.js";
+import { toServiceStatus, type ServiceStatusFrame } from "#lib/api/mappers.js";
 
 /**
  * Watches a service's supervisor snapshot: one GET for the cold-start
@@ -55,7 +51,7 @@ export function watchServiceStatus(
             const frame = JSON.parse(ev.data) as ServiceStatusFrame;
             // removed: no daemon has the service any more, as if never reported.
             if (frame.state === "removed") apply(null, false);
-            else apply(serviceStatusFrameToStatus({ ...frame, state: frame.state }), true);
+            else apply(toServiceStatus({ ...frame, state: frame.state }), true);
         } catch (err) {
             console.error("Failed to apply service status frame", err);
         }

@@ -410,10 +410,14 @@ export function serializeTaskPayload(
     };
 }
 
-// toServiceStatus projects the service-status DTO onto the station-ui ServiceStatus
-// view (dates parsed, nulls normalised to []). available=false on the wire is
-// represented by the caller passing null rather than calling this.
-export function toServiceStatus(s: ServiceStatusDTO): ServiceStatus {
+// toServiceStatus projects the service-status DTO, or a live SSE frame,
+// onto the station-ui ServiceStatus view (dates parsed from ISO strings or
+// unix ms, nulls normalised to []). A startedAt of 0 (instance never
+// started) normalises to null. available=false on the wire is represented
+// by the caller passing null rather than calling this.
+export function toServiceStatus(
+    s: ServiceStatusDTO | (ServiceStatusFrame & { state: ServiceStatus["state"] }),
+): ServiceStatus {
     return {
         taskId: s.taskId,
         state: s.state,
@@ -461,31 +465,4 @@ export interface ServiceStatusFrame {
         daemon?: string;
         runId?: string;
     }[];
-}
-
-// serviceStatusFrameToStatus projects a live SSE frame onto the same station-ui
-// ServiceStatus view as toServiceStatus, parsing the unix-ms timestamps. A
-// startedAt of 0 (instance never started) normalises to null.
-export function serviceStatusFrameToStatus(
-    f: ServiceStatusFrame & { state: ServiceStatus["state"] },
-): ServiceStatus {
-    return {
-        taskId: f.taskId,
-        state: f.state,
-        desiredInstances: f.desiredInstances,
-        runningInstances: f.runningInstances,
-        reportedAt: new Date(f.reportedAt),
-        instances: (f.instances ?? []).map((i) => ({
-            index: i.index,
-            state: i.state,
-            pid: i.pid ?? null,
-            startedAt: i.startedAt ? new Date(i.startedAt) : null,
-            restartCount: i.restartCount,
-            startFails: i.startFails ?? null,
-            lastExitCode: i.lastExitCode ?? null,
-            lastSignal: i.lastSignal || undefined,
-            daemon: i.daemon || undefined,
-            runId: i.runId || undefined,
-        })),
-    };
 }
