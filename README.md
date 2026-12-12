@@ -8,11 +8,11 @@
 
 RunWisp Station is a self-hosted job scheduler and cron dashboard for many servers. Schedule cron jobs, run scripts and keep services up across your fleet, follow their logs live, and get an alert on Slack, Discord, Telegram or email when a run fails. A self-hosted alternative to Rundeck and Cronicle: one container plus Postgres, and your servers need no open ports or SSH keys.
 
-[runwisp.com](https://runwisp.com) · [Docs](docs/README.md) · [Quick Start](#quick-start) · [Features](#features) · [Alternatives](#alternatives) · [FAQ](#faq)
+[runwisp.com](https://runwisp.com/station/) · [Docs](docs/README.md) · [Docker Hub](https://hub.docker.com/r/runwisp/station) · [Quick Start](#quick-start) · [Features](#features) · [Alternatives](#alternatives) · [FAQ](#faq)
 
 [![Latest release](https://img.shields.io/github/v/release/runwisp/station?include_prereleases&sort=semver&label=release&color=00ADD8&logo=github&logoColor=white)](https://github.com/runwisp/station/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/runwisp/station/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white)](https://github.com/runwisp/station/actions/workflows/ci.yml)
-[![Container image](https://img.shields.io/badge/ghcr.io-runwisp%2Fstation-2496ED?logo=docker&logoColor=white)](https://github.com/runwisp/station/pkgs/container/station)
+[![Docker Hub](https://img.shields.io/docker/v/runwisp/station?sort=semver&label=docker&color=2496ED&logo=docker&logoColor=white)](https://hub.docker.com/r/runwisp/station)
 
 </div>
 
@@ -111,6 +111,14 @@ A self-hosted web dashboard and scheduler for cron jobs, scripts and long-runnin
 
 Install the RunWisp daemon on each server and connect it to Station; the dashboard's **Connect runner** wizard gives you the command. Each server's existing jobs can stay in its `runwisp.toml` and show up in Station, or you create them in the dashboard and pick which servers run them.
 
+### Is there a web UI for crontab?
+
+Yes. Move a server's crontab into the daemon's `runwisp.toml` ([how](https://docs.runwisp.com/coming-from/cron/)) and its jobs show up in Station with every run's exit code, duration and log. You can also create and edit cron jobs in the dashboard, and run them by hand.
+
+### How do I get an alert when a cron job fails?
+
+Add a notification channel (Slack, Discord, Telegram, ntfy, Gotify, Pushover, a webhook or email) and a rule for it. The alert has the exit code and a link to the run's log, and a second one says when the job works again. See [notifications](docs/notifications.md).
+
 ### Do my servers need open ports or SSH access?
 
 No. Each daemon opens one outbound WebSocket to Station and authenticates with a runner token. Station never logs in to your servers.
@@ -135,6 +143,10 @@ REST API endpoints and fields can still change between 0.x releases. What upgrad
 
 It needs Postgres. `compose.yml` runs one next to the station, so `docker compose up -d` is all it takes. To use your own server instead, point `RUNWISP_DATABASE_URL` at it ([Postgres requirements](docs/backups.md#postgres-requirements)).
 
+### Can I run it without Docker?
+
+Yes. Every [release](https://github.com/runwisp/station/releases) has static `station` binaries for Linux amd64 and arm64, signed with cosign. It needs a Postgres and the settings from [configuration](docs/configuration.md).
+
 ## Documentation
 
 - [`docs/`](docs/README.md): using and running Station: runners, tasks,
@@ -151,7 +163,7 @@ It needs Postgres. `compose.yml` runs one next to the station, so `docker compos
 
 ## License
 
-[Fair Source](https://fair.io), under the [Fair Core License 1.0](LICENSE), with AGPL-3.0 as its future license. Free with any number of machines and users. The audit log, custom roles, permissions given to a single member and sign-in through enterprise identity providers (Microsoft Entra ID, ADFS, Okta, Ping and the like) need a license key, set on the Station page or in `RUNWISP_LICENSE_KEY`, see <https://runwisp.com/licensing>. During Early Access, keys are free. You may fork and modify it for your own use, but not sell it as a competing product or service, or bypass the license key. Each release becomes AGPL-3.0-or-later two years after it ships. The daemon protocol types in `apps/backend/internal/protocol/daemon` are Apache-2.0.
+[Fair Source](https://fair.io), under the [Fair Core License 1.0](LICENSE), with AGPL-3.0 as its future license. Free with any number of machines and users. The audit log, custom roles, permissions given to a single member and sign-in through enterprise identity providers (Microsoft Entra ID, ADFS, Okta, Ping and the like) need a license key, set on the Station page or in `RUNWISP_LICENSE_KEY`, get one at <https://license.runwisp.com>. During Early Access, keys are free. You may fork and modify it for your own use, but not sell it as a competing product or service, or bypass the license key. Each release becomes AGPL-3.0-or-later two years after it ships. The daemon protocol types in `apps/backend/internal/protocol/daemon` are Apache-2.0.
 
 Release builds check for a newer Station release every few hours, sending an anonymous ping with installation counts; `RUNWISP_CHECK_UPDATES=false` turns it off. Details in [`docs/monitoring.md`](docs/monitoring.md#update-check).
 
