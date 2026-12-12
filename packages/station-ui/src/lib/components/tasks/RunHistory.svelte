@@ -15,7 +15,7 @@
     import TaskRef from "./TaskRef.svelte";
     import RunBulkBar from "./RunBulkBar.svelte";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
-    import RunScopeFilters from "./RunScopeFilters.svelte";
+    import SearchSelect from "../crud/SearchSelect.svelte";
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import type { TaskRun, RunQuery, RunBulkOp } from "./types.js";
@@ -399,12 +399,20 @@
     >
         {#snippet filters()}
             {#if scope}
-                <RunScopeFilters
-                    bind:taskFilter
-                    bind:runnerFilter
-                    searchTasks={scope.searchTasks}
-                    searchRunners={scope.searchRunners}
-                />
+                <div class="w-56">
+                    <SearchSelect
+                        bind:value={taskFilter}
+                        search={scope.searchTasks}
+                        all="All tasks"
+                    />
+                </div>
+                <div class="w-44">
+                    <SearchSelect
+                        bind:value={runnerFilter}
+                        search={scope.searchRunners}
+                        all="All runners"
+                    />
+                </div>
             {/if}
             <FilterBar fields={filterFields} bind:values={filterValues} />
         {/snippet}

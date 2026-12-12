@@ -13,10 +13,10 @@
         type TableQuery,
         seedValues,
         FilterBar,
-        Select,
         TickingNow,
     } from "@runwisp/ui";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
+    import SearchSelect from "../crud/SearchSelect.svelte";
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
 
@@ -128,22 +128,6 @@
     const seededRunner = String(iq?.values?.runner ?? "").replace(/^all$/, "");
     let runnerFilter = $state(seededRunner);
 
-    // Each search answers with its options; only the newest answer lands.
-    let runnerOptions = $state<SelectOption[]>(
-        seededRunner ? [{ value: seededRunner, label: seededRunner }] : [],
-    );
-    let runnerSeq = 0;
-    async function searchRunnerOptions(q: string) {
-        const seq = ++runnerSeq;
-        const found = await searchRunners(q);
-        if (seq !== runnerSeq) return;
-        // Keep the picked runner listed so the trigger still shows it.
-        const kept =
-            runnerFilter && !found.some((o: SelectOption) => o.value === runnerFilter)
-                ? [{ value: runnerFilter, label: runnerFilter }]
-                : [];
-        runnerOptions = [{ value: "", label: "All runners" }, ...kept, ...found];
-    }
     let currentSortKey = $state<string | undefined>(iq?.sortKey);
     let currentSortDir = $state<"asc" | "desc" | undefined>(iq?.sortDir);
     // The group order until a click on Task; then A–Z, Z–A and back.
@@ -345,12 +329,10 @@
         >
             {#snippet filters()}
                 <div class="w-44">
-                    <Select
+                    <SearchSelect
                         bind:value={runnerFilter}
-                        options={runnerOptions}
-                        searchable
-                        onsearch={searchRunnerOptions}
-                        placeholder="All runners"
+                        search={searchRunners}
+                        all="All runners"
                     />
                 </div>
                 <FilterBar fields={filterFields} bind:values={filterValues} />
