@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { foldTaskRows } from "./task-rows.js";
+import { deletableCopies, foldTaskRows, offlineRunners } from "./task-rows.js";
 import type { TaskRow } from "./types.js";
 
 const row = (o: Partial<TaskRow>): TaskRow =>
@@ -64,5 +64,29 @@ describe("foldTaskRows", () => {
         const rows = [row({ runnerId: "r1", group: "a" }), row({ runnerId: "r2", group: "b" })];
         expect(foldTaskRows(rows, true)).toHaveLength(2);
         expect(foldTaskRows(rows, false)).toHaveLength(1);
+    });
+});
+
+describe("row rules", () => {
+    test("only Station and removed copies delete", () => {
+        const folded = foldTaskRows(
+            [
+                row({ runnerId: "r1", source: "toml" }),
+                row({ runnerId: "r2", source: "toml", deletedAt: new Date(1) }),
+                row({ runnerId: "r3" }),
+            ],
+            false,
+        );
+        expect(deletableCopies(folded).map((t) => t.runnerId)).toEqual(["r2", "r3"]);
+    });
+
+    test("offline runners are listed once", () => {
+        const rows = [
+            row({ runnerId: "r1", runnerOnline: false }),
+            row({ runnerId: "r1", name: "other", runnerOnline: false }),
+            row({ runnerId: "r2", runnerOnline: true }),
+            row({ runnerId: "r3" }),
+        ];
+        expect(offlineRunners(rows)).toEqual(["r1"]);
     });
 });

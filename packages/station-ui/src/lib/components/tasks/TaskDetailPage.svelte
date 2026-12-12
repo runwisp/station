@@ -6,6 +6,7 @@
     import TaskDetailTabs from "./TaskDetailTabs.svelte";
     import TaskDetailHeader from "./TaskDetailHeader.svelte";
     import RunParamsDialog from "./RunParamsDialog.svelte";
+    import QueueRunDialog from "../QueueRunDialog.svelte";
     import { taskParams } from "./params.js";
     import { taskRunStats } from "./run-stats.svelte.js";
     import { serviceListState } from "./status-display.js";
@@ -429,13 +430,9 @@
     {/if}
 </PageContainer>
 
-<AlertDialog
+<QueueRunDialog
     bind:open={offlineConfirmOpen}
     title="{task.runnerId} is offline"
-    description="The run will wait until the runner reconnects, then start."
-    confirmLabel="Queue run"
-    confirmVariant="primary"
-    cancelLabel="Cancel"
     onConfirm={() => handleRunNow()}
 />
 

@@ -14,16 +14,13 @@
         seedValues,
         FilterBar,
         Select,
-        AlertDialog,
-        EmptyState,
-        LinkButton,
         TickingNow,
     } from "@runwisp/ui";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
 
-    import { Plus, Trash, Play, Zap, Server, Trash2 } from "@lucide/svelte";
+    import { Plus, Trash, Play, Trash2 } from "@lucide/svelte";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import type { SelectOption } from "@runwisp/ui/components/Select.svelte";
     import type { TaskRow } from "./types.js";
@@ -31,7 +28,16 @@
     import TaskNameCell from "./TaskNameCell.svelte";
     import TaskLastRunCell from "./TaskLastRunCell.svelte";
     import TaskRowActions from "./TaskRowActions.svelte";
-    import { copiesOf } from "./task-rows.js";
+    import TasksEmptyState from "./TasksEmptyState.svelte";
+    import TaskDeleteDialog from "./TaskDeleteDialog.svelte";
+    import QueueRunDialog from "../QueueRunDialog.svelte";
+    import {
+        copiesOf,
+        deletableCopies,
+        deletableCopy,
+        offlineRunners,
+        runnableCopy,
+    } from "./task-rows.js";
 
     let {
         tasks = [] as TaskRow[],
@@ -170,10 +176,6 @@
     const filtering = $derived(
         !!runnerFilter || Object.values(filterValues).some((v) => !isBlank(v) && v !== "all"),
     );
-    // A row acts on its copies, each by the rules of one task: only Station
-    // and removed copies delete; a service is never dispatched as a one-off run.
-    const deletableCopy = (t: TaskRow) => t.source === "station" || t.deletedAt != null;
-    const runnableCopy = (t: TaskRow) => t.kind !== "service" && t.enabled && t.deletedAt == null;
     const deletable = (t: TaskRow) => copiesOf(t).some(deletableCopy);
     const deletableSelected = $derived(selectedRows.filter(deletable));
     // Rows with a copy that can start, and those copies.
@@ -206,19 +208,6 @@
 
     const runnerOffline = (t: TaskRow) => t.runnerOnline === false;
 
-    // "Delete nightly/backup?" for one task, "Delete backup on 3 runners?"
-    // for one on several, "Delete 3 tasks?" for several.
-    const deleteCopies = $derived(
-        listToDelete.flatMap((t: TaskRow) => copiesOf(t).filter(deletableCopy)),
-    );
-    const deleteName = $derived.by(() => {
-        if (listToDelete.length !== 1) return "";
-        const t = listToDelete[0];
-        return deleteCopies.length > 1
-            ? `${t.name} on ${deleteCopies.length} runners`
-            : taskRef(deleteCopies[0]?.runnerId ?? t.runnerId, t.name);
-    });
-
     function listPromptDelete(rows: TaskRow[]) {
         listToDelete = rows;
         listConfirmOpen = true;
@@ -228,7 +217,7 @@
         listConfirmOpen = false;
         isListLoading = true;
         try {
-            await onDelete?.(deleteCopies.map((t: TaskRow) => t.id));
+            await onDelete?.(deletableCopies(listToDelete).map((t: TaskRow) => t.id));
             selectedRows = [];
             toast.success(
                 `Deleted ${listToDelete.length} task${listToDelete.length === 1 ? "" : "s"}`,
@@ -249,23 +238,17 @@
     let queueOpen = $state(false);
     let queueTitle = $state("");
     let queueAction = () => {};
-    function confirmQueue(title: string, action: () => void) {
-        queueTitle = title;
+    function confirmQueue(offline: string[], action: () => void) {
+        queueTitle = `${nameList(offline)} ${offline.length === 1 ? "is" : "are"} offline`;
         queueAction = action;
         queueOpen = true;
     }
 
     let runningMany = $state(false);
     function requestRunMany() {
-        const offline = [
-            ...new Set(runnableSelected.filter(runnerOffline).map((t: TaskRow) => t.runnerId)),
-        ];
-        if (offline.length > 0) {
-            confirmQueue(
-                `${nameList(offline)} ${offline.length === 1 ? "is" : "are"} offline`,
-                handleRunMany,
-            );
-        } else void handleRunMany();
+        const offline = offlineRunners(runnableSelected);
+        if (offline.length > 0) confirmQueue(offline, handleRunMany);
+        else void handleRunMany();
     }
     async function handleRunMany() {
         if (runningMany) return;
@@ -286,21 +269,9 @@
     }
     function requestRunNow(task: TaskRow) {
         // A task with parameters asks on its page, which confirms the queue itself.
-        const offline = task.hasParams
-            ? []
-            : [
-                  ...new Set(
-                      copiesOf(task)
-                          .filter(runnerOffline)
-                          .map((t: TaskRow) => t.runnerId),
-                  ),
-              ];
-        if (offline.length > 0) {
-            confirmQueue(
-                `${nameList(offline)} ${offline.length === 1 ? "is" : "are"} offline`,
-                () => void handleRunNow(task),
-            );
-        } else void handleRunNow(task);
+        const offline = task.hasParams ? [] : offlineRunners(copiesOf(task));
+        if (offline.length > 0) confirmQueue(offline, () => void handleRunNow(task));
+        else void handleRunNow(task);
     }
     async function handleRunNow(task: TaskRow) {
         if (startingId) return;
@@ -469,62 +440,19 @@
         </DataGrid>
     </div>
 
-    <AlertDialog
-        bind:open={queueOpen}
-        title={queueTitle}
-        description="The run will wait until the runner reconnects, then start."
-        confirmLabel="Queue run"
-        confirmVariant="primary"
-        cancelLabel="Cancel"
-        onConfirm={() => queueAction()}
-    />
+    <QueueRunDialog bind:open={queueOpen} title={queueTitle} onConfirm={() => queueAction()} />
 
-    <AlertDialog
+    <TaskDeleteDialog
         bind:open={listConfirmOpen}
-        title={deleteName ? `Delete ${deleteName}?` : `Delete ${listToDelete.length} tasks?`}
-        confirmLabel="Delete"
+        rows={listToDelete}
         onConfirm={handleConfirmDelete}
-    >
-        <div class="text-on-surface-muted">
-            {#if deleteName}
-                Delete <strong class="break-all">{deleteName}</strong>, with its schedules and runs?
-                This can't be undone.
-            {:else}
-                Delete <strong>{listToDelete.length} tasks</strong>, with their schedules and runs?
-                This can't be undone.
-            {/if}
-        </div>
-    </AlertDialog>
+    />
 </PageContainer>
 
 {#snippet tasksEmpty()}
-    {#if !hasRunners}
-        <EmptyState
-            icon={Server}
-            title="Connect a runner first"
-            description="Tasks run on a runner: the RunWisp daemon on one of your machines. Connect one, then create your first task."
-        >
-            {#snippet actions()}
-                {#if canConnectRunner}
-                    <LinkButton variant="primary" href="/runners/connect">Connect runner</LinkButton
-                    >
-                {/if}
-            {/snippet}
-        </EmptyState>
-    {:else}
-        <EmptyState
-            icon={Zap}
-            title="No tasks yet"
-            description="A task is a script your runner executes, on demand or on a schedule."
-        >
-            {#snippet actions()}
-                {#if onCreate}
-                    <Button variant="primary" onclick={() => onCreate(runnerFilter || undefined)}>
-                        {#snippet icon()}<Plus size={16} />{/snippet}
-                        New task
-                    </Button>
-                {/if}
-            {/snippet}
-        </EmptyState>
-    {/if}
+    <TasksEmptyState
+        {hasRunners}
+        {canConnectRunner}
+        onCreate={onCreate ? () => onCreate(runnerFilter || undefined) : undefined}
+    />
 {/snippet}

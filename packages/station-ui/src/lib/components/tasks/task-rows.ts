@@ -52,3 +52,18 @@ function fold(copies: TaskRow[]): TaskRow {
         copies,
     };
 }
+
+// A row acts on its copies, each by the rules of one task: only Station and
+// removed copies delete; a service is never dispatched as a one-off run.
+export const deletableCopy = (t: TaskRow) => t.source === "station" || t.deletedAt != null;
+export const runnableCopy = (t: TaskRow) =>
+    t.kind !== "service" && t.enabled && t.deletedAt == null;
+
+/** The copies of rows that delete. */
+export const deletableCopies = (rows: TaskRow[]): TaskRow[] =>
+    rows.flatMap((t) => copiesOf(t).filter(deletableCopy));
+
+/** The distinct runners of tasks whose runner is offline. */
+export const offlineRunners = (tasks: TaskRow[]): string[] => [
+    ...new Set(tasks.filter((t) => t.runnerOnline === false).map((t) => t.runnerId)),
+];
