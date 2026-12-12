@@ -1,8 +1,6 @@
 <div align="center">
 
-<img alt="RunWisp Station logo" src="apps/dash/static/favicon.svg" width="120">
-
-# RunWisp Station
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/station-logo-dark.webp"><img alt="RunWisp Station" src="docs/assets/station-logo.webp" height="120"></picture></h1>
 
 **Every cron job on every server, in one dashboard.**
 
