@@ -28,7 +28,7 @@ type InstanceInput struct{}
 
 // InstanceLicenseDTO is the license and its machine meter.
 type InstanceLicenseDTO struct {
-	Kind              string     `json:"kind" enum:"community,pro,trial,noncommercial,enterprise,early_access"`
+	Kind              string     `json:"kind" enum:"community,pro,trial,noncommercial,enterprise,early_access,pioneer"`
 	Licensee          string     `json:"licensee,omitempty"`
 	ExpiresAt         *time.Time `json:"expiresAt,omitempty"`
 	EarlyAccessEndsAt *time.Time `json:"earlyAccessEndsAt,omitempty" doc:"when an Early Access key stops working on this release; updating to a newer Early Access release moves it. Absent unless kind is early_access"`

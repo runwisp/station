@@ -2377,7 +2377,7 @@ export interface components {
              */
             keySource: "" | "env" | "settings";
             /** @enum {string} */
-            kind: "community" | "pro" | "trial" | "noncommercial" | "enterprise" | "early_access";
+            kind: "community" | "pro" | "trial" | "noncommercial" | "enterprise" | "early_access" | "pioneer";
             /**
              * Format: date-time
              * @description when the lease runs out unless renewed

@@ -24,6 +24,9 @@ const (
 	KindTrial         = "trial"
 	KindNonCommercial = "noncommercial"
 	KindEnterprise    = "enterprise"
+	// KindPioneer is the key given to people who shaped the daemon before
+	// Station shipped: unlimited and without a real end date.
+	KindPioneer = "pioneer"
 	// KindEarlyAccess is the free Early Access key. Only leases carry it:
 	// the license server grants it to official Early Access releases for a
 	// while after each
@@ -90,7 +93,7 @@ func ParseLease(s string) (Key, error) {
 		return Key{}, errors.New("bad payload: machines or expires invalid")
 	}
 	switch k.Kind {
-	case KindPro, KindTrial, KindNonCommercial, KindEnterprise, KindEarlyAccess:
+	case KindPro, KindTrial, KindNonCommercial, KindEnterprise, KindEarlyAccess, KindPioneer:
 	default:
 		return Key{}, fmt.Errorf("unknown kind %q", k.Kind)
 	}

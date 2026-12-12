@@ -1138,6 +1138,7 @@ components:
             - noncommercial
             - enterprise
             - early_access
+            - pioneer
           type: string
         leaseUntil:
           description: when the lease runs out unless renewed

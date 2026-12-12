@@ -96,6 +96,7 @@ var kindGrants = map[string][]Grant{
 	"trial":         allGrants,
 	"pro":           allGrants,
 	"enterprise":    allGrants,
+	"pioneer":       allGrants,
 }
 
 // Grants lists what the license in force unlocks; empty under Community.

@@ -22,6 +22,7 @@ func TestLicenseGrants(t *testing.T) {
 		{"trial", true},
 		{"pro", true},
 		{"enterprise", true},
+		{"pioneer", true},
 	}
 	for _, c := range cases {
 		st := core.LicenseStatus{Kind: c.kind}

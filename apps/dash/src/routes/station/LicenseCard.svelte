@@ -21,6 +21,7 @@
         trial: "Trial",
         noncommercial: "Non-commercial",
         enterprise: "Enterprise",
+        pioneer: "Pioneer",
     };
     const date = (iso?: string) => (iso ? formatCalendarDate(iso) : "—");
     const of = (n: number, limit: number) => (limit === 0 ? `${n}` : `${n} of ${limit}`);
@@ -28,7 +29,10 @@
     let rows = $derived([
         ["Kind", KIND[license.kind] ?? license.kind],
         ...(license.licensee ? [["Licensee", license.licensee]] : []),
-        ...(license.expiresAt ? [["Expires", date(license.expiresAt)]] : []),
+        // A Pioneer key carries a placeholder end date far in the future.
+        ...(license.expiresAt && license.kind !== "pioneer"
+            ? [["Expires", date(license.expiresAt)]]
+            : []),
         ...(license.earlyAccessEndsAt
             ? [
                   [
