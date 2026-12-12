@@ -357,7 +357,7 @@
 {#snippet deletedAtCell(row: TaskRun)}
     {#if row.deletedAt}
         <span
-            class="text-on-surface-muted text-xs tabular-nums"
+            class="text-on-surface-muted text-xs whitespace-nowrap tabular-nums"
             title={formatFullDateTime(row.deletedAt)}
         >
             {formatRelativeTime(row.deletedAt, clock.now)}
