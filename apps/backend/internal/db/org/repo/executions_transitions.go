@@ -118,46 +118,12 @@ func (r *Repo) MarkExecutionTerminalIfActive(
 	report domain.TerminalReport,
 	updatedAt time.Time,
 ) (int64, error) {
-	var endReasonStr *string
-	if endReason != nil {
-		s := string(*endReason)
-		endReasonStr = &s
-	}
-	return r.q.MarkExecutionTerminalIfActive(ctx, orgsqlc.MarkExecutionTerminalIfActiveParams{
-		OrgID:           r.orgID,
-		Status:          string(status),
-		FinishedAt:      nullableTimeToEpochMS(finishedAt),
-		ExitCode:        nullableIntToInt64(exitCode),
-		EndReason:       endReasonStr,
-		LogPath:         logPath,
-		LogSize:         logSize,
-		IsFailure:       nullableBoolToInt64(report.IsFailure),
-		PeakMemoryBytes: report.PeakMemoryBytes,
-		CpuTimeMs:       report.CPUTimeMs,
-		Signal:          ptr.NilIfZero(report.Signal),
-		LogFirstLine:    ptr.NilIfZero(report.LogFirstLine),
-		UpdatedAt:       timeToEpochMS(updatedAt),
-		ID:              id,
-	})
+	return r.q.MarkExecutionTerminalIfActive(ctx, r.terminalParams(id, status, finishedAt, exitCode, endReason, logPath, logSize, report, updatedAt))
 }
 
 // CorrectLostExecution replaces the station's guess at how a run ended
 // (crashed/connection-lost, stopped/abandoned) with the runner's own terminal
 // report. Returns 0 rows unless the row still holds such a guess.
-// StopLostExecution moves a crashed/connection-lost row to stopped/abandoned
-// (a user's stop for a run its runner may still be running).
-func (r *Repo) StopLostExecution(ctx context.Context, id string, updatedAt time.Time) (int64, error) {
-	return r.q.StopLostExecution(ctx, orgsqlc.StopLostExecutionParams{OrgID: r.orgID, ID: id, UpdatedAt: timeToEpochMS(updatedAt)})
-}
-
-// ResumeLostExecution moves runnerID's crashed/connection-lost row back to
-// running on connectionID (its runner reconnected still running it).
-func (r *Repo) ResumeLostExecution(ctx context.Context, id, runnerID, connectionID string, updatedAt time.Time) (int64, error) {
-	return r.q.ResumeLostExecution(ctx, orgsqlc.ResumeLostExecutionParams{
-		OrgID: r.orgID, ID: id, RunnerID: runnerID, RunnerConnectionID: &connectionID, UpdatedAt: timeToEpochMS(updatedAt),
-	})
-}
-
 func (r *Repo) CorrectLostExecution(
 	ctx context.Context,
 	id string,
@@ -170,12 +136,31 @@ func (r *Repo) CorrectLostExecution(
 	report domain.TerminalReport,
 	updatedAt time.Time,
 ) (int64, error) {
+	// Both queries write the same columns; the conversion stops compiling
+	// if they ever diverge.
+	return r.q.CorrectLostExecution(ctx, orgsqlc.CorrectLostExecutionParams(
+		r.terminalParams(id, status, finishedAt, exitCode, endReason, logPath, logSize, report, updatedAt),
+	))
+}
+
+// terminalParams maps a terminal report onto the row's columns.
+func (r *Repo) terminalParams(
+	id string,
+	status domain.ExecutionStatus,
+	finishedAt *time.Time,
+	exitCode *int,
+	endReason *domain.EndReason,
+	logPath *string,
+	logSize *int64,
+	report domain.TerminalReport,
+	updatedAt time.Time,
+) orgsqlc.MarkExecutionTerminalIfActiveParams {
 	var endReasonStr *string
 	if endReason != nil {
 		s := string(*endReason)
 		endReasonStr = &s
 	}
-	return r.q.CorrectLostExecution(ctx, orgsqlc.CorrectLostExecutionParams{
+	return orgsqlc.MarkExecutionTerminalIfActiveParams{
 		OrgID:           r.orgID,
 		Status:          string(status),
 		FinishedAt:      nullableTimeToEpochMS(finishedAt),
@@ -190,6 +175,20 @@ func (r *Repo) CorrectLostExecution(
 		LogFirstLine:    ptr.NilIfZero(report.LogFirstLine),
 		UpdatedAt:       timeToEpochMS(updatedAt),
 		ID:              id,
+	}
+}
+
+// StopLostExecution moves a crashed/connection-lost row to stopped/abandoned
+// (a user's stop for a run its runner may still be running).
+func (r *Repo) StopLostExecution(ctx context.Context, id string, updatedAt time.Time) (int64, error) {
+	return r.q.StopLostExecution(ctx, orgsqlc.StopLostExecutionParams{OrgID: r.orgID, ID: id, UpdatedAt: timeToEpochMS(updatedAt)})
+}
+
+// ResumeLostExecution moves runnerID's crashed/connection-lost row back to
+// running on connectionID (its runner reconnected still running it).
+func (r *Repo) ResumeLostExecution(ctx context.Context, id, runnerID, connectionID string, updatedAt time.Time) (int64, error) {
+	return r.q.ResumeLostExecution(ctx, orgsqlc.ResumeLostExecutionParams{
+		OrgID: r.orgID, ID: id, RunnerID: runnerID, RunnerConnectionID: &connectionID, UpdatedAt: timeToEpochMS(updatedAt),
 	})
 }
 
