@@ -3,6 +3,7 @@ package wsserver
 import (
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
@@ -47,8 +48,17 @@ const maxConnsPerOrg = 10_000
 // adoption may already have merged them with the newcomer's own, and a run
 // without a timeout would then hold its slot forever. The displaced host
 // doesn't reconnect, so its runs could never report anyway.
+//
+// ok=false too when conn's token or org was closed by CloseRunner or
+// CloseOrg within revokedFor: its auth reply may predate the revoke, and
+// the check runs under the same lock CloseRunner snapshots under, so conn is
+// either closed by it or refused here.
 func (s *Server) add(conn *WSConn) (ok bool) {
 	s.mu.Lock()
+	if s.isRevokedLocked(conn) {
+		s.mu.Unlock()
+		return false
+	}
 	rk := runnerKey(conn.OrgID, conn.RunnerID)
 	var older []*WSConn
 	for _, c := range s.byRunner[rk] {
@@ -160,14 +170,15 @@ func (s *Server) FingerprintConn(orgID, runnerID, fingerprint string) (string, b
 // CloseOrg closes every open connection of orgID, for an org that was
 // deleted. Each handler's deferred cleanup then unregisters it as usual.
 func (s *Server) CloseOrg(orgID string) {
-	s.mu.RLock()
+	s.mu.Lock()
+	s.revokeLocked("org\x00" + orgID)
 	var conns []*WSConn
 	for _, c := range s.connections {
 		if c.OrgID == orgID {
 			conns = append(conns, c)
 		}
 	}
-	s.mu.RUnlock()
+	s.mu.Unlock()
 	for _, c := range conns {
 		go s.closeWith(c, revoked("this runner's organization was deleted"), msg.DisconnectReasonOrgDeleted)
 	}
@@ -178,15 +189,56 @@ func (s *Server) CloseOrg(orgID string) {
 // deleted runner. The daemon is told not to come back with that token. Each
 // handler's deferred cleanup unregisters it with reason.
 func (s *Server) CloseRunner(orgID, runnerID, tokenHash, reason string) {
-	s.mu.RLock()
+	s.mu.Lock()
+	// Only a token is remembered: runner ids are chosen by users and may be
+	// reused right away, so DeleteRunner also revokes each token by hash.
+	if tokenHash != "" {
+		s.revokeLocked("token\x00" + tokenHash)
+	}
 	conns := slices.Collect(maps.Values(s.byRunner[runnerKey(orgID, runnerID)]))
-	s.mu.RUnlock()
+	s.mu.Unlock()
 	for _, c := range conns {
 		if tokenHash != "" && c.tokenHash != tokenHash {
 			continue
 		}
 		go s.closeWith(c, revoked("this runner token was revoked or its runner deleted"), reason)
 	}
+}
+
+// revokedFor is how long a revoke keeps refusing connections that were
+// mid-handshake: past the auth request and hello timeouts, with slack for
+// the disconnect command's trip over the bus. Later handshakes are refused
+// by the auth itself (row deleted, cache entry dropped).
+func (s *Server) revokedFor() time.Duration {
+	return s.authRequestTimeout + s.helloTimeout + time.Minute
+}
+
+// revokeLocked records key as revoked now and prunes entries past
+// revokedFor. Callers hold s.mu.
+func (s *Server) revokeLocked(key string) {
+	now := s.clock.Now()
+	for k, at := range s.revoked {
+		if now.Sub(at) > s.revokedFor() {
+			delete(s.revoked, k)
+		}
+	}
+	s.revoked[key] = now
+}
+
+func (s *Server) isRevoked(conn *WSConn) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.isRevokedLocked(conn)
+}
+
+func (s *Server) isRevokedLocked(conn *WSConn) bool {
+	now := s.clock.Now()
+	for _, k := range []string{"token\x00" + conn.tokenHash, "org\x00" + conn.OrgID} {
+		if at, ok := s.revoked[k]; ok && now.Sub(at) <= s.revokedFor() {
+			return true
+		}
+	}
+	return false
 }
 
 func revoked(message string) daemon.Goodbye {

@@ -333,6 +333,11 @@ func (s *Service) DeleteRunner(ctx context.Context, orgID, runnerID string) erro
 	}
 	s.invalidateAuthCache(ctx, tokenHashes...)
 	s.disconnect(ctx, orgID, runnerID, "", msg.DisconnectReasonRunnerDeleted)
+	// Per token too: the hub then also refuses a socket of this runner that
+	// is still mid-handshake (wsserver.Server.add).
+	for _, h := range tokenHashes {
+		s.disconnect(ctx, orgID, runnerID, h, msg.DisconnectReasonRunnerDeleted)
+	}
 	s.recordRunner(ctx, orgID, "runner.delete", runnerID, nil)
 	return nil
 }

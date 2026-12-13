@@ -125,6 +125,24 @@ func TestConcurrencyFirstSyncRaises(t *testing.T) {
 	}
 }
 
+// A lookup that read the token row before a revoke can't put the revoked
+// token back in the cache after Del.
+func TestRunnerAuthCacheDelBlocksSet(t *testing.T) {
+	ctx := context.Background()
+	clk := newClock()
+	c := NewRunnerAuthCache(clk.now)
+	_ = c.Del(ctx, "hash")
+	_ = c.Set(ctx, "hash", RunnerAuthEntry{OrgID: "o"}, time.Minute)
+	if _, ok, _ := c.Get(ctx, "hash"); ok {
+		t.Fatal("deleted token cached again")
+	}
+	clk.advance(delHold)
+	_ = c.Set(ctx, "hash", RunnerAuthEntry{OrgID: "o"}, time.Minute)
+	if _, ok, _ := c.Get(ctx, "hash"); !ok {
+		t.Fatal("token still uncacheable after delHold")
+	}
+}
+
 func TestRunnerAuthCacheTTL(t *testing.T) {
 	ctx := context.Background()
 	clk := newClock()
