@@ -40,6 +40,7 @@
         fromToml = false,
         readonly = false,
         takenRunners = [],
+        variableNames = [],
     } = $props<{
         name: string;
         group?: string;
@@ -69,6 +70,8 @@
          * in the picker); its name is locked too, since the name makes it one task.
          */
         takenRunners?: string[];
+        /** The task's variables, offered as ${NAME} in an HTTP request. */
+        variableNames?: { name: string; secret: boolean }[];
     }>();
     const adding = $derived(takenRunners.length > 0);
 
@@ -479,6 +482,7 @@
                     recommendContainer={containerCaps.length > 0 &&
                         containerCaps.every((c) => c?.available === true)}
                     {readonly}
+                    {variableNames}
                     revert={fromToml && canRevertScript
                         ? { label: "Back to runwisp.toml", run: revertScript }
                         : undefined}

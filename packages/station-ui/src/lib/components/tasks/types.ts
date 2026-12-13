@@ -130,6 +130,18 @@ export interface RunnerScope {
     onAddRunner?: () => void;
 }
 
+/** A saved secret: its name only. toml ones come from the daemon's runwisp.toml, read-only here. */
+export interface SecretRef {
+    name: string;
+    source: "station" | "toml";
+}
+
+/**
+ * A save's changes to the secrets, by name. A name left out keeps its sealed
+ * value, null removes it, value sets it, copyFrom moves another's sealed value.
+ */
+export type SecretPatch = Record<string, { value: string } | { copyFrom: string } | null>;
+
 export interface Task {
     id: string;
     name: string;
@@ -194,6 +206,8 @@ export interface Task {
      * log bytes; logOnFull is the overflow policy.
      */
     env?: Record<string, string>;
+    /** The task's saved secrets, by name; Station never sends their values. */
+    secrets?: SecretRef[];
     gracefulStop?: number | null;
     logMaxSize?: number | null;
     logOnFull?: LogOnFull;
@@ -305,6 +319,8 @@ export interface TaskRunner {
     capabilities?: RunnerCapabilities | null;
     /** A daemon is connected right now; undefined = unknown. */
     online?: boolean;
+    /** The newest live daemon's version; undefined while offline or unknown. */
+    version?: string;
 }
 
 export type RunTrigger = "schedule" | "manual" | "success" | "failure" | "service";

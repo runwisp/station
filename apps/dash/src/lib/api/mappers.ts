@@ -11,6 +11,7 @@ import type {
     TaskRunner,
     MemberRole,
     Role,
+    SecretPatch,
     ServiceStatus,
 } from "@runwisp/station-ui";
 import type { components } from "./schema";
@@ -49,6 +50,8 @@ export function toRunner(r: RunnerDTO, activeConnections: number): Runner {
         status: deriveRunnerStatus(r.enabled, activeConnections),
         activeConnections,
         env: r.env ?? null,
+        secrets: r.secrets,
+        capabilities: r.capabilities ?? null,
     };
 }
 
@@ -227,6 +230,7 @@ export function toTask(t: TaskDTO, pretty = false): Task {
         maxRetries: t.maxRetries ?? null,
         timeout: t.timeout ?? null,
         env: t.env ?? undefined,
+        secrets: t.secrets ?? [],
         gracefulStop: t.gracefulStop ?? null,
         logMaxSize: t.logMaxSize ?? null,
         logOnFull: (t.logOnFull ?? undefined) as Task["logOnFull"],
@@ -323,6 +327,10 @@ export const CLEARABLE = [
     "retentionInterval",
     "failures",
 ] as const satisfies readonly (keyof Task)[];
+
+/** A secret patch for a request body: none when empty, which keeps every secret as it is. */
+export const serializeSecretPatch = (patch: SecretPatch | undefined) =>
+    patch && Object.keys(patch).length > 0 ? patch : undefined;
 
 // serializeTaskPayload builds the task body fields shared by create (POST) and
 // edit (PATCH). Callers add the request-specific fields on top: runnerId +

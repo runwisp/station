@@ -10,7 +10,7 @@
     import RunnerSettings from "./RunnerSettings.svelte";
     import RunnerVariables from "./RunnerVariables.svelte";
     import RunHistory from "../tasks/RunHistory.svelte";
-    import type { TaskRun, RunQuery, RunBulkOp } from "../tasks/types.js";
+    import type { TaskRun, RunQuery, RunBulkOp, SecretPatch } from "../tasks/types.js";
 
     import {
         Activity,
@@ -62,6 +62,7 @@
         onRunClick,
         onSave,
         onSaveEnv,
+        secretsBlockedReason,
         onToggle,
         initialTab,
         onTabChange,
@@ -98,7 +99,9 @@
         /** Write actions; omit for read-only members to hide their controls. */
         onSave?: (updatedRunner: Runner) => Promise<void>;
         /** Saves the runner's variables; omit to show them read-only. */
-        onSaveEnv?: (env: Record<string, string>) => Promise<void>;
+        onSaveEnv?: (env: Record<string, string>, secrets: SecretPatch) => Promise<void>;
+        /** Why runs won't get the runner's secrets (an old daemon); shown under its variables. */
+        secretsBlockedReason?: string;
         /** Enable or disable the runner; reports its own toasts. */
         onToggle?: (enabled: boolean) => Promise<void>;
         /** Tab to open first ("overview", "runs"), e.g. from ?tab=. */
@@ -313,7 +316,12 @@
                         {/snippet}
                     </RunnerOverview>
                     <div class="mt-6">
-                        <RunnerVariables env={runner.env} onSave={onSaveEnv} />
+                        <RunnerVariables
+                            env={runner.env}
+                            secrets={runner.secrets}
+                            onSave={onSaveEnv}
+                            blockedReason={secretsBlockedReason}
+                        />
                     </div>
                 {:else if tabId === "notifications"}
                     {@render notifications?.()}

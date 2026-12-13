@@ -41,6 +41,7 @@ export { default as RunnersListPage } from "./components/runners/RunnersListPage
 export { tokenExpiryDays, tokenExpiryLabel } from "./components/runners/presence.js";
 export type {
     Runner,
+    RunnerCapabilities,
     RunnerConnection,
     RunnerLiveConnection,
     RunnerSystemStats,
@@ -69,6 +70,8 @@ export { overrideLabel } from "./components/tasks/overrides.js";
 export { RunnerDrafts } from "./components/tasks/runner-drafts.svelte.js";
 export type {
     RunnerScope,
+    SecretPatch,
+    SecretRef,
     Task,
     TaskCopy,
     TaskRow,

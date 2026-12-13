@@ -8,6 +8,8 @@
     import { watchServiceStatus } from "#lib/service-status.js";
     import { errorMessage, toastError } from "#lib/api/errors.js";
     import { fetchTaskDetail, fetchTaskRuns, searchTaskTargets } from "#lib/task-detail.js";
+    import { getTaskRunner } from "#lib/api/runners.js";
+    import { secretsBlockedReason } from "#lib/secrets-blocked.js";
     import { manyAsked, TaskCopiesState } from "#lib/task-copies.svelte.js";
     import { untilListed } from "#lib/start-runs.js";
     import {
@@ -27,6 +29,7 @@
         TaskDetailPage,
         type Task,
         type TaskRunner,
+        type SecretPatch,
         type TaskSchedule,
         type TaskTrigger,
         type RunBulkOp,
@@ -217,6 +220,25 @@
         return () => liveStreamManager.stop();
     });
 
+    // Several runners picked: their daemons, for the secrets warning (the
+    // shown one's comes with the task). Only the newest pick's answer lands.
+    let pickedRunners = $state<TaskRunner[]>([]);
+    $effect(() => {
+        const orgId = user?.activeOrgId;
+        const ids = showAll && canReadRunners ? picked : [];
+        const key = ids.join();
+        untrack(() => {
+            if (!orgId || ids.length === 0) return void (pickedRunners = []);
+            void Promise.all(ids.map((id) => getTaskRunner(orgId, id).catch(() => null))).then(
+                (found) => {
+                    if ((showAll ? picked : []).join() === key)
+                        pickedRunners = found.filter((r) => r !== null);
+                },
+            );
+        });
+    });
+    const secretsBlocked = $derived(secretsBlockedReason(showAll ? pickedRunners : runners));
+
     // Reloads the task after an edit, or after a failed load (Retry).
     // keepSchedules: the server's schedules didn't change, so keep the bound
     // copy and the user's unsaved edits in it.
@@ -335,7 +357,9 @@
     }
 
     // Each write reloads the copies too: the picker and the drafts read them.
-    async function handleSave(updatedTask: Task & { taskSchedules: TaskSchedule[] }) {
+    async function handleSave(
+        updatedTask: Task & { taskSchedules: TaskSchedule[]; secretPatch?: SecretPatch },
+    ) {
         if (!user?.activeOrgId || !task) return;
         await saveTask(user.activeOrgId, task.id, updatedTask);
         await Promise.all([loadTask(), taskCopies.load()]);
@@ -438,6 +462,7 @@
         {health}
         changes={canReadAudit(user) ? changesTab : undefined}
         {runnerScope}
+        secretsBlockedReason={secretsBlocked}
     />
     {#snippet changesTab()}
         <RecentChanges orgId={user!.activeOrgId!} targets={shownCopies} />

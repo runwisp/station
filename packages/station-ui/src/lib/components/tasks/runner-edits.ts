@@ -5,7 +5,8 @@ import {
     SCHEDULING_KEYS,
     type TaskEditFields,
 } from "./task-detail-state.js";
-import type { TaskSchedule } from "./types.js";
+import { canonPatch } from "./env-rows.js";
+import type { SecretRef, TaskSchedule } from "./types.js";
 
 // Unsaved edits to a task on several runners. Each runner keeps its own:
 // an edit goes to the runners selected when it was made, and changing the
@@ -43,6 +44,7 @@ export function canon(key: FieldKey, value: unknown): string {
                 s.input ?? "{}",
             ]),
         );
+    if (key === "secretPatch") return canonPatch(value as FieldValues["secretPatch"]);
     // An empty env and none save the same.
     if (key === "env" && value && Object.keys(value).length === 0) return "null";
     return JSON.stringify(value ?? null);
@@ -135,4 +137,26 @@ export function pendingOf(edits: Edits): PendingLine[] {
         }
     }
     return [...out.values()].sort((a, b) => FIELD_KEYS.indexOf(a.key) - FIELD_KEYS.indexOf(b.key));
+}
+
+/**
+ * The secrets of several runners as one editor shows them: every name any
+ * of them has, and how many of them have each station secret.
+ */
+export function secretCoverage(
+    byRunner: Record<string, SecretRef[] | undefined>,
+    runners: readonly string[],
+) {
+    const secrets = new Map<string, SecretRef>();
+    const coverage: Record<string, { have: number; of: number }> = {};
+    const known = runners.filter((id) => id in byRunner);
+    for (const id of known) {
+        for (const s of byRunner[id] ?? []) {
+            if (s.source === "station") {
+                secrets.set(s.name, s);
+                (coverage[s.name] ??= { have: 0, of: known.length }).have++;
+            } else if (!secrets.has(s.name)) secrets.set(s.name, s);
+        }
+    }
+    return { secrets: [...secrets.values()], coverage };
 }

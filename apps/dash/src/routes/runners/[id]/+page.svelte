@@ -40,7 +40,10 @@
         RunnerTask,
         TaskRun,
         RunBulkOp,
+        SecretPatch,
     } from "@runwisp/station-ui";
+    import { serializeSecretPatch } from "#lib/api/mappers.js";
+    import { newestAgentVersion, secretsBlockedReason } from "#lib/secrets-blocked.js";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
@@ -234,13 +237,13 @@
         await loadData();
     }
 
-    async function handleSaveEnv(env: Record<string, string>) {
+    async function handleSaveEnv(env: Record<string, string>, secrets: SecretPatch) {
         if (!user?.activeOrgId || !runnerId) return;
         try {
             unwrapVoid(
                 await apiClient.PATCH("/api/v1/orgs/{orgId}/runners/{runnerId}", {
                     params: { path: { orgId: user.activeOrgId, runnerId } },
-                    body: { env },
+                    body: { env, secrets: serializeSecretPatch(secrets) },
                 }),
             );
         } catch (err) {
@@ -400,6 +403,15 @@
         onSave={canEdit ? handleSave : undefined}
         onToggle={canEdit ? handleToggle : undefined}
         onSaveEnv={canEditEnv ? handleSaveEnv : undefined}
+        secretsBlockedReason={runner
+            ? secretsBlockedReason([
+                  {
+                      id: runner.id,
+                      version: newestAgentVersion(liveConnections),
+                      capabilities: runner.capabilities,
+                  },
+              ])
+            : undefined}
         initialTab={page.url.searchParams.get("tab") ?? undefined}
         onTabChange={setTab}
         onRestartAgent={canRestart ? handleRestartAgent : undefined}

@@ -4,6 +4,7 @@ import {
     groupsOf,
     pendingOf,
     prune,
+    secretCoverage,
     setValue,
     type Edits,
     type Saved,
@@ -15,6 +16,7 @@ const form = (over: Partial<FieldValues> = {}) =>
         name: "deploy-check",
         timeout: 30_000,
         env: undefined,
+        secretPatch: {},
         schedules: [],
         ...over,
     }) as FieldValues;
@@ -80,5 +82,31 @@ describe("runner edits", () => {
         saved["web-1"] = form({ timeout: 45_000 });
         prune(saved, edits);
         expect(edits).toEqual({});
+    });
+
+    test("a secret patch is an edit until it is empty, in any key order", () => {
+        const saved = scenario();
+        const edits: Edits = {};
+        const patch = { A: { value: "1" }, B: null };
+        applyForm(saved, edits, ["web-1", "web-2"], "web-1", form({ secretPatch: patch }));
+        expect(Object.keys(edits)).toEqual(["web-1", "web-2"]);
+        setValue(saved, edits, "secretPatch", ["web-1"], { B: null, A: { value: "1" } });
+        expect(pendingOf(edits)).toHaveLength(1);
+        setValue(saved, edits, "secretPatch", ["web-1", "web-2"], {});
+        expect(edits).toEqual({});
+    });
+
+    test("secret coverage across runners", () => {
+        const station = (name: string) => ({ name, source: "station" as const });
+        const { secrets, coverage } = secretCoverage(
+            {
+                a: [station("TOKEN"), station("DB_PASSWORD")],
+                b: [station("TOKEN"), { name: "TOML", source: "toml" }],
+                c: [station("TOKEN")],
+            },
+            ["a", "b", "c", "unknown"],
+        );
+        expect(secrets.map((s) => s.name)).toEqual(["TOKEN", "DB_PASSWORD", "TOML"]);
+        expect(coverage).toEqual({ TOKEN: { have: 3, of: 3 }, DB_PASSWORD: { have: 1, of: 3 } });
     });
 });

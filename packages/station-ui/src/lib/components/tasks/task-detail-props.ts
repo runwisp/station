@@ -13,6 +13,7 @@ import type {
     TaskTrigger,
     ServiceStatus,
     ServiceControlAction,
+    SecretPatch,
 } from "./types.js";
 
 /** TaskDetailPage's props. */
@@ -31,7 +32,9 @@ export type TaskDetailPageProps = {
      * Write actions; omit for read-only members to hide their controls.
      * Without onSave the editors are read-only: no drafts, no leave guard.
      */
-    onSave?: (updatedTask: Task & { taskSchedules: TaskSchedule[] }) => Promise<void>;
+    onSave?: (
+        updatedTask: Task & { taskSchedules: TaskSchedule[]; secretPatch?: SecretPatch },
+    ) => Promise<void>;
     /**
      * On a task on several runners, saves each listed runner's drafts
      * (runnerScope.drafts) in place of onSave.
@@ -82,6 +85,8 @@ export type TaskDetailPageProps = {
     health?: RunHealth | null;
     /** The Changes tab's content (who changed the task lately); no tab without it. */
     changes?: Snippet;
+    /** Why runs won't get the task's secrets (an old daemon); shown under its variables. */
+    secretsBlockedReason?: string;
     /** The task's runners, for the runner picker; the picked ones are the page's scope. */
     runnerScope?: RunnerScope;
 };

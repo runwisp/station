@@ -27,7 +27,10 @@
         CatchUpPolicy,
         TaskKind,
         ServiceRestartBackoff,
+        SecretPatch,
+        SecretRef,
     } from "./types.js";
+    import { variableNames } from "./env-rows.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
 
     let {
@@ -68,6 +71,10 @@
                 /** One task is created on each. */
                 runnerIds: string[];
                 taskSchedules: TaskSchedule[];
+                /** Duplicate: the task whose station secrets the new one copies. */
+                copySecretsFrom?: string;
+                /** Changes over the copied secrets (or the new task's own). */
+                secretPatch: SecretPatch;
             },
         ) => Promise<string[] | void>;
     }>();
@@ -124,6 +131,12 @@
         src ? src.retryBackoff : "exponential",
     );
     let env = $state<Record<string, string> | undefined>(src?.env);
+    // A duplicate copies its source's station secrets (runwisp.toml ones stay
+    // on its runner): they show as saved, and a save sends copySecretsFrom.
+    const copiedSecrets: SecretRef[] = (src?.secrets ?? []).filter(
+        (s: SecretRef) => s.source === "station",
+    );
+    let secretPatch = $state<SecretPatch>({});
     let gracefulStop = $state<number | null>(src?.gracefulStop ?? null);
     let logMaxSize = $state<number | null>(src?.logMaxSize ?? null);
     let logOnFull = $state<LogOnFull | undefined>(src?.logOnFull);
@@ -221,6 +234,8 @@
                 retryDelay,
                 retryBackoff,
                 env,
+                copySecretsFrom: copiedSecrets.length ? src?.id : undefined,
+                secretPatch,
                 gracefulStop,
                 logMaxSize,
                 logOnFull,
@@ -282,6 +297,7 @@
         {onSearchRunners}
         {takenRunners}
         bind:script
+        variableNames={variableNames(env, copiedSecrets, secretPatch)}
     />
 
     {#if !isService}
@@ -311,6 +327,8 @@
                 bind:retryDelay
                 bind:retryBackoff
                 bind:env
+                secrets={copiedSecrets}
+                bind:secretPatch
                 bind:gracefulStop
                 bind:logMaxSize
                 bind:logOnFull

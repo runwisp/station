@@ -1,6 +1,6 @@
 import { getContext, setContext } from "svelte";
 import { formatBytes, formatDurationExact } from "@runwisp/ui/utils/format.js";
-import type { TaskCopy } from "./types.js";
+import type { SecretPatch, TaskCopy } from "./types.js";
 import type { RunnerDrafts } from "./runner-drafts.svelte.js";
 
 /**
@@ -62,6 +62,7 @@ export const OVERRIDE_LABELS: Record<string, string> = {
     maxRetries: "Max retries",
     timeout: "Timeout",
     env: "Environment",
+    secretPatch: "Secrets",
     gracefulStop: "Graceful stop",
     logMaxSize: "Log max size",
     logOnFull: "Log overflow policy",
@@ -121,6 +122,20 @@ export function formatTomlValue(key: string, value: unknown): string | undefined
             .map(
                 (s) =>
                     `${s.cron}${s.timezone ? ` (${s.timezone})` : ""}${s.enabled === false ? " paused" : ""}`,
+            )
+            .join(", ");
+    }
+    // Names only: a secret's value never shows.
+    if (key === "secretPatch" && typeof value === "object") {
+        const entries = Object.entries(value as SecretPatch);
+        if (entries.length === 0) return "no change";
+        return entries
+            .map(([k, e]) =>
+                e === null
+                    ? `${k} removed`
+                    : "copyFrom" in e
+                      ? `${k} from ${e.copyFrom}`
+                      : `${k} set`,
             )
             .join(", ");
     }

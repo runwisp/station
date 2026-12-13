@@ -13,7 +13,7 @@ import {
     type PendingLine,
     type Saved,
 } from "./runner-edits.js";
-import type { Task, TaskSchedule } from "./types.js";
+import type { SecretRef, Task, TaskSchedule } from "./types.js";
 
 /**
  * Each runner's saved task form and unsaved edits, for a task on several
@@ -22,6 +22,8 @@ import type { Task, TaskSchedule } from "./types.js";
 export class RunnerDrafts {
     saved = $state<Saved>({});
     edits = $state<Edits>({});
+    /** Each runner's saved secrets, by runner id; not a form field. */
+    secrets = $state<Record<string, SecretRef[]>>({});
     /** The runners with unsaved edits, by id. */
     edited: string[] = $derived(Object.keys(this.edits).sort());
     /** One line per field and new value, with the runners it goes to. */
@@ -30,6 +32,7 @@ export class RunnerDrafts {
     /** Takes a runner's saved task; edits it made equal to it go. */
     load(runnerId: string, task: Task, schedules: TaskSchedule[]) {
         this.saved[runnerId] = { ...pickTaskEditFields(task), schedules };
+        this.secrets[runnerId] = task.secrets ?? [];
         prune(this.saved, this.edits);
     }
 
@@ -37,6 +40,7 @@ export class RunnerDrafts {
     reset() {
         this.saved = {};
         this.edits = {};
+        this.secrets = {};
     }
 
     has(runnerId: string) {

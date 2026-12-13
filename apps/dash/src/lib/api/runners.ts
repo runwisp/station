@@ -1,6 +1,7 @@
 import { apiClient } from "#lib/api/client.js";
 import { unwrap } from "#lib/api/errors.js";
 import { toTaskRunner } from "#lib/api/mappers.js";
+import { newestAgentVersion } from "#lib/secrets-blocked.js";
 import type { TaskRunner } from "@runwisp/station-ui";
 
 // Up to 20 runners a task can target whose id contains q, each marked online
@@ -24,5 +25,9 @@ export async function getTaskRunner(orgId: string, runnerId: string): Promise<Ta
             .then(unwrap)
             .catch(() => null),
     ]);
-    return { ...toTaskRunner(res.runner), online: live ? live.connections.length > 0 : undefined };
+    return {
+        ...toTaskRunner(res.runner),
+        online: live ? live.connections.length > 0 : undefined,
+        version: newestAgentVersion(live?.connections ?? []),
+    };
 }

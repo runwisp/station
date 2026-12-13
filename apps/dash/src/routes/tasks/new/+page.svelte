@@ -5,7 +5,11 @@
     import { toastError, unwrap } from "#lib/api/errors.js";
     import { pageTitle } from "#lib/page-title.svelte.js";
     import { ErrorState } from "@runwisp/ui";
-    import { serializeSchedules, serializeTaskPayload } from "#lib/api/mappers.js";
+    import {
+        serializeSchedules,
+        serializeSecretPatch,
+        serializeTaskPayload,
+    } from "#lib/api/mappers.js";
     import { listTaskRunners } from "#lib/api/runners.js";
     import { parseJsonRecord, parseJsonStringRecord } from "#lib/utils.js";
     import {
@@ -13,6 +17,7 @@
         type Task,
         type TaskRunner,
         type TaskSchedule,
+        type SecretPatch,
     } from "@runwisp/station-ui";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
@@ -58,6 +63,8 @@
         > & {
             runnerIds: string[];
             taskSchedules: TaskSchedule[];
+            copySecretsFrom?: string;
+            secretPatch: SecretPatch;
         },
     ) {
         if (!user?.activeOrgId) return;
@@ -80,6 +87,8 @@
                         runnerIds: task.runnerIds,
                         enabled: true,
                         inputDefinition: task.inputDefinition,
+                        copySecretsFrom: task.copySecretsFrom,
+                        secrets: serializeSecretPatch(task.secretPatch),
                     },
                 }),
             );

@@ -7,6 +7,8 @@
         LogStorage,
         TaskKind,
         ServiceRestartBackoff,
+        SecretPatch,
+        SecretRef,
     } from "./types.js";
     import { Card, Input, Select, DurationInput } from "@runwisp/ui";
     import UnitInput from "./UnitInput.svelte";
@@ -15,8 +17,14 @@
     import ServiceRuntime from "./ServiceRuntime.svelte";
     import TaskReliability from "./TaskReliability.svelte";
     import { ageUnits, byteUnits, HOUR, KiB } from "./runtime-units.js";
-    import KeyValueCollection, { type KeyValue } from "./script-editor/KeyValueCollection.svelte";
-    import { fromEnvRows, toEnvRows } from "./env-rows.js";
+    import EnvEditor from "./EnvEditor.svelte";
+    import {
+        canonPatch,
+        fromEnvRows,
+        savedSecretNames,
+        toEnvRows,
+        type EnvRow,
+    } from "./env-rows.js";
     import { untrack } from "svelte";
 
     let {
@@ -31,6 +39,11 @@
         retentionInterval = $bindable(),
         retentionRuns = $bindable(),
         env = $bindable(),
+        secrets = undefined,
+        secretPatch = $bindable(),
+        secretCoverage = undefined,
+        secretsBlockedReason = undefined,
+        readonly = false,
         gracefulStop = $bindable(),
         logMaxSize = $bindable(),
         logOnFull = $bindable(),
@@ -54,6 +67,15 @@
         retentionInterval: number | null;
         retentionRuns: number | null;
         env?: Record<string, string>;
+        /** The saved secrets' names; read-only. */
+        secrets?: SecretRef[];
+        /** What a save changes in the secrets; written by the editor. */
+        secretPatch?: SecretPatch;
+        /** Several runners: how many have each saved secret. */
+        secretCoverage?: Record<string, { have: number; of: number }>;
+        /** Why runs won't get the secrets (an old daemon); shown under the variables. */
+        secretsBlockedReason?: string;
+        readonly?: boolean;
         gracefulStop?: number | null;
         logMaxSize?: number | null;
         logOnFull?: LogOnFull;
@@ -70,28 +92,36 @@
 
     const isService = $derived(kind === "service");
 
-    // env is a map on the wire; the editor edits it as key/value rows, written
-    // back to `env` on every change. Blank keys are dropped. The rows re-seed
-    // only when `env` changes to something the editor didn't write itself (a
-    // reset to the runwisp.toml value), so a parent update never clobbers an
-    // in-progress edit.
-    let envRows = $state<KeyValue[]>(toEnvRows(env));
-    let envWritten = JSON.stringify(env ?? {});
+    // env is a map on the wire and secrets a patch over the saved ones; the
+    // editor edits both as rows, written back on every change. Blank keys are
+    // dropped. The rows re-seed only when env or the patch changes to
+    // something the editor didn't write itself (a reset to the runwisp.toml
+    // value, a discard, a save), or the saved secrets change, so a parent
+    // update never clobbers an in-progress edit.
+    const envKey = (e: typeof env, p: typeof secretPatch) =>
+        JSON.stringify(e ?? {}) + canonPatch(p);
+    let envRows = $state<EnvRow[]>(untrack(() => toEnvRows(env, secrets, secretPatch)));
+    let envWritten = untrack(() => envKey(env, secretPatch));
+    let secretsSeen = untrack(() => JSON.stringify(secrets ?? []));
     // Only the rows may re-run the write: assigning a bound prop reads the
     // parent's form, so a tracked write re-ran when the page loaded another
     // copy and put the old rows over its env.
     $effect(() => {
-        const next = fromEnvRows(envRows);
+        const rows = $state.snapshot(envRows);
         untrack(() => {
-            envWritten = JSON.stringify(next);
-            env = Object.keys(next).length ? next : undefined;
+            const next = fromEnvRows(rows, savedSecretNames(secrets));
+            envWritten = envKey(next.env, next.secrets);
+            env = Object.keys(next.env).length ? next.env : undefined;
+            secretPatch = next.secrets;
         });
     });
     $effect(() => {
-        const incoming = JSON.stringify(env ?? {});
-        if (incoming !== envWritten) {
+        const incoming = envKey(env, secretPatch);
+        const seen = JSON.stringify(secrets ?? []);
+        if (incoming !== envWritten || seen !== secretsSeen) {
             envWritten = incoming;
-            envRows = toEnvRows(env);
+            secretsSeen = seen;
+            envRows = toEnvRows(env, secrets, secretPatch);
         }
     });
 
@@ -160,12 +190,12 @@
         <Card padding="none">
             <div class="p-6">
                 <Overridable field="env">
-                    <KeyValueCollection
+                    <EnvEditor
                         label="Environment variables"
                         bind:value={envRows}
-                        keyPlaceholder="NAME"
-                        valuePlaceholder="value"
-                        hint="Overlaid on the process environment for every run of this task."
+                        {readonly}
+                        {secretCoverage}
+                        blockedReason={secretsBlockedReason}
                         emptyText="No environment variables set."
                     />
                 </Overridable>
