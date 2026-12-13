@@ -378,6 +378,10 @@ type TaskDefinition struct {
 	Service   *ServiceSettings `json:"service,omitzero"`
 	// Set on a task imported from a docker compose file: where it came from, for display.
 	Compose *ComposeRef `json:"compose,omitzero"`
+	// The names of the task's own secrets (runwisp.toml's secrets and
+	// secrets_file, with the defaults that apply), sorted. Never their
+	// values. Absent when it has none.
+	SecretNames []string `json:"secretNames,omitzero"`
 }
 
 // Open. `task` (a cron or one-shot task) or `service`. A station that
@@ -678,6 +682,14 @@ type RunOptions struct {
 	// Absent keeps the default policy; an empty list means no end
 	// counts as failed.
 	Failures []string `json:"failures,omitzero"`
+	// Feature exec.secrets; a station sends it in `requires` whenever it
+	// sets this. Set into the run's environment like env, merged over
+	// the task's own secrets (a name in both takes this value). Each
+	// value prints as `[redacted]` in the run's output and uploaded
+	// logs. A daemon never sends it (tasks:sync carries secretNames).
+	// On a config spec it needs the task's
+	// RUNWISP_ALLOW=station-dispatch, as a differing env does.
+	Secrets map[string]string `json:"secrets,omitzero"`
 }
 
 // Idempotent by executionId: a repeat succeeds again without a second

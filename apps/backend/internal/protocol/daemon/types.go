@@ -5,6 +5,7 @@ package daemon
 
 import (
 	"encoding/json"
+	"regexp"
 	"time"
 )
 
@@ -76,6 +77,39 @@ var DaemonToStationTypes = []string{
 	TypeLogSearchHits,
 	TypeUploadRequest,
 	TypeServiceStatus,
+}
+
+// FeatureSecrets is the feature RunOptions.Secrets and `${NAME}` references
+// in an HTTP spec need.
+const FeatureSecrets = "exec.secrets"
+
+// SecretsFeatures is the features a run of spec with env and secrets needs:
+// SpecFeature, plus FeatureSecrets when it sets secrets or is an HTTP spec
+// referencing (`${NAME}`) a name env or secrets define. A reference to an
+// undefined name stays literal on any daemon, so it needs nothing.
+func SecretsFeatures(spec ExecutionSpec, env, secrets map[string]string) []string {
+	feature := SpecFeature(spec)
+	var out []string
+	if feature != "" {
+		out = append(out, feature)
+	}
+	if len(secrets) > 0 || feature == "exec.http" && refsDefined(spec, env) {
+		out = append(out, FeatureSecrets)
+	}
+	return out
+}
+
+// specRef matches a `${NAME}` reference; group 1 is a `$` escaping it.
+var specRef = regexp.MustCompile(`(\$?)\$\{([^}]*)\}`)
+
+// refsDefined reports whether spec references a name in env.
+func refsDefined(spec ExecutionSpec, env map[string]string) bool {
+	for _, m := range specRef.FindAllSubmatch(spec, -1) {
+		if _, ok := env[string(m[2])]; ok && len(m[1]) == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // SpecFeature is the feature a daemon needs to run spec: "exec." + its type.

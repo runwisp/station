@@ -211,6 +211,9 @@ func (w *WSConn) snapshot() domain.RunnerConnection {
 	if compose, ok := features[domain.FeatureExecPrefix+"compose"]; ok {
 		conn.Capabilities.Compose = &compose
 	}
+	// Unlike compose, absent means unavailable: a daemon that predates it.
+	secrets := features[domain.FeatureExecPrefix+"secrets"]
+	conn.Capabilities.Secrets = &secrets
 	return conn
 }
 
