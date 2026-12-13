@@ -3703,7 +3703,7 @@ export interface components {
             readonly $schema?: string;
             /**
              * Format: int64
-             * @description days audit log events are kept; 0 keeps them; omit for the station default
+             * @description days audit log events are kept, at least the station default; 0 keeps them; omit for the station default. Changing it needs org.manage.audit
              */
             auditDays?: number;
             /**

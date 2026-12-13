@@ -39,7 +39,7 @@ func newHarness(t *testing.T) *harness {
 	pub := &recordingPublisher{}
 	svc := taskmgmt.New(repo, pub, memstate.NewWakeIndex(), memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), timex.System(), nil)
 
-	cfg := config.APIConfig{}
+	cfg := config.APIConfig{AuditRetention: 90 * 24 * time.Hour}
 	cfg.Auth = config.AuthConfig{CookieName: "runwisp_session"}
 	mux, _ := router.New(router.Deps{
 		Sessions: sessions,

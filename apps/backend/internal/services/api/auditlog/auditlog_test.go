@@ -57,7 +57,8 @@ func TestUnlicensedRecordsNothing(t *testing.T) {
 	}
 }
 
-// The org's audit retention beats the station default; 0 keeps everything.
+// The org's audit retention beats the station default only where it is
+// longer, so an org can't purge its own trail; 0 keeps everything.
 func TestRecordPurgesByOrgRetention(t *testing.T) {
 	now := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
 	days := func(n int) *int { return &n }
@@ -66,7 +67,8 @@ func TestRecordPurgesByOrgRetention(t *testing.T) {
 		want time.Time
 	}{
 		{nil, now.Add(-90 * 24 * time.Hour)},
-		{days(2), now.Add(-48 * time.Hour)},
+		{days(2), now.Add(-90 * 24 * time.Hour)},
+		{days(120), now.Add(-120 * 24 * time.Hour)},
 		{days(0), time.Time{}},
 	} {
 		repo := &purgeRepo{org: domain.OrgRetention{AuditDays: tc.org}}

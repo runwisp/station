@@ -105,15 +105,15 @@ func (s *Service) Record(ctx context.Context, orgID string, e domain.AuditEntry)
 }
 
 // retentionFor is how long the org behind repo keeps audit events (0: for
-// good): its override, else the station default. A failed read keeps the
-// default.
+// good): domain.AuditRetention, which also ignores a shorter override
+// stored before the station default became the floor. A failed read keeps
+// the default.
 func (s *Service) retentionFor(ctx context.Context, repo Repo) time.Duration {
 	r, err := repo.GetOrgRetention(ctx)
-	if err != nil || r.AuditDays == nil {
+	if err != nil {
 		return s.retention
 	}
-	// Clamped for a value stored before the cap was enforced.
-	return time.Duration(min(*r.AuditDays, domain.MaxAuditDays)) * 24 * time.Hour
+	return domain.AuditRetention(r.AuditDays, s.retention)
 }
 
 // List returns one page of orgID's audit events, newest first, and the

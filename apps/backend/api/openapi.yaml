@@ -3404,7 +3404,7 @@ components:
           readOnly: true
           type: string
         auditDays:
-          description: days audit log events are kept; 0 keeps them; omit for the station default
+          description: days audit log events are kept, at least the station default; 0 keeps them; omit for the station default. Changing it needs org.manage.audit
           format: int64
           maximum: 36500
           minimum: 0

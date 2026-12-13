@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Single sign-on never links or takes over the installation operator's account by email; the operator links it from their profile page, and keeps the password form under `RUNWISP_OIDC_ONLY` until they do
 
+- An organization's audit log retention can only lengthen `RUNWISP_AUDIT_RETENTION`, and changing it needs `org.manage.audit`; shorter values saved before are ignored
+
 ### Fixed
 
 - Revoking a runner token or deleting its runner also refuses daemons that were mid-handshake at that moment

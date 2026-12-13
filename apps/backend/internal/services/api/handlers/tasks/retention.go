@@ -21,7 +21,7 @@ type SetOrgRetentionInput struct {
 	OrgID string `path:"orgId"`
 	Body  struct {
 		Runs      *int `json:"runs,omitempty" minimum:"0" doc:"runs a task without its own retention keeps; 0 keeps them all; omit for the station default"`
-		AuditDays *int `json:"auditDays,omitempty" minimum:"0" maximum:"36500" doc:"days audit log events are kept; 0 keeps them; omit for the station default"`
+		AuditDays *int `json:"auditDays,omitempty" minimum:"0" maximum:"36500" doc:"days audit log events are kept, at least the station default; 0 keeps them; omit for the station default. Changing it needs org.manage.audit"`
 	}
 }
 
@@ -77,9 +77,28 @@ func registerOrgRetention(api huma.API, deps Deps) {
 		},
 	}, func(ctx context.Context, in *SetOrgRetentionInput) (*OrgRetentionOutput, error) {
 		v := domain.OrgRetention{Runs: in.Body.Runs, AuditDays: in.Body.AuditDays}
+		cur, err := deps.Service.OrgRetention(ctx, in.OrgID)
+		if err != nil {
+			return nil, err
+		}
+		if !ptrEqual(cur.AuditDays, v.AuditDays) {
+			// Shortening the retention deletes events at the next write, so
+			// it is the audit log's own permission, not a settings change.
+			sess, ok := middleware.SessionFromContext(ctx)
+			if !ok || !middleware.Permitted(ctx, nil, nil, sess, "org.manage.audit", func(string) string { return "" }) {
+				return nil, huma.Error403Forbidden("Changing how long audit events are kept also needs permission to manage the audit log.")
+			}
+			if d := v.AuditDays; d != nil && *d != 0 && (deps.AuditRetentionDefault == 0 || domain.AuditDaysDuration(*d) < deps.AuditRetentionDefault) {
+				return nil, huma.Error422UnprocessableEntity("Audit events are kept at least as long as the station default (RUNWISP_AUDIT_RETENTION).")
+			}
+		}
 		if err := deps.Service.SetOrgRetention(ctx, in.OrgID, v); err != nil {
 			return nil, mapErr(err)
 		}
 		return out(v), nil
 	})
+}
+
+func ptrEqual(a, b *int) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }

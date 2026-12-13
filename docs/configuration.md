@@ -60,7 +60,7 @@ of the volume must be owned by that uid
 | `RUNWISP_STORAGE_BASE_URL` | | Base URL daemons upload logs to. Unset, each daemon uploads to the address it connected to, which is right almost always. |
 | `RUNWISP_STORAGE_SECRET` | derived | Signing key for log URLs. |
 | `RUNWISP_RETENTION_RUNS` | `1000` | Runs a task keeps unless the task or organization sets its own. `0` keeps everything. See [Retention](runs.md#retention). |
-| `RUNWISP_AUDIT_RETENTION` | `2160h` | How long audit events are kept (90 days). `0` keeps everything. Organizations can override it. |
+| `RUNWISP_AUDIT_RETENTION` | `2160h` | How long audit events are kept (90 days). `0` keeps everything. Organizations can only lengthen it. |
 
 ## Accounts and sign-in
 
