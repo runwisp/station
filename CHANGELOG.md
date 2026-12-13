@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Secrets: lock a task or runner variable and its value is encrypted, never shown again and printed as `[redacted]` in run logs (daemon 1.14.0 or newer)
+- Variables that look like credentials lock themselves, and pasting a `.env` into the variables editor adds its rows
+- HTTP tasks fill `${NAME}` in the URL, headers and body from the run's variables and secrets
+- A `runwisp.toml` task's secrets show by name
+
 ## [0.1.0] - 2026-12-12
 
 First public release. Station needs RunWisp daemon 1.13.0 or newer.
