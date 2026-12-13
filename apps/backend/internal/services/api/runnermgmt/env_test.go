@@ -1,12 +1,15 @@
 package runnermgmt
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"maps"
 	"testing"
 
+	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 )
 
@@ -39,5 +42,37 @@ func TestUpdateRunnerEnv(t *testing.T) {
 	none := map[string]string{}
 	if got, err := svc.UpdateRunner(ctx, "org-1", "r", UpdateRunnerInput{Env: &none}); err != nil || got.Env != nil || len(pub.topics) != 2 {
 		t.Fatalf("clearing: env = %v, published %v, err = %v", got.Env, pub.topics, err)
+	}
+}
+
+// Runner secrets are sealed, re-apply the runner's services and can't share
+// a name with one of its variables.
+func TestUpdateRunnerSecrets(t *testing.T) {
+	pub := &capturePublisher{}
+	svc := keyed(New(newFakeRepoFor(), pub, nil, nil, nil, nil, timex.System()))
+	ctx := context.Background()
+	if _, err := svc.CreateRunner(ctx, "org-1", CreateRunnerInput{ID: "r"}); err != nil {
+		t.Fatal(err)
+	}
+	v := "hunter2"
+	patch := map[string]*domain.SecretInput{"TOKEN": {Value: &v}}
+	if _, err := svc.UpdateRunner(ctx, "org-1", "r", UpdateRunnerInput{Secrets: patch}); !errors.Is(err, domain.ErrNoSecretBox) {
+		t.Fatalf("without a box: err = %v", err)
+	}
+	box, _ := secretbox.New(bytes.Repeat([]byte{5}, 32))
+	svc.SetSecrets(box)
+	got, err := svc.UpdateRunner(ctx, "org-1", "r", UpdateRunnerInput{Secrets: patch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain, err := box.Open(got.Secrets["TOKEN"]); err != nil || plain != v {
+		t.Fatalf("TOKEN opens to %q (%v)", plain, err)
+	}
+	if len(pub.topics) != 1 || pub.topics[0] != msg.TopicRunnerEnvChanged("org-1", "r") {
+		t.Fatalf("published %v, want an env change", pub.topics)
+	}
+	clash := map[string]string{"TOKEN": "x"}
+	if _, err := svc.UpdateRunner(ctx, "org-1", "r", UpdateRunnerInput{Env: &clash}); !errors.Is(err, ErrInvalidEnv) {
+		t.Fatalf("variable named like a secret: err = %v", err)
 	}
 }

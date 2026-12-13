@@ -73,12 +73,20 @@ func changedFields(before, after domain.Task, schedules, triggers bool) []string
 	return keys
 }
 
-// updateDetails says which fields a task update changed.
-func updateDetails(fields []string) map[string]any {
-	if len(fields) == 0 {
+// updateDetails says which fields a task update changed, and the names of
+// the secrets it set or removed.
+func updateDetails(fields []string, secrets map[string]any) map[string]any {
+	if len(fields) == 0 && secrets == nil {
 		return nil
 	}
-	return map[string]any{"fields": fields}
+	d := map[string]any{}
+	if len(fields) > 0 {
+		d["fields"] = fields
+	}
+	if secrets != nil {
+		d["secrets"] = secrets
+	}
+	return d
 }
 
 // sameTriggers reports whether a and b hold the same trigger set.

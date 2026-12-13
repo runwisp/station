@@ -24,6 +24,7 @@ type RunnerDTO struct {
 	CloseReason      string            `json:"closeReason,omitempty" enum:"stopped,heartbeat-lost,token-expired,token-revoked,lost" doc:"why the newest connection closed, on the runner's own endpoint: its daemon stopped, its heartbeat stopped, its token expired or was revoked, or the connection was lost; absent while it is open or when unknown"`
 	ExpiredTokenAt   *time.Time        `json:"expiredTokenAt,omitempty" doc:"when a daemon last tried to connect with an expired token of the runner, if since lastSeenAt, on the runner's own endpoint"`
 	Env              map[string]string `json:"env,omitempty" doc:"the runner's variables, merged under the env of each task whose env Station supplies (the task's own variables win); on the runner's own endpoint"`
+	Secrets          []SecretDTO       `json:"secrets,omitempty" doc:"the names of the runner's secrets, merged like env and never shown; on the runner's own endpoint"`
 }
 
 // closeReason maps the hub's reason a connection closed to the few the
@@ -92,6 +93,8 @@ type CapabilitiesDTO struct {
 	Config    BackendCapabilityDTO `json:"config"`
 	// Compose is absent for runners that don't report it.
 	Compose *BackendCapabilityDTO `json:"compose,omitempty"`
+	// Secrets is absent for capabilities recorded before it was.
+	Secrets *BackendCapabilityDTO `json:"secrets,omitempty" doc:"whether the daemon takes secrets (exec.secrets, daemon 1.14.0 or newer)"`
 }
 
 func toCapabilitiesDTO(c *domain.RunnerCapabilities) *CapabilitiesDTO {
@@ -105,6 +108,10 @@ func toCapabilitiesDTO(c *domain.RunnerCapabilities) *CapabilitiesDTO {
 	if c.Compose != nil {
 		compose := b(*c.Compose)
 		out.Compose = &compose
+	}
+	if c.Secrets != nil {
+		secrets := b(*c.Secrets)
+		out.Secrets = &secrets
 	}
 	return out
 }
@@ -212,10 +219,11 @@ type UpdateRunnerInput struct {
 	OrgID    string `path:"orgId"`
 	RunnerID string `path:"runnerId"`
 	Body     struct {
-		Enabled          *bool              `json:"enabled,omitempty"`
-		ConcurrencyLimit *int               `json:"concurrencyLimit,omitempty"`
-		Clear            []string           `json:"clear,omitempty" enum:"concurrencyLimit" doc:"optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field"`
-		Env              *map[string]string `json:"env,omitempty" doc:"replaces the runner's variables; {} removes them all. Needs tasks.manage.edit on the runner too, since they reach its tasks' runs"`
+		Enabled          *bool                      `json:"enabled,omitempty"`
+		ConcurrencyLimit *int                       `json:"concurrencyLimit,omitempty"`
+		Clear            []string                   `json:"clear,omitempty" enum:"concurrencyLimit" doc:"optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field"`
+		Env              *map[string]string         `json:"env,omitempty" doc:"replaces the runner's variables; {} removes them all. Needs tasks.manage.edit on the runner too, since they reach its tasks' runs"`
+		Secrets          map[string]*SecretInputDTO `json:"secrets,omitempty" doc:"patches the runner's secrets: a name left out keeps its value, null removes it. Needs tasks.manage.edit on the runner too, like env"`
 	}
 }
 

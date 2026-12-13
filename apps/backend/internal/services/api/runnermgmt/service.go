@@ -101,6 +101,7 @@ type Service struct {
 	archives    logobject.ArchiveDeleter
 	fleet       core.FleetReader // nil: no runner reads as online (see SetFleet)
 	tokenKeys   *secretbox.Box   // seals minted token keys; nil refuses to mint (see SetTokenKeys)
+	secrets     *secretbox.Box   // seals runner secrets; nil refuses a secret value (see SetSecrets)
 }
 
 // New constructs a Service. live, systemStats and authCache may be nil: the

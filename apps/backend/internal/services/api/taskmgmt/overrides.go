@@ -68,23 +68,27 @@ var overrideFields = map[string]func(domain.Task) any{
 	overrideRetryBackoff:        func(t domain.Task) any { return t.RetryBackoff },
 	overrideMaxRetries:          func(t domain.Task) any { return t.MaxRetries },
 	overrideTimeout:             func(t domain.Task) any { return t.Timeout },
-	overrideEnv:                 func(t domain.Task) any { return emptyMapNil(t.Env) },
-	overrideGracefulStop:        func(t domain.Task) any { return t.GracefulStop },
-	overrideLogMaxSize:          func(t domain.Task) any { return t.LogMaxSize },
-	overrideLogOnFull:           func(t domain.Task) any { return t.LogOnFull },
-	overridePriority:            func(t domain.Task) any { return t.Priority },
-	overrideScript:              func(t domain.Task) any { return jsonValue(t.Script) },
-	overrideEnabled:             func(t domain.Task) any { return t.Enabled },
-	overrideInputDefinition:     func(t domain.Task) any { return jsonValue(mustJSON(t.InputDefinition)) },
-	overrideInputValues:         func(t domain.Task) any { return emptyMapNil(t.InputValues) },
-	overrideInstances:           func(t domain.Task) any { return t.Instances },
-	overrideAutostart:           func(t domain.Task) any { return t.Autostart },
-	overrideRestartDelay:        func(t domain.Task) any { return t.RestartDelay },
-	overrideRestartBackoff:      func(t domain.Task) any { return t.RestartBackoff },
-	overrideBackoffResetAfter:   func(t domain.Task) any { return t.BackoffResetAfter },
-	overrideCatchUp:             func(t domain.Task) any { return t.CatchUp },
-	overrideMaxCatchUpRuns:      func(t domain.Task) any { return t.MaxCatchUpRuns },
-	overrideJitter:              func(t domain.Task) any { return t.Jitter },
+	// Secrets ride the env override: a TOML task with any keeps the env
+	// pinned, so syncs and dispatches carry them (see DaemonKnobs). By name:
+	// sealed values differ even for one plaintext, and copies can't be
+	// compared by value anyway.
+	overrideEnv:               func(t domain.Task) any { return [2]any{emptyMapNil(t.Env), secretNames(t.Secrets)} },
+	overrideGracefulStop:      func(t domain.Task) any { return t.GracefulStop },
+	overrideLogMaxSize:        func(t domain.Task) any { return t.LogMaxSize },
+	overrideLogOnFull:         func(t domain.Task) any { return t.LogOnFull },
+	overridePriority:          func(t domain.Task) any { return t.Priority },
+	overrideScript:            func(t domain.Task) any { return jsonValue(t.Script) },
+	overrideEnabled:           func(t domain.Task) any { return t.Enabled },
+	overrideInputDefinition:   func(t domain.Task) any { return jsonValue(mustJSON(t.InputDefinition)) },
+	overrideInputValues:       func(t domain.Task) any { return emptyMapNil(t.InputValues) },
+	overrideInstances:         func(t domain.Task) any { return t.Instances },
+	overrideAutostart:         func(t domain.Task) any { return t.Autostart },
+	overrideRestartDelay:      func(t domain.Task) any { return t.RestartDelay },
+	overrideRestartBackoff:    func(t domain.Task) any { return t.RestartBackoff },
+	overrideBackoffResetAfter: func(t domain.Task) any { return t.BackoffResetAfter },
+	overrideCatchUp:           func(t domain.Task) any { return t.CatchUp },
+	overrideMaxCatchUpRuns:    func(t domain.Task) any { return t.MaxCatchUpRuns },
+	overrideJitter:            func(t domain.Task) any { return t.Jitter },
 	// Not folded like env: [] (nothing fails) differs from nil (default).
 	overrideFailures: func(t domain.Task) any { return t.Failures },
 }
@@ -366,6 +370,8 @@ func TOMLValues(t domain.Task) map[string]any {
 				rows[i] = map[string]any{"cron": row.Cron, "timezone": row.Timezone, "enabled": row.Enabled}
 			}
 			out[key] = rows
+		case overrideEnv: // the TOML's secrets stay on the daemon
+			out[key] = emptyMapNil(base.Env)
 		default:
 			if get, ok := overrideFields[key]; ok {
 				out[key] = get(base)

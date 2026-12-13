@@ -23,27 +23,30 @@ func (d *Dispatcher) publishDispatchCmd(ctx context.Context, orgID string, runne
 	if d.dispatchPublisher == nil {
 		return
 	}
-	knobs := task.DaemonKnobs(runner.Env)
+	knobs := task.DaemonKnobs(runner.Env, runner.Secrets)
+	secrets, unreadable := d.secrets.OpenAll(knobs.Secrets)
 	cmd := msg.ExecutionDispatchCmd{
-		OrgID:        orgID,
-		RunnerID:     runner.ID,
-		ConnectionID: conn.ID,
-		ExecutionID:  exec.ID,
-		TaskID:       task.ID,
-		TaskName:     task.Name,
-		Priority:     exec.Priority,
-		Attempt:      exec.RetryAttempt + 1,
-		TriggeredBy:  string(exec.TriggeredBy.Decode()),
-		InputValues:  exec.InputValues,
-		Params:       dispatchParams(exec.Script, task.InputDefinition, exec.InputValues),
-		Script:       exec.Script,
-		Timeout:      knobs.Timeout,
-		Env:          knobs.Env,
-		GracefulStop: knobs.GracefulStop,
-		LogMaxSize:   knobs.LogMaxSize,
-		LogOnFull:    knobs.LogOnFull,
-		Failures:     knobs.Failures,
-		LogStorage:   d.logStorage(task),
+		OrgID:             orgID,
+		RunnerID:          runner.ID,
+		ConnectionID:      conn.ID,
+		ExecutionID:       exec.ID,
+		TaskID:            task.ID,
+		TaskName:          task.Name,
+		Priority:          exec.Priority,
+		Attempt:           exec.RetryAttempt + 1,
+		TriggeredBy:       string(exec.TriggeredBy.Decode()),
+		InputValues:       exec.InputValues,
+		Params:            dispatchParams(exec.Script, task.InputDefinition, exec.InputValues),
+		Script:            exec.Script,
+		Timeout:           knobs.Timeout,
+		Env:               knobs.Env,
+		Secrets:           secrets,
+		SecretsUnreadable: unreadable,
+		GracefulStop:      knobs.GracefulStop,
+		LogMaxSize:        knobs.LogMaxSize,
+		LogOnFull:         knobs.LogOnFull,
+		Failures:          knobs.Failures,
+		LogStorage:        d.logStorage(task),
 	}
 	if err := d.dispatchPublisher.PublishDispatchCmd(ctx, cmd); err != nil {
 		d.logger.Warn("dispatch: publish cmd failed; scheduler will reconcile",

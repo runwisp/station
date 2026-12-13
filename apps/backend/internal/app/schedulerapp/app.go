@@ -102,7 +102,12 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.SchedulerConfig, i
 
 	registry := in.Stores.Registry
 
+	secrets, err := config.SecretsBox(cfg.AuthSecretKey)
+	if err != nil {
+		return fmt.Errorf("secrets box: %w", err)
+	}
 	disp := dispatch.New(dispatch.Deps{
+		Secrets:           secrets,
 		Concurrency:       conc,
 		Publisher:         publisher,
 		DispatchPublisher: queueDispatchPublisher{pub: queuePublisher},

@@ -43,6 +43,13 @@ type ServiceApplyCmd struct {
 	RestartPolicy     string            `json:"restartPolicy,omitempty"`
 	BackoffResetAfter *int              `json:"backoffResetAfter,omitempty"`
 	Env               map[string]string `json:"env"` // nil = the task's own; empty clears it
+	// Secrets are the service's secrets, opened: plaintext values on the
+	// in-process bus only, sent to the daemon as options.secrets (it redacts
+	// them from the service's output). SecretsUnreadable names the secrets that
+	// didn't open (the auth secret changed); the hub refuses such an apply
+	// rather than start the service without them.
+	Secrets           map[string]string `json:"secrets,omitempty"`
+	SecretsUnreadable []string          `json:"secretsUnreadable,omitempty"`
 	GracefulStop      *int              `json:"gracefulStop,omitempty"`
 	LogMaxSize        *int64            `json:"logMaxSize,omitempty"`
 	LogOnFull         string            `json:"logOnFull,omitempty"`

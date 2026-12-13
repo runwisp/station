@@ -58,13 +58,16 @@ type RunnerTask struct {
 	Script         json.RawMessage   `json:"script"`
 	Timeout        *int              `json:"timeout,omitempty"`
 	Env            map[string]string `json:"env,omitempty"`
-	GracefulStop   *int              `json:"gracefulStop,omitempty"`
-	LogMaxSize     *int64            `json:"logMaxSize,omitempty"`
-	LogOnFull      string            `json:"logOnFull,omitempty"`
-	MaxConcurrent  *int              `json:"maxConcurrent,omitempty"`
-	OnOverlap      string            `json:"onOverlap,omitempty"`
-	RestartPolicy  string            `json:"restartPolicy,omitempty"`
-	MaxRetries     *int              `json:"maxRetries,omitempty"`
+	// SecretNames are the names of the task's runwisp.toml secrets (never
+	// their values), sorted.
+	SecretNames   []string `json:"secretNames,omitempty"`
+	GracefulStop  *int     `json:"gracefulStop,omitempty"`
+	LogMaxSize    *int64   `json:"logMaxSize,omitempty"`
+	LogOnFull     string   `json:"logOnFull,omitempty"`
+	MaxConcurrent *int     `json:"maxConcurrent,omitempty"`
+	OnOverlap     string   `json:"onOverlap,omitempty"`
+	RestartPolicy string   `json:"restartPolicy,omitempty"`
+	MaxRetries    *int     `json:"maxRetries,omitempty"`
 	// ManualTrigger false: the daemon refuses station-started runs and
 	// service control for the task. nil = true.
 	ManualTrigger  *bool                `json:"manualTrigger,omitempty"`

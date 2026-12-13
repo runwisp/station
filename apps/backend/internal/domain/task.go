@@ -346,10 +346,19 @@ type Task struct {
 	// in milliseconds (mirrors Timeout); LogMaxSize caps per-run log bytes;
 	// LogOnFull (drop_new/drop_old/kill) is the overflow policy. Nil/empty
 	// means "use the daemon default".
-	Env          map[string]string
-	GracefulStop *int
-	LogMaxSize   *int64
-	LogOnFull    string
+	Env map[string]string
+	// Secrets are the task's write-only variables, set in Station: name to
+	// sealed value (secretbox wire form), never opened outside a dispatch.
+	// They reach the run's env like Env (disjoint from it) and the daemon
+	// redacts their values from the run's output. On a runwisp.toml task they
+	// ride the env override (see DaemonKnobs).
+	Secrets map[string]string
+	// TOMLSecretNames are the names of the runwisp.toml secrets the runner's
+	// sync reported for the task; their values stay on the runner.
+	TOMLSecretNames []string
+	GracefulStop    *int
+	LogMaxSize      *int64
+	LogOnFull       string
 	// LogStorage is where this task's execution logs go; "" inherits the
 	// org setting (see LogStorage).
 	LogStorage LogStorage
@@ -461,11 +470,13 @@ func (t Task) HasOverride(key string) bool { return slices.Contains(t.Overridden
 // dispatch alone), sends them all. Env and Timeout are nil unless they are
 // sent: an empty env clears the TOML task's, a 0 timeout is none.
 //
-// Wherever Station supplies the env, runnerEnv (the runner's variables) is
-// merged under it; the task's own variables win.
-func (t Task) DaemonKnobs(runnerEnv map[string]string) Task {
+// Wherever Station supplies the env, the runner's variables and secrets are
+// merged under the task's (RunEnv); Secrets go along with Env, still sealed,
+// and are nil wherever Env isn't sent: on a runwisp.toml task they belong to
+// the env override.
+func (t Task) DaemonKnobs(runnerEnv, runnerSecrets map[string]string) Task {
 	if t.Sync == nil || t.HasOverride(OverrideScript) {
-		t.Env = MergeEnv(runnerEnv, t.Env)
+		t.Env, t.Secrets = RunEnv(runnerEnv, runnerSecrets, t.Env, t.Secrets)
 		return t
 	}
 	if !t.HasOverride(OverrideTimeout) {
@@ -474,8 +485,8 @@ func (t Task) DaemonKnobs(runnerEnv map[string]string) Task {
 		t.Timeout = new(0) // overridden to none: 0, as absent keeps the TOML's
 	}
 	if !t.HasOverride(OverrideEnv) {
-		t.Env = nil
-	} else if t.Env = MergeEnv(runnerEnv, t.Env); t.Env == nil {
+		t.Env, t.Secrets = nil, nil
+	} else if t.Env, t.Secrets = RunEnv(runnerEnv, runnerSecrets, t.Env, t.Secrets); t.Env == nil {
 		t.Env = map[string]string{}
 	}
 	if !t.HasOverride(OverrideGracefulStop) {

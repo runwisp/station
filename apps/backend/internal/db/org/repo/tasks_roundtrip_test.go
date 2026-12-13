@@ -41,6 +41,8 @@ func fullTask(v int) domain.Task {
 		MaxRetries:          n(4),
 		Timeout:             n(5),
 		Env:                 map[string]string{"K": str("v")},
+		Secrets:             map[string]string{"S": str("v1:sealed")},
+		TOMLSecretNames:     []string{"T" + str("")},
 		GracefulStop:        n(6),
 		LogMaxSize:          &logMax,
 		LogOnFull:           str("drop-"),

@@ -167,6 +167,10 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	if err != nil {
 		return fmt.Errorf("runner key box: %w", err)
 	}
+	secrets, err := config.SecretsBox(cfg.Auth.SecretKey)
+	if err != nil {
+		return fmt.Errorf("secrets box: %w", err)
+	}
 	notifySender := notifyx.NewSender(cfg.Notify.SendmailPath, cfg.Notify.AllowPrivate, cfg.SMTP)
 	notifySender.SetMailPolicy(cfg.Notify.MailDomains, repo.IsVerifiedMemberEmail)
 	notifyService := notifymgmt.New(orgrepo.NewFor[notifymgmt.Repo](in.OrgOpener, mx), notifyBox, notifySender, clock)
@@ -206,6 +210,8 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	runnerService.SetAudit(audit)
 	runnerService.SetFleet(liveRegistry)
 	taskService.SetAudit(audit)
+	taskService.SetSecrets(secrets)
+	runnerService.SetSecrets(secrets)
 	archives := logobject.Archives{Deleter: in.Storage.Deleter, Lister: in.Storage.Store, Logger: logger}
 	runnerService.SetArchives(archives)
 	taskService.SetArchives(archives)

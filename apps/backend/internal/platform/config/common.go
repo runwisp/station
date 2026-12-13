@@ -296,6 +296,22 @@ func RunnerKeyBox(authSecret string) (*secretbox.Box, error) {
 	return secretbox.New(key)
 }
 
+// secretsLabel separates the box of task and runner secrets from every other
+// use of the auth secret.
+const secretsLabel = "runwisp-env-secrets-v1"
+
+// SecretsBox seals task and runner secrets at rest (tasks.secrets,
+// runners.secrets). It is derived from the auth secret, so rotating
+// RUNWISP_AUTH_SECRET_KEY leaves every saved secret unreadable until it is
+// entered again. The api seals with it and the scheduler opens.
+func SecretsBox(authSecret string) (*secretbox.Box, error) {
+	key, err := secretbox.DeriveKey([]byte(authSecret), secretsLabel)
+	if err != nil {
+		return nil, err
+	}
+	return secretbox.New(key)
+}
+
 // BuildSecretBox resolves the notifier-credential encryption box. A non-empty
 // SecretKey (base64 32 bytes) wins; otherwise the key is HKDF-derived from
 // authSecret with the notify label. An empty authSecret with no SecretKey

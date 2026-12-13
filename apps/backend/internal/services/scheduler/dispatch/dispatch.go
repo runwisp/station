@@ -16,6 +16,7 @@ import (
 	"github.com/runwisp/station-backend/internal/logobject"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/offlinebackoff"
 	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
@@ -144,6 +145,7 @@ type Dispatcher struct {
 	terminalizer      *terminalize.Terminalizer
 	ackTimeout        time.Duration
 	defaultLogStorage domain.LogStorage
+	secrets           *secretbox.Box
 	clock             timex.Clock
 	logger            *slog.Logger
 }
@@ -162,8 +164,11 @@ type Deps struct {
 	// DefaultLogStorage applies when neither the task nor its org picked a
 	// log storage mode; "" means archive.
 	DefaultLogStorage domain.LogStorage
-	Clock             timex.Clock
-	Logger            *slog.Logger
+	// Secrets opens task and runner secrets for a dispatch; nil reads every
+	// secret as unreadable (the hub then refuses the run).
+	Secrets *secretbox.Box
+	Clock   timex.Clock
+	Logger  *slog.Logger
 }
 
 // New builds a Dispatcher.
@@ -192,6 +197,7 @@ func New(d Deps) *Dispatcher {
 		terminalizer:      term,
 		ackTimeout:        d.AckTimeout,
 		defaultLogStorage: d.DefaultLogStorage,
+		secrets:           d.Secrets,
 		clock:             d.Clock,
 		logger:            logger,
 	}

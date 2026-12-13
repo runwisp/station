@@ -67,6 +67,14 @@ type CreateTaskInput struct {
 	RetentionInterval   *time.Duration
 	Schedules           *[]ScheduleInput
 	Triggers            *[]TriggerInput
+	// Secrets is a patch over the secrets copied from CopySecretsFrom (none
+	// without it): the task's secrets on every runner it is created on.
+	Secrets map[string]*domain.SecretInput
+	// CopySecretsFrom is a task whose secrets the new one starts with (a
+	// duplicate); the caller checks the user may edit it.
+	CopySecretsFrom string
+	// sealed is Secrets with its values sealed, set by CreateTask.
+	sealed map[string]*domain.SecretChange
 }
 
 // UpdateTaskInput is the patch payload for UpdateTask. Nil pointers leave
@@ -114,6 +122,11 @@ type UpdateTaskInput struct {
 	// pointer above means "unchanged", so this is the only way to remove a
 	// limit once set. It wins over a value sent for the same field.
 	Clear []string
+	// Secrets is a patch: a name left out keeps its value (nobody can read
+	// it to send it back), a nil entry removes it.
+	Secrets map[string]*domain.SecretInput
+	// sealed is Secrets with its values sealed, set before the transaction.
+	sealed map[string]*domain.SecretChange
 }
 
 // ClearableFields are the optional task fields UpdateTaskInput.Clear can reset,

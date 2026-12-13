@@ -21,6 +21,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/logobject"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 )
 
@@ -133,6 +134,9 @@ type Service struct {
 	logger   *slog.Logger
 	audit    core.AuditRecorder // nil: changes are not audited (see SetAudit)
 	archives logobject.ArchiveDeleter
+	// secrets seals task secrets (see SetSecrets) and opens them for a
+	// service apply; nil refuses secret values.
+	secrets *secretbox.Box
 	// defaultLogStorage is the deployment default log storage mode.
 	defaultLogStorage domain.LogStorage
 }

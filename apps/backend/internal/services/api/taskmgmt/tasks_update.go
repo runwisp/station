@@ -18,6 +18,10 @@ func (s *Service) UpdateTask(ctx context.Context, orgID, taskID string, in Updat
 	if err := validateUpdate(in); err != nil {
 		return TaskWithChildren{}, err
 	}
+	var err error
+	if in.sealed, err = s.sealPatch(in.Secrets); err != nil {
+		return TaskWithChildren{}, err
+	}
 
 	now := s.clock.Now().UTC()
 
@@ -66,8 +70,10 @@ type updateResult struct {
 	schedulesChange   bool
 	concurrencyChange bool
 	afterHasSched     bool
-	// fields is what the update changed, for the audit entry.
-	fields []string
+	// fields is what the update changed, for the audit entry, and secrets
+	// the names it set and removed.
+	fields  []string
+	secrets map[string]any
 }
 
 // updateInTx applies the patch to one task inside the caller's transaction.
@@ -87,6 +93,9 @@ func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput,
 	}
 
 	patched := applyTaskPatch(existing, in, now)
+	if err := applySecrets(&patched, in.sealed); err != nil {
+		return res, err
+	}
 	if err := checkPatched(ctx, tx, existing, patched, in); err != nil {
 		return res, err
 	}
@@ -130,6 +139,7 @@ func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput,
 	}
 
 	res.fields = changedFields(existing, updated, res.schedulesChange, triggersChange)
+	res.secrets = domain.SecretAudit(existing.Secrets, in.sealed)
 	return res, nil
 }
 
@@ -227,7 +237,7 @@ func (s *Service) afterUpdate(ctx context.Context, orgID string, res updateResul
 	if out.Task.Kind.IsService() {
 		s.publishServiceApply(ctx, orgID, out.Task)
 	}
-	s.recordTask(ctx, orgID, "task.update", out.Task, updateDetails(res.fields))
+	s.recordTask(ctx, orgID, "task.update", out.Task, updateDetails(res.fields, res.secrets))
 }
 
 // concurrencyChanged reports whether a task edit can change who may hold a

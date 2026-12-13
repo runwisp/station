@@ -173,6 +173,7 @@ type Runner struct {
 	UpdatedAt           int64
 	TasksHash           *string
 	Env                 *string
+	Secrets             *string
 }
 
 type RunnerConnection struct {
@@ -263,6 +264,8 @@ type Task struct {
 	TomlSnapshot        *string
 	ComposeService      *string
 	ManualTrigger       int64
+	Secrets             *string
+	TomlSecretNames     *string
 }
 
 type TaskTrigger struct {

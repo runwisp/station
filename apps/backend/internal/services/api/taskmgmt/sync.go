@@ -30,14 +30,17 @@ type SyncTaskInput struct {
 	MaxRetries          *int
 	Timeout             *int
 	Env                 map[string]string
-	GracefulStop        *int
-	LogMaxSize          *int64
-	LogOnFull           string
-	Priority            *int
-	Script              json.RawMessage
-	InputDefinition     domain.InputDefinition
-	InputValues         domain.InputValues
-	Enabled             *bool
+	// SecretNames are the names of the task's runwisp.toml secrets; their
+	// values never leave the runner.
+	SecretNames     []string `json:",omitempty"`
+	GracefulStop    *int
+	LogMaxSize      *int64
+	LogOnFull       string
+	Priority        *int
+	Script          json.RawMessage
+	InputDefinition domain.InputDefinition
+	InputValues     domain.InputValues
+	Enabled         *bool
 	// ManualTrigger false: runwisp.toml's manual_trigger = false; no run
 	// started by hand and no service control. nil = true.
 	ManualTrigger *bool
