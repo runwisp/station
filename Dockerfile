@@ -7,7 +7,7 @@
 # Release builds add --build-arg VERSION=vX.Y.Z (stamped into
 # buildinfo.Version). Unstamped "dev" builds never run the update check.
 
-ARG GO_VERSION=1.27.3
+ARG GO_VERSION=1.27.5
 
 FROM docker.io/oven/bun:1.4.2 AS dash
 WORKDIR /repo

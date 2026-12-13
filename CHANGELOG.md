@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Single sign-on never links or takes over the installation operator's account by email; the operator links it from their profile page, and keeps the password form under `RUNWISP_OIDC_ONLY` until they do
 
+- `RUNWISP_STORAGE_SECRET`, when set, must be at least 32 bytes; a shorter one stops the station at boot
+- Built with Go 1.27.5
 - An organization's audit log retention can only lengthen `RUNWISP_AUDIT_RETENTION`, and changing it needs `org.manage.audit`; shorter values saved before are ignored
 
 ### Fixed

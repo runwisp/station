@@ -98,6 +98,11 @@ func (c StorageConfig) BlobsDir() string {
 // error: storage cannot sign URLs blind.
 func (c StorageConfig) SigningKey(authSecret string) ([]byte, error) {
 	if c.Secret != "" {
+		// Anyone who sees one signed URL could brute-force a short key
+		// offline, then sign reads and writes of every org's archives.
+		if len(c.Secret) < 32 {
+			return nil, errors.New("config: RUNWISP_STORAGE_SECRET must be at least 32 bytes (generate one with: openssl rand -hex 32)")
+		}
 		return []byte(c.Secret), nil
 	}
 	if authSecret == "" {

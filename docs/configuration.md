@@ -58,7 +58,7 @@ of the volume must be owned by that uid
 | `RUNWISP_LOG_STORAGE_DEFAULT` | `stream` | Where run logs go when neither the task nor the organization picks: `stream`, `archive` or `runner`. See [Where logs are kept](runs.md#where-logs-are-kept). |
 | `RUNWISP_STORAGE_ORG_QUOTA` | | Bytes of logs one organization may keep. Unset or `0` is unlimited. Past it, uploads fail with `507` until retention frees space. Set it when organizations you don't run share the station. |
 | `RUNWISP_STORAGE_BASE_URL` | | Base URL daemons upload logs to. Unset, each daemon uploads to the address it connected to, which is right almost always. |
-| `RUNWISP_STORAGE_SECRET` | derived | Signing key for log URLs. |
+| `RUNWISP_STORAGE_SECRET` | derived | Signing key for log URLs, at least 32 bytes. |
 | `RUNWISP_RETENTION_RUNS` | `1000` | Runs a task keeps unless the task or organization sets its own. `0` keeps everything. See [Retention](runs.md#retention). |
 | `RUNWISP_AUDIT_RETENTION` | `2160h` | How long audit events are kept (90 days). `0` keeps everything. Organizations can only lengthen it. |
 
