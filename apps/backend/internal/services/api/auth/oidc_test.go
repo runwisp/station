@@ -175,7 +175,7 @@ func TestOIDCRefusesStateOrNonceMismatch(t *testing.T) {
 	e := newOIDCEnv(t, openAccess)
 	ctx := context.Background()
 
-	authURL, cookie, err := e.svc.StartOIDC(ctx, fakeStation, "/", "", "")
+	authURL, cookie, err := e.svc.StartOIDC(ctx, fakeStation, "/", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestOIDCRefusesStateOrNonceMismatch(t *testing.T) {
 		t.Fatalf("state mismatch: err = %v, want ErrInvalidFlow", err)
 	}
 
-	authURL, cookie, err = e.svc.StartOIDC(ctx, fakeStation, "/", "", "")
+	authURL, cookie, err = e.svc.StartOIDC(ctx, fakeStation, "/", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +288,7 @@ func TestPasswordLoginRefusedWhenOIDCOnly(t *testing.T) {
 	if _, err := e.svc.Signup(context.Background(), "a@example.com", "hunter2!", "A", "", "", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
 		t.Errorf("signup: err = %v", err)
 	}
-	if info := e.svc.OIDCInfo(); !info.Enabled || info.PasswordLogin {
+	if info := e.svc.OIDCInfo(context.Background()); !info.Enabled || info.PasswordLogin {
 		t.Errorf("info = %+v", info)
 	}
 }

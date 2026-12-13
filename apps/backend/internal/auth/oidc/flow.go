@@ -24,6 +24,10 @@ type Flow struct {
 	// for an attempt that may create the account.
 	Invite string `json:"i,omitempty"`
 	Setup  string `json:"s,omitempty"`
+	// Link is the user signed in when the attempt started: the one account
+	// the installation operator's may be linked to by email (see
+	// authsvc.Service.oidcUser).
+	Link string `json:"l,omitempty"`
 }
 
 // flowState is the sealed content of the flow cookie. AES-GCM both hides the

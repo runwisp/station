@@ -173,6 +173,12 @@ address, so the account's sessions and the API tokens it created end, its
 password stops working, and the person signing in gets the account with its
 organization memberships.
 
+The installation operator's account is the exception: it is never matched by
+email, since a provider that lets people pick their own verified address would
+hand over the whole station. The operator signs in with their password and
+links the provider from their profile page. Until they do, they keep the
+password form even with `RUNWISP_OIDC_ONLY`.
+
 Someone without an account gets one only where signup allows it: anyone in
 `open` mode, an invited address (the sign-in button on the invite page carries
 the invite), or the first account through the setup link.

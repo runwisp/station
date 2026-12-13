@@ -113,7 +113,7 @@ export interface paths {
         };
         /**
          * Start single sign-on
-         * @description Redirect to the configured OpenID Connect provider. Failures redirect to /login?oidc_error=<code>.
+         * @description Redirect to the configured OpenID Connect provider. Started from a signed-in session, it may link that account, the only way the installation operator's is linked. Failures redirect to /login?oidc_error=<code>.
          */
         get: operations["auth-oidc-start"];
         put?: never;
@@ -2353,6 +2353,8 @@ export interface components {
             publicUrl?: string;
             /** @description The sendmail notification channel is available (RUNWISP_NOTIFY_SENDMAIL_PATH) */
             sendmailEnabled: boolean;
+            /** @description The current user's account is linked to the configured single sign-on provider */
+            ssoLinked: boolean;
             /** @description Operator only: the address of a proxy this request came through whose forwarding headers are ignored because it isn't in RUNWISP_HTTP_TRUSTED_PROXIES */
             untrustedProxy?: string;
             /** @description The update check (RUNWISP_CHECK_UPDATES) is on */

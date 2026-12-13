@@ -3,6 +3,7 @@
     import { refreshAll } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
+    import { oidcStartUrl } from "#lib/auth/oidc.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { AlertDialog, Avatar, Button, Card, Input, PageContainer, Toggle } from "@runwisp/ui";
     import type { PageData } from "./$types";
@@ -24,6 +25,16 @@
         gravatar = !!user.image;
         currentPassword = "";
     });
+
+    // The operator's account is linked to single sign-on only from here: the
+    // station never links it by email at sign-in.
+    const sso = $derived(data.authConfig?.oidc);
+    const canLinkSSO = $derived(
+        !!user?.instance.operator &&
+            !!sso?.enabled &&
+            !sso.needsLicense &&
+            !user.instance.ssoLinked,
+    );
 
     const emailChanged = $derived(!!user && email.trim().toLowerCase() !== user.email);
     const dirty = $derived(
@@ -216,6 +227,21 @@
                             You sign in through single sign-on, so this account has no password to
                             change.
                         </p>
+                    </div>
+                </Card>
+            {/if}
+
+            {#if canLinkSSO}
+                <Card padding="lg">
+                    <div class="flex items-center justify-between gap-4">
+                        <h2 class="text-sm font-semibold text-on-surface">Single sign-on</h2>
+                        <Button
+                            variant="secondary"
+                            onclick={() =>
+                                (window.location.href = oidcStartUrl({ next: "/profile" }))}
+                        >
+                            Link {sso?.name}
+                        </Button>
                     </div>
                 </Card>
             {/if}

@@ -143,6 +143,7 @@ type InstanceDTO struct {
 	UpdateCheckEnabled bool         `json:"updateCheckEnabled" doc:"The update check (RUNWISP_CHECK_UPDATES) is on"`
 	LatestVersion      string       `json:"latestVersion,omitempty" doc:"A Station release newer than this one, when the update check found one"`
 	HasPassword        bool         `json:"hasPassword"      doc:"The current user has a password; accounts created through single sign-on don't"`
+	SSOLinked          bool         `json:"ssoLinked"        doc:"The current user's account is linked to the configured single sign-on provider"`
 	Licensee           string       `json:"licensee,omitempty" doc:"Who the station's license key is issued to; absent without a valid key"`
 	Licensed           bool         `json:"licensed"         doc:"A license is in force; grants lists what it unlocks"`
 	Grants             []core.Grant `json:"grants" enum:"audit_log,custom_roles,member_permissions,enterprise_sso" doc:"The licensed features the license in force unlocks; empty under Community"`
@@ -154,6 +155,7 @@ type InstanceDTO struct {
 // meBody builds the /me view of me.
 func meBody(me authsvc.MeResult, instance InstanceDTO) MeOutputBody {
 	instance.HasPassword = me.User.PasswordHash != nil
+	instance.SSOLinked = me.SSOLinked
 	instance.Operator = me.Operator
 	perms := me.Permissions
 	if perms == nil {

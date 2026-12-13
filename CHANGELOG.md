@@ -31,6 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Connect runner wizard says plain `http://` uploads logs unencrypted; the runner token never travels
 - The Station page's machine count leads with the machines connected now, then the counted figure
 
+### Changed
+
+- Single sign-on never links or takes over the installation operator's account by email; the operator links it from their profile page, and keeps the password form under `RUNWISP_OIDC_ONLY` until they do
+
+### Fixed
+
+- Revoking a runner token or deleting its runner also refuses daemons that were mid-handshake at that moment
+
 ## [0.1.0] - 2026-12-12
 
 First public release. Station needs RunWisp daemon 1.13.0 or newer.

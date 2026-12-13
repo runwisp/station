@@ -29,15 +29,18 @@ type MeResult struct {
 	// Operator: the user is the installation operator (the account that
 	// claimed the setup), signed in with a session rather than an API token.
 	Operator bool
+	// SSOLinked: the user is linked to the configured provider.
+	SSOLinked bool
 }
 
 // Login verifies credentials, resolves permissions for the first active
 // membership (if any), and creates a session. With single sign-on only
 // (RUNWISP_OIDC_ONLY) it returns ErrPasswordLoginDisabled, except for the
 // installation operator while an enterprise provider is paused for want of a
-// license key (others get ErrOIDCNeedsLicense then).
+// license key (others get ErrOIDCNeedsLicense then) or while their account
+// isn't linked to the provider.
 func (s *Service) Login(ctx context.Context, email, pw, ip, ua string) (LoginResult, error) {
-	if s.passwordLoginDisabled() && !s.ssoPaused() {
+	if !s.passwordLoginOpen(ctx) {
 		return LoginResult{}, ErrPasswordLoginDisabled
 	}
 	email = util.NormalizeEmail(email)
@@ -116,6 +119,7 @@ func (s *Service) Me(ctx context.Context, sess core.Session) (MeResult, error) {
 		ActiveOrg:   active,
 		Permissions: perms,
 		Operator:    s.isOperator(ctx, sess),
+		SSOLinked:   s.SSOLinked(user),
 	}, nil
 }
 
@@ -209,6 +213,7 @@ func (s *Service) SetActiveOrg(ctx context.Context, sess core.Session, orgID str
 		ActiveOrg:   &org,
 		Permissions: perms,
 		Operator:    s.isOperator(ctx, sess),
+		SSOLinked:   s.SSOLinked(user),
 	}, nil
 }
 

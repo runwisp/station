@@ -143,7 +143,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 			License:    in.License,
 		})
 		logger.Info("single sign-on enabled", "issuer", cfg.OIDC.Issuer, "passwordLogin", !cfg.OIDC.Only)
-		if authService.OIDCInfo().NeedsLicense {
+		if authService.OIDCInfo(ctx).NeedsLicense {
 			logger.Warn(authsvc.OIDCPausedLog, "issuer", cfg.OIDC.Issuer)
 		}
 	}

@@ -254,8 +254,14 @@ func newOIDCEnv(t *testing.T, access AccessPolicy, domains ...string) *oidcEnv {
 // login runs a whole sign-in: start, the provider's consent, callback.
 func (e *oidcEnv) login(t *testing.T, claims map[string]any, invite, setup string) (OIDCLoginResult, error) {
 	t.Helper()
+	return e.loginAs(t, claims, invite, setup, "")
+}
+
+// loginAs is login started from link's signed-in session.
+func (e *oidcEnv) loginAs(t *testing.T, claims map[string]any, invite, setup, link string) (OIDCLoginResult, error) {
+	t.Helper()
 	ctx := context.Background()
-	authURL, cookie, err := e.svc.StartOIDC(ctx, fakeStation, "/tasks?x=1", invite, setup)
+	authURL, cookie, err := e.svc.StartOIDC(ctx, fakeStation, "/tasks?x=1", invite, setup, link)
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
