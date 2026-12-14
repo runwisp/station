@@ -7,6 +7,7 @@ package pgdb
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -21,6 +22,11 @@ const (
 	PlatformSchema = "platform"
 	OrgSchema      = "org"
 )
+
+// ErrPing wraps a failure to reach or log in to the database when a pool
+// opens, as opposed to a malformed URL: the first may clear up on its own
+// (Postgres still starting), the second never does.
+var ErrPing = errors.New("pgdb: ping")
 
 // open builds a *sql.DB over pgx. A non-empty searchPath is sent as a startup
 // parameter, so every connection of the pool starts scoped to that schema;
@@ -69,7 +75,7 @@ func openPool(ctx context.Context, dsn, schema string, maxConns int) (*sql.DB, e
 	db.SetConnMaxIdleTime(5 * time.Minute)
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("pgdb: ping: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrPing, err)
 	}
 	return db, nil
 }

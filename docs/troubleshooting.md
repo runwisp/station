@@ -79,6 +79,7 @@ the cookie; browsers then drop it on `http://` addresses other than
 | `RUNWISP_DATABASE_URL is required` | Set it. |
 | `RUNWISP_AUTH_SECRET_KEY` errors | Set it, at least 32 bytes. |
 | Collation or encoding errors | The database must use the `C` (or `POSIX`) collation and UTF-8. See [Postgres requirements](backups.md#postgres-requirements). |
+| `waiting for the database` | The station retries for two minutes before it gives up. The error says why: Postgres isn't running, the host in `RUNWISP_DATABASE_URL` is wrong, or the password is refused (next row). |
 | `password authentication failed for user "station"` | With the bundled `compose.yml`, the `postgres-data` volume was created with an earlier `RUNWISP_DB_PASSWORD`; Postgres only reads it on first start. Put the old password back in `.env`, or, on a station with nothing to keep, `docker compose down -v` and start again. |
 | `another station holds the instance lease` | Another station process uses this database, or one just stopped. It waits up to 40 seconds. Run one station per database. |
 
