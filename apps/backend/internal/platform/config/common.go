@@ -5,6 +5,7 @@
 package config
 
 import (
+	"encoding/base32"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -243,7 +244,8 @@ type AccessConfig struct {
 	RequireEmailVerification string `env:"RUNWISP_REQUIRE_EMAIL_VERIFICATION" envDefault:"auto"`
 	SignupMode               string `env:"RUNWISP_SIGNUP_MODE"                envDefault:"auto"`
 	// SetupToken pins the first account's setup token (dev and automation
-	// that create it unattended); empty draws a random one each boot.
+	// that create it unattended); empty derives one from the auth secret
+	// (see ResolveSetupToken).
 	SetupToken string `env:"RUNWISP_SETUP_TOKEN"`
 	// OrgsPerUser caps the orgs one user may own when creating another; 0
 	// lifts the cap. Every org gets its own share of the per-org limits.
@@ -310,6 +312,26 @@ func SecretsBox(authSecret string) (*secretbox.Box, error) {
 		return nil, err
 	}
 	return secretbox.New(key)
+}
+
+// setupTokenLabel is the HKDF info string separating the setup token from
+// the other keys derived from the auth secret.
+const setupTokenLabel = "runwisp setup token v1"
+
+// ResolveSetupToken returns the first account's setup token: SetupToken
+// when pinned, otherwise one derived from authSecret. Derived, not drawn at
+// random, so a restart between reading the log and opening the link keeps
+// the link working; it still only works until the first account exists.
+func (c AccessConfig) ResolveSetupToken(authSecret string) (string, error) {
+	if c.SetupToken != "" {
+		return c.SetupToken, nil
+	}
+	key, err := secretbox.DeriveKey([]byte(authSecret), setupTokenLabel)
+	if err != nil {
+		return "", err
+	}
+	// 16 bytes in unpadded base32: the shape rand.Text() gave before.
+	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(key[:16]), nil
 }
 
 // BuildSecretBox resolves the notifier-credential encryption box. A non-empty

@@ -153,7 +153,11 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	}
 	// Not fatal: without the link the first signup is refused until a restart
 	// can count the users, which beats keeping the API down.
-	if setupLink, err := authService.ArmSetup(ctx, setupBase, cfg.Access.SetupToken); err != nil {
+	setupToken, err := cfg.Access.ResolveSetupToken(cfg.Auth.SecretKey)
+	if err != nil {
+		return fmt.Errorf("setup token: %w", err)
+	}
+	if setupLink, err := authService.ArmSetup(ctx, setupBase, setupToken); err != nil {
 		logger.Warn("could not check for a first account; no setup link this boot", "err", err)
 	} else if setupLink != "" {
 		logger.Warn("no account exists yet; open this link to create the first (owner) account", "url", setupLink)

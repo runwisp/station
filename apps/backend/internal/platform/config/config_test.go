@@ -209,3 +209,21 @@ func TestLoadHubValidatesHeartbeat(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveSetupToken(t *testing.T) {
+	secret := strings.Repeat("s", 32)
+	a, err := AccessConfig{}.ResolveSetupToken(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := AccessConfig{}.ResolveSetupToken(secret)
+	if a != b || len(a) != 26 {
+		t.Fatalf("derived tokens %q, %q: want the same 26-character token every boot", a, b)
+	}
+	if other, _ := (AccessConfig{}).ResolveSetupToken(strings.Repeat("t", 32)); other == a {
+		t.Fatal("another secret derived the same token")
+	}
+	if pinned, _ := (AccessConfig{SetupToken: "pinned"}).ResolveSetupToken(secret); pinned != "pinned" {
+		t.Fatalf("pinned token ignored: %q", pinned)
+	}
+}

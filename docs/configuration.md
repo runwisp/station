@@ -69,7 +69,7 @@ See [Email and single sign-on](sign-in.md).
 | Variable | Default | |
 | --- | --- | --- |
 | `RUNWISP_SIGNUP_MODE` | `auto` | `open`, `invite-only` or `disabled`. `auto` is `invite-only`. |
-| `RUNWISP_SETUP_TOKEN` | | Fixes the token in the first account's setup link, for scripted installs (`setupToken` in the signup request). Empty draws a random one each boot. Ignored once an account exists. |
+| `RUNWISP_SETUP_TOKEN` | | Fixes the token in the first account's setup link, for scripted installs (`setupToken` in the signup request). Empty derives one from `RUNWISP_AUTH_SECRET_KEY`, so the link stays the same across restarts. Ignored once an account exists. |
 | `RUNWISP_ORGS_PER_USER` | `1` | Organizations one account may create. `0` is no cap. |
 | `RUNWISP_REQUIRE_EMAIL_VERIFICATION` | `auto` | `true`, `false`, or `auto` (on when SMTP is configured). |
 | `RUNWISP_AUTH_COOKIE_SECURE` | `auto` | Mark the session cookie `Secure`: `auto` when the request came over HTTPS, or `true`/`false` always. |

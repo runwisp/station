@@ -35,6 +35,8 @@ func RegisterSignup(api huma.API, deps Deps) {
 			return nil, huma.Error403Forbidden("Password sign-up is turned off. Use single sign-on.")
 		case errors.Is(err, authsvc.ErrEmailTaken):
 			return nil, huma.Error409Conflict("An account with this email already exists. Sign in instead.")
+		case errors.Is(err, authsvc.ErrSetupRequired) && in.Body.SetupToken != "":
+			return nil, huma.Error403Forbidden("This setup link isn't this station's current one. Run docker compose logs station | grep setup= to find the current one.")
 		case errors.Is(err, authsvc.ErrSetupRequired):
 			return nil, huma.Error403Forbidden("The first account needs the setup link from the station's log.")
 		case errors.Is(err, authsvc.ErrSetupDone):
