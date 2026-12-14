@@ -111,7 +111,7 @@ describe("looksSecret", () => {
     );
     test("values", () => {
         expect(looksSecret("DATABASE_URL", "postgres://app:s3cret@db/app")).toBe(true);
-        expect(looksSecret("REDIS", "redis://:pw@cache:6379")).toBe(true);
+        expect(looksSecret("BROKER", "amqp://:pw@queue:5672")).toBe(true);
         expect(looksSecret("CERT", "-----BEGIN RSA PRIVATE KEY-----\n...")).toBe(true);
         expect(looksSecret("SITE", "https://example.com/a:b@c")).toBe(false);
         expect(looksSecret("SITE", "https://example.com")).toBe(false);
