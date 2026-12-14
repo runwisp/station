@@ -65,7 +65,7 @@ func TestRootHandlerRouting(t *testing.T) {
 			api.Get("/api/v1/x", named("api").ServeHTTP)
 			api.Post("/api/v1/runner/other", named("api").ServeHTTP)
 			api.Get("/api/v1/runner/other", named("api").ServeHTTP)
-			h := rootHandler(api, config.APIConfig{}, c.in, slog.New(slog.DiscardHandler))
+			h := rootHandler(api, c.in, nil, slog.New(slog.DiscardHandler))
 
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, c.path, nil))

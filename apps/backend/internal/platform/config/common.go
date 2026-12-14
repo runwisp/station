@@ -153,37 +153,15 @@ type HTTPConfig struct {
 	WriteTimeout  time.Duration `env:"RUNWISP_HTTP_WRITE_TIMEOUT"  envDefault:"30s"`
 	IdleTimeout   time.Duration `env:"RUNWISP_HTTP_IDLE_TIMEOUT"   envDefault:"120s"`
 	ShutdownGrace time.Duration `env:"RUNWISP_HTTP_SHUTDOWN_GRACE" envDefault:"15s"`
-	// TrustedProxies lists CIDRs (bare IPs allowed) of fronting proxies whose
-	// X-Forwarded-For / X-Real-IP headers may be believed. Empty (the default)
+	// TrustedProxies lists IPs, CIDRs or hostnames of fronting proxies whose
+	// X-Forwarded-For / X-Real-IP headers may be believed (parsed by
+	// httpx.ParseTrustedProxies). Empty (the default)
 	// means forwarding headers are ignored: required so a direct client can't
 	// rotate forged XFF values past the per-IP rate limits.
 	TrustedProxies []string `env:"RUNWISP_HTTP_TRUSTED_PROXIES" envSeparator:","`
 	// RateLimitDisabled turns off the per-IP limits on the unauthenticated
 	// auth/runner-sync routes. For test harnesses only, never in production.
 	RateLimitDisabled bool `env:"RUNWISP_HTTP_RATELIMIT_DISABLED"`
-}
-
-// TrustedProxyPrefixes parses TrustedProxies into prefixes; a bare IP becomes
-// a single-address prefix. Errors name the offending entry so a typo fails
-// service startup instead of silently mistrusting the ingress.
-func (c HTTPConfig) TrustedProxyPrefixes() ([]netip.Prefix, error) {
-	prefixes := make([]netip.Prefix, 0, len(c.TrustedProxies))
-	for _, s := range c.TrustedProxies {
-		s = strings.TrimSpace(s)
-		if s == "" {
-			continue
-		}
-		if p, err := netip.ParsePrefix(s); err == nil {
-			prefixes = append(prefixes, p)
-			continue
-		}
-		a, err := netip.ParseAddr(s)
-		if err != nil {
-			return nil, fmt.Errorf("config: trusted proxy %q is not a CIDR or IP", s)
-		}
-		prefixes = append(prefixes, netip.PrefixFrom(a, a.BitLen()))
-	}
-	return prefixes, nil
 }
 
 // SMTPConfig configures the stdlib net/smtp sender used by magiclink.

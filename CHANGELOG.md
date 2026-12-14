@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Variables that look like credentials lock themselves, and pasting a `.env` into the variables editor adds its rows
 - HTTP tasks fill `${NAME}` in the URL, headers and body from the run's variables and secrets
 - A `runwisp.toml` task's secrets show by name
+- `RUNWISP_HTTP_TRUSTED_PROXIES` accepts hostnames, for a proxy container whose address changes
 
 ### Changed
 

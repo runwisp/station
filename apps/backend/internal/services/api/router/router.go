@@ -11,7 +11,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"net/netip"
 	"runtime/pprof"
 	"slices"
 	"strings"
@@ -113,11 +112,11 @@ type Deps struct {
 	// + runner-sync routes by client IP. nil disables limiting (gen-openapi,
 	// tests that don't exercise it).
 	RateLimiter httpx.RateLimiter
-	// TrustedProxies are the CIDRs whose forwarding headers are believed when
-	// resolving client IPs (rate-limit keys, session metadata). nil/empty
+	// TrustedProxies are the proxies whose forwarding headers are believed
+	// when resolving client IPs (rate-limit keys, session metadata). nil
 	// means the transport peer always wins. Parsed from
-	// cfg.HTTP.TrustedProxyPrefixes() in main.
-	TrustedProxies []netip.Prefix
+	// RUNWISP_HTTP_TRUSTED_PROXIES with httpx.ParseTrustedProxies.
+	TrustedProxies *httpx.TrustedProxies
 	// Registry is the read-only live runner-connection registry the task/runner
 	// execution-list handlers consult to stamp pending rows with runnerOnline.
 	// May be nil (gen-openapi); the resolver degrades to unknown.

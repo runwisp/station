@@ -93,7 +93,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	clock := timex.System()
 
 	sender := magiclink.NewSender(repo, cfg.SMTP, cfg.Auth, clock)
-	trustedProxies, err := cfg.HTTP.TrustedProxyPrefixes()
+	trustedProxies, err := httpx.ParseTrustedProxies(cfg.HTTP.TrustedProxies, clock)
 	if err != nil {
 		return err
 	}
@@ -361,7 +361,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 		}, logger)(in.HubWS)
 	}
 
-	root := rootHandler(mux, cfg, in, logger)
+	root := rootHandler(mux, in, trustedProxies, logger)
 
 	srv := &http.Server{
 		Addr:         cfg.HTTP.Addr,
@@ -409,12 +409,10 @@ const rlHubWSPerMin = 600
 // touch a daemon upgrade or a signed-URL PUT. Neither do the api server's 30s
 // timeouts: net/http clears the conn deadlines on Hijack (the WS upgrade), and
 // fsblob and the SSE handlers clear their own via ResponseController.
-func rootHandler(api chi.Router, cfg config.APIConfig, in Infra, logger *slog.Logger) http.Handler {
+func rootHandler(api chi.Router, in Infra, trusted *httpx.TrustedProxies, logger *slog.Logger) http.Handler {
 	// Any path the API router doesn't own (static assets, client-side routes)
 	// falls through chi's NotFound to the SPA, so the whole product is one
 	// origin on one port: same-origin cookies, no CORS.
-	// Run already refused a malformed proxy list.
-	trusted, _ := cfg.HTTP.TrustedProxyPrefixes()
 	isHTTPS := func(r *http.Request) bool { return httpx.IsHTTPS(trusted, r) }
 	api.NotFound(webui.Handler().ServeHTTP)
 	if webui.Bundled() {

@@ -151,26 +151,6 @@ func TestSchedulerCheckUpdates(t *testing.T) {
 	}
 }
 
-func TestTrustedProxyPrefixes(t *testing.T) {
-	c := HTTPConfig{TrustedProxies: []string{"10.0.0.0/8", " 192.0.2.1 ", "", "fd00::1"}}
-	got, err := c.TrustedProxyPrefixes()
-	if err != nil {
-		t.Fatalf("parse: %v", err)
-	}
-	want := []string{"10.0.0.0/8", "192.0.2.1/32", "fd00::1/128"}
-	if len(got) != len(want) {
-		t.Fatalf("got %d prefixes, want %d (%v)", len(got), len(want), got)
-	}
-	for i, p := range got {
-		if p.String() != want[i] {
-			t.Errorf("prefix[%d]=%s want %s", i, p, want[i])
-		}
-	}
-	if _, err := (HTTPConfig{TrustedProxies: []string{"not-a-cidr"}}).TrustedProxyPrefixes(); err == nil {
-		t.Fatal("junk entry must error, not silently mistrust the ingress")
-	}
-}
-
 // welcome.maxFrameBytes may not go below the protocol's 1 MiB minimum.
 func TestLoadHubRefusesSmallFrames(t *testing.T) {
 	clearRunwispEnv(t)
