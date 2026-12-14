@@ -43,7 +43,7 @@
             : []),
         [
             "Machines",
-            `${of(license.machines, license.limit)} · ${license.connectedNow} connected now`,
+            `${license.connectedNow} connected now · ${of(license.machines, license.limit)} counted`,
             "95th percentile of hourly samples over 30 days",
         ],
         ...(license.online && license.leaseUntil

@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `runwisp.toml` task's secrets show by name
 - `compose.yml` has an optional Caddy service for HTTPS: `COMPOSE_PROFILES=tls`, `RUNWISP_DOMAIN` and `RUNWISP_HTTP_PUBLISH=127.0.0.1:8787` in `.env` give the station a Let's Encrypt certificate
 - `RUNWISP_HTTP_TRUSTED_PROXIES` accepts hostnames, for a proxy container whose address changes
+- The setup page takes the setup link or its code, so a link that names `localhost` works from the server's own address
+
+### Fixed
+
+- Pages with only a title (Connect runner) no longer get an empty band under the top bar
+- The Connect runner wizard says plain `http://` uploads logs unencrypted; the runner token never travels
+- The Station page's machine count leads with the machines connected now, then the counted figure
 
 ### Changed
 
