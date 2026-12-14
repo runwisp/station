@@ -1,14 +1,25 @@
 # RunWisp Station: the station plus the Postgres it stores its data in.
 #
-#   echo "RUNWISP_AUTH_SECRET_KEY=$(openssl rand -hex 32)" > .env
-#   echo "RUNWISP_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+#   grep -qs '^RUNWISP_AUTH_SECRET_KEY=' .env || echo "RUNWISP_AUTH_SECRET_KEY=$(openssl rand -hex 32)" >> .env
+#   grep -qs '^RUNWISP_DB_PASSWORD=' .env || echo "RUNWISP_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
 #   docker compose up -d          # or: podman-compose up -d
 #
+# The lines only add what .env lacks: Postgres keeps the password its volume
+# was created with, so a new one would lock the station out.
+#
 # Then open the setup link the station logs at boot (docker compose logs
-# station) to create the first account, which becomes the owner. Daemons
-# refuse a plain http:// station unless RUNWISP_STATION_ALLOW_INSECURE=true is
-# set on them, so put a TLS reverse proxy in front before connecting daemons
-# on other hosts (see docs/reverse-proxy.md).
+# station) to create the first account, which becomes the owner. On a remote
+# server, open the server's address and paste the link there.
+#
+# HTTPS: point a domain at this host and add to .env
+#
+#   COMPOSE_PROFILES=tls
+#   RUNWISP_DOMAIN=station.example.com
+#   RUNWISP_HTTP_PUBLISH=127.0.0.1:8787
+#
+# The caddy service then gets a Let's Encrypt certificate and serves the
+# station on 443. Daemons refuse a plain http:// station unless
+# RUNWISP_STATION_ALLOW_INSECURE=true is set on them (see docs/reverse-proxy.md).
 
 name: runwisp-station
 
@@ -27,15 +38,19 @@ services:
       RUNWISP_DASH_URL: ${RUNWISP_DASH_URL:-}
       RUNWISP_DATA_DIR: /data
       RUNWISP_METRICS_ADDR: ":9787"
-      # Behind a reverse proxy, list its address so client IPs and HTTPS are
-      # seen (the dashboard names it to the operator when it's missing).
-      # RUNWISP_HTTP_TRUSTED_PROXIES: 172.16.0.0/12
+      # Whose X-Forwarded-* headers to believe: the caddy service below by
+      # default (trusts nothing while it isn't running). Behind your own
+      # proxy, set its address in .env (the dashboard names it to the
+      # operator when it's missing).
+      RUNWISP_HTTP_TRUSTED_PROXIES: ${RUNWISP_HTTP_TRUSTED_PROXIES:-caddy}
       # Add any other variable from docs/configuration.md here.
     ports:
-      - "8787:8787"            # dashboard, API, daemon WebSocket
-      - "127.0.0.1:9787:9787"  # /healthz /readyz /metrics, host-only
+      # Dashboard, API, daemon WebSocket. Docker publishes it past ufw and
+      # firewalld rules; behind a proxy set RUNWISP_HTTP_PUBLISH=127.0.0.1:8787.
+      - "${RUNWISP_HTTP_PUBLISH:-8787}:8787"
+      - "127.0.0.1:9787:9787" # /healthz /readyz /metrics, host-only
     volumes:
-      - station-data:/data     # log archives
+      - station-data:/data # log archives
     depends_on:
       postgres:
         condition: service_healthy
@@ -69,6 +84,31 @@ services:
     stop_grace_period: 30s
     restart: unless-stopped
 
+  # HTTPS in front of the station; runs with COMPOSE_PROFILES=tls.
+  caddy:
+    image: docker.io/library/caddy:2
+    profiles: [tls]
+    environment:
+      RUNWISP_DOMAIN: ${RUNWISP_DOMAIN:-}
+    # Caddy given an empty domain would serve plain HTTP for any host, so
+    # refuse to start without one. Caddy passes WebSocket upgrades, flushes
+    # live logs, keeps the Host header and sets X-Forwarded-*.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        [ -n "$$RUNWISP_DOMAIN" ] || { echo "set RUNWISP_DOMAIN in .env" >&2; exit 1; };
+        exec caddy reverse-proxy --from "$$RUNWISP_DOMAIN" --to station:8787
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data # certificates
+    depends_on:
+      - station
+    restart: unless-stopped
+
 volumes:
   station-data:
   postgres-data:
+  caddy-data:

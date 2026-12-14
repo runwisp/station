@@ -9,6 +9,25 @@ HTTP are not.
 Daemons use the same base URL as the browser, and Station must sit at the
 domain root (no `/station/` path prefix).
 
+## Caddy from compose.yml
+
+The bundled `compose.yml` has a `caddy` service that stays off until you ask
+for it. Point a domain at the server (ports 80 and 443 reachable for Let's
+Encrypt), add three lines to `.env`, and run `docker compose up -d`:
+
+```sh
+COMPOSE_PROFILES=tls
+RUNWISP_DOMAIN=station.example.com
+RUNWISP_HTTP_PUBLISH=127.0.0.1:8787
+```
+
+Caddy gets the certificate, redirects HTTP to HTTPS and does everything in
+the list below. The station already trusts it (`RUNWISP_HTTP_TRUSTED_PROXIES`
+defaults to `caddy` in `compose.yml`), and the last line keeps port 8787 off
+the outside network. Daemons then connect to `https://station.example.com`.
+
+The rest of this page is for a proxy you run yourself.
+
 ## What the proxy has to do
 
 1. Pass WebSocket upgrades (`Upgrade` and `Connection` headers) on
@@ -28,6 +47,11 @@ Then tell Station to believe those headers:
 ```sh
 RUNWISP_HTTP_TRUSTED_PROXIES=127.0.0.1,172.16.0.0/12
 ```
+
+A proxy on the host reaches a container through Docker's bridge, so the
+station sees the bridge's gateway (`172.16.0.0/12` covers Docker's defaults),
+not `127.0.0.1`. A proxy container on the same compose network can be named
+by its service name instead (`RUNWISP_HTTP_TRUSTED_PROXIES=nginx`).
 
 Forwarding headers from anyone else are ignored. Without this, per-IP rate
 limits see the proxy as the only client, the session cookie isn't marked
@@ -154,7 +178,8 @@ HTTP; see [Signing in over plain HTTP](troubleshooting.md#signing-in-over-plain-
 ## Publishing the port
 
 With the proxy on the same host, publish the station on loopback only
-(`127.0.0.1:8787:8787` in `compose.yml`) so nothing reaches it around the
-proxy. The ops listener (`/healthz`, `/readyz`, `/metrics`) is on
+(`RUNWISP_HTTP_PUBLISH=127.0.0.1:8787` in `.env` with the bundled
+`compose.yml`) so nothing reaches it around the proxy. Don't count on a host
+firewall for this: Docker publishes ports past ufw and firewalld rules. The ops listener (`/healthz`, `/readyz`, `/metrics`) is on
 `127.0.0.1:9787` and should stay off the internet; see
 [Monitoring](monitoring.md).

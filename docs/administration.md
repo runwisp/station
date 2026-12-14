@@ -25,7 +25,9 @@ no account exists yet; open this link to create the first (owner) account url=ht
 (`docker compose logs station`.) Only that link can create the first account,
 so a station whose port is open to the internet can't be claimed by a
 stranger. The link uses `RUNWISP_DASH_URL`, or the listen address when that
-isn't set; swap in the address you reach the station on if it differs.
+isn't set. If you reach the station on another address, open that address
+and paste the link (or just its `setup=` code) into the sign-in page. The link
+stays the same across restarts.
 
 The first account becomes the operator and creates the first organization.
 After that, who else can sign up is the [signup mode](sign-in.md#who-can-sign-up).

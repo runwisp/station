@@ -25,7 +25,7 @@ Every server runs the [RunWisp daemon](https://github.com/runwisp/runwisp), a si
 
 ## Quick Start
 
-Save this as `compose.yml`:
+Save this as `compose.yml` (the same file as [`compose.yml`](compose.yml) in this repo, which has more comments):
 
 ```yaml
 name: runwisp-station
@@ -34,12 +34,14 @@ services:
   station:
     image: docker.io/runwisp/station:0.1
     environment:
-      RUNWISP_AUTH_SECRET_KEY: ${RUNWISP_AUTH_SECRET_KEY:?set RUNWISP_AUTH_SECRET_KEY in .env}
+      RUNWISP_AUTH_SECRET_KEY: ${RUNWISP_AUTH_SECRET_KEY:?set RUNWISP_AUTH_SECRET_KEY in .env (openssl rand -hex 32)}
       RUNWISP_DATABASE_URL: postgres://station:${RUNWISP_DB_PASSWORD}@postgres:5432/station?sslmode=disable
+      RUNWISP_DASH_URL: ${RUNWISP_DASH_URL:-}
       RUNWISP_DATA_DIR: /data
       RUNWISP_METRICS_ADDR: ":9787"
+      RUNWISP_HTTP_TRUSTED_PROXIES: ${RUNWISP_HTTP_TRUSTED_PROXIES:-caddy}
     ports:
-      - "8787:8787" # dashboard, API, daemon WebSocket
+      - "${RUNWISP_HTTP_PUBLISH:-8787}:8787" # dashboard, API, daemon WebSocket
       - "127.0.0.1:9787:9787" # /healthz /readyz /metrics
     volumes:
       - station-data:/data
@@ -49,6 +51,8 @@ services:
     healthcheck:
       test: ["CMD", "/station", "healthcheck"]
       interval: 10s
+      timeout: 5s
+      retries: 3
       start_period: 30s
     restart: unless-stopped
 
@@ -56,43 +60,68 @@ services:
     image: docker.io/library/postgres:18
     environment:
       POSTGRES_USER: station
-      POSTGRES_PASSWORD: ${RUNWISP_DB_PASSWORD:?set RUNWISP_DB_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${RUNWISP_DB_PASSWORD:?set RUNWISP_DB_PASSWORD in .env (openssl rand -hex 24)}
       POSTGRES_DB: station
       POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
-      test:
-        [
-          "CMD",
-          "pg_isready",
-          "-h",
-          "127.0.0.1",
-          "-U",
-          "station",
-          "-d",
-          "station",
-        ]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "station", "-d", "station"]
       interval: 5s
+      timeout: 5s
       retries: 10
       start_period: 30s
     stop_grace_period: 30s
     restart: unless-stopped
 
+  # HTTPS in front of the station; runs with COMPOSE_PROFILES=tls.
+  caddy:
+    image: docker.io/library/caddy:2
+    profiles: [tls]
+    environment:
+      RUNWISP_DOMAIN: ${RUNWISP_DOMAIN:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        [ -n "$$RUNWISP_DOMAIN" ] || { echo "set RUNWISP_DOMAIN in .env" >&2; exit 1; };
+        exec caddy reverse-proxy --from "$$RUNWISP_DOMAIN" --to station:8787
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+    depends_on:
+      - station
+    restart: unless-stopped
+
 volumes:
   station-data:
   postgres-data:
+  caddy-data:
 ```
 
 Then, next to it:
 
 ```sh
-echo "RUNWISP_AUTH_SECRET_KEY=$(openssl rand -hex 32)" > .env
-echo "RUNWISP_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -qs '^RUNWISP_AUTH_SECRET_KEY=' .env || echo "RUNWISP_AUTH_SECRET_KEY=$(openssl rand -hex 32)" >> .env
+grep -qs '^RUNWISP_DB_PASSWORD=' .env || echo "RUNWISP_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
 docker compose up -d        # or: podman-compose up -d
 ```
 
-The station logs a one-time setup link at boot (`docker compose logs station`). Open it to create the owner account; on a remote server, swap `localhost` in the link for the server's address. Then **Runners → Connect runner** gives you the command to run on each server.
+The first two lines only add what `.env` doesn't have yet, so running them again is safe: Postgres keeps the password its volume was created with.
+
+The station logs a one-time setup link at boot (`docker compose logs station | grep setup=`). Open it to create the owner account. On a remote server, open the server's address (`http://<server>:8787`) and paste the link there. Then **Runners → Connect runner** gives you the command to run on each server.
+
+For HTTPS, point a domain at the server and add three lines to `.env`, then `docker compose up -d` again. Caddy gets a Let's Encrypt certificate and serves the station on port 443:
+
+```sh
+COMPOSE_PROFILES=tls
+RUNWISP_DOMAIN=station.example.com
+RUNWISP_HTTP_PUBLISH=127.0.0.1:8787
+```
+
+Docker publishes ports past ufw and firewalld rules. Without the HTTPS lines, port 8787 is open to anyone who can reach the server.
 
 Already have Postgres? Run the image alone: [Postgres requirements](docs/backups.md#postgres-requirements). The [docs](docs/README.md) cover [TLS](docs/reverse-proxy.md), [backups and upgrades](docs/backups.md) and [every setting](docs/configuration.md), and are built into the dashboard at `/docs`.
 

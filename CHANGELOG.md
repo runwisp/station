@@ -13,10 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Variables that look like credentials lock themselves, and pasting a `.env` into the variables editor adds its rows
 - HTTP tasks fill `${NAME}` in the URL, headers and body from the run's variables and secrets
 - A `runwisp.toml` task's secrets show by name
+- `compose.yml` has an optional Caddy service for HTTPS: `COMPOSE_PROFILES=tls`, `RUNWISP_DOMAIN` and `RUNWISP_HTTP_PUBLISH=127.0.0.1:8787` in `.env` give the station a Let's Encrypt certificate
 - `RUNWISP_HTTP_TRUSTED_PROXIES` accepts hostnames, for a proxy container whose address changes
 
 ### Changed
 
+- The quick start's `.env` lines only add missing values, so running them again no longer replaces the database password an existing Postgres volume was created with
 - At boot the station waits up to two minutes for a Postgres that isn't reachable yet or refuses the login, instead of exiting at once into a fast restart loop; a refused password says right away that an existing Postgres volume keeps its first password
 - The first account's setup link stays the same across restarts (derived from `RUNWISP_AUTH_SECRET_KEY` unless `RUNWISP_SETUP_TOKEN` pins it); signing up with an outdated link says where to find the current one
 - The "Running on http://localhost:8787" line is left out in a container, where that address is the container's own
