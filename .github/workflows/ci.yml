@@ -60,7 +60,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27'
+          go-version-file: apps/backend/go.mod
           cache: false
 
       - uses: actions/cache@v6
@@ -145,7 +145,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27'
+          go-version-file: apps/backend/go.mod
           cache-dependency-path: apps/backend/go.sum
 
       # Same build as `moon run backend:build-ui backend:build`; build-ui is
@@ -228,7 +228,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27'
+          go-version-file: apps/backend/go.mod
           cache: false
 
       # The generator runs under node/bun in the daemon repo.

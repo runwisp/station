@@ -143,7 +143,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27'
+          go-version-file: apps/backend/go.mod
 
       # SvelteKit 3 / vite 8 need Node >= 22.17 (vite runs under node via its shebang).
       - uses: actions/setup-node@v7
