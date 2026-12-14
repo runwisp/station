@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wrong passwords sent for an address no longer stop its owner from signing in from a browser they signed in from before
 - `RUNWISP_HTTP_RATELIMIT_DISABLED` no longer turns off the per-account password limits
 - Linking an account to single sign-on ends its password sessions
+- Revoking someone else's API token needs every permission the token has, so a member can't cut off the tokens of those who out-rank them
 
 ## [0.1.0] - 2026-12-12
 

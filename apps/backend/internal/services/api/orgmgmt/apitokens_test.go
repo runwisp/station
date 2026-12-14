@@ -56,6 +56,14 @@ func (r *fakeRepo) TouchAPITokenLastUsed(_ context.Context, id string, at time.T
 	r.apiTokens[id] = t
 	return nil
 }
+func (r *fakeRepo) GetAPIToken(_ context.Context, orgID, id string) (domain.APIToken, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if t, ok := r.apiTokens[id]; ok && t.OrgID == orgID {
+		return t, nil
+	}
+	return domain.APIToken{}, core.ErrNotFound
+}
 func (r *fakeRepo) DeleteAPIToken(_ context.Context, orgID, id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -104,6 +112,32 @@ func (r *fakeRepo) DeleteUser(_ context.Context, id string) error {
 	delete(r.usersByEmail, r.users[id].Email)
 	delete(r.users, id)
 	return nil
+}
+
+// Someone else's token is only revoked by a session holding all its
+// permissions; one's own always.
+func TestAPIToken_RevokeNeedsTokenPermissions(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	owner, _ := f.signupUser("a@x.com", "Alice")
+	owner.Permissions = []string{"tasks.*", "org.manage"}
+	tok, _, err := f.svc.CreateAPIToken(ctx, owner, "org1", "deploy", []string{"tasks.run.start"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer, _ := f.signupUser("b@x.com", "Bob")
+	peer.Permissions = []string{"tasks.read", "org.manage.tokens"}
+	if err := f.svc.RevokeAPIToken(ctx, peer, "org1", tok.ID); !errors.Is(err, ErrPermissionNotHeld) {
+		t.Fatalf("peer revoke err = %v, want ErrPermissionNotHeld", err)
+	}
+	own, _, _ := f.svc.CreateAPIToken(ctx, peer, "org1", "mine", []string{"tasks.read"}, 0)
+	peer.Permissions = []string{"org.manage.tokens"}
+	if err := f.svc.RevokeAPIToken(ctx, peer, "org1", own.ID); err != nil {
+		t.Fatalf("own revoke: %v", err)
+	}
+	if err := f.svc.RevokeAPIToken(ctx, owner, "org1", tok.ID); err != nil {
+		t.Fatalf("owner revoke: %v", err)
+	}
 }
 
 func TestAPIToken_CreateAuthenticateRevoke(t *testing.T) {
@@ -162,10 +196,10 @@ func TestAPIToken_CreateAuthenticateRevoke(t *testing.T) {
 			id = l.ID
 		}
 	}
-	if err := f.svc.RevokeAPIToken(ctx, "other-org", id); !errors.Is(err, ErrAPITokenNotFound) {
+	if err := f.svc.RevokeAPIToken(ctx, sess, "other-org", id); !errors.Is(err, ErrAPITokenNotFound) {
 		t.Fatalf("cross-org revoke err = %v", err)
 	}
-	if err := f.svc.RevokeAPIToken(ctx, "org1", id); err != nil {
+	if err := f.svc.RevokeAPIToken(ctx, sess, "org1", id); err != nil {
 		t.Fatalf("revoke: %v", err)
 	}
 	if _, ok, _ := f.svc.AuthenticateAPIToken(ctx, plain2); ok {

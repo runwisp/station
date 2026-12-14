@@ -5746,6 +5746,7 @@ paths:
         - api-tokens
   /api/v1/orgs/{orgId}/api-tokens/{tokenId}:
     delete:
+      description: Someone else's token needs every permission it has.
       operationId: api-tokens-revoke
       parameters:
         - in: path

@@ -602,7 +602,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke an API token */
+        /**
+         * Revoke an API token
+         * @description Someone else's token needs every permission it has.
+         */
         delete: operations["api-tokens-revoke"];
         options?: never;
         head?: never;
