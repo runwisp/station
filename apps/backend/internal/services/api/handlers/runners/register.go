@@ -151,6 +151,7 @@ func registerGet(api huma.API, deps Deps) {
 		out := &GetRunnerOutput{}
 		out.Body.Runner = toRunnerDTO(r)
 		out.Body.Runner.Env = r.Env
+		out.Body.Runner.Secrets = SecretDTOs(r.Secrets, nil)
 		out.Body.Tasks = RunnerTasksDTO(counts)
 		return out, nil
 	})
@@ -172,10 +173,11 @@ func registerUpdate(api huma.API, deps Deps) {
 			ConcurrencyLimit:      in.Body.ConcurrencyLimit,
 			ClearConcurrencyLimit: slices.Contains(in.Body.Clear, "concurrencyLimit"),
 			Env:                   in.Body.Env,
+			Secrets:               SecretPatch(in.Body.Secrets),
 		}
 		// The variables reach every Station task's runs on the runner, so
 		// they are a task edit there too.
-		if in.Body.Env != nil {
+		if in.Body.Env != nil || in.Body.Secrets != nil {
 			sess, ok := middleware.SessionFromContext(ctx)
 			param := func(name string) string {
 				if name == "runnerId" {
@@ -194,6 +196,7 @@ func registerUpdate(api huma.API, deps Deps) {
 		out := &UpdateRunnerOutput{}
 		out.Body.Runner = toRunnerDTO(r)
 		out.Body.Runner.Env = r.Env
+		out.Body.Runner.Secrets = SecretDTOs(r.Secrets, nil)
 		return out, nil
 	})
 }

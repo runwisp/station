@@ -27,6 +27,11 @@ can't run, with the reason the daemon gave.
      itself.
 2. HTTP makes one request from the daemon, so it reaches whatever the
    machine's network does. The task's timeout applies to the request.
+   `${NAME}` in the URL, a header value or the body is replaced with the
+   task's or runner's variable or [secret](#secrets) of that name, so
+   `Authorization: Bearer ${API_TOKEN}` never stores the token in the task.
+   `$${` is a literal `${`, and a name the run doesn't define stays as it
+   is. Needs daemon 1.14.0 or newer.
 
 Docker Compose tasks come only from a daemon's `runwisp.toml`
 (`[compose.<alias>]`); they show in Station and can be overridden there, but
@@ -147,13 +152,42 @@ failure triggers.
 ## Environment variables
 
 Overlaid on the process environment for every run. Up to 64 KiB in total.
-They're stored in plain text and anyone who can see the task can read them,
-so keep real secrets on the machine instead.
+They're stored in plain text and anyone who can see the task can read them;
+lock the ones that are [secrets](#secrets).
 
 A runner's own [variables](runners.md#runner-variables) go under the task's:
 a task variable with the same name wins. They reach Station tasks and
 `runwisp.toml` tasks whose variables were changed in Station; a
 `runwisp.toml` task that keeps the file's variables doesn't get them.
+
+### Secrets
+
+A variable with its lock closed is a secret. Its value goes to the daemon
+on each run and can't be read back: not in the dashboard, the REST API
+(which lists the names only), the audit log or a database backup, where
+it's encrypted with a key derived from `RUNWISP_AUTH_SECRET_KEY`. The
+daemon prints it as `[redacted]` in the run's output, so live logs,
+archives and search never hold it.
+
+A row whose name looks like a credential (`DB_PASSWORD`, `API_TOKEN`,
+`AWS_SECRET_ACCESS_KEY`) or whose value does (a URL with a password, a
+`-----BEGIN` key) locks itself. Pasting a `.env` into a name field adds a
+row per line. A saved secret can be replaced, renamed or removed without
+being shown, and duplicating a task copies its secrets.
+
+Secrets of a `runwisp.toml` task (`[tasks.<name>.secrets]`,
+`secrets_file`) show by name only and stay on the machine. Setting a
+secret in Station on such a task changes its variables, so it needs the
+daemon's `RUNWISP_ALLOW=station-dispatch` like any changed variable.
+
+Secrets need daemon 1.14.0 or newer: an older daemon refuses the run, and
+the editor says so before you save. Changing `RUNWISP_AUTH_SECRET_KEY`
+makes saved secrets unreadable; their runs fail with the names to set
+again.
+
+Anyone who can edit the task's script, or log in to the machine, can still
+get the value out (an `echo $DB_PASSWORD | base64` isn't redacted). Give
+edit access accordingly.
 
 ## Parameters
 

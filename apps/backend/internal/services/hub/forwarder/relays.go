@@ -211,6 +211,7 @@ func runnerTask(t daemon.TaskDefinition) msg.RunnerTask {
 		Jitter:         t.JitterMs,
 		CatchUp:        known(t.CatchUp, daemon.CatchUpValues, daemon.CatchUpSkip),
 		MaxCatchUpRuns: positive(t.MaxCatchUpRuns),
+		SecretNames:    t.SecretNames,
 	}
 	if o := t.Options; o != nil {
 		rt.Env = o.Env

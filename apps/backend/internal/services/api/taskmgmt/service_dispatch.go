@@ -151,10 +151,10 @@ func (s *Service) publishServiceApply(ctx context.Context, orgID string, t domai
 	if s.publisher == nil || !t.Kind.IsService() || t.RunnerID == "" || t.NoManualTrigger {
 		return
 	}
-	var env map[string]string
+	var runner domain.Runner
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		r, err := repo.GetRunnerByID(ctx, t.RunnerID)
-		env = r.Env
+		var err error
+		runner, err = repo.GetRunnerByID(ctx, t.RunnerID)
 		return err
 	}); err != nil && !errors.Is(err, core.ErrNotFound) {
 		// Without the runner's variables the apply would strip them from the
@@ -164,33 +164,36 @@ func (s *Service) publishServiceApply(ctx context.Context, orgID string, t domai
 		}
 		return
 	}
-	s.publishServiceApplyTo(ctx, orgID, "", t, env)
+	s.publishServiceApplyTo(ctx, orgID, "", t, runner)
 }
 
 // publishServiceApplyTo is publishServiceApply limited to one of the runner's
-// daemons (connID; empty means all of them), with the runner's variables at
-// hand (runnerEnv).
-func (s *Service) publishServiceApplyTo(ctx context.Context, orgID, connID string, t domain.Task, runnerEnv map[string]string) {
+// daemons (connID; empty means all of them), with the runner's variables and
+// secrets at hand.
+func (s *Service) publishServiceApplyTo(ctx context.Context, orgID, connID string, t domain.Task, runner domain.Runner) {
 	// manual_trigger = false locks a service to its runwisp.toml: its daemon
 	// refuses every apply.
 	if s.publisher == nil || !t.Kind.IsService() || t.RunnerID == "" || t.NoManualTrigger {
 		return
 	}
-	knobs := t.DaemonKnobs(runnerEnv)
+	knobs := t.DaemonKnobs(runner.Env, runner.Secrets)
+	secrets, unreadable := s.secrets.OpenAll(knobs.Secrets)
 	cmd := msg.ServiceApplyCmd{
 		OrgID:        orgID,
 		RunnerID:     t.RunnerID,
 		ConnectionID: connID,
 		// A TOML service by name (the apply merges onto it), else the service
 		// the station declares, by ID.
-		Service:      t.ServiceRef(),
-		Running:      t.Enabled && t.DesiredState == domain.ServiceDesiredRunning,
-		Env:          knobs.Env,
-		GracefulStop: knobs.GracefulStop,
-		LogMaxSize:   knobs.LogMaxSize,
-		LogOnFull:    knobs.LogOnFull,
-		Failures:     knobs.Failures,
-		LogStorage:   s.logStorage(ctx, orgID, t),
+		Service:           t.ServiceRef(),
+		Running:           t.Enabled && t.DesiredState == domain.ServiceDesiredRunning,
+		Env:               knobs.Env,
+		Secrets:           secrets,
+		SecretsUnreadable: unreadable,
+		GracefulStop:      knobs.GracefulStop,
+		LogMaxSize:        knobs.LogMaxSize,
+		LogOnFull:         knobs.LogOnFull,
+		Failures:          knobs.Failures,
+		LogStorage:        s.logStorage(ctx, orgID, t),
 	}
 	// Send the script only when the station owns a runnable def: a station-declared
 	// service (Sync == nil; the daemon has no TOML command to keep) or a
@@ -232,15 +235,15 @@ func (s *Service) ReapplyServices(ctx context.Context, orgID, runnerID, connID s
 		return nil
 	}
 	var (
-		tasks []domain.Task
-		env   map[string]string
+		tasks  []domain.Task
+		runner domain.Runner
 	)
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		r, err := repo.GetRunnerByID(ctx, runnerID)
 		if err != nil && !errors.Is(err, core.ErrNotFound) {
 			return err
 		}
-		env = r.Env
+		runner = r
 		got, err := repo.ListTasksByRunnerID(ctx, runnerID)
 		if err != nil {
 			return err
@@ -264,7 +267,7 @@ func (s *Service) ReapplyServices(ctx context.Context, orgID, runnerID, connID s
 			s.publishServiceControlTo(ctx, orgID, t.RunnerID, connID, t.ServiceRef(), "stop")
 			continue
 		}
-		s.publishServiceApplyTo(ctx, orgID, connID, t, env)
+		s.publishServiceApplyTo(ctx, orgID, connID, t, runner)
 	}
 	return nil
 }

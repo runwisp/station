@@ -1,7 +1,11 @@
 import { pickFields, snapshotFields } from "../../utils/detail-state.js";
-import type { Task, TaskSchedule } from "./types.js";
+import { canonPatch } from "./env-rows.js";
+import type { SecretPatch, Task, TaskSchedule } from "./types.js";
 
-export type TaskEditFields = Pick<
+/** What a task's editor tabs edit; secretPatch is the unsaved changes to its secrets. */
+export type TaskEditFields = TaskFields & { secretPatch?: SecretPatch };
+
+type TaskFields = Pick<
     Task,
     | "name"
     | "group"
@@ -64,6 +68,7 @@ export const RUNTIME_KEYS = [
     "retryDelay",
     "retryBackoff",
     "env",
+    "secretPatch",
     "gracefulStop",
     "logMaxSize",
     "logOnFull",
@@ -84,14 +89,35 @@ export const EDIT_FIELD_KEYS = [
     ...RUNTIME_KEYS,
 ] as const satisfies readonly (keyof TaskEditFields)[];
 
-export const pickTaskEditFields = (task: Task): TaskEditFields => pickFields(task, EDIT_FIELD_KEYS);
+/** The form a saved task loads as; nothing changed in its secrets yet. */
+export const pickTaskEditFields = (task: Task): TaskEditFields => ({
+    ...pickFields(
+        task,
+        EDIT_FIELD_KEYS.filter((k): k is keyof TaskFields => k !== "secretPatch"),
+    ),
+    secretPatch: {},
+});
 
 export const createTaskDefinitionSnapshot = (form: TaskEditFields): string =>
     snapshotFields(form, DEFINITION_KEYS);
 export const createTaskSchedulingSnapshot = (form: TaskEditFields): string =>
     snapshotFields(form, SCHEDULING_KEYS);
+// The patch by canonPatch: its key order is the rows', and empty equals none.
 export const createTaskRuntimeSnapshot = (form: TaskEditFields): string =>
-    snapshotFields(form, RUNTIME_KEYS);
+    JSON.stringify({
+        ...pickFields(form, RUNTIME_KEYS),
+        secretPatch: canonPatch(form.secretPatch),
+    });
+
+/**
+ * The form as a local draft keeps it: never a secret's value. A draft with
+ * one keeps the saved env and secrets instead, so the two stay consistent.
+ */
+export function draftSafeForm(form: TaskEditFields, task: Task): TaskEditFields {
+    const patch = form.secretPatch ?? {};
+    if (!Object.values(patch).some((e) => e && "value" in e)) return form;
+    return { ...form, env: task.env, secretPatch: {} };
+}
 
 export function normalizeTaskSchedules(taskSchedules: TaskSchedule[]): TaskSchedule[] {
     return taskSchedules.map((s) => ({

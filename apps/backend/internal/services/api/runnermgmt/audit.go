@@ -26,6 +26,10 @@ func (s *Service) SetArchives(a logobject.ArchiveDeleter) { s.archives = a }
 // stored could never authenticate.
 func (s *Service) SetTokenKeys(b *secretbox.Box) { s.tokenKeys = b }
 
+// SetSecrets sets the box runner secrets are sealed with (config.SecretsBox).
+// Without it a request that sets a secret's value is refused.
+func (s *Service) SetSecrets(b *secretbox.Box) { s.secrets = b }
+
 // deleteArchives deletes paths' log archives, a no-op before SetArchives.
 func (s *Service) deleteArchives(ctx context.Context, orgID string, paths []string) error {
 	if s.archives == nil {

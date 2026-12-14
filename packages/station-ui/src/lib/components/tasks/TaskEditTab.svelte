@@ -6,6 +6,9 @@
     import Overridable from "./Overridable.svelte";
     import TaskParamList from "./TaskParamList.svelte";
     import type { pickTaskEditFields } from "./task-detail-state.js";
+    import { getTaskOverrides } from "./overrides.js";
+    import { secretCoverage } from "./runner-edits.js";
+    import { variableNames } from "./env-rows.js";
     import type { Task, TaskRunner, TaskSchedule, TaskTrigger } from "./types.js";
 
     // The task detail page's editor tabs: Definition, Scheduling and Settings.
@@ -20,6 +23,7 @@
         triggerTargets,
         onSearchTriggerTargets,
         onTriggersChange,
+        secretsBlockedReason,
     }: {
         tabId: string;
         form: ReturnType<typeof pickTaskEditFields>;
@@ -32,7 +36,18 @@
         onSearchTriggerTargets?: (query: string) => void;
         /** Omit to hide the trigger editor. */
         onTriggersChange?: (triggers: TaskTrigger[]) => Promise<void>;
+        secretsBlockedReason?: string;
     } = $props();
+
+    // Several runners picked: the editor shows every secret any of them has.
+    const overrides = getTaskOverrides();
+    const covered = $derived.by(() => {
+        const scope = overrides?.scope;
+        return scope && scope.selected.length > 1
+            ? secretCoverage(scope.drafts.secrets, scope.selected)
+            : undefined;
+    });
+    const secrets = $derived(covered?.secrets ?? task.secrets);
 </script>
 
 {#if tabId === "definition"}
@@ -48,6 +63,7 @@
         resolvedScript={task.resolvedScript}
         bind:script={form.script}
         {readonly}
+        variableNames={variableNames(form.env, secrets, form.secretPatch)}
     />
     <TaskParamList {task} />
 {:else if tabId === "scheduling"}
@@ -84,6 +100,11 @@
             bind:retryDelay={form.retryDelay}
             bind:retryBackoff={form.retryBackoff}
             bind:env={form.env}
+            {secrets}
+            bind:secretPatch={form.secretPatch}
+            secretCoverage={covered?.coverage}
+            {secretsBlockedReason}
+            {readonly}
             bind:gracefulStop={form.gracefulStop}
             bind:logMaxSize={form.logMaxSize}
             bind:logOnFull={form.logOnFull}

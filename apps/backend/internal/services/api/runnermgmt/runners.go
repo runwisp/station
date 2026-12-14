@@ -30,6 +30,8 @@ type UpdateRunnerInput struct {
 	ClearConcurrencyLimit bool
 	// Env replaces the runner's variables (an empty map removes them all).
 	Env *map[string]string
+	// Secrets patches the runner's secrets (domain.SealSecretPatch).
+	Secrets map[string]*domain.SecretInput
 }
 
 // CreateRunner inserts a new runner row.
@@ -79,14 +81,24 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 			return domain.Runner{}, fmt.Errorf("%w: %w", ErrInvalidEnv, err)
 		}
 	}
+	// Sealed once, before the transaction, so a retry reuses the values.
+	var seal func(string) (string, error)
+	if s.secrets.Enabled() {
+		seal = s.secrets.Seal
+	}
+	sealed, err := domain.SealSecretPatch(in.Secrets, seal)
+	if err != nil {
+		return domain.Runner{}, fmt.Errorf("%w: %w", ErrInvalidEnv, err)
+	}
 	now := s.clock.Now().UTC()
 	var (
 		updated    domain.Runner
 		wake       bool
 		envChanged bool
+		secrets    map[string]any
 	)
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		envChanged = false
+		envChanged, secrets = false, nil
 		existing, err := repo.GetRunnerByID(ctx, runnerID)
 		if err != nil {
 			return mapRunnerNotFound(err)
@@ -109,6 +121,13 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 				existing.Env = *in.Env
 			}
 		}
+		if sealed != nil {
+			secrets = domain.SecretAudit(existing.Secrets, sealed)
+			existing.Secrets = domain.ApplySecretPatch(existing.Secrets, sealed)
+		}
+		if err := domain.CheckVars(existing.Env, existing.Secrets); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalidEnv, err)
+		}
 		existing.UpdatedAt = now
 		out, err := repo.UpdateRunner(ctx, existing)
 		if err != nil {
@@ -130,7 +149,7 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 		}
 		return nil
 	}); err != nil {
-		if errors.Is(err, ErrRunnerNotFound) {
+		if errors.Is(err, ErrRunnerNotFound) || errors.Is(err, ErrInvalidEnv) {
 			return domain.Runner{}, err
 		}
 		return domain.Runner{}, fmt.Errorf("runnermgmt: update runner: %w", err)
@@ -140,9 +159,15 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 		_ = s.wake.Bump(ctx, orgID, now.UnixMilli())
 	}
 	var details map[string]any
-	if envChanged {
+	if envChanged || secrets != nil {
 		// The names only: a value may be a secret.
-		details = map[string]any{"envKeys": slices.Sorted(maps.Keys(updated.Env))}
+		details = map[string]any{}
+		if envChanged {
+			details["envKeys"] = slices.Sorted(maps.Keys(updated.Env))
+		}
+		if secrets != nil {
+			details["secrets"] = secrets
+		}
 		if s.publisher != nil {
 			ev := msg.RunnerEnvChangedEvent{OrgID: orgID, RunnerID: runnerID}
 			// Best-effort: a lost event leaves the services on their old env

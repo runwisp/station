@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
@@ -49,6 +51,10 @@ func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInp
 	if err := prepareCreate(&in); err != nil {
 		return nil, err
 	}
+	var err error
+	if in.sealed, err = s.sealPatch(in.Secrets); err != nil {
+		return nil, err
+	}
 	now := s.clock.Now().UTC()
 	task := newTask(in, now)
 	// Minted outside the transaction so a retried attempt reuses them.
@@ -66,9 +72,13 @@ func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInp
 			} else if n+int64(len(in.RunnerIDs)) > maxOrgTasks {
 				return fmt.Errorf("%w: the organization already holds %d tasks, trashed ones included (at most %d)", ErrInvalid, n, maxOrgTasks)
 			}
+			secrets, err := createSecrets(ctx, tx, in)
+			if err != nil {
+				return err
+			}
 			for i, runnerID := range in.RunnerIDs {
 				t := task
-				t.ID, t.RunnerID = ids[i], runnerID
+				t.ID, t.RunnerID, t.Secrets = ids[i], runnerID, secrets
 				created, err := createOnRunner(ctx, tx, t, in, now)
 				if err != nil {
 					if len(in.RunnerIDs) > 1 || errors.Is(err, ErrRunnerCantRun) {
@@ -93,9 +103,30 @@ func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInp
 		if c.Task.Kind.IsService() {
 			s.publishServiceApply(ctx, orgID, c.Task)
 		}
-		s.recordTask(ctx, orgID, "task.create", c.Task, nil)
+		var details map[string]any
+		if len(c.Task.Secrets) > 0 {
+			details = map[string]any{"secrets": map[string]any{"set": slices.Sorted(maps.Keys(c.Task.Secrets))}}
+		}
+		s.recordTask(ctx, orgID, "task.create", c.Task, details)
 	}
 	return out, nil
+}
+
+// createSecrets is the secrets a create gives each copy: the duplicated
+// task's, under the create's patch, checked against its variables.
+func createSecrets(ctx context.Context, tx Repo, in CreateTaskInput) (map[string]string, error) {
+	t := domain.Task{Env: in.Env}
+	if in.CopySecretsFrom != "" {
+		src, err := requireTask(ctx, tx, in.CopySecretsFrom)
+		if err != nil {
+			return nil, fmt.Errorf("copy secrets: %w", err)
+		}
+		t.Secrets = src.Secrets
+	}
+	if err := applySecrets(&t, in.sealed); err != nil {
+		return nil, err
+	}
+	return t.Secrets, nil
 }
 
 // prepareCreate checks a create's runners and fields, and fills in the

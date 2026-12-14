@@ -31,6 +31,8 @@
         showJsonPreview?: boolean;
         /** Replaces the menu's "Reset to default" (a runwisp.toml task goes back to its TOML). */
         revert?: { label: string; run: () => void };
+        /** The task's variables, offered as ${NAME} in an HTTP request. */
+        variableNames?: { name: string; secret: boolean }[];
     }
 
     let {
@@ -41,6 +43,7 @@
         recommendContainer = false,
         showJsonPreview = false,
         revert,
+        variableNames = [],
     }: Props = $props();
 
     // Container is the default backend only on a runner known to run it; a
@@ -369,7 +372,7 @@
                 {:else if draft.type === "shell"}
                     <ExecutionShell bind:execution={draft} {readonly} />
                 {:else if draft.type === "http"}
-                    <ExecutionHttp bind:execution={draft} {readonly} />
+                    <ExecutionHttp bind:execution={draft} {readonly} {variableNames} />
                 {:else if draft.type === "compose"}
                     <ExecutionCompose bind:execution={draft} {readonly} />
                 {/if}

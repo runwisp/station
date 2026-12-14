@@ -164,6 +164,12 @@ func registerCreate(api huma.API, deps Deps) {
 		if err := requireRunnableTargets(ctx, deps, in.OrgID, "", input.Triggers); err != nil {
 			return nil, err
 		}
+		if src := input.CopySecretsFrom; src != "" {
+			sess, ok := middleware.SessionFromContext(ctx)
+			if !ok || !middleware.Permitted(ctx, deps.Service, nil, sess, "tasks.manage.edit", copyParam(src, "")) {
+				return nil, huma.Error403Forbidden("You can't edit task " + src + ", so you can't copy its secrets.")
+			}
+		}
 		out, err := deps.Service.CreateTask(ctx, in.OrgID, input)
 		if err != nil {
 			return nil, mapErr(err)

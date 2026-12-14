@@ -85,8 +85,10 @@ func buildSyncedTask(in SyncTaskInput, prev domain.Task, runnerID string, syncID
 		t.Timeout = copyPtr(in.Timeout)
 	}
 	if !keep(overrideEnv) {
-		t.Env = in.Env
+		// Station secrets live only under the env override.
+		t.Env, t.Secrets = in.Env, nil
 	}
+	t.TOMLSecretNames = in.SecretNames
 	if !keep(overrideGracefulStop) {
 		t.GracefulStop = copyPtr(in.GracefulStop)
 	}

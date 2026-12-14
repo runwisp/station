@@ -49,6 +49,8 @@ func (r *Repo) InsertTask(ctx context.Context, task domain.Task) (domain.Task, e
 		LogOnFull:           ptr.NilIfZero(task.LogOnFull),
 		LogStorage:          ptr.NilIfZero(string(task.LogStorage)),
 		Env:                 c.env,
+		Secrets:             c.secrets,
+		TomlSecretNames:     c.tomlSecretNames,
 		CatchUp:             ptr.NilIfZero(string(task.CatchUp)),
 		MaxCatchUpRuns:      nullableIntToInt64(task.MaxCatchUpRuns),
 		Jitter:              nullableIntToInt64(task.Jitter),
@@ -109,6 +111,8 @@ func (r *Repo) UpdateTask(ctx context.Context, task domain.Task) (domain.Task, e
 		LogOnFull:           ptr.NilIfZero(task.LogOnFull),
 		LogStorage:          ptr.NilIfZero(string(task.LogStorage)),
 		Env:                 c.env,
+		Secrets:             c.secrets,
+		TomlSecretNames:     c.tomlSecretNames,
 		CatchUp:             ptr.NilIfZero(string(task.CatchUp)),
 		MaxCatchUpRuns:      nullableIntToInt64(task.MaxCatchUpRuns),
 		Jitter:              nullableIntToInt64(task.Jitter),
@@ -135,7 +139,7 @@ func (r *Repo) UpdateTask(ctx context.Context, task domain.Task) (domain.Task, e
 // taskColumns are the task fields stored as encoded text (JSON or enum
 // strings), shared by InsertTask and UpdateTask so both write them alike.
 type taskColumns struct {
-	inputDefinition, inputValues, env, overriddenFields, failures, retryBackoff *string
+	inputDefinition, inputValues, env, secrets, tomlSecretNames, overriddenFields, failures, retryBackoff *string
 }
 
 func encodeTaskColumns(task domain.Task) (taskColumns, error) {
@@ -149,6 +153,12 @@ func encodeTaskColumns(task domain.Task) (taskColumns, error) {
 	}
 	if c.env, err = mapToJSONString(task.Env); err != nil {
 		return c, fmt.Errorf("encode env: %w", err)
+	}
+	if c.secrets, err = mapToJSONString(task.Secrets); err != nil {
+		return c, fmt.Errorf("encode secrets: %w", err)
+	}
+	if c.tomlSecretNames, err = sliceToJSONString(task.TOMLSecretNames); err != nil {
+		return c, fmt.Errorf("encode toml_secret_names: %w", err)
 	}
 	if c.overriddenFields, err = sliceToJSONString(task.OverriddenFields); err != nil {
 		return c, fmt.Errorf("encode overridden_fields: %w", err)
@@ -254,6 +264,14 @@ func toDomainTask(row orgsqlc.Task) (domain.Task, error) {
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("decode env: %w", err)
 	}
+	secrets, err := jsonStringToMap(row.Secrets)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("decode secrets: %w", err)
+	}
+	tomlSecretNames, err := jsonStringToSlice(row.TomlSecretNames)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("decode toml_secret_names: %w", err)
+	}
 	overridden, err := jsonStringToSlice(row.OverriddenFields)
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("decode overridden_fields: %w", err)
@@ -289,6 +307,8 @@ func toDomainTask(row orgsqlc.Task) (domain.Task, error) {
 		DesiredState:        domain.ServiceDesiredState(ptr.Deref(row.DesiredState)),
 		OverriddenFields:    overridden,
 		Failures:            failures,
+		Secrets:             secrets,
+		TOMLSecretNames:     tomlSecretNames,
 		ID:                  row.ID,
 		RunnerID:            row.RunnerID,
 		Name:                row.Name,

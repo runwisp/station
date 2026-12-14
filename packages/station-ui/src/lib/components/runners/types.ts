@@ -1,4 +1,4 @@
-import type { ConcurrencyBehavior, ServiceStatus } from "../tasks/types.js";
+import type { ConcurrencyBehavior, SecretRef, ServiceStatus } from "../tasks/types.js";
 
 export type { ConcurrencyBehavior };
 
@@ -28,6 +28,10 @@ export interface Runner {
     system?: RunnerSystemStats | null;
     /** The runner's variables (its own page only). */
     env?: Record<string, string> | null;
+    /** The runner's saved secrets, by name (its own page only). */
+    secrets?: SecretRef[];
+    /** What its newest connection advertised (its own page only); null until it has connected. */
+    capabilities?: RunnerCapabilities | null;
 }
 
 export type RunnerCloseReason =
@@ -45,6 +49,8 @@ export interface RunnerCapabilities {
     config: BackendCapability;
     /** Absent for runners whose capabilities predate it: unknown. */
     compose?: BackendCapability;
+    /** Whether the daemon takes secrets; absent: unknown. */
+    secrets?: BackendCapability;
 }
 
 export interface RunnerConnection {

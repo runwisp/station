@@ -18,7 +18,10 @@ type Runner struct {
 	TaskNames        []string
 	// Env is the runner's variables, managed in Station: merged under the env
 	// of each task whose env Station supplies (see Task.DaemonKnobs).
-	Env       map[string]string
+	Env map[string]string
+	// Secrets are the runner's write-only variables: name to sealed value,
+	// merged like Env (disjoint from it) and redacted from run output.
+	Secrets   map[string]string
 	UpdatedAt time.Time
 	// StationDispatch is whether the runner's daemon runs Station-authored
 	// scripts (RUNWISP_ALLOW=station-dispatch), as advertised by its newest
@@ -101,6 +104,9 @@ type RunnerCapabilities struct {
 	// Compose is nil in capabilities stored before it was recorded: unknown,
 	// not unavailable.
 	Compose *BackendCapability
+	// Secrets is whether the daemon takes secrets (exec.secrets); nil in
+	// capabilities stored before it was recorded.
+	Secrets *BackendCapability
 }
 
 // Backend is what the runner's newest connection said of the backend that

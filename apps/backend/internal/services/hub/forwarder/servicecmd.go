@@ -83,6 +83,13 @@ func (f *Forwarder) handleServiceApply(cmd msg.ServiceApplyCmd) {
 	if cmd.RunnerID == "" || !cmd.Service.Valid() {
 		return
 	}
+	if len(cmd.SecretsUnreadable) > 0 {
+		// The daemon keeps its last declaration rather than run the service
+		// with its secrets missing.
+		f.logger.Warn("forwarder: service not applied, its secrets can't be decrypted (auth secret key changed); set them again",
+			"orgId", cmd.OrgID, "runnerId", cmd.RunnerID, "service", cmd.Service, "secrets", cmd.SecretsUnreadable)
+		return
+	}
 	f.sendToConns(cmd.OrgID, cmd.RunnerID, cmd.ConnectionID, serviceApply(cmd))
 }
 
@@ -165,7 +172,7 @@ func serviceApply(cmd msg.ServiceApplyCmd) wsserver.Command {
 			RestartDelayMs:      cmd.RestartDelay,
 			BackoffResetAfterMs: cmd.BackoffResetAfter,
 		},
-		Options: runOptions(cmd.Env, cmd.GracefulStop, cmd.LogMaxSize, cmd.LogOnFull, cmd.Failures),
+		Options: runOptions(cmd.Env, cmd.Secrets, cmd.GracefulStop, cmd.LogMaxSize, cmd.LogOnFull, cmd.Failures),
 		State:   daemon.DesiredStateStopped,
 		// Only a stream-mode service uploads its runs' logs (chunks, then the
 		// archive); the station refuses any other service run's upload.
@@ -184,24 +191,22 @@ func serviceApply(cmd msg.ServiceApplyCmd) wsserver.Command {
 	if rp := daemon.RestartPolicy(strings.ReplaceAll(cmd.RestartPolicy, "-", "_")); slices.Contains(daemon.RestartPolicyValues, rp) {
 		apply.RestartPolicy = rp
 	}
-	c := wsserver.Command{Type: daemon.TypeServiceApply, Data: apply}
-	if feature := daemon.SpecFeature(apply.Spec); feature != "" {
-		c.Requires = []string{feature}
-	}
-	return c
+	return wsserver.Command{Type: daemon.TypeServiceApply, Data: apply,
+		Requires: daemon.SecretsFeatures(apply.Spec, cmd.Env, cmd.Secrets)}
 }
 
 // runOptions assembles the per-run knobs, nil when none is set.
-func runOptions(env map[string]string, gracefulStop *int, logMaxSize *int64, logOnFull string, failures []string) *daemon.RunOptions {
+func runOptions(env, secrets map[string]string, gracefulStop *int, logMaxSize *int64, logOnFull string, failures []string) *daemon.RunOptions {
 	o := &daemon.RunOptions{
 		Env:            env,
+		Secrets:        secrets,
 		GracefulStopMs: gracefulStop,
 		LogMaxBytes:    max(ptr.Deref(logMaxSize), 0),
 		LogOnFull:      daemon.LogOnFull(logOnFull),
 		Failures:       failures,
 	}
 	// Failures nil is the default policy, [] means nothing fails: only nil is unset.
-	if o.Env == nil && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" && o.Failures == nil {
+	if o.Env == nil && o.Secrets == nil && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" && o.Failures == nil {
 		return nil
 	}
 	return o

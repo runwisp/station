@@ -246,6 +246,9 @@ components:
           $ref: "#/components/schemas/BackendCapabilityDTO"
         http:
           $ref: "#/components/schemas/BackendCapabilityDTO"
+        secrets:
+          $ref: "#/components/schemas/BackendCapabilityDTO"
+          description: whether the daemon takes secrets (exec.secrets, daemon 1.14.0 or newer)
         shell:
           $ref: "#/components/schemas/BackendCapabilityDTO"
       required:
@@ -515,6 +518,9 @@ components:
         concurrencyLimit:
           format: int64
           type: integer
+        copySecretsFrom:
+          description: a task whose secrets every copy starts with, before secrets applies (duplicating a task); needs tasks.manage.edit on it
+          type: string
         description:
           type: string
         distribution:
@@ -654,6 +660,11 @@ components:
             $ref: "#/components/schemas/ScheduleInputDTO"
           type: array
         script: {}
+        secrets:
+          additionalProperties:
+            $ref: "#/components/schemas/SecretInputDTO"
+          description: "the task's secrets: name to {value} or, after copySecretsFrom, {copyFrom} or null to drop a copied one"
+          type: object
         timeout:
           format: int64
           type: integer
@@ -3005,6 +3016,11 @@ components:
           description: when the newest connection closed (opened, while still open); absent until the runner has connected
           format: date-time
           type: string
+        secrets:
+          description: the names of the runner's secrets, merged like env and never shown; on the runner's own endpoint
+          items:
+            $ref: "#/components/schemas/SecretDTO"
+          type: array
         stationDispatch:
           description: whether the runner's daemon runs Station-authored tasks (RUNWISP_ALLOW=station-dispatch), from its newest connection; absent until it has connected
           type: boolean
@@ -3072,6 +3088,11 @@ components:
           description: runs waiting to be sent to the runner
           format: int64
           type: integer
+        secrets:
+          description: the names of the runner's secrets, merged like env and never shown; on the runner's own endpoint
+          items:
+            $ref: "#/components/schemas/SecretDTO"
+          type: array
         stationDispatch:
           description: whether the runner's daemon runs Station-authored tasks (RUNWISP_ALLOW=station-dispatch), from its newest connection; absent until it has connected
           type: boolean
@@ -3212,6 +3233,33 @@ components:
       required:
         - cron
       type: object
+    SecretDTO:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        source:
+          description: "station: set in Station, write-only; toml: the task's runwisp.toml secrets on its runner"
+          enum:
+            - station
+            - toml
+          type: string
+      required:
+        - name
+        - source
+      type: object
+    SecretInputDTO:
+      additionalProperties: false
+      properties:
+        copyFrom:
+          description: another secret of the same task or runner whose value to take, to rename one without sending it
+          type: string
+        value:
+          description: the new value
+          type: string
+      type:
+        - object
+        - "null"
     ServiceInstanceDTO:
       additionalProperties: false
       properties:
@@ -3696,6 +3744,11 @@ components:
           type: string
         script:
           description: what Station runs. Omitted on a runwisp.toml task that runs the command its TOML defines (see resolvedScript); setting one overrides that command until the override is reset
+        secrets:
+          description: "the names of the task's secrets, merged like env and never shown: the ones set in Station, then (source toml) the runwisp.toml ones"
+          items:
+            $ref: "#/components/schemas/SecretDTO"
+          type: array
         serviceStatus:
           $ref: "#/components/schemas/ServiceStatusDTO"
           description: a service's live supervisor snapshot; absent when the runner is offline or the service hasn't reported. Set by the list only
@@ -3725,6 +3778,7 @@ components:
         - distribution
         - concurrencyBehavior
         - restartPolicy
+        - secrets
         - logStorage
         - failures
         - kind
@@ -4180,6 +4234,11 @@ components:
             type: string
           description: replaces the runner's variables; {} removes them all. Needs tasks.manage.edit on the runner too, since they reach its tasks' runs
           type: object
+        secrets:
+          additionalProperties:
+            $ref: "#/components/schemas/SecretInputDTO"
+          description: "patches the runner's secrets: a name left out keeps its value, null removes it. Needs tasks.manage.edit on the runner too, like env"
+          type: object
       type: object
     UpdateRunnerOutputBody:
       additionalProperties: false
@@ -4383,6 +4442,11 @@ components:
             $ref: "#/components/schemas/ScheduleInputDTO"
           type: array
         script: {}
+        secrets:
+          additionalProperties:
+            $ref: "#/components/schemas/SecretInputDTO"
+          description: "patches the task's secrets: a name left out keeps its value, null removes it, {copyFrom} takes another of its secrets' value (a rename)"
+          type: object
         timeout:
           format: int64
           type: integer
@@ -4600,6 +4664,11 @@ components:
             $ref: "#/components/schemas/ScheduleInputDTO"
           type: array
         script: {}
+        secrets:
+          additionalProperties:
+            $ref: "#/components/schemas/SecretInputDTO"
+          description: "patches the task's secrets: a name left out keeps its value, null removes it, {copyFrom} takes another of its secrets' value (a rename)"
+          type: object
         timeout:
           format: int64
           type: integer

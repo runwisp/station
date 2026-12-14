@@ -128,8 +128,11 @@ runner's tasks; a task variable with the same name wins. A `runwisp.toml` task
 gets them only once its variables are changed in Station.
 
 Like task variables, they're stored in plain text, capped at 64 KiB, and
-visible to anyone who can see the runner. Changing them needs permission to
-edit the runner and its tasks.
+visible to anyone who can see the runner. A locked one is a
+[secret](tasks.md#secrets), write-only and redacted from logs the same way.
+A task's variable or secret with the same name wins over the runner's of
+either kind. Changing them needs permission to edit the runner and its
+tasks.
 
 ## Load-balanced and fan-out
 

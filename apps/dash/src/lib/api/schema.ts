@@ -1856,6 +1856,8 @@ export interface components {
             config: components["schemas"]["BackendCapabilityDTO"];
             container: components["schemas"]["BackendCapabilityDTO"];
             http: components["schemas"]["BackendCapabilityDTO"];
+            /** @description whether the daemon takes secrets (exec.secrets, daemon 1.14.0 or newer) */
+            secrets?: components["schemas"]["BackendCapabilityDTO"];
             shell: components["schemas"]["BackendCapabilityDTO"];
         };
         ChangePasswordInputBody: {
@@ -2002,6 +2004,8 @@ export interface components {
             concurrencyBehavior?: "queue" | "skip" | "terminate";
             /** Format: int64 */
             concurrencyLimit?: number;
+            /** @description a task whose secrets every copy starts with, before secrets applies (duplicating a task); needs tasks.manage.edit on it */
+            copySecretsFrom?: string;
             description?: string;
             /** @enum {string} */
             distribution?: "load-balanced" | "fan-out";
@@ -2092,6 +2096,10 @@ export interface components {
             runnerIds: string[];
             schedules?: components["schemas"]["ScheduleInputDTO"][];
             script?: unknown;
+            /** @description the task's secrets: name to {value} or, after copySecretsFrom, {copyFrom} or null to drop a copied one */
+            secrets?: {
+                [key: string]: components["schemas"]["SecretInputDTO"];
+            };
             /** Format: int64 */
             timeout?: number;
             triggers?: components["schemas"]["TriggerInputDTO"][];
@@ -3467,6 +3475,8 @@ export interface components {
              * @description when the newest connection closed (opened, while still open); absent until the runner has connected
              */
             lastSeenAt?: string;
+            /** @description the names of the runner's secrets, merged like env and never shown; on the runner's own endpoint */
+            secrets?: components["schemas"]["SecretDTO"][];
             /** @description whether the runner's daemon runs Station-authored tasks (RUNWISP_ALLOW=station-dispatch), from its newest connection; absent until it has connected */
             stationDispatch?: boolean;
             taskNames: string[];
@@ -3519,6 +3529,8 @@ export interface components {
              * @description runs waiting to be sent to the runner
              */
             queuedRuns: number;
+            /** @description the names of the runner's secrets, merged like env and never shown; on the runner's own endpoint */
+            secrets?: components["schemas"]["SecretDTO"][];
             /** @description whether the runner's daemon runs Station-authored tasks (RUNWISP_ALLOW=station-dispatch), from its newest connection; absent until it has connected */
             stationDispatch?: boolean;
             /** @description latest host snapshot of the runner's newest live connection; absent while offline or when its daemon reports none */
@@ -3596,6 +3608,20 @@ export interface components {
             };
             timezone?: string;
         };
+        SecretDTO: {
+            name: string;
+            /**
+             * @description station: set in Station, write-only; toml: the task's runwisp.toml secrets on its runner
+             * @enum {string}
+             */
+            source: "station" | "toml";
+        };
+        SecretInputDTO: {
+            /** @description another secret of the same task or runner whose value to take, to rename one without sending it */
+            copyFrom?: string;
+            /** @description the new value */
+            value?: string;
+        } | null;
         ServiceInstanceDTO: {
             daemon?: string;
             /** Format: int64 */
@@ -3916,6 +3942,8 @@ export interface components {
             runnerId: string;
             /** @description what Station runs. Omitted on a runwisp.toml task that runs the command its TOML defines (see resolvedScript); setting one overrides that command until the override is reset */
             script?: unknown;
+            /** @description the names of the task's secrets, merged like env and never shown: the ones set in Station, then (source toml) the runwisp.toml ones */
+            secrets: components["schemas"]["SecretDTO"][];
             /** @description a service's live supervisor snapshot; absent when the runner is offline or the service hasn't reported. Set by the list only */
             serviceStatus?: components["schemas"]["ServiceStatusDTO"];
             /**
@@ -4173,6 +4201,10 @@ export interface components {
             env?: {
                 [key: string]: string;
             };
+            /** @description patches the runner's secrets: a name left out keeps its value, null removes it. Needs tasks.manage.edit on the runner too, like env */
+            secrets?: {
+                [key: string]: components["schemas"]["SecretInputDTO"];
+            };
         };
         UpdateRunnerOutputBody: {
             /**
@@ -4297,6 +4329,10 @@ export interface components {
             runnerId?: string;
             schedules?: components["schemas"]["ScheduleInputDTO"][];
             script?: unknown;
+            /** @description patches the task's secrets: a name left out keeps its value, null removes it, {copyFrom} takes another of its secrets' value (a rename) */
+            secrets?: {
+                [key: string]: components["schemas"]["SecretInputDTO"];
+            };
             /** Format: int64 */
             timeout?: number;
             triggers?: components["schemas"]["TriggerInputDTO"][];
@@ -4426,6 +4462,10 @@ export interface components {
             runnerIds: string[];
             schedules?: components["schemas"]["ScheduleInputDTO"][];
             script?: unknown;
+            /** @description patches the task's secrets: a name left out keeps its value, null removes it, {copyFrom} takes another of its secrets' value (a rename) */
+            secrets?: {
+                [key: string]: components["schemas"]["SecretInputDTO"];
+            };
             /** Format: int64 */
             timeout?: number;
             triggers?: components["schemas"]["TriggerInputDTO"][];

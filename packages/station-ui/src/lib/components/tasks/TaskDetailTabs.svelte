@@ -67,6 +67,7 @@
         triggerTargets,
         onSearchTriggerTargets,
         onTriggersChange,
+        secretsBlockedReason,
     }: {
         activeTab: string;
         onTabChange?: (tabId: string) => void;
@@ -109,6 +110,7 @@
         triggerTargets: { id: string; name: string }[];
         onSearchTriggerTargets?: (query: string) => void;
         onTriggersChange?: (triggers: TaskTrigger[]) => Promise<void>;
+        secretsBlockedReason?: string;
     } = $props();
 </script>
 
@@ -202,6 +204,7 @@
                     {triggerTargets}
                     {onSearchTriggerTargets}
                     {onTriggersChange}
+                    {secretsBlockedReason}
                 />
             {/if}
         </div>

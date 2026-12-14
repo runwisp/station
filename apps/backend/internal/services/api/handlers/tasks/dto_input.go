@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
+	runnershandlers "github.com/runwisp/station-backend/internal/services/api/handlers/runners"
 	"github.com/runwisp/station-backend/internal/services/api/taskmgmt"
 )
 
@@ -25,6 +26,8 @@ func toCreateInput(in *CreateTaskInput) taskmgmt.CreateTaskInput {
 		MaxRetries:          body.MaxRetries,
 		Timeout:             body.Timeout,
 		Env:                 body.Env,
+		Secrets:             runnershandlers.SecretPatch(body.Secrets),
+		CopySecretsFrom:     body.CopySecretsFrom,
 		GracefulStop:        body.GracefulStop,
 		LogMaxSize:          body.LogMaxSize,
 		LogOnFull:           body.LogOnFull,
@@ -74,6 +77,7 @@ func (body UpdateTaskBody) toPatch() taskmgmt.UpdateTaskInput {
 		MaxRetries:        body.MaxRetries,
 		Timeout:           body.Timeout,
 		Env:               body.Env,
+		Secrets:           runnershandlers.SecretPatch(body.Secrets),
 		GracefulStop:      body.GracefulStop,
 		LogMaxSize:        body.LogMaxSize,
 		LogOnFull:         body.LogOnFull,

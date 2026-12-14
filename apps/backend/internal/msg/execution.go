@@ -52,10 +52,17 @@ type ExecutionDispatchCmd struct {
 	// options. All optional. GracefulStop is milliseconds (mirrors Timeout);
 	// LogMaxSize is bytes; LogOnFull is drop_new/drop_old/kill; Failures is
 	// the task's `failures` token list.
-	Env          map[string]string `json:"env"` // nil = the task's own; empty clears it
-	GracefulStop *int              `json:"gracefulStop,omitempty"`
-	LogMaxSize   *int64            `json:"logMaxSize,omitempty"`
-	LogOnFull    string            `json:"logOnFull,omitempty"`
+	Env map[string]string `json:"env"` // nil = the task's own; empty clears it
+	// Secrets are the run's secrets, opened: plaintext values on the
+	// in-process bus only, sent to the daemon as options.secrets (it redacts
+	// them from the run's output). SecretsUnreadable names the secrets that
+	// didn't open (the auth secret changed); the hub refuses such a run
+	// rather than start it without them.
+	Secrets           map[string]string `json:"secrets,omitempty"`
+	SecretsUnreadable []string          `json:"secretsUnreadable,omitempty"`
+	GracefulStop      *int              `json:"gracefulStop,omitempty"`
+	LogMaxSize        *int64            `json:"logMaxSize,omitempty"`
+	LogOnFull         string            `json:"logOnFull,omitempty"`
 	// nil = the default policy; empty = no end counts as failed. omitzero,
 	// not omitempty: omitempty would drop [] and turn it back into nil.
 	Failures []string `json:"failures,omitzero"`

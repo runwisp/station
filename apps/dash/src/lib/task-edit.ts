@@ -1,16 +1,24 @@
 import { apiClient } from "#lib/api/client.js";
 import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
-import { CLEARABLE, serializeSchedules, serializeTaskPayload } from "#lib/api/mappers.js";
+import {
+    CLEARABLE,
+    serializeSchedules,
+    serializeSecretPatch,
+    serializeTaskPayload,
+} from "#lib/api/mappers.js";
 import { toTriggers } from "#lib/task-detail.js";
 import { parseJsonRecord, parseJsonStringRecord } from "#lib/utils.js";
-import type { Task, TaskSchedule, TaskTrigger } from "@runwisp/station-ui";
+import type { SecretPatch, Task, TaskSchedule, TaskTrigger } from "@runwisp/station-ui";
 import { groupPatch, samePatches, type TaskBody } from "#lib/task-group.js";
 
 // The task page's writes. Each throws on a non-2xx, so the page's save flow
 // reports the failure and keeps its unsaved state instead of looking saved.
 
+/** The task form as the page saves it: the task, its schedules and its secrets' changes. */
+type Edited = Task & { taskSchedules: TaskSchedule[]; secretPatch?: SecretPatch };
+
 /** The PATCH body that saves the task form and its schedules. */
-export function taskBody(updatedTask: Task & { taskSchedules: TaskSchedule[] }) {
+export function taskBody(updatedTask: Edited) {
     // No script: a runwisp.toml task running its TOML's command; leave it be.
     const parsedScript = updatedTask.script ? parseJsonRecord(updatedTask.script) : undefined;
     // The form doesn't edit defaultInput; it round-trips from the loaded
@@ -20,6 +28,7 @@ export function taskBody(updatedTask: Task & { taskSchedules: TaskSchedule[] }) 
     return {
         ...serializeTaskPayload(updatedTask, parsedScript, parsedInput, schedules),
         enabled: updatedTask.enabled,
+        secrets: serializeSecretPatch(updatedTask.secretPatch),
         // An omitted field is left unchanged, so an emptied input
         // has to be cleared by name.
         clear: CLEARABLE.filter((k) => updatedTask[k] == null),
@@ -27,11 +36,7 @@ export function taskBody(updatedTask: Task & { taskSchedules: TaskSchedule[] }) 
 }
 
 /** Saves the task form and its schedules. */
-export async function saveTask(
-    orgId: string,
-    taskId: string,
-    updatedTask: Task & { taskSchedules: TaskSchedule[] },
-): Promise<void> {
+export async function saveTask(orgId: string, taskId: string, updatedTask: Edited): Promise<void> {
     unwrapVoid(
         await apiClient.PATCH("/api/v1/orgs/{orgId}/tasks/{taskId}", {
             params: { path: { orgId, taskId } },
@@ -98,8 +103,6 @@ async function patchRunners(orgId: string, taskId: string, runnerIds: string[], 
         }),
     );
 }
-
-type Edited = Task & { taskSchedules: TaskSchedule[] };
 
 /**
  * Saves each runner's edit, sending only the fields it changed there.

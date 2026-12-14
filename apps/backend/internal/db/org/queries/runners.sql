@@ -114,7 +114,8 @@ SET enabled              = $1,
     concurrency_limit    = $2,
     task_names           = $3,
     updated_at           = $4,
-    env                  = $7
+    env                  = $7,
+    secrets              = $8
 WHERE org_id = $6 AND id = $5
 RETURNING *;
 

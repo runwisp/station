@@ -26,6 +26,10 @@ func (s *Service) UpdateTaskOnRunners(ctx context.Context, orgID, anchorID strin
 	if err := validateUpdate(in); err != nil {
 		return nil, err
 	}
+	var err error
+	if in.sealed, err = s.sealPatch(in.Secrets); err != nil {
+		return nil, err
+	}
 	now := s.clock.Now().UTC()
 
 	var results []updateResult

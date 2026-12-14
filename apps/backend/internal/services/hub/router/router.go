@@ -34,6 +34,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -147,13 +148,19 @@ func (r *Router) dispatchBytes(data []byte) error {
 		return nil
 	}
 
+	if len(cmd.SecretsUnreadable) > 0 {
+		// Sealed under another auth secret key: running without them would
+		// run with the wrong environment, and a redelivery can't fix it.
+		r.diagnose(cmd.OrgID, cmd.RunnerID, connID, cmd.ExecutionID, codeSecretsUnreadable,
+			"the station can't decrypt secret "+strings.Join(cmd.SecretsUnreadable, ", ")+
+				" (its auth secret key changed since it was saved): set it again", true)
+		return nil
+	}
 	c := wsserver.Command{
 		Type:     daemon.TypeExecutionDispatch,
 		Data:     buildDispatch(cmd),
 		OnResult: func(_ json.RawMessage, err error) { r.dispatchResult(cmd, connID, err) },
-	}
-	if feature := daemon.SpecFeature(cmd.Script); feature != "" {
-		c.Requires = []string{feature}
+		Requires: daemon.SecretsFeatures(cmd.Script, cmd.Env, cmd.Secrets),
 	}
 	if _, err := r.sender.Command(connID, c); err != nil {
 		var fe *wsserver.FeatureError
@@ -390,9 +397,13 @@ func logUpload(s domain.LogStorage) daemon.LogUpload {
 	}
 }
 
+// codeSecretsUnreadable is the refusal code of a run whose secrets the
+// station can't decrypt.
+const codeSecretsUnreadable = "secrets_unreadable"
+
 // buildOptions assembles the optional per-run knobs, nil when none is set.
 func buildOptions(cmd msg.ExecutionDispatchCmd) *daemon.RunOptions {
-	o := &daemon.RunOptions{Env: cmd.Env, Failures: cmd.Failures}
+	o := &daemon.RunOptions{Env: cmd.Env, Secrets: cmd.Secrets, Failures: cmd.Failures}
 	if cmd.GracefulStop != nil && *cmd.GracefulStop >= 0 {
 		o.GracefulStopMs = cmd.GracefulStop
 	}
@@ -403,7 +414,7 @@ func buildOptions(cmd msg.ExecutionDispatchCmd) *daemon.RunOptions {
 		o.LogOnFull = onFull
 	}
 	// Failures nil is the default policy, [] means nothing fails: only nil is unset.
-	if o.Env == nil && o.Failures == nil && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" {
+	if o.Env == nil && o.Secrets == nil && o.Failures == nil && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" {
 		return nil
 	}
 	return o

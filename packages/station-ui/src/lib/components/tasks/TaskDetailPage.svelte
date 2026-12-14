@@ -27,10 +27,11 @@
         createTaskRuntimeSnapshot,
         createTaskSchedulesSnapshot,
         createTaskSchedulingSnapshot,
+        draftSafeForm,
         normalizeTaskSchedules,
         pickTaskEditFields,
     } from "./task-detail-state.js";
-    import { isDraftPayload } from "../../utils/detail-state.js";
+    import { createDraftPayload, isDraftPayload } from "../../utils/detail-state.js";
     import { DetailPageState } from "../crud/detail-state.svelte.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     type TaskForm = ReturnType<typeof pickTaskEditFields>;
@@ -73,6 +74,7 @@
         health: healthData = null,
         changes,
         runnerScope,
+        secretsBlockedReason,
     }: TaskDetailPageProps = $props();
 
     // A task on several runners: each runner keeps its own drafts, and the
@@ -144,6 +146,8 @@
         draftKeyPrefix: "runwisp:task-detail-draft",
         pickFormFields: pickTaskEditFields,
         createSnapshot: (form) => createTaskEditSnapshot(form, schedules),
+        // localStorage never holds a secret's value.
+        createDraftPayload: (id, form) => createDraftPayload(id, draftSafeForm(form, task)),
         // A read-only viewer never edits, so never restores a stale draft;
         // runner drafts aren't kept across reloads.
         isDraftPayload: (draft, id): draft is { form: TaskForm } =>
@@ -263,6 +267,9 @@
             // A service can't have schedules, and its Scheduling tab is hidden,
             // so the ones left from its task days go instead of failing the save.
             await onSave({ ...currentTask, taskSchedules: isServiceForm ? [] : schedules });
+            // Sent: the saved secrets now hold it, and the baseline taken
+            // next must not keep it, or the next save would send it again.
+            pageState.form.secretPatch = {};
             return { success: true };
         });
     }
@@ -278,7 +285,12 @@
                 .map((id) => scriptProblem(scope.drafts.value(id, "script")))
                 .find(Boolean);
             if (problem) throw new Error(`Can't save: ${problem}`);
-            await onSaveRunners(scope.drafts.edited);
+            const ids = scope.drafts.edited;
+            await onSaveRunners(ids);
+            // A reload prunes the saved edits, but a secret patch never equals
+            // the saved value; the edits are saved, so drop them.
+            scope.drafts.discard(ids);
+            runnerForm.show(false);
             const what = lines.map(
                 (l: PendingLine) => `${overrideLabel(l.key)} on ${runnerNames(l.runners, total)}`,
             );
@@ -415,6 +427,7 @@
         {triggerTargets}
         {onSearchTriggerTargets}
         onTriggersChange={trashed ? undefined : onTriggersChange}
+        {secretsBlockedReason}
     />
 
     {#if scope && canSave}

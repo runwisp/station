@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 
@@ -61,6 +62,28 @@ func TestInsertRunnerDuplicateIsConflict(t *testing.T) {
 	}
 	if _, err := r.InsertRunner(ctx, domain.Runner{ID: "r1", Enabled: true}); !errors.Is(err, core.ErrConflict) {
 		t.Fatalf("second insert err = %v, want core.ErrConflict", err)
+	}
+}
+
+// A runner's env and sealed secrets survive an update and a read.
+func TestRunnerSecretsRoundTrip(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	in, err := r.InsertRunner(ctx, domain.Runner{ID: "r1", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Env = map[string]string{"A": "1"}
+	in.Secrets = map[string]string{"S": "v1:sealed"}
+	if _, err := r.UpdateRunner(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.GetRunnerByID(ctx, "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(got.Env, in.Env) || !maps.Equal(got.Secrets, in.Secrets) {
+		t.Fatalf("env %v secrets %v, want %v %v", got.Env, got.Secrets, in.Env, in.Secrets)
 	}
 }
 

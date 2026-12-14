@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"golang.org/x/crypto/hkdf"
@@ -117,4 +118,25 @@ func (b *Box) Open(wire string) (string, error) {
 		return "", fmt.Errorf("secretbox: open: %w", err)
 	}
 	return string(pt), nil
+}
+
+// OpenAll opens every value of sealed (task or runner secrets: name to
+// sealed value), nil when there are none. failed lists, sorted, the names
+// whose value didn't open: sealed under another key (the auth secret was
+// changed) or not sealed at all.
+func (b *Box) OpenAll(sealed map[string]string) (plain map[string]string, failed []string) {
+	if len(sealed) == 0 {
+		return nil, nil
+	}
+	plain = make(map[string]string, len(sealed))
+	for name, wire := range sealed {
+		v, err := b.Open(wire)
+		if err != nil {
+			failed = append(failed, name)
+			continue
+		}
+		plain[name] = v
+	}
+	slices.Sort(failed)
+	return plain, failed
 }
