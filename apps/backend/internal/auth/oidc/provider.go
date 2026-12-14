@@ -136,6 +136,9 @@ func (p *Provider) Name() string { return p.cfg.Name }
 // Only reports whether password sign-in and signup are turned off.
 func (p *Provider) Only() bool { return p.cfg.Only }
 
+// Issuer is the configured issuer, the one every identity it verifies names.
+func (p *Provider) Issuer() string { return p.cfg.Issuer }
+
 func (p *Provider) discover(ctx context.Context) (*discovered, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

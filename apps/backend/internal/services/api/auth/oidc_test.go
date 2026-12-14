@@ -35,9 +35,11 @@ func TestOIDCLinksExistingUserByEmail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("login: %v", err)
 	}
-	// A verified account is only linked: nothing of a takeover happens.
-	if _, ok, _ := e.sessions.Lookup(ctx, earlier); !ok {
-		t.Error("linking a verified account ended its other sessions")
+	// A verified account is linked, not taken over: its password sessions
+	// end (it signs in through the provider now), its password and tokens
+	// stay.
+	if _, ok, _ := e.sessions.Lookup(ctx, earlier); ok {
+		t.Error("linking a verified account kept its password session")
 	}
 	if got := e.repo.users["u1"].PasswordHash; got == nil || *got != hash || len(e.repo.apiTokensRevoked) != 0 {
 		t.Errorf("linking a verified account touched its password or tokens: %v, %v", got, e.repo.apiTokensRevoked)
@@ -70,7 +72,7 @@ func TestOIDCTakesOverUnverifiedAccount(t *testing.T) {
 	e.repo.users[squatter.ID] = squatter
 	e.repo.usersByEmail[squatter.Email] = squatter.ID
 	ctx := context.Background()
-	old, err := e.svc.Login(ctx, squatter.Email, "correct horse battery", "", "")
+	old, err := e.svc.Login(ctx, squatter.Email, "correct horse battery", "", "", "")
 	if err != nil {
 		t.Fatalf("squatter login: %v", err)
 	}
@@ -91,7 +93,7 @@ func TestOIDCTakesOverUnverifiedAccount(t *testing.T) {
 	if len(e.repo.apiTokensRevoked) != 1 || e.repo.apiTokensRevoked[0] != "u1" {
 		t.Errorf("api tokens revoked for %v, want [u1]", e.repo.apiTokensRevoked)
 	}
-	if _, err := e.svc.Login(ctx, squatter.Email, "correct horse battery", "", ""); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := e.svc.Login(ctx, squatter.Email, "correct horse battery", "", "", ""); !errors.Is(err, ErrInvalidCredentials) {
 		t.Errorf("squatter's password after takeover: err = %v, want ErrInvalidCredentials", err)
 	}
 	u := e.repo.users["u1"]
@@ -175,7 +177,7 @@ func TestOIDCRefusesStateOrNonceMismatch(t *testing.T) {
 	e := newOIDCEnv(t, openAccess)
 	ctx := context.Background()
 
-	authURL, cookie, err := e.svc.StartOIDC(ctx, fakeStation, "/", "", "")
+	authURL, cookie, err := e.svc.StartOIDC(ctx, fakeStation, "/", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +186,7 @@ func TestOIDCRefusesStateOrNonceMismatch(t *testing.T) {
 		t.Fatalf("state mismatch: err = %v, want ErrInvalidFlow", err)
 	}
 
-	authURL, cookie, err = e.svc.StartOIDC(ctx, fakeStation, "/", "", "")
+	authURL, cookie, err = e.svc.StartOIDC(ctx, fakeStation, "/", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,13 +284,13 @@ func TestSafeNext(t *testing.T) {
 func TestPasswordLoginRefusedWhenOIDCOnly(t *testing.T) {
 	e := newOIDCEnv(t, openAccess)
 	e.svc.oidc.Provider = mustProviderOnly(t, e)
-	if _, err := e.svc.Login(context.Background(), "a@example.com", "pw", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
+	if _, err := e.svc.Login(context.Background(), "a@example.com", "pw", "", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
 		t.Errorf("login: err = %v", err)
 	}
 	if _, err := e.svc.Signup(context.Background(), "a@example.com", "hunter2!", "A", "", "", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
 		t.Errorf("signup: err = %v", err)
 	}
-	if info := e.svc.OIDCInfo(); !info.Enabled || info.PasswordLogin {
+	if info := e.svc.OIDCInfo(context.Background()); !info.Enabled || info.PasswordLogin {
 		t.Errorf("info = %+v", info)
 	}
 }
@@ -305,7 +307,7 @@ func mustProviderOnly(t *testing.T, e *oidcEnv) *oidc.Provider {
 }
 
 // Once linked to the provider, an account signs in through it only: a
-// password must not outlive the person's removal at the provider.
+// password, or a session it started, must not outlive the person's removal at the provider.
 func TestOIDCLinkedAccountRefusesPassword(t *testing.T) {
 	e := newOIDCEnv(t, AccessPolicy{SignupMode: config.SignupDisabled})
 	hash, err := password.Hash("correct horse battery")
@@ -317,13 +319,17 @@ func TestOIDCLinkedAccountRefusesPassword(t *testing.T) {
 	e.repo.users[u.ID] = u
 	e.repo.usersByEmail[u.Email] = u.ID
 	ctx := context.Background()
-	if _, err := e.svc.Login(ctx, u.Email, "correct horse battery", "", ""); err != nil {
+	old, err := e.svc.Login(ctx, u.Email, "correct horse battery", "", "", "")
+	if err != nil {
 		t.Fatalf("password login before linking: %v", err)
 	}
 	if _, err := e.login(t, verified("sub-1", u.Email), "", testSetup); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Login(ctx, u.Email, "correct horse battery", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
+	if _, ok, _ := e.svc.sessions.Lookup(ctx, old.SessionID); ok {
+		t.Fatal("the password session outlived linking")
+	}
+	if _, err := e.svc.Login(ctx, u.Email, "correct horse battery", "", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
 		t.Fatalf("password login of a linked account: err = %v, want ErrPasswordLoginDisabled", err)
 	}
 }

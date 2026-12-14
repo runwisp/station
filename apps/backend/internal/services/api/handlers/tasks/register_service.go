@@ -30,17 +30,21 @@ func registerControlService(api huma.API, deps Deps) {
 		Tags:        []string{"tasks"},
 		// The permission depends on the action, so the handler checks it.
 	}, func(ctx context.Context, in *ControlServiceInput) (*ControlServiceOutput, error) {
-		if perm, ok := serviceActionPerms[in.Body.Action]; ok {
-			sess, _ := middleware.SessionFromContext(ctx)
-			param := func(name string) string {
-				if name == "taskId" {
-					return in.TaskID
-				}
-				return ""
+		perm, ok := serviceActionPerms[in.Body.Action]
+		if !ok {
+			// Unreachable while the enum and this map agree; an action added
+			// to one only is refused, never run unchecked.
+			return nil, huma.Error422UnprocessableEntity("Unknown service action: " + in.Body.Action)
+		}
+		sess, _ := middleware.SessionFromContext(ctx)
+		param := func(name string) string {
+			if name == "taskId" {
+				return in.TaskID
 			}
-			if !middleware.Permitted(ctx, deps.Service, nil, sess, perm, param) {
-				return nil, huma.Error403Forbidden("You don't have permission to do this. It needs: " + rbac.PermissionLabel(perm))
-			}
+			return ""
+		}
+		if !middleware.Permitted(ctx, deps.Service, nil, sess, perm, param) {
+			return nil, huma.Error403Forbidden("You don't have permission to do this. It needs: " + rbac.PermissionLabel(perm))
 		}
 		cmd, err := deps.Service.ControlService(ctx, in.OrgID, in.TaskID, in.Body.Action)
 		if err != nil {

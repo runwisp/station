@@ -38,11 +38,9 @@ services:
       RUNWISP_DATABASE_URL: postgres://station:${RUNWISP_DB_PASSWORD}@postgres:5432/station?sslmode=disable
       RUNWISP_DASH_URL: ${RUNWISP_DASH_URL:-}
       RUNWISP_DATA_DIR: /data
-      RUNWISP_METRICS_ADDR: ":9787"
       RUNWISP_HTTP_TRUSTED_PROXIES: ${RUNWISP_HTTP_TRUSTED_PROXIES:-caddy}
     ports:
       - "${RUNWISP_HTTP_PUBLISH:-8787}:8787" # dashboard, API, daemon WebSocket
-      - "127.0.0.1:9787:9787" # /healthz /readyz /metrics
     volumes:
       - station-data:/data
     depends_on:

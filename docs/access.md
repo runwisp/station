@@ -112,5 +112,7 @@ says whether a person, an API token or Station itself did it. Scheduled and
 triggered runs aren't in it (they're in **Runs**), and neither are sign-ins.
 
 It needs a license key: without one nothing is recorded. Events are kept 90
-days by default (**Settings → Retention**, or the station's
-`RUNWISP_AUDIT_RETENTION`). Reading it needs `org.manage.audit`.
+days by default (the station's `RUNWISP_AUDIT_RETENTION`). An organization
+can keep them longer in **Settings → Retention**, never shorter, so nobody
+in it can erase its trail. Reading it, and changing how long it is kept,
+needs `org.manage.audit`.

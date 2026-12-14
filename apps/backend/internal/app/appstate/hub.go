@@ -9,9 +9,11 @@ import (
 // *memstate.ConnectionRegistry (read + write).
 type HubStores struct {
 	Registry *memstate.ConnectionRegistry
+	// AuthCache tells the hub which runner tokens were revoked lately.
+	AuthCache *memstate.RunnerAuthCache
 }
 
 // NewHubStores builds the Hub bundle from the shared in-memory state.
 func NewHubStores(n *State) HubStores {
-	return HubStores{Registry: n.registry}
+	return HubStores{Registry: n.registry, AuthCache: n.authCache}
 }

@@ -45,7 +45,7 @@ of the volume must be owned by that uid
 | `RUNWISP_HTTP_WRITE_TIMEOUT` | `30s` | Log uploads and downloads are exempt. |
 | `RUNWISP_HTTP_IDLE_TIMEOUT` | `120s` | |
 | `RUNWISP_HTTP_SHUTDOWN_GRACE` | `15s` | How long open requests get to finish on shutdown. |
-| `RUNWISP_HTTP_RATELIMIT_DISABLED` | `false` | Turns off per-IP limits on sign-in and runner routes. For test setups only. |
+| `RUNWISP_HTTP_RATELIMIT_DISABLED` | `false` | Turns off per-IP limits on sign-in and runner routes (per-account password limits stay on). For test setups only. |
 | `RUNWISP_METRICS_ADDR` | `127.0.0.1:9787` | Ops listener address. Empty turns it off. |
 | `RUNWISP_METRICS_READ_TIMEOUT` | `5s` | |
 | `RUNWISP_METRICS_SHUTDOWN_GRACE` | `5s` | |
@@ -58,9 +58,9 @@ of the volume must be owned by that uid
 | `RUNWISP_LOG_STORAGE_DEFAULT` | `stream` | Where run logs go when neither the task nor the organization picks: `stream`, `archive` or `runner`. See [Where logs are kept](runs.md#where-logs-are-kept). |
 | `RUNWISP_STORAGE_ORG_QUOTA` | | Bytes of logs one organization may keep. Unset or `0` is unlimited. Past it, uploads fail with `507` until retention frees space. Set it when organizations you don't run share the station. |
 | `RUNWISP_STORAGE_BASE_URL` | | Base URL daemons upload logs to. Unset, each daemon uploads to the address it connected to, which is right almost always. |
-| `RUNWISP_STORAGE_SECRET` | derived | Signing key for log URLs. |
+| `RUNWISP_STORAGE_SECRET` | derived | Signing key for log URLs, at least 32 bytes. |
 | `RUNWISP_RETENTION_RUNS` | `1000` | Runs a task keeps unless the task or organization sets its own. `0` keeps everything. See [Retention](runs.md#retention). |
-| `RUNWISP_AUDIT_RETENTION` | `2160h` | How long audit events are kept (90 days). `0` keeps everything. Organizations can override it. |
+| `RUNWISP_AUDIT_RETENTION` | `2160h` | How long audit events are kept (90 days). `0` keeps everything. Organizations can only lengthen it. |
 
 ## Accounts and sign-in
 

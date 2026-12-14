@@ -13,6 +13,10 @@ The ops listener (`RUNWISP_METRICS_ADDR`, `127.0.0.1:9787` by default) serves:
 
 The public listener (`:8787`) also answers `/healthz`, without the version.
 Keep the ops listener off the internet; nothing on it asks for credentials.
+In a container, `127.0.0.1` is the container's own, so the bundled
+`compose.yml` keeps it unreachable. To scrape it from the host, set
+`RUNWISP_METRICS_ADDR=":9787"` and publish `127.0.0.1:9787:9787`; other
+containers on the same network can reach it then too.
 
 The container image has no shell or curl, so it checks itself with
 `/station healthcheck`, which calls `/healthz` on the public listener and

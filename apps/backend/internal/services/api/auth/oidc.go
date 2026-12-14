@@ -23,6 +23,9 @@ var (
 	// ErrOIDCAccountConflict: the email's account is already linked to
 	// another identity at the same provider.
 	ErrOIDCAccountConflict = errors.New("authsvc: account linked to another identity")
+	// ErrOIDCOperatorLink: the email is the installation operator's, whose
+	// account is linked only from their own signed-in session.
+	ErrOIDCOperatorLink = errors.New("authsvc: the operator links single sign-on while signed in")
 	// ErrOIDCNeedsLicense: the provider is an enterprise identity provider
 	// and no license key is in force, so signing in through it is paused.
 	ErrOIDCNeedsLicense = errors.New("authsvc: single sign-on with this provider needs a license key")
@@ -96,13 +99,23 @@ type OIDCInfo struct {
 // OIDCInfo reports whether single sign-on is on, its button label, and
 // whether password sign-in is still offered. While the provider is paused
 // the password form is offered even with RUNWISP_OIDC_ONLY: the operator
-// signs in there to add a key.
-func (s *Service) OIDCInfo() OIDCInfo {
+// signs in there to add a key. So it is while the operator's account isn't
+// linked to the provider: they sign in there to link it.
+func (s *Service) OIDCInfo(ctx context.Context) OIDCInfo {
 	if s.oidc == nil {
 		return OIDCInfo{PasswordLogin: true}
 	}
-	p, paused := s.oidc.Provider, s.ssoPaused()
-	return OIDCInfo{Enabled: true, Name: p.Name(), PasswordLogin: !p.Only() || paused, NeedsLicense: paused}
+	return OIDCInfo{Enabled: true, Name: s.oidc.Provider.Name(), PasswordLogin: s.passwordLoginOpen(ctx), NeedsLicense: s.ssoPaused()}
+}
+
+// passwordLoginOpen reports whether anyone may still sign in with a password:
+// without RUNWISP_OIDC_ONLY, else only the operator (operatorWhilePaused).
+func (s *Service) passwordLoginOpen(ctx context.Context) bool {
+	if !s.passwordLoginDisabled() {
+		return true
+	}
+	op, err := s.repo.InstallationOperator(ctx)
+	return err == nil && op != "" && s.operatorWhilePaused(ctx, op)
 }
 
 // ssoPaused reports whether signing in through the provider is paused: it is
@@ -115,17 +128,30 @@ func (s *Service) ssoPaused() bool {
 }
 
 // operatorWhilePaused reports whether userID is the installation operator
-// while the provider is paused. The operator may then use a password even
-// with RUNWISP_OIDC_ONLY or an account linked to the provider, so a lapsed
-// key never locks them out of the Station page where a new one goes in.
-// Everyone else stays bound by those rules: lifting them for all would let
-// people the provider has disabled back in with an old password.
+// and may use a password even with RUNWISP_OIDC_ONLY or an account linked to
+// a provider: while the provider is paused, so a lapsed key never locks them
+// out of the Station page where a new one goes in, and while their account
+// isn't linked to this provider, as linking it takes a signed-in session
+// (oidcUser). Everyone else stays bound by those rules: lifting them for all
+// would let people the provider has disabled back in with an old password.
 func (s *Service) operatorWhilePaused(ctx context.Context, userID string) bool {
-	if !s.ssoPaused() {
+	if s.oidc == nil {
 		return false
 	}
 	op, err := s.repo.InstallationOperator(ctx)
-	return err == nil && op != "" && op == userID
+	if err != nil || op == "" || op != userID {
+		return false
+	}
+	if s.ssoPaused() {
+		return true
+	}
+	u, err := s.repo.GetUserByID(ctx, userID)
+	return err == nil && !s.SSOLinked(u)
+}
+
+// SSOLinked reports whether u is linked to the configured provider.
+func (s *Service) SSOLinked(u domain.User) bool {
+	return s.oidc != nil && u.OIDCSubject != "" && u.OIDCIssuer == s.oidc.Provider.Issuer()
 }
 
 func (s *Service) passwordLoginDisabled() bool {
@@ -144,8 +170,9 @@ func (s *Service) ssoOnly(u domain.User) bool {
 // StartOIDC begins a sign-in. origin is the request's public origin, used for
 // the callback URL unless the dashboard URL is configured. next (a
 // same-origin path, anything else becomes "/"), inviteToken and setupToken
-// ride along to FinishOIDC inside the returned flow cookie.
-func (s *Service) StartOIDC(ctx context.Context, origin, next, inviteToken, setupToken string) (authURL, flowCookie string, err error) {
+// ride along to FinishOIDC inside the returned flow cookie, and so does
+// linkUserID, the user signed in when it starts ("" for none).
+func (s *Service) StartOIDC(ctx context.Context, origin, next, inviteToken, setupToken, linkUserID string) (authURL, flowCookie string, err error) {
 	if s.oidc == nil {
 		return "", "", ErrOIDCDisabled
 	}
@@ -164,6 +191,7 @@ func (s *Service) StartOIDC(ctx context.Context, origin, next, inviteToken, setu
 		Next:        SafeNext(next),
 		Invite:      inviteToken,
 		Setup:       setupToken,
+		Link:        linkUserID,
 	})
 	if err != nil {
 		s.oidc.Logger.Warn("single sign-on could not start", "err", err)
@@ -256,8 +284,22 @@ func (s *Service) oidcUser(ctx context.Context, res oidc.Result) (domain.User, e
 		if u.OIDCIssuer == id.Issuer && u.OIDCSubject != "" {
 			return domain.User{}, ErrOIDCAccountConflict
 		}
-		if u.EmailVerifiedAt == nil {
+		// The operator's account holds the whole station: a provider that
+		// lets anyone claim a verified address (self-registration, an admin
+		// setting the flag) must not hand it over. Only the operator,
+		// signed in already, links it.
+		if op, err := s.repo.InstallationOperator(ctx); err != nil || (op == u.ID && res.Flow.Link != u.ID) {
+			return domain.User{}, ErrOIDCOperatorLink
+		}
+		// Linked from the account's own session, nobody else holds it: no
+		// takeover even with the address unproven.
+		if u.EmailVerifiedAt == nil && res.Flow.Link != u.ID {
 			return s.oidcTakeOver(ctx, u, id, now)
+		}
+		// A linked account signs in through the provider only: its password
+		// sessions end too, or disabling it at the provider would leave them.
+		if err := s.sessions.RevokeAllForUser(ctx, u.ID); err != nil {
+			return domain.User{}, fmt.Errorf("authsvc: oidc: link: %w", err)
 		}
 		if err := s.oidc.Users.LinkUserOIDC(ctx, u.ID, id.Issuer, id.Subject, now); err != nil {
 			return domain.User{}, fmt.Errorf("authsvc: oidc: link: %w", err)

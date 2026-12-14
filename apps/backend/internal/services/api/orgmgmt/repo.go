@@ -68,6 +68,7 @@ type Repo interface {
 	CountLiveAPITokens(ctx context.Context, orgID string, now time.Time, limit int) (int, error)
 	DeleteExpiredAPITokens(ctx context.Context, orgID string, now time.Time) error
 	ListAPITokensByCreator(ctx context.Context, orgID, userID string) ([]domain.APIToken, error)
+	GetAPIToken(ctx context.Context, orgID, id string) (domain.APIToken, error)
 	GetAPITokenByHash(ctx context.Context, hash string) (domain.APIToken, error)
 	// UserOIDCStanding: whether the user is linked to the single sign-on
 	// provider, and when it last vouched for them (nil: never, or refused).

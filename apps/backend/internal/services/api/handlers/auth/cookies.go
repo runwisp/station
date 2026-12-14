@@ -25,6 +25,22 @@ func sessionCookie(ctx context.Context, cfg config.AuthConfig, sessionID string)
 	}
 }
 
+// deviceCookie carries the device token that keeps this browser's sign-ins
+// apart from strangers' guesses at the same address. Only the sign-in route
+// reads it.
+func deviceCookie(ctx context.Context, cfg config.AuthConfig, token string) http.Cookie {
+	return http.Cookie{
+		Name:     "runwisp_device",
+		Value:    token,
+		Path:     "/api/v1/auth/login",
+		Domain:   cfg.CookieDomain,
+		MaxAge:   int(365 * 24 * time.Hour / time.Second),
+		HttpOnly: true,
+		Secure:   cfg.SecureCookie(requestHTTPS(ctx)),
+		SameSite: http.SameSiteStrictMode,
+	}
+}
+
 // clearedCookie builds a Set-Cookie that expires the session cookie.
 func clearedCookie(ctx context.Context, cfg config.AuthConfig) http.Cookie {
 	return http.Cookie{

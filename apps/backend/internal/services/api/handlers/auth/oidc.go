@@ -51,12 +51,16 @@ func RegisterOIDC(api huma.API, deps Deps) {
 		Method:        http.MethodGet,
 		Path:          oidcFlowPath + "/start",
 		Summary:       "Start single sign-on",
-		Description:   "Redirect to the configured OpenID Connect provider. Failures redirect to /login?oidc_error=<code>.",
+		Description:   "Redirect to the configured OpenID Connect provider. Started from a signed-in session, it may link that account, the only way the installation operator's is linked. Failures redirect to /login?oidc_error=<code>.",
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusFound,
 		Metadata:      map[string]any{middleware.MetaPublic: true},
 	}, func(ctx context.Context, in *OIDCStartInput) (*OIDCRedirectOutput, error) {
-		authURL, flow, err := deps.Service.StartOIDC(ctx, requestOrigin(ctx), in.Next, in.Invite, in.Setup)
+		var link string
+		if sess, ok := middleware.SessionFromContext(ctx); ok && !sess.APIToken {
+			link = sess.UserID
+		}
+		authURL, flow, err := deps.Service.StartOIDC(ctx, requestOrigin(ctx), in.Next, in.Invite, in.Setup, link)
 		switch {
 		case errors.Is(err, authsvc.ErrOIDCDisabled):
 			return nil, huma.Error404NotFound("Single sign-on isn't set up on this station.")
@@ -138,6 +142,8 @@ func oidcErrorCode(err error) string {
 		return "signup"
 	case errors.Is(err, authsvc.ErrOIDCAccountConflict):
 		return "conflict"
+	case errors.Is(err, authsvc.ErrOIDCOperatorLink):
+		return "operator"
 	case errors.Is(err, authsvc.ErrOIDCNeedsLicense):
 		return "license"
 	default:

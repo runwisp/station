@@ -89,8 +89,21 @@ func (s *Service) CreateAPIToken(ctx context.Context, sess core.Session, orgID, 
 	return created, plain, nil
 }
 
-// RevokeAPIToken deletes a token of orgID.
-func (s *Service) RevokeAPIToken(ctx context.Context, orgID, tokenID string) error {
+// RevokeAPIToken deletes a token of orgID. Someone else's token may only be
+// revoked by a session holding all its permissions, so a member can't cut off
+// the automation of those who out-rank them.
+func (s *Service) RevokeAPIToken(ctx context.Context, sess core.Session, orgID, tokenID string) error {
+	t, err := s.repo.GetAPIToken(ctx, orgID, tokenID)
+	if errors.Is(err, core.ErrNotFound) {
+		return ErrAPITokenNotFound
+	} else if err != nil {
+		return fmt.Errorf("orgmgmt: revoke api token: %w", err)
+	}
+	if t.CreatedBy != sess.UserID {
+		if err := requireHeld(sess, t.Permissions); err != nil {
+			return err
+		}
+	}
 	if err := s.repo.DeleteAPIToken(ctx, orgID, tokenID); err != nil {
 		if errors.Is(err, core.ErrNotFound) {
 			return ErrAPITokenNotFound

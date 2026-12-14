@@ -54,7 +54,7 @@ func RegisterConfig(api huma.API, deps Deps) {
 		out.Body.SignupMode = string(access.SignupMode)
 		out.Body.RequireEmailVerification = access.RequireEmailVerification
 		out.Body.NeedsSetup = needsSetup
-		sso := deps.Service.OIDCInfo()
+		sso := deps.Service.OIDCInfo(ctx)
 		out.Body.OIDC.Enabled = sso.Enabled
 		out.Body.OIDC.Name = sso.Name
 		out.Body.OIDC.NeedsLicense = sso.NeedsLicense

@@ -113,7 +113,7 @@ export interface paths {
         };
         /**
          * Start single sign-on
-         * @description Redirect to the configured OpenID Connect provider. Failures redirect to /login?oidc_error=<code>.
+         * @description Redirect to the configured OpenID Connect provider. Started from a signed-in session, it may link that account, the only way the installation operator's is linked. Failures redirect to /login?oidc_error=<code>.
          */
         get: operations["auth-oidc-start"];
         put?: never;
@@ -602,7 +602,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke an API token */
+        /**
+         * Revoke an API token
+         * @description Someone else's token needs every permission it has.
+         */
         delete: operations["api-tokens-revoke"];
         options?: never;
         head?: never;
@@ -2353,6 +2356,8 @@ export interface components {
             publicUrl?: string;
             /** @description The sendmail notification channel is available (RUNWISP_NOTIFY_SENDMAIL_PATH) */
             sendmailEnabled: boolean;
+            /** @description The current user's account is linked to the configured single sign-on provider */
+            ssoLinked: boolean;
             /** @description Operator only: the address of a proxy this request came through whose forwarding headers are ignored because it isn't in RUNWISP_HTTP_TRUSTED_PROXIES */
             untrustedProxy?: string;
             /** @description The update check (RUNWISP_CHECK_UPDATES) is on */
@@ -3701,7 +3706,7 @@ export interface components {
             readonly $schema?: string;
             /**
              * Format: int64
-             * @description days audit log events are kept; 0 keeps them; omit for the station default
+             * @description days audit log events are kept, at least the station default; 0 keeps them; omit for the station default. Changing it needs org.manage.audit
              */
             auditDays?: number;
             /**

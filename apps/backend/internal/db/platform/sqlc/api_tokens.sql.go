@@ -119,6 +119,33 @@ func (q *Queries) DeleteExpiredAPITokens(ctx context.Context, arg DeleteExpiredA
 	return err
 }
 
+const getAPIToken = `-- name: GetAPIToken :one
+SELECT id, org_id, name, hash, hint, created_by, permissions, created_at, last_used_at, expires_at FROM api_tokens WHERE org_id = $1 AND id = $2
+`
+
+type GetAPITokenParams struct {
+	OrgID string
+	ID    string
+}
+
+func (q *Queries) GetAPIToken(ctx context.Context, arg GetAPITokenParams) (ApiToken, error) {
+	row := q.db.QueryRowContext(ctx, getAPIToken, arg.OrgID, arg.ID)
+	var i ApiToken
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Name,
+		&i.Hash,
+		&i.Hint,
+		&i.CreatedBy,
+		&i.Permissions,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const getAPITokenByHash = `-- name: GetAPITokenByHash :one
 SELECT id, org_id, name, hash, hint, created_by, permissions, created_at, last_used_at, expires_at FROM api_tokens WHERE hash = $1
 `

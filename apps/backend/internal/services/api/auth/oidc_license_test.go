@@ -34,16 +34,16 @@ func TestEnterpriseSSOPausedWithoutLicense(t *testing.T) {
 	e, lic := newEnterpriseEnv(t, openAccess)
 	ctx := context.Background()
 
-	if info := e.svc.OIDCInfo(); !info.Enabled || !info.NeedsLicense || !info.PasswordLogin {
+	if info := e.svc.OIDCInfo(ctx); !info.Enabled || !info.NeedsLicense || !info.PasswordLogin {
 		t.Errorf("info = %+v, want enabled, needs a license, password offered", info)
 	}
-	if _, _, err := e.svc.StartOIDC(ctx, fakeStation, "/", "", testSetup); !errors.Is(err, ErrOIDCNeedsLicense) {
+	if _, _, err := e.svc.StartOIDC(ctx, fakeStation, "/", "", testSetup, ""); !errors.Is(err, ErrOIDCNeedsLicense) {
 		t.Fatalf("start without a license: err = %v", err)
 	}
 
 	// Any key other than Community unlocks it.
 	lic.kind = "early_access"
-	if info := e.svc.OIDCInfo(); info.NeedsLicense {
+	if info := e.svc.OIDCInfo(ctx); info.NeedsLicense {
 		t.Errorf("info = %+v with a key", info)
 	}
 	if _, err := e.login(t, verified("sub-1", "alice@example.com"), "", testSetup); err != nil {
@@ -51,7 +51,7 @@ func TestEnterpriseSSOPausedWithoutLicense(t *testing.T) {
 	}
 
 	// A key lapsing between start and callback refuses the callback.
-	authURL, cookie, err := e.svc.StartOIDC(ctx, fakeStation, "/", "", "")
+	authURL, cookie, err := e.svc.StartOIDC(ctx, fakeStation, "/", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestEnterpriseSSOPausedOperatorKeepsPassword(t *testing.T) {
 	}
 	e.repo.operator = "op"
 
-	res, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", "")
+	res, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", "", "")
 	if err != nil {
 		t.Fatalf("operator password login while paused: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestEnterpriseSSOPausedOperatorKeepsPassword(t *testing.T) {
 	if !e.svc.RevalidateSession(ctx, sess) {
 		t.Error("operator's password session refused while paused")
 	}
-	if _, err := e.svc.Login(ctx, "bob@example.com", "correct horse battery", "", ""); !errors.Is(err, ErrOIDCNeedsLicense) {
+	if _, err := e.svc.Login(ctx, "bob@example.com", "correct horse battery", "", "", ""); !errors.Is(err, ErrOIDCNeedsLicense) {
 		t.Errorf("other user's password login while paused: err = %v, want ErrOIDCNeedsLicense", err)
 	}
 	if _, err := e.svc.Signup(ctx, "eve@example.com", "hunter2!hunter2", "Eve", "", "", "", ""); !errors.Is(err, ErrOIDCNeedsLicense) {
@@ -100,7 +100,7 @@ func TestEnterpriseSSOPausedOperatorKeepsPassword(t *testing.T) {
 
 	// With a key the usual rules are back.
 	lic.kind = "pro"
-	if _, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
+	if _, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
 		t.Errorf("operator password login with a key: err = %v, want ErrPasswordLoginDisabled", err)
 	}
 }

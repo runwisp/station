@@ -70,6 +70,15 @@ func (r *Repo) ListAPITokensByCreator(ctx context.Context, orgID, userID string)
 }
 
 // GetAPITokenByHash looks a token up by the SHA-256 hex of its plaintext.
+// GetAPIToken reads one of orgID's tokens.
+func (r *Repo) GetAPIToken(ctx context.Context, orgID, id string) (domain.APIToken, error) {
+	row, err := r.q.GetAPIToken(ctx, platformsqlc.GetAPITokenParams{OrgID: orgID, ID: id})
+	if err != nil {
+		return domain.APIToken{}, mapNotFound(err)
+	}
+	return toDomainAPIToken(row)
+}
+
 func (r *Repo) GetAPITokenByHash(ctx context.Context, hash string) (domain.APIToken, error) {
 	row, err := r.q.GetAPITokenByHash(ctx, hash)
 	if err != nil {

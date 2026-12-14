@@ -31,6 +31,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Connect runner wizard says plain `http://` uploads logs unencrypted; the runner token never travels
 - The Station page's machine count leads with the machines connected now, then the counted figure
 
+### Changed
+
+- Single sign-on never links or takes over the installation operator's account by email; the operator links it from their profile page, and keeps the password form under `RUNWISP_OIDC_ONLY` until they do
+- `RUNWISP_STORAGE_SECRET`, when set, must be at least 32 bytes; a shorter one stops the station at boot
+- Built with Go 1.27.5 and SvelteKit 3.1.1
+- The bundled `compose.yml` no longer publishes the ops listener (`/metrics`, `/readyz`, pprof); [Monitoring](docs/monitoring.md) says how to turn it back on
+- An organization's audit log retention can only lengthen `RUNWISP_AUDIT_RETENTION`, and changing it needs `org.manage.audit`; shorter values saved before are ignored
+
+### Fixed
+
+- Revoking a runner token or deleting its runner also refuses daemons that were mid-handshake at that moment
+- A daemon whose token was revoked closes at its next ping even if the disconnect got lost in a busy moment
+- Wrong passwords sent for an address no longer stop its owner from signing in from a browser they signed in from before
+- `RUNWISP_HTTP_RATELIMIT_DISABLED` no longer turns off the per-account password limits
+- Linking an account to single sign-on ends its password sessions
+- Revoking someone else's API token needs every permission the token has, so a member can't cut off the tokens of those who out-rank them
+
 ## [0.1.0] - 2026-12-12
 
 First public release. Station needs RunWisp daemon 1.13.0 or newer.

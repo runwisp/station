@@ -31,6 +31,8 @@ export function oidcErrorMessage(code: string | null, name: string): string | un
             return "There is no account for this email, and this station only lets new users join with an invite.";
         case "conflict":
             return `This email belongs to an account linked to a different ${name} identity.`;
+        case "operator":
+            return `This email belongs to the station's operator. Sign in with your password, then link ${name} from your profile.`;
         case "license":
             return `Sign-in with ${name} needs a license key on this station. Until its operator adds one, only they can sign in, with a password.`;
         case "denied":

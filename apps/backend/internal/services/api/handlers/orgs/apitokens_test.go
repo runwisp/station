@@ -45,6 +45,16 @@ func (r *fullRepo) GetAPITokenByHash(_ context.Context, hash string) (domain.API
 	}
 	return domain.APIToken{}, errNotFound
 }
+func (r *fullRepo) GetAPIToken(_ context.Context, orgID, id string) (domain.APIToken, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, t := range r.apiTokens {
+		if t.ID == id && t.OrgID == orgID {
+			return t, nil
+		}
+	}
+	return domain.APIToken{}, errNotFound
+}
 func (r *fullRepo) TouchAPITokenLastUsed(context.Context, string, time.Time) error { return nil }
 func (r *fullRepo) DeleteAPIToken(_ context.Context, orgID, id string) error {
 	r.mu.Lock()

@@ -99,7 +99,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	}
 	var rateLimiter httpx.RateLimiter
 	if cfg.HTTP.RateLimitDisabled {
-		logger.Warn("per-IP rate limiting DISABLED (RUNWISP_HTTP_RATELIMIT_DISABLED), test harnesses only")
+		logger.Warn("per-IP rate limiting DISABLED (RUNWISP_HTTP_RATELIMIT_DISABLED), test harnesses only; per-account password limits stay on")
 	} else {
 		rateLimiter = in.Stores.RateLimiter
 	}
@@ -126,7 +126,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 		)
 	}
 	authService := authsvc.New(repo, sessions, sender, clock, cfg.Auth, in.DashURL, access)
-	authService.SetPasswordLimiter(rateLimiter)
+	authService.SetPasswordLimiter(in.Stores.RateLimiter)
 	if cfg.OIDC.Enabled() {
 		provider, err := oidc.New(ctx, cfg.OIDC, cfg.Auth.SecretKey, clock, logger)
 		if err != nil {
@@ -143,7 +143,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 			License:    in.License,
 		})
 		logger.Info("single sign-on enabled", "issuer", cfg.OIDC.Issuer, "passwordLogin", !cfg.OIDC.Only)
-		if authService.OIDCInfo().NeedsLicense {
+		if authService.OIDCInfo(ctx).NeedsLicense {
 			logger.Warn(authsvc.OIDCPausedLog, "issuer", cfg.OIDC.Issuer)
 		}
 	}
@@ -192,7 +192,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 		logger,
 	)
 
-	orgService.SetPasswordLimiter(rateLimiter)
+	orgService.SetPasswordLimiter(in.Stores.RateLimiter)
 	orgService.SetOrgsPerUser(cfg.Access.OrgsPerUser)
 	if cfg.OIDC.Enabled() {
 		orgService.SetSSOTokenWindow(time.Duration(cfg.OIDC.APITokenDays) * 24 * time.Hour)

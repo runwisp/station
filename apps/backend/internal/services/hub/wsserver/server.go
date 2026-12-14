@@ -95,12 +95,17 @@ type Config struct {
 	// trusted-proxy list; path-only upload URLs sent to the daemon are made
 	// absolute against it (see AbsoluteURL). nil: the request's own Host.
 	Origin func(*http.Request) string
+	// Dropped reports a runner token revoked or deleted lately. Sockets on
+	// one close at their next ping: the disconnect command travels as a
+	// best-effort message and may be lost. nil: none are.
+	Dropped func(tokenHash string) bool
 }
 
 // Server upgrades incoming HTTP and runs the per-connection loops.
 type Server struct {
 	clientIP           func(*http.Request) string
 	origin             func(*http.Request) string
+	dropped            func(tokenHash string) bool
 	requester          core.Requester
 	registry           *memstate.ConnectionRegistry
 	logger             *slog.Logger
@@ -123,6 +128,11 @@ type Server struct {
 	byRunner    map[string]map[string]*WSConn // {orgID:runnerID} -> connectionID -> conn
 	unapplied   map[string]int                // orgID -> updates queued, not applied yet
 	orgConns    map[string]int                // orgID -> live connections
+	// revoked: token hash or org id -> when CloseRunner/CloseOrg
+	// closed it. add refuses a matching connection for revokedFor, so a
+	// handshake that authenticated before the revoke and sends its hello
+	// after it doesn't slip in (see add).
+	revoked map[string]time.Time
 
 	// closed flips on Shutdown; serveHTTP rejects new upgrades after it.
 	closed atomic.Bool
@@ -159,6 +169,7 @@ func New(cfg Config) *Server {
 	return &Server{
 		clientIP:           clientIP,
 		origin:             origin,
+		dropped:            cfg.Dropped,
 		requester:          cfg.AuthRequester,
 		registry:           cfg.Registry,
 		logger:             logger,
@@ -179,6 +190,7 @@ func New(cfg Config) *Server {
 		byRunner:       make(map[string]map[string]*WSConn),
 		unapplied:      make(map[string]int),
 		orgConns:       make(map[string]int),
+		revoked:        make(map[string]time.Time),
 	}
 }
 
@@ -247,7 +259,11 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	// frame queued before the write loop starts goes out after welcome.
 	// remove is deferred first, so it runs after Unregister (LIFO).
 	if !s.add(conn) {
-		s.refuse(ctx, c, conn.ch, limitReached("this runner or its organization has too many live connections"))
+		gb := limitReached("this runner or its organization has too many live connections")
+		if s.isRevoked(conn) {
+			gb = revoked("this runner token was revoked or its runner deleted")
+		}
+		s.refuse(ctx, c, conn.ch, gb)
 		return
 	}
 	defer s.remove(conn)

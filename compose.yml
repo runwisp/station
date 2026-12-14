@@ -37,7 +37,10 @@ services:
       # don't need it.
       RUNWISP_DASH_URL: ${RUNWISP_DASH_URL:-}
       RUNWISP_DATA_DIR: /data
-      RUNWISP_METRICS_ADDR: ":9787"
+      # The ops listener (/metrics, /readyz, pprof) asks for no credentials,
+      # so it stays inside the container. To scrape it from the host, set
+      # RUNWISP_METRICS_ADDR: ":9787" and publish "127.0.0.1:9787:9787"
+      # (containers on this network can then reach it too).
       # Whose X-Forwarded-* headers to believe: the caddy service below by
       # default (trusts nothing while it isn't running). Behind your own
       # proxy, set its address in .env (the dashboard names it to the
@@ -48,7 +51,6 @@ services:
       # Dashboard, API, daemon WebSocket. Docker publishes it past ufw and
       # firewalld rules; behind a proxy set RUNWISP_HTTP_PUBLISH=127.0.0.1:8787.
       - "${RUNWISP_HTTP_PUBLISH:-8787}:8787"
-      - "127.0.0.1:9787:9787" # /healthz /readyz /metrics, host-only
     volumes:
       - station-data:/data # log archives
     depends_on:

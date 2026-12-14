@@ -90,11 +90,21 @@ func Register(api huma.API, deps Deps) {
 		Method:        http.MethodDelete,
 		Path:          "/api/v1/orgs/{orgId}/api-tokens/{tokenId}",
 		Summary:       "Revoke an API token",
+		Description:   "Someone else's token needs every permission it has.",
 		Tags:          []string{"api-tokens"},
 		DefaultStatus: http.StatusNoContent,
 		Metadata:      meta,
 	}, func(ctx context.Context, in *RevokeAPITokenInput) (*RevokeAPITokenOutput, error) {
-		if err := deps.Service.RevokeAPIToken(ctx, in.OrgID, in.TokenID); err != nil {
+		sess, ok := middleware.SessionFromContext(ctx)
+		if !ok {
+			return nil, huma.Error401Unauthorized("You are not signed in.")
+		}
+		err := deps.Service.RevokeAPIToken(ctx, sess, in.OrgID, in.TokenID)
+		if errors.Is(err, orgmgmt.ErrPermissionNotHeld) {
+			return nil, huma.Error403Forbidden("Someone else's token can only be revoked by a member with all its access: " +
+				rbac.PermissionLabel(httpx.ErrDetail(err, orgmgmt.ErrPermissionNotHeld)))
+		}
+		if err != nil {
 			return nil, mapErr(err)
 		}
 		return &RevokeAPITokenOutput{}, nil

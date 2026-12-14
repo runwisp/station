@@ -38,6 +38,9 @@ WHERE org_id = sqlc.arg(org_id)::text AND expires_at <= sqlc.arg(now)::bigint;
 -- name: ListAPITokensByCreator :many
 SELECT * FROM api_tokens WHERE org_id = $1 AND created_by = $2 ORDER BY id;
 
+-- name: GetAPIToken :one
+SELECT * FROM api_tokens WHERE org_id = $1 AND id = $2;
+
 -- name: GetAPITokenByHash :one
 SELECT * FROM api_tokens WHERE hash = $1;
 

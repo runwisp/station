@@ -74,6 +74,7 @@ func Start(ctx context.Context, logger *slog.Logger, cfg config.HubConfig, in In
 	server := wsserver.New(wsserver.Config{
 		AuthRequester:      in.MQ.Requester,
 		Registry:           reg,
+		Dropped:            in.Stores.AuthCache.Dropped,
 		Logger:             logger,
 		Clock:              clock,
 		AuthRequestTimeout: cfg.Hub.AuthRequestTimeout,

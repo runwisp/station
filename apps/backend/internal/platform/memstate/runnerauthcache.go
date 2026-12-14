@@ -30,7 +30,15 @@ type RunnerAuthCache struct {
 	// expired maps org\x00runner to when a daemon last presented the
 	// runner's expired token (NoteExpiredToken).
 	expired map[string]time.Time
+	// deleted maps a token hash to when Del dropped it. Set skips it for
+	// delHold: a lookup that read the token row just before a revoke would
+	// otherwise put it back for a whole TTL.
+	deleted map[string]time.Time
 }
+
+// delHold is how long Del keeps refusing to re-cache a token: far longer
+// than one auth lookup can take.
+const delHold = time.Hour
 
 type runnerAuthEntry struct {
 	entry     RunnerAuthEntry
@@ -66,6 +74,9 @@ func (c *RunnerAuthCache) Set(_ context.Context, tokenHash string, entry RunnerA
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if at, ok := c.deleted[tokenHash]; ok && c.now().Sub(at) < delHold {
+		return nil
+	}
 	c.entries[tokenHash] = runnerAuthEntry{entry: entry, expiresAt: c.now().Add(ttl)}
 	return nil
 }
@@ -92,11 +103,32 @@ func (c *RunnerAuthCache) ExpiredTokenAt(orgID, runnerID string) (time.Time, boo
 	return at, ok
 }
 
+// Dropped reports whether tokenHash was dropped (Del) within delHold. The hub
+// checks its sockets against it, in case the disconnect it was sent got lost.
+func (c *RunnerAuthCache) Dropped(tokenHash string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	at, ok := c.deleted[tokenHash]
+	return ok && c.now().Sub(at) < delHold
+}
+
 // Del invalidates tokenHash immediately, on token revoke or runner delete, so
-// revocation does not wait for the TTL.
+// revocation does not wait for the TTL, and keeps it out of the cache for
+// delHold. A token dropped while still valid only goes uncached (each
+// handshake reads the DB) for that long.
 func (c *RunnerAuthCache) Del(_ context.Context, tokenHash string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.entries, tokenHash)
+	now := c.now()
+	for h, at := range c.deleted {
+		if now.Sub(at) >= delHold {
+			delete(c.deleted, h)
+		}
+	}
+	if c.deleted == nil {
+		c.deleted = map[string]time.Time{}
+	}
+	c.deleted[tokenHash] = now
 	return nil
 }

@@ -1095,6 +1095,9 @@ components:
         sendmailEnabled:
           description: The sendmail notification channel is available (RUNWISP_NOTIFY_SENDMAIL_PATH)
           type: boolean
+        ssoLinked:
+          description: The current user's account is linked to the configured single sign-on provider
+          type: boolean
         untrustedProxy:
           description: "Operator only: the address of a proxy this request came through whose forwarding headers are ignored because it isn't in RUNWISP_HTTP_TRUSTED_PROXIES"
           type: string
@@ -1106,6 +1109,7 @@ components:
         - emailEnabled
         - updateCheckEnabled
         - hasPassword
+        - ssoLinked
         - licensed
         - grants
         - operator
@@ -3400,7 +3404,7 @@ components:
           readOnly: true
           type: string
         auditDays:
-          description: days audit log events are kept; 0 keeps them; omit for the station default
+          description: days audit log events are kept, at least the station default; 0 keeps them; omit for the station default. Changing it needs org.manage.audit
           format: int64
           maximum: 36500
           minimum: 0
@@ -4905,7 +4909,7 @@ paths:
         - auth
   /api/v1/auth/oidc/start:
     get:
-      description: Redirect to the configured OpenID Connect provider. Failures redirect to /login?oidc_error=<code>.
+      description: Redirect to the configured OpenID Connect provider. Started from a signed-in session, it may link that account, the only way the installation operator's is linked. Failures redirect to /login?oidc_error=<code>.
       operationId: auth-oidc-start
       parameters:
         - description: Same-origin path to land on after sign-in; anything else lands on /
@@ -5742,6 +5746,7 @@ paths:
         - api-tokens
   /api/v1/orgs/{orgId}/api-tokens/{tokenId}:
     delete:
+      description: Someone else's token needs every permission it has.
       operationId: api-tokens-revoke
       parameters:
         - in: path

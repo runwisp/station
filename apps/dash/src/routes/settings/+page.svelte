@@ -277,6 +277,10 @@
                                 label="Audit log days"
                                 bind:value={retention.auditDays}
                                 placeholder="Default ({+retentionDefaults.auditDays.toFixed(1)})"
+                                disabled={!canReadAudit}
+                                hint={canReadAudit
+                                    ? undefined
+                                    : "Only members who manage the audit log can change this."}
                             />
                             <div class="flex justify-end">
                                 <Button

@@ -22,6 +22,9 @@
   "overrides": {
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.14",
-    "@codemirror/language": "6.13.1"
+    "@codemirror/language": "6.13.1",
+    "js-yaml": "4.3.2",
+    "minimatch": "11.0.13",
+    "postcss-selector-parser": "7.2.1"
   }
 }
