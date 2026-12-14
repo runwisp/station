@@ -96,7 +96,7 @@
 </script>
 
 {#if authConfig?.needsSetup}
-    <SetupNeeded />
+    <SetupNeeded onSetupCode={(code) => goto(`/signup?setup=${encodeURIComponent(code)}`)} />
 {:else}
     <Login
         onLogin={handleLogin}

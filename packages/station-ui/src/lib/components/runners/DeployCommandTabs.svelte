@@ -188,7 +188,7 @@ volumes:
         {/if}
         {#if insecure}
             <li>
-                Plain <code class="font-mono">http://</code> sends the token unencrypted; use HTTPS outside
+                Plain <code class="font-mono">http://</code> uploads logs unencrypted; use HTTPS outside
                 a network you trust.
             </li>
         {/if}

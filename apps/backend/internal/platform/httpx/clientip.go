@@ -37,9 +37,8 @@ func ClientIP(ctx context.Context) string {
 // The first request carrying forwarding headers from an untrusted peer logs a
 // warning on logger (nil = silent): behind an unlisted proxy every client
 // shares the proxy's address, and with it one login rate-limit bucket.
-func ClientIPResolver(trusted []netip.Prefix, logger *slog.Logger) func(*http.Request) string {
+func ClientIPResolver(trusted *TrustedProxies, logger *slog.Logger) func(*http.Request) string {
 	var warnOnce sync.Once
-	inTrusted := func(a netip.Addr) bool { return inPrefixes(trusted, a) }
 	return func(r *http.Request) string {
 		peer := remoteHost(r)
 		if !peerTrusted(trusted, r) {
@@ -57,7 +56,7 @@ func ClientIPResolver(trusted []netip.Prefix, logger *slog.Logger) func(*http.Re
 				if err != nil {
 					continue
 				}
-				if !inTrusted(a) {
+				if !trusted.Contains(a) {
 					return a.Unmap().String()
 				}
 			}
@@ -82,16 +81,16 @@ func inPrefixes(prefixes []netip.Prefix, a netip.Addr) bool {
 
 // peerTrusted reports whether r's direct transport peer is one of the trusted
 // proxies, i.e. whether its forwarding headers may be believed.
-func peerTrusted(trusted []netip.Prefix, r *http.Request) bool {
+func peerTrusted(trusted *TrustedProxies, r *http.Request) bool {
 	addr, err := netip.ParseAddr(remoteHost(r))
-	return err == nil && inPrefixes(trusted, addr)
+	return err == nil && trusted.Contains(addr)
 }
 
 // UntrustedProxy returns r's transport peer when r carries forwarding
 // headers the station ignores because that peer isn't a trusted proxy; ""
 // otherwise. Behind such a proxy every client shares its address and HTTPS
 // requests look like plain HTTP.
-func UntrustedProxy(trusted []netip.Prefix, r *http.Request) string {
+func UntrustedProxy(trusted *TrustedProxies, r *http.Request) string {
 	if peerTrusted(trusted, r) {
 		return ""
 	}

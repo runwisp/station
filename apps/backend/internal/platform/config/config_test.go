@@ -151,26 +151,6 @@ func TestSchedulerCheckUpdates(t *testing.T) {
 	}
 }
 
-func TestTrustedProxyPrefixes(t *testing.T) {
-	c := HTTPConfig{TrustedProxies: []string{"10.0.0.0/8", " 192.0.2.1 ", "", "fd00::1"}}
-	got, err := c.TrustedProxyPrefixes()
-	if err != nil {
-		t.Fatalf("parse: %v", err)
-	}
-	want := []string{"10.0.0.0/8", "192.0.2.1/32", "fd00::1/128"}
-	if len(got) != len(want) {
-		t.Fatalf("got %d prefixes, want %d (%v)", len(got), len(want), got)
-	}
-	for i, p := range got {
-		if p.String() != want[i] {
-			t.Errorf("prefix[%d]=%s want %s", i, p, want[i])
-		}
-	}
-	if _, err := (HTTPConfig{TrustedProxies: []string{"not-a-cidr"}}).TrustedProxyPrefixes(); err == nil {
-		t.Fatal("junk entry must error, not silently mistrust the ingress")
-	}
-}
-
 // welcome.maxFrameBytes may not go below the protocol's 1 MiB minimum.
 func TestLoadHubRefusesSmallFrames(t *testing.T) {
 	clearRunwispEnv(t)
@@ -207,5 +187,23 @@ func TestLoadHubValidatesHeartbeat(t *testing.T) {
 		if _, err := LoadHub(); (err == nil) != ok {
 			t.Errorf("stats interval %s: err=%v", interval, err)
 		}
+	}
+}
+
+func TestResolveSetupToken(t *testing.T) {
+	secret := strings.Repeat("s", 32)
+	a, err := AccessConfig{}.ResolveSetupToken(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := AccessConfig{}.ResolveSetupToken(secret)
+	if a != b || len(a) != 26 {
+		t.Fatalf("derived tokens %q, %q: want the same 26-character token every boot", a, b)
+	}
+	if other, _ := (AccessConfig{}).ResolveSetupToken(strings.Repeat("t", 32)); other == a {
+		t.Fatal("another secret derived the same token")
+	}
+	if pinned, _ := (AccessConfig{SetupToken: "pinned"}).ResolveSetupToken(secret); pinned != "pinned" {
+		t.Fatalf("pinned token ignored: %q", pinned)
 	}
 }

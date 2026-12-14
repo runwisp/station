@@ -182,17 +182,17 @@ func (s *Service) checkSignupMode(users int64, invited bool, setupToken string) 
 }
 
 // ArmSetup prepares the first-account bootstrap. While no user exists, it
-// sets the setup token (pinned, or a fresh random one when pinned is "") and
+// sets the setup token (token, or a fresh random one when token is "") and
 // returns the signup link carrying it (base + "/signup?setup=<token>") for
 // the host to log; otherwise it returns "". Call it once, before the
-// listener serves. A random token lives only in this process: a restart
-// before the first signup logs a fresh link.
-func (s *Service) ArmSetup(ctx context.Context, base, pinned string) (string, error) {
+// listener serves. The station passes a token derived from its auth secret
+// (config.AccessConfig.ResolveSetupToken), so the link survives restarts.
+func (s *Service) ArmSetup(ctx context.Context, base, token string) (string, error) {
 	needs, err := s.NeedsSetup(ctx)
 	if err != nil || !needs {
 		return "", err
 	}
-	s.setupToken = cmp.Or(pinned, rand.Text())
+	s.setupToken = cmp.Or(token, rand.Text())
 	return base + "/signup?setup=" + s.setupToken, nil
 }
 

@@ -2,9 +2,19 @@ package httpx
 
 import (
 	"net/http"
-	"net/netip"
 	"testing"
+
+	"github.com/runwisp/station-backend/internal/platform/timex"
 )
+
+func mustTrusted(t *testing.T, entries ...string) *TrustedProxies {
+	t.Helper()
+	tp, err := ParseTrustedProxies(entries, timex.NewFake())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tp
+}
 
 func ipReq(remoteAddr, xff, xrealip string) *http.Request {
 	r, _ := http.NewRequest(http.MethodGet, "/", nil)
@@ -19,10 +29,10 @@ func ipReq(remoteAddr, xff, xrealip string) *http.Request {
 }
 
 func TestClientIPResolver(t *testing.T) {
-	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	trusted := mustTrusted(t, "10.0.0.0/8")
 	cases := []struct {
 		name    string
-		trusted []netip.Prefix
+		trusted *TrustedProxies
 		req     *http.Request
 		want    string
 	}{
@@ -57,7 +67,7 @@ func TestClientIPResolver(t *testing.T) {
 }
 
 func TestRequestOrigin(t *testing.T) {
-	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	trusted := mustTrusted(t, "10.0.0.0/8")
 	fwd := func(remote string) *http.Request {
 		r := ipReq(remote, "", "")
 		r.Host = "10.0.0.2:8787"
@@ -75,7 +85,7 @@ func TestRequestOrigin(t *testing.T) {
 }
 
 func TestUntrustedProxy(t *testing.T) {
-	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	trusted := mustTrusted(t, "10.0.0.0/8")
 	proto := ipReq("172.17.0.1:5000", "", "")
 	proto.Header.Set("X-Forwarded-Proto", "https")
 	for _, c := range []struct {

@@ -40,7 +40,7 @@ of the volume must be owned by that uid
 | Variable | Default | |
 | --- | --- | --- |
 | `RUNWISP_HTTP_ADDR` | `:8787` | Public listener address. |
-| `RUNWISP_HTTP_TRUSTED_PROXIES` | | Comma-separated IPs or CIDRs whose `X-Forwarded-*` headers are believed. See [Reverse proxy](reverse-proxy.md). |
+| `RUNWISP_HTTP_TRUSTED_PROXIES` | | Comma-separated IPs, CIDRs or hostnames whose `X-Forwarded-*` headers are believed. A hostname (a proxy container such as `caddy` on the compose network) is looked up again at most every 10 seconds; one that doesn't resolve trusts nothing. `compose.yml` sets `caddy`. See [Reverse proxy](reverse-proxy.md). |
 | `RUNWISP_HTTP_READ_TIMEOUT` | `30s` | Log uploads and downloads are exempt. |
 | `RUNWISP_HTTP_WRITE_TIMEOUT` | `30s` | Log uploads and downloads are exempt. |
 | `RUNWISP_HTTP_IDLE_TIMEOUT` | `120s` | |
@@ -69,7 +69,7 @@ See [Email and single sign-on](sign-in.md).
 | Variable | Default | |
 | --- | --- | --- |
 | `RUNWISP_SIGNUP_MODE` | `auto` | `open`, `invite-only` or `disabled`. `auto` is `invite-only`. |
-| `RUNWISP_SETUP_TOKEN` | | Fixes the token in the first account's setup link, for scripted installs (`setupToken` in the signup request). Empty draws a random one each boot. Ignored once an account exists. |
+| `RUNWISP_SETUP_TOKEN` | | Fixes the token in the first account's setup link, for scripted installs (`setupToken` in the signup request). Empty derives one from `RUNWISP_AUTH_SECRET_KEY`, so the link stays the same across restarts. Ignored once an account exists. |
 | `RUNWISP_ORGS_PER_USER` | `1` | Organizations one account may create. `0` is no cap. |
 | `RUNWISP_REQUIRE_EMAIL_VERIFICATION` | `auto` | `true`, `false`, or `auto` (on when SMTP is configured). |
 | `RUNWISP_AUTH_COOKIE_SECURE` | `auto` | Mark the session cookie `Secure`: `auto` when the request came over HTTPS, or `true`/`false` always. |

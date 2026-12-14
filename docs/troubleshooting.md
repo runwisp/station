@@ -8,6 +8,7 @@ Start with the daemon's log (`docker logs runwisp`). It says what went wrong.
 | --- | --- |
 | It refuses an `http://` URL | Put [TLS in front](reverse-proxy.md), or set `RUNWISP_STATION_ALLOW_INSECURE=true` on the daemon if the network is trusted. |
 | Connection refused, timeout, no such host | `RUNWISP_STATION_URL` must be reachable from the machine. Inside a container, `localhost` is the container itself. |
+| Connection refused to the station's own host, from a container on that host | Rootless Podman doesn't let a container reach its own host's address. Use `http://host.containers.internal:8787` as the station URL there. |
 | `unauthorized` or `revoked` | The token was revoked, expired or mistyped. Create a new one on the runner page and restart the daemon with it. |
 | A daemon older than 1.13.0 keeps reconnecting | Upgrade it. Older daemons can't authenticate with Station. |
 
@@ -79,6 +80,7 @@ the cookie; browsers then drop it on `http://` addresses other than
 | `RUNWISP_DATABASE_URL is required` | Set it. |
 | `RUNWISP_AUTH_SECRET_KEY` errors | Set it, at least 32 bytes. |
 | Collation or encoding errors | The database must use the `C` (or `POSIX`) collation and UTF-8. See [Postgres requirements](backups.md#postgres-requirements). |
+| `waiting for the database` | The station retries for two minutes before it gives up. The error says why: Postgres isn't running, the host in `RUNWISP_DATABASE_URL` is wrong, or the password is refused (next row). |
 | `password authentication failed for user "station"` | With the bundled `compose.yml`, the `postgres-data` volume was created with an earlier `RUNWISP_DB_PASSWORD`; Postgres only reads it on first start. Put the old password back in `.env`, or, on a station with nothing to keep, `docker compose down -v` and start again. |
 | `another station holds the instance lease` | Another station process uses this database, or one just stopped. It waits up to 40 seconds. Run one station per database. |
 

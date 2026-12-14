@@ -64,6 +64,6 @@ export function publishActions(snippet: () => Snippet | null | undefined): void 
 }
 
 /** A detail page's strip (status, meta, actions), under the trail. */
-export function publishStrip(snippet: Snippet): void {
-    strip(() => snippet);
+export function publishStrip(snippet: () => Snippet | null | undefined): void {
+    strip(() => snippet() ?? null);
 }

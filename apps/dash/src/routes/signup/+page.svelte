@@ -63,7 +63,7 @@
 </script>
 
 {#if needsSetupLink}
-    <SetupNeeded />
+    <SetupNeeded onSetupCode={(code) => goto(`/signup?setup=${encodeURIComponent(code)}`)} />
 {:else}
     <!-- The invite only works for its own address, so lock the email to it. -->
     <SignUp

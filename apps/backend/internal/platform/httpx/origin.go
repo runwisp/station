@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/netip"
 	"strings"
 )
 
@@ -12,7 +11,7 @@ import (
 // connection itself is TLS, or a trusted proxy (see ClientIPResolver for why
 // only trusted ones) says so in X-Forwarded-Proto. A direct client can't fake
 // it, so a plain-HTTP request never gets treated as encrypted.
-func IsHTTPS(trusted []netip.Prefix, r *http.Request) bool {
+func IsHTTPS(trusted *TrustedProxies, r *http.Request) bool {
 	if r.TLS != nil {
 		return true
 	}
@@ -23,7 +22,7 @@ func IsHTTPS(trusted []netip.Prefix, r *http.Request) bool {
 // station. Behind a trusted proxy that is X-Forwarded-Proto and
 // X-Forwarded-Host (each falling back to the request's own TLS state and Host);
 // from any other peer the forwarding headers are ignored.
-func RequestOrigin(trusted []netip.Prefix, r *http.Request) string {
+func RequestOrigin(trusted *TrustedProxies, r *http.Request) string {
 	scheme := "http"
 	if IsHTTPS(trusted, r) {
 		scheme = "https"

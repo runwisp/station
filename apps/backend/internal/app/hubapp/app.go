@@ -60,7 +60,7 @@ func (h *Hub) Shutdown(ctx context.Context) { h.ws.Shutdown(ctx) }
 func Start(ctx context.Context, logger *slog.Logger, cfg config.HubConfig, in Infra) (*Hub, error) {
 	mx := in.Metrics
 	clock := timex.System()
-	trustedProxies, err := cfg.HTTP.TrustedProxyPrefixes()
+	trustedProxies, err := httpx.ParseTrustedProxies(cfg.HTTP.TrustedProxies, clock)
 	if err != nil {
 		return nil, err
 	}

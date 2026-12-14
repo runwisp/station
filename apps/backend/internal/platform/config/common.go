@@ -5,6 +5,7 @@
 package config
 
 import (
+	"encoding/base32"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -152,37 +153,15 @@ type HTTPConfig struct {
 	WriteTimeout  time.Duration `env:"RUNWISP_HTTP_WRITE_TIMEOUT"  envDefault:"30s"`
 	IdleTimeout   time.Duration `env:"RUNWISP_HTTP_IDLE_TIMEOUT"   envDefault:"120s"`
 	ShutdownGrace time.Duration `env:"RUNWISP_HTTP_SHUTDOWN_GRACE" envDefault:"15s"`
-	// TrustedProxies lists CIDRs (bare IPs allowed) of fronting proxies whose
-	// X-Forwarded-For / X-Real-IP headers may be believed. Empty (the default)
+	// TrustedProxies lists IPs, CIDRs or hostnames of fronting proxies whose
+	// X-Forwarded-For / X-Real-IP headers may be believed (parsed by
+	// httpx.ParseTrustedProxies). Empty (the default)
 	// means forwarding headers are ignored: required so a direct client can't
 	// rotate forged XFF values past the per-IP rate limits.
 	TrustedProxies []string `env:"RUNWISP_HTTP_TRUSTED_PROXIES" envSeparator:","`
 	// RateLimitDisabled turns off the per-IP limits on the unauthenticated
 	// auth/runner-sync routes. For test harnesses only, never in production.
 	RateLimitDisabled bool `env:"RUNWISP_HTTP_RATELIMIT_DISABLED"`
-}
-
-// TrustedProxyPrefixes parses TrustedProxies into prefixes; a bare IP becomes
-// a single-address prefix. Errors name the offending entry so a typo fails
-// service startup instead of silently mistrusting the ingress.
-func (c HTTPConfig) TrustedProxyPrefixes() ([]netip.Prefix, error) {
-	prefixes := make([]netip.Prefix, 0, len(c.TrustedProxies))
-	for _, s := range c.TrustedProxies {
-		s = strings.TrimSpace(s)
-		if s == "" {
-			continue
-		}
-		if p, err := netip.ParsePrefix(s); err == nil {
-			prefixes = append(prefixes, p)
-			continue
-		}
-		a, err := netip.ParseAddr(s)
-		if err != nil {
-			return nil, fmt.Errorf("config: trusted proxy %q is not a CIDR or IP", s)
-		}
-		prefixes = append(prefixes, netip.PrefixFrom(a, a.BitLen()))
-	}
-	return prefixes, nil
 }
 
 // SMTPConfig configures the stdlib net/smtp sender used by magiclink.
@@ -243,7 +222,8 @@ type AccessConfig struct {
 	RequireEmailVerification string `env:"RUNWISP_REQUIRE_EMAIL_VERIFICATION" envDefault:"auto"`
 	SignupMode               string `env:"RUNWISP_SIGNUP_MODE"                envDefault:"auto"`
 	// SetupToken pins the first account's setup token (dev and automation
-	// that create it unattended); empty draws a random one each boot.
+	// that create it unattended); empty derives one from the auth secret
+	// (see ResolveSetupToken).
 	SetupToken string `env:"RUNWISP_SETUP_TOKEN"`
 	// OrgsPerUser caps the orgs one user may own when creating another; 0
 	// lifts the cap. Every org gets its own share of the per-org limits.
@@ -310,6 +290,26 @@ func SecretsBox(authSecret string) (*secretbox.Box, error) {
 		return nil, err
 	}
 	return secretbox.New(key)
+}
+
+// setupTokenLabel is the HKDF info string separating the setup token from
+// the other keys derived from the auth secret.
+const setupTokenLabel = "runwisp setup token v1"
+
+// ResolveSetupToken returns the first account's setup token: SetupToken
+// when pinned, otherwise one derived from authSecret. Derived, not drawn at
+// random, so a restart between reading the log and opening the link keeps
+// the link working; it still only works until the first account exists.
+func (c AccessConfig) ResolveSetupToken(authSecret string) (string, error) {
+	if c.SetupToken != "" {
+		return c.SetupToken, nil
+	}
+	key, err := secretbox.DeriveKey([]byte(authSecret), setupTokenLabel)
+	if err != nil {
+		return "", err
+	}
+	// 16 bytes in unpadded base32: the shape rand.Text() gave before.
+	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(key[:16]), nil
 }
 
 // BuildSecretBox resolves the notifier-credential encryption box. A non-empty
