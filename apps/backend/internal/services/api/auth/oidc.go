@@ -296,6 +296,11 @@ func (s *Service) oidcUser(ctx context.Context, res oidc.Result) (domain.User, e
 		if u.EmailVerifiedAt == nil && res.Flow.Link != u.ID {
 			return s.oidcTakeOver(ctx, u, id, now)
 		}
+		// A linked account signs in through the provider only: its password
+		// sessions end too, or disabling it at the provider would leave them.
+		if err := s.sessions.RevokeAllForUser(ctx, u.ID); err != nil {
+			return domain.User{}, fmt.Errorf("authsvc: oidc: link: %w", err)
+		}
 		if err := s.oidc.Users.LinkUserOIDC(ctx, u.ID, id.Issuer, id.Subject, now); err != nil {
 			return domain.User{}, fmt.Errorf("authsvc: oidc: link: %w", err)
 		}

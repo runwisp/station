@@ -185,9 +185,10 @@ the invite), or the first account through the setup link.
 
 ### What linking changes
 
-Once an account is linked, it signs in through the provider only. Its password
-and "Forgot password" stop working while single sign-on is configured, so
-disabling someone at the provider doesn't leave a password behind.
+Once an account is linked, it signs in through the provider only. Its
+password sessions end, and its password and "Forgot password" stop working
+while single sign-on is configured, so disabling someone at the provider
+doesn't leave a password behind.
 
 Every session is checked with the provider about once an hour using its
 refresh token (stored encrypted). When the provider refuses, for example
