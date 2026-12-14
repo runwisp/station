@@ -103,6 +103,15 @@ func (c *RunnerAuthCache) ExpiredTokenAt(orgID, runnerID string) (time.Time, boo
 	return at, ok
 }
 
+// Dropped reports whether tokenHash was dropped (Del) within delHold. The hub
+// checks its sockets against it, in case the disconnect it was sent got lost.
+func (c *RunnerAuthCache) Dropped(tokenHash string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	at, ok := c.deleted[tokenHash]
+	return ok && c.now().Sub(at) < delHold
+}
+
 // Del invalidates tokenHash immediately, on token revoke or runner delete, so
 // revocation does not wait for the TTL, and keeps it out of the cache for
 // delHold. A token dropped while still valid only goes uncached (each

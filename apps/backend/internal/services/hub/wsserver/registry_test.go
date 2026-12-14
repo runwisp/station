@@ -1,6 +1,7 @@
 package wsserver
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"testing"
@@ -42,6 +43,20 @@ func TestServer_RevokeRefusesHandshakeInFlight(t *testing.T) {
 	clk.Advance(s.revokedFor() + time.Second)
 	if !s.add(conn("c-5", "o", "revoked-hash")) {
 		t.Fatal("refusal outlived revokedFor")
+	}
+}
+
+// A socket whose token was dropped while its disconnect got lost closes at
+// its next ping, unanswered.
+func TestServer_PingClosesDroppedToken(t *testing.T) {
+	s := New(Config{Dropped: func(h string) bool { return h == "dropped-hash" }})
+	conn := &WSConn{ID: "c-1", OrgID: "o", RunnerID: "r", tokenHash: "dropped-hash", send: make(chan []byte, 1)}
+	s.handlePing(context.Background(), conn)
+	if !s.isRevoked(conn) {
+		t.Fatal("dropped token not revoked at ping")
+	}
+	if len(conn.send) != 0 {
+		t.Fatal("ping of a dropped token answered")
 	}
 }
 

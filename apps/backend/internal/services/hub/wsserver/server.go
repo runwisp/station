@@ -95,12 +95,17 @@ type Config struct {
 	// trusted-proxy list; path-only upload URLs sent to the daemon are made
 	// absolute against it (see AbsoluteURL). nil: the request's own Host.
 	Origin func(*http.Request) string
+	// Dropped reports a runner token revoked or deleted lately. Sockets on
+	// one close at their next ping: the disconnect command travels as a
+	// best-effort message and may be lost. nil: none are.
+	Dropped func(tokenHash string) bool
 }
 
 // Server upgrades incoming HTTP and runs the per-connection loops.
 type Server struct {
 	clientIP           func(*http.Request) string
 	origin             func(*http.Request) string
+	dropped            func(tokenHash string) bool
 	requester          core.Requester
 	registry           *memstate.ConnectionRegistry
 	logger             *slog.Logger
@@ -164,6 +169,7 @@ func New(cfg Config) *Server {
 	return &Server{
 		clientIP:           clientIP,
 		origin:             origin,
+		dropped:            cfg.Dropped,
 		requester:          cfg.AuthRequester,
 		registry:           cfg.Registry,
 		logger:             logger,

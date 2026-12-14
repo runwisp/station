@@ -136,7 +136,13 @@ func TestRunnerAuthCacheDelBlocksSet(t *testing.T) {
 	if _, ok, _ := c.Get(ctx, "hash"); ok {
 		t.Fatal("deleted token cached again")
 	}
+	if !c.Dropped("hash") || c.Dropped("other") {
+		t.Fatal("Dropped doesn't report the deleted token alone")
+	}
 	clk.advance(delHold)
+	if c.Dropped("hash") {
+		t.Fatal("Dropped outlived delHold")
+	}
 	_ = c.Set(ctx, "hash", RunnerAuthEntry{OrgID: "o"}, time.Minute)
 	if _, ok, _ := c.Get(ctx, "hash"); !ok {
 		t.Fatal("token still uncacheable after delHold")

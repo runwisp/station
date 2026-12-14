@@ -9,6 +9,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/ptr"
 
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 )
 
@@ -52,6 +53,10 @@ func (s *Server) heartbeat(ctx context.Context, conn *WSConn, force bool) error 
 var pongFrame, _ = encodeFrame(daemon.Envelope{Type: daemon.TypePong}, nil)
 
 func (s *Server) handlePing(ctx context.Context, conn *WSConn) {
+	if s.dropped != nil && conn.tokenHash != "" && s.dropped(conn.tokenHash) {
+		s.CloseRunner(conn.OrgID, conn.RunnerID, conn.tokenHash, msg.DisconnectReasonTokenRevoked)
+		return
+	}
 	if err := s.heartbeat(ctx, conn, false); err != nil {
 		s.logger.Warn("registry heartbeat", "connId", conn.ID, "err", err)
 	}

@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Revoking a runner token or deleting its runner also refuses daemons that were mid-handshake at that moment
+- A daemon whose token was revoked closes at its next ping even if the disconnect got lost in a busy moment
 - Wrong passwords sent for an address no longer stop its owner from signing in from a browser they signed in from before
 - `RUNWISP_HTTP_RATELIMIT_DISABLED` no longer turns off the per-account password limits
 - Linking an account to single sign-on ends its password sessions
