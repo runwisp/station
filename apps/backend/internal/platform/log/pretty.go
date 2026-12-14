@@ -171,9 +171,11 @@ func quoteIfNeeded(s string) string {
 // PrintListening writes a short decorated "Running on <url>" line to stderr
 // so an operator can click straight through to the login page. Skipped when
 // format is "json": those consumers get the plain "runwisp starting" slog
-// line instead, which already carries the address.
+// line instead, which already carries the address. Skipped in a container
+// too: there the listen address is the container's own localhost, which
+// nobody outside can open.
 func PrintListening(format, url string) {
-	if strings.EqualFold(format, "json") {
+	if strings.EqualFold(format, "json") || inContainer() {
 		return
 	}
 	rendered := url
@@ -181,4 +183,15 @@ func PrintListening(format, url string) {
 		rendered = ansiURL + url + ansiReset
 	}
 	_, _ = io.WriteString(os.Stderr, "\n  ➜  Running on "+rendered+"\n\n")
+}
+
+// inContainer reports whether the process runs in a Docker (/.dockerenv) or
+// Podman (/run/.containerenv) container.
+func inContainer() bool {
+	for _, f := range []string{"/.dockerenv", "/run/.containerenv"} {
+		if _, err := os.Stat(f); err == nil {
+			return true
+		}
+	}
+	return false
 }
