@@ -105,7 +105,15 @@
 
     // The trail shows in the top bar, not above the title.
     publishTrail(() => breadcrumbItems);
-    publishStrip(strip);
+    // A page with nothing but its title (Connect runner) gets only the
+    // screen-reader heading: an empty strip would still pad the top bar.
+    const hasStrip = $derived(
+        !!(Icon || lead || (titlePrefix && titlePrefixHref) || id || meta.length || description) ||
+            !!(actions || primaryAction || secondaryAction) ||
+            dropdownActions.length > 0 ||
+            !!deleteAction,
+    );
+    publishStrip(() => (hasStrip ? strip : titleOnly));
 
     let deleteModalOpen = $state(false);
 
@@ -140,6 +148,10 @@
 <!-- Drawn in the top bar's card, under the trail (publishStrip): the trail
      names the page, the strip carries its state and actions. The title stays
      for screen readers. -->
+{#snippet titleOnly()}
+    <h1 class="sr-only">{titlePrefix ?? ""}{title}</h1>
+{/snippet}
+
 {#snippet strip()}
     <div
         class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 pt-0.5 pb-3 md:min-h-12 lg:flex-nowrap lg:px-6"
