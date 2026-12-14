@@ -165,7 +165,8 @@ type HTTPConfig struct {
 	// rotate forged XFF values past the per-IP rate limits.
 	TrustedProxies []string `env:"RUNWISP_HTTP_TRUSTED_PROXIES" envSeparator:","`
 	// RateLimitDisabled turns off the per-IP limits on the unauthenticated
-	// auth/runner-sync routes. For test harnesses only, never in production.
+	// auth/runner-sync routes (per-account password limits stay on). For test
+	// harnesses only, never in production.
 	RateLimitDisabled bool `env:"RUNWISP_HTTP_RATELIMIT_DISABLED"`
 }
 

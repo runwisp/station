@@ -14,8 +14,9 @@ var ErrTooManyAttempts = errors.New("password: too many attempts")
 // limits don't stop guesses spread over many addresses, nor a stolen session
 // guessing the password through the re-authenticating routes (change
 // password, change email, delete org or account) to take the account for good.
-// Counted per account, so someone hammering an address delays its owner's
-// sign-in by up to AttemptWindow too: the price of not letting it be guessed.
+// Counted per account; at sign-in a browser the owner signed in from before
+// counts against its own device token instead, so someone hammering an
+// address doesn't lock its owner out.
 const (
 	MaxAttempts   = 10
 	AttemptWindow = 15 * time.Minute

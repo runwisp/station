@@ -83,7 +83,7 @@ func TestEnterpriseSSOPausedOperatorKeepsPassword(t *testing.T) {
 	}
 	e.repo.operator = "op"
 
-	res, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", "")
+	res, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", "", "")
 	if err != nil {
 		t.Fatalf("operator password login while paused: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestEnterpriseSSOPausedOperatorKeepsPassword(t *testing.T) {
 	if !e.svc.RevalidateSession(ctx, sess) {
 		t.Error("operator's password session refused while paused")
 	}
-	if _, err := e.svc.Login(ctx, "bob@example.com", "correct horse battery", "", ""); !errors.Is(err, ErrOIDCNeedsLicense) {
+	if _, err := e.svc.Login(ctx, "bob@example.com", "correct horse battery", "", "", ""); !errors.Is(err, ErrOIDCNeedsLicense) {
 		t.Errorf("other user's password login while paused: err = %v, want ErrOIDCNeedsLicense", err)
 	}
 	if _, err := e.svc.Signup(ctx, "eve@example.com", "hunter2!hunter2", "Eve", "", "", "", ""); !errors.Is(err, ErrOIDCNeedsLicense) {
@@ -100,7 +100,7 @@ func TestEnterpriseSSOPausedOperatorKeepsPassword(t *testing.T) {
 
 	// With a key the usual rules are back.
 	lic.kind = "pro"
-	if _, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
+	if _, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
 		t.Errorf("operator password login with a key: err = %v, want ErrPasswordLoginDisabled", err)
 	}
 }

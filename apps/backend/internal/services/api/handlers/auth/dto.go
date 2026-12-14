@@ -92,7 +92,9 @@ type SignupOutput struct {
 
 // LoginInput is the JSON body for POST /api/v1/auth/login.
 type LoginInput struct {
-	Body struct {
+	// Device is the browser's device token from an earlier sign-in.
+	Device string `cookie:"runwisp_device" hidden:"true"`
+	Body   struct {
 		Email    string `json:"email"    format:"email"`
 		Password string `json:"password" minLength:"1"`
 	}

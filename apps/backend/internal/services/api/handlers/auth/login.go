@@ -25,7 +25,7 @@ func RegisterLogin(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *LoginInput) (*LoginOutput, error) {
 		ip, ua := remoteContext(ctx)
 
-		res, err := deps.Service.Login(ctx, in.Body.Email, in.Body.Password, ip, ua)
+		res, err := deps.Service.Login(ctx, in.Body.Email, in.Body.Password, ip, ua, in.Device)
 		switch {
 		case errors.Is(err, password.ErrTooManyAttempts):
 			return nil, huma.Error429TooManyRequests("Too many password attempts. Try again in a few minutes.")
@@ -42,7 +42,10 @@ func RegisterLogin(api huma.API, deps Deps) {
 		}
 
 		out := &LoginOutput{}
-		out.SetCookie = []http.Cookie{sessionCookie(ctx, deps.Cfg, res.SessionID)}
+		out.SetCookie = []http.Cookie{
+			sessionCookie(ctx, deps.Cfg, res.SessionID),
+			deviceCookie(ctx, deps.Cfg, res.Device),
+		}
 		out.Body.User = userToDTO(res.User)
 		return out, nil
 	})

@@ -68,7 +68,7 @@ func TestOIDCOnlyOperatorPasswordUntilLinked(t *testing.T) {
 	if !e.svc.OIDCInfo(ctx).PasswordLogin {
 		t.Fatal("password form hidden from the unlinked operator")
 	}
-	res, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", "")
+	res, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", "", "")
 	if err != nil {
 		t.Fatalf("unlinked operator password login: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestOIDCOnlyOperatorPasswordUntilLinked(t *testing.T) {
 	if !e.svc.RevalidateSession(ctx, sess) {
 		t.Error("unlinked operator's password session refused")
 	}
-	if _, err := e.svc.Login(ctx, "bob@example.com", "correct horse battery", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
+	if _, err := e.svc.Login(ctx, "bob@example.com", "correct horse battery", "", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
 		t.Errorf("other user's password login: err = %v, want ErrPasswordLoginDisabled", err)
 	}
 
@@ -86,7 +86,7 @@ func TestOIDCOnlyOperatorPasswordUntilLinked(t *testing.T) {
 	if e.svc.OIDCInfo(ctx).PasswordLogin {
 		t.Error("password form still offered once the operator is linked")
 	}
-	if _, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
+	if _, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
 		t.Errorf("linked operator password login: err = %v, want ErrPasswordLoginDisabled", err)
 	}
 }

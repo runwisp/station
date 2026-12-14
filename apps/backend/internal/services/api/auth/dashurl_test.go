@@ -44,14 +44,14 @@ func TestDashURLLearnedOnlyFromOperator(t *testing.T) {
 	repo.members[second.User.ID] = []domain.Member{{
 		ID: "m2", OrgID: "org2", UserID: &second.User.ID, Permissions: []string{"*"}, Status: domain.MemberActive,
 	}}
-	if _, err := svc.Login(from("https://evil.example"), "b@b.c", "hunter2!", "", ""); err != nil {
+	if _, err := svc.Login(from("https://evil.example"), "b@b.c", "hunter2!", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := dash.Get(); got != "https://first.example" {
 		t.Fatalf("a non-operator owner sign-in changed it: %q", got)
 	}
 
-	if _, err := svc.Login(from("https://operator.example"), "a@b.c", "hunter2!", "", ""); err != nil {
+	if _, err := svc.Login(from("https://operator.example"), "a@b.c", "hunter2!", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := dash.Get(); got != "https://operator.example" {
