@@ -8,6 +8,7 @@ Start with the daemon's log (`docker logs runwisp`). It says what went wrong.
 | --- | --- |
 | It refuses an `http://` URL | Put [TLS in front](reverse-proxy.md), or set `RUNWISP_STATION_ALLOW_INSECURE=true` on the daemon if the network is trusted. |
 | Connection refused, timeout, no such host | `RUNWISP_STATION_URL` must be reachable from the machine. Inside a container, `localhost` is the container itself. |
+| Connection refused to the station's own host, from a container on that host | Rootless Podman doesn't let a container reach its own host's address. Use `http://host.containers.internal:8787` as the station URL there. |
 | `unauthorized` or `revoked` | The token was revoked, expired or mistyped. Create a new one on the runner page and restart the daemon with it. |
 | A daemon older than 1.13.0 keeps reconnecting | Upgrade it. Older daemons can't authenticate with Station. |
 

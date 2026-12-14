@@ -28,6 +28,27 @@ docker run --rm -v runwisp-station_station-data:/v -v "$PWD":/b alpine \
 The volume is named after the compose project (`runwisp-station_` above);
 `docker volume ls` shows yours.
 
+### On a schedule
+
+Station can run its own backups. Connect the station's host as a runner
+with the binary install (the script needs the host's `docker`, which a
+daemon in a container doesn't have), then create a Script task on it that
+runs **Without a container**, with a schedule like `0 3 * * *`:
+
+```sh
+set -e
+cd /srv/runwisp-station        # the directory with compose.yml
+mkdir -p backups
+docker compose exec -T postgres pg_dump -Fc -U station station > backups/station-$(date +%F).dump
+docker run --rm -v runwisp-station_station-data:/v -v "$PWD/backups":/b alpine \
+    tar -C /v -czf /b/station-data-$(date +%F).tgz .
+find backups -mtime +14 -delete # keep two weeks
+```
+
+A failed backup is a failed run, so a notification rule for `run.failed` on
+the task tells you about it. Copy `backups/` off the host too; a backup on the
+same disk doesn't survive losing it.
+
 ### Without compose
 
 ```sh

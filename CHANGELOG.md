@@ -16,12 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `compose.yml` has an optional Caddy service for HTTPS: `COMPOSE_PROFILES=tls`, `RUNWISP_DOMAIN` and `RUNWISP_HTTP_PUBLISH=127.0.0.1:8787` in `.env` give the station a Let's Encrypt certificate
 - `RUNWISP_HTTP_TRUSTED_PROXIES` accepts hostnames, for a proxy container whose address changes
 - The setup page takes the setup link or its code, so a link that names `localhost` works from the server's own address
-
-### Fixed
-
-- Pages with only a title (Connect runner) no longer get an empty band under the top bar
-- The Connect runner wizard says plain `http://` uploads logs unencrypted; the runner token never travels
-- The Station page's machine count leads with the machines connected now, then the counted figure
+- Docs: running the station's own backup on a schedule as a Station task, and a daemon in a rootless Podman container reaching a station on the same host
 
 ### Changed
 
@@ -29,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - At boot the station waits up to two minutes for a Postgres that isn't reachable yet or refuses the login, instead of exiting at once into a fast restart loop; a refused password says right away that an existing Postgres volume keeps its first password
 - The first account's setup link stays the same across restarts (derived from `RUNWISP_AUTH_SECRET_KEY` unless `RUNWISP_SETUP_TOKEN` pins it); signing up with an outdated link says where to find the current one
 - The "Running on http://localhost:8787" line is left out in a container, where that address is the container's own
+
+### Fixed
+
+- Pages with only a title (Connect runner) no longer get an empty band under the top bar
+- The Connect runner wizard says plain `http://` uploads logs unencrypted; the runner token never travels
+- The Station page's machine count leads with the machines connected now, then the counted figure
 
 ## [0.1.0] - 2026-12-12
 
