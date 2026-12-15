@@ -37,7 +37,7 @@
             />
         </div>
         {#if onSave}
-            <Button variant="primary" onclick={onSave} loading={isSaving} disabled={!dirty}>
+            <Button variant="secondary" onclick={onSave} loading={isSaving} disabled={!dirty}>
                 Save
             </Button>
         {/if}

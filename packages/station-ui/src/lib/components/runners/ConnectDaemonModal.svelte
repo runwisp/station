@@ -97,7 +97,7 @@
                             ]}
                         />
                     </div>
-                    <Button variant="primary" loading={isGenerating} onclick={handleGenerate}>
+                    <Button variant="secondary" loading={isGenerating} onclick={handleGenerate}>
                         Generate token
                     </Button>
                 </div>

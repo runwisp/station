@@ -208,7 +208,7 @@
                         />
                     </div>
                     <Button
-                        variant="primary"
+                        variant="secondary"
                         onclick={handleAddBlock}
                         disabled={!newResourceValue}
                         class="mb-0.5"

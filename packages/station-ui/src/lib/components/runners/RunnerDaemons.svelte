@@ -56,14 +56,13 @@
 <div class="space-y-4">
     <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <h3 class="text-on-surface text-base font-semibold">Daemons</h3>
-        <div class="flex shrink-0 items-center gap-2">
-            {#if onCreateToken}
-                <Button variant="primary" size="sm" onclick={() => (isConnectOpen = true)}>
-                    {#snippet icon()}<Plus size={14} />{/snippet}
-                    Connect a daemon
-                </Button>
-            {/if}
-        </div>
+        <!-- Empty, the list's own button below offers this. -->
+        {#if onCreateToken && connections.length > 0}
+            <Button variant="primary" size="sm" onclick={() => (isConnectOpen = true)}>
+                {#snippet icon()}<Plus size={14} />{/snippet}
+                Connect a daemon
+            </Button>
+        {/if}
     </div>
 
     {#if connections.length === 0}

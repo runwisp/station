@@ -192,6 +192,8 @@
     // A phone keeps just the name, with the state under it.
     const phone = $derived(listWidth > 0 && listWidth < 440);
 
+    const noRunners = $derived(runners.length === 0 && pages.index === 0 && !filtering);
+
     const onlineFirst = $derived(
         [...runners].sort(
             (a: Runner, b: Runner) => Number(b.status === "active") - Number(a.status === "active"),
@@ -327,7 +329,8 @@
 <PageContainer>
     <PageTitle title="Runners">
         {#snippet actions()}
-            {#if onCreate}
+            <!-- With no runners the empty state offers this instead. -->
+            {#if onCreate && (loading || !noRunners)}
                 <Button size="sm" variant="primary" onclick={onCreate}>
                     {#snippet icon()}<Plus size={16} />{/snippet}
                     Connect runner
@@ -417,9 +420,7 @@
             stickyHeader
             showHeader={!phone}
             loading={isListLoading || loading}
-            emptyState={runners.length === 0 && pages.index === 0 && !filtering
-                ? runnersEmpty
-                : undefined}
+            emptyState={noRunners ? runnersEmpty : undefined}
             emptyMessage="No runners match your filters."
         >
             {#snippet rowAction(row)}

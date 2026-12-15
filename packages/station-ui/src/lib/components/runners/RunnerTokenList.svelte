@@ -7,7 +7,7 @@
 
 <script lang="ts">
     import { Trash, Plus, Key, TriangleAlert as AlertTriangle, Calendar } from "@lucide/svelte";
-    import { Button, Modal, Select, Alert, DataGrid, AlertDialog } from "@runwisp/ui";
+    import { Button, Modal, Select, Alert, DataGrid, Dropdown, AlertDialog } from "@runwisp/ui";
     import type { RunnerToken } from "./types.js";
     import TokenField from "./TokenField.svelte";
     import { TOKEN_EXPIRY_DAYS } from "./presence.js";
@@ -110,13 +110,17 @@
 {/snippet}
 
 {#snippet revokeAction(token: RunnerToken)}
-    <button
-        class="text-on-surface-faint hover:bevel-danger-soft-text hover:text-danger-soft-text rounded-[3px] p-1.5"
-        title="Revoke token"
-        onclick={() => (revokeTarget = token)}
-    >
-        <Trash size={16} />
-    </button>
+    <Dropdown
+        triggerLabel="Actions for token {token.hint}"
+        items={[
+            {
+                label: "Revoke token",
+                icon: Trash,
+                danger: true,
+                onClick: () => (revokeTarget = token),
+            },
+        ]}
+    />
 {/snippet}
 
 {#snippet footer()}

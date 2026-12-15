@@ -44,7 +44,8 @@ test.describe("API tokens", () => {
         });
 
         await test.step("Revoke it", async () => {
-            await row.getByTitle("Revoke token").click();
+            await row.getByRole("button", { name: /^Actions for / }).click();
+            await page.getByRole("menuitem", { name: "Revoke token" }).click();
             await page
                 .getByRole("dialog")
                 .filter({ hasText: "Revoke token?" })

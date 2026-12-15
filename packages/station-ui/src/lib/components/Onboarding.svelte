@@ -85,6 +85,8 @@
     let orgName = $state("");
     // Declining can't be undone from here, so it asks first.
     let declining = $state<OnboardingInvite | undefined>(undefined);
+    // Titles the error alert with what the last action was.
+    let failed = $state("Couldn't open the organization");
     let declineOpen = $state(false);
 
     const hasInvites = $derived(invites.length > 0);
@@ -108,12 +110,14 @@
             !busy &&
             user?.name
         ) {
+            failed = "Couldn't open the organization";
             onContinueToOrg(singleOrg.id);
         }
     });
 
     function handleContinueOrg() {
         if (!selectedOrgId || !onContinueToOrg) return;
+        failed = "Couldn't open the organization";
         onContinueToOrg(selectedOrgId);
     }
 
@@ -126,6 +130,7 @@
 
         const name = orgName.trim();
         if (!name) return;
+        failed = "Couldn't create the organization";
         onCreateOrg({ name });
     }
 </script>
@@ -153,7 +158,7 @@
     </div>
 
     {#if error}
-        <Alert variant="danger" title="Something went wrong">
+        <Alert variant="danger" title={failed}>
             {error}
         </Alert>
     {/if}
@@ -184,10 +189,13 @@
 
                         <div class="mt-3 flex items-center gap-2">
                             <Button
-                                variant="success"
+                                variant="secondary"
                                 size="sm"
                                 disabled={busy || !onAcceptInvite}
-                                onclick={() => onAcceptInvite?.(invite.id)}
+                                onclick={() => {
+                                    failed = "Couldn't accept the invitation";
+                                    onAcceptInvite?.(invite.id);
+                                }}
                             >
                                 {#snippet icon()}<Check size={16} />{/snippet}
                                 Accept
@@ -306,5 +314,8 @@
     title="Decline the invitation to {declining?.orgName}?"
     description="You'll need a new invite to join."
     confirmLabel="Decline"
-    onConfirm={() => onDeclineInvite?.(declining!.id)}
+    onConfirm={() => {
+        failed = "Couldn't decline the invitation";
+        return onDeclineInvite?.(declining!.id);
+    }}
 />

@@ -67,7 +67,7 @@
             />
             {#if onSave}
                 <div class="flex justify-end">
-                    <Button variant="primary" onclick={save} loading={saving} disabled={!dirty}>
+                    <Button variant="secondary" onclick={save} loading={saving} disabled={!dirty}>
                         Save variables
                     </Button>
                 </div>

@@ -19,6 +19,7 @@
         CodeBlock,
         CopyFeedback,
         DataGrid,
+        Dropdown,
         EmptyState,
         Input,
         Link,
@@ -205,14 +206,12 @@
 {/snippet}
 
 {#snippet revokeAction(t: ApiToken)}
-    <button
-        class="text-on-surface-faint hover:bevel-danger-soft-text hover:text-danger-soft-text rounded-[3px] p-1.5"
-        title="Revoke token"
-        aria-label="Revoke token {t.name}"
-        onclick={() => (revokeTarget = t)}
-    >
-        <Trash size={16} />
-    </button>
+    <Dropdown
+        triggerLabel="Actions for {t.name}"
+        items={[
+            { label: "Revoke token", icon: Trash, danger: true, onClick: () => (revokeTarget = t) },
+        ]}
+    />
 {/snippet}
 
 {#snippet pager()}
