@@ -30,14 +30,7 @@
     import TaskRowActions from "./TaskRowActions.svelte";
     import TasksEmptyState from "./TasksEmptyState.svelte";
     import TaskDeleteDialog from "./TaskDeleteDialog.svelte";
-    import QueueRunDialog from "../QueueRunDialog.svelte";
-    import {
-        copiesOf,
-        deletableCopies,
-        deletableCopy,
-        offlineRunners,
-        runnableCopy,
-    } from "./task-rows.js";
+    import { copiesOf, deletableCopies, deletableCopy, runnableCopy } from "./task-rows.js";
 
     let {
         tasks = [] as TaskRow[],
@@ -217,23 +210,7 @@
     // second click meanwhile can't start a second run.
     let startingId = $state<string | null>(null);
 
-    // Run now on an offline runner only queues the run; say so before, as
-    // the task page does.
-    let queueOpen = $state(false);
-    let queueTitle = $state("");
-    let queueAction = () => {};
-    function confirmQueue(offline: string[], action: () => void) {
-        queueTitle = `${nameList(offline)} ${offline.length === 1 ? "is" : "are"} offline`;
-        queueAction = action;
-        queueOpen = true;
-    }
-
     let runningMany = $state(false);
-    function requestRunMany() {
-        const offline = offlineRunners(runnableSelected);
-        if (offline.length > 0) confirmQueue(offline, handleRunMany);
-        else void handleRunMany();
-    }
     async function handleRunMany() {
         if (runningMany) return;
         runningMany = true;
@@ -250,12 +227,6 @@
         } finally {
             runningMany = false;
         }
-    }
-    function requestRunNow(task: TaskRow) {
-        // A task with parameters asks on its page, which confirms the queue itself.
-        const offline = task.hasParams ? [] : offlineRunners(copiesOf(task));
-        if (offline.length > 0) confirmQueue(offline, () => void handleRunNow(task));
-        else void handleRunNow(task);
     }
     async function handleRunNow(task: TaskRow) {
         if (startingId) return;
@@ -298,7 +269,7 @@
         {row}
         starting={startingId != null}
         deletable={deletable(row)}
-        onRunNow={onRunNow ? () => requestRunNow(row) : undefined}
+        onRunNow={onRunNow ? () => void handleRunNow(row) : undefined}
         {canEdit}
         onEdit={() => onEdit(row)}
         onDuplicate={onDuplicate ? () => onDuplicate(row) : undefined}
@@ -363,7 +334,7 @@
                             : runnableSelected.length > runnableRows.length
                               ? `Starts ${runnableSelected.length} runs, one per runner`
                               : undefined}
-                        onclick={requestRunMany}
+                        onclick={handleRunMany}
                     >
                         {#snippet icon()}<Play size={14} />{/snippet} Run {runnableRows.length}
                     </Button>
@@ -421,8 +392,6 @@
             {/snippet}
         </DataGrid>
     </div>
-
-    <QueueRunDialog bind:open={queueOpen} title={queueTitle} onConfirm={() => queueAction()} />
 
     <TaskDeleteDialog
         bind:open={listConfirmOpen}

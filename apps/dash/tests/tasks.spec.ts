@@ -145,9 +145,8 @@ test.describe("Tasks", () => {
             for (const id of runnerIds) await expect(rows).toContainText(id);
 
             await page.locator("thead").getByRole("checkbox").check();
+            // The seeded runners have no daemon, so the runs queue.
             await page.getByRole("button", { name: "Run 1" }).click();
-            // The seeded runners have no daemon, so the runs queue; say yes.
-            await page.getByRole("button", { name: "Queue run" }).click();
             await expect(page.getByText(/Started 2 runs/)).toBeVisible({ timeout: 10000 });
         });
     });

@@ -48,7 +48,7 @@ test.describe("API tokens", () => {
             await page.getByRole("menuitem", { name: "Revoke token" }).click();
             await page
                 .getByRole("dialog")
-                .filter({ hasText: "Revoke token?" })
+                .filter({ hasText: `Revoke ${name}?` })
                 .getByRole("button", { name: "Revoke token" })
                 .click();
             await expect(row).toHaveCount(0);

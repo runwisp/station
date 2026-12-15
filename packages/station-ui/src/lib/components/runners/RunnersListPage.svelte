@@ -315,7 +315,7 @@
                 ? [
                       { divider: true },
                       {
-                          label: "Delete",
+                          label: "Delete runner",
                           icon: Trash,
                           danger: true,
                           onClick: () => listPromptDelete([row.id]),
@@ -434,7 +434,7 @@
         title={listToDeleteIds.length === 1
             ? `Delete runner ${listToDeleteIds[0]}?`
             : `Delete ${listToDeleteIds.length} runners?`}
-        confirmLabel="Delete"
+        confirmLabel={listToDeleteIds.length === 1 ? "Delete runner" : "Delete runners"}
         onConfirm={handleConfirmDelete}
     >
         <div class="text-on-surface-muted">

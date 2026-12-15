@@ -3,8 +3,9 @@
     import TokenField from "./TokenField.svelte";
     import { toastFailure } from "../../utils/toast-failure.js";
 
-    // Rotating the tokens of several runners: confirm, then show each new
-    // token once. Open it with prompt(ids).
+    // Rotating the tokens of several runners, then showing each new token
+    // once. Open it with prompt(ids). New tokens alone undo nothing, so only
+    // revoking the old ones is put as a danger confirm.
     let {
         onRotate,
     }: {
@@ -44,21 +45,15 @@
     title={ids.length === 1
         ? `Rotate the token of ${ids[0]}?`
         : `Rotate the tokens of ${ids.length} runners?`}
-    confirmLabel="Rotate"
+    confirmLabel={revokeOld ? "Rotate and revoke" : "Rotate"}
+    confirmVariant={revokeOld ? "danger" : "primary"}
     onConfirm={confirm}
 >
-    <div class="text-on-surface-muted space-y-4">
-        <p>
-            Each runner gets a new token, shown once. Put it in the daemon's config (<code
-                >RUNWISP_STATION_TOKEN</code
-            >) and restart the daemon.
-        </p>
-        <Checkbox
-            bind:checked={revokeOld}
-            label="Also revoke their current tokens"
-            description="Daemons still using one are disconnected and can't reconnect until they have the new token."
-        />
-    </div>
+    <Checkbox
+        bind:checked={revokeOld}
+        label="Also revoke their current tokens"
+        description="Daemons still using one are disconnected."
+    />
 </AlertDialog>
 
 <Modal bind:open={rotatedOpen} title="New runner tokens" size="lg">

@@ -188,7 +188,7 @@
             },
             { divider: true },
             {
-                label: "Remove",
+                label: "Delete role",
                 icon: Trash,
                 danger: true,
                 disabled: !!removeBlockedReason(row),
@@ -233,7 +233,7 @@
                         : undefined}
                     onclick={() => listPromptDelete(deletable.map((m: Role) => m.id))}
                 >
-                    {#snippet icon()}<Trash size={14} />{/snippet} Remove {count}
+                    {#snippet icon()}<Trash size={14} />{/snippet} Delete {count}
                 </Button>
             {/snippet}
         </CrudToolbar>
@@ -269,7 +269,7 @@
     <AlertDialog
         bind:open={listConfirmOpen}
         title={listToDeleteIds.length === 1 ? "Delete role?" : "Delete roles?"}
-        confirmLabel="Delete role"
+        confirmLabel={listToDeleteIds.length === 1 ? "Delete role" : "Delete roles"}
         onConfirm={listConfirmDelete}
     >
         <div class="text-on-surface-muted">

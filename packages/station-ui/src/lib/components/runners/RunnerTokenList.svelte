@@ -6,7 +6,7 @@
 -->
 
 <script lang="ts">
-    import { Trash, Plus, Key, TriangleAlert as AlertTriangle, Calendar } from "@lucide/svelte";
+    import { Trash, Plus, Key, Calendar } from "@lucide/svelte";
     import { Button, Modal, Select, Alert, DataGrid, Dropdown, AlertDialog } from "@runwisp/ui";
     import type { RunnerToken } from "./types.js";
     import TokenField from "./TokenField.svelte";
@@ -240,24 +240,10 @@
 <!-- Revoke Confirmation (stacks over the manage modal) -->
 <AlertDialog
     open={!!revokeTarget}
-    title="Revoke token?"
+    title="Revoke token {revokeTarget?.hint}?"
+    description="Daemons using it are disconnected immediately."
     confirmLabel="Revoke token"
     confirmVariant="danger"
     onConfirm={handleRevokeConfirm}
     onCancel={() => (revokeTarget = null)}
->
-    <div class="text-on-surface-muted space-y-3">
-        <p>
-            Are you sure you want to revoke the token
-            <span class="bg-surface-sunken text-on-surface rounded-[3px] px-1 font-mono font-medium"
-                >{revokeTarget?.hint}</span
-            >?
-        </p>
-        <div
-            class="text-danger-soft-text bevel-danger-soft-text flex items-start gap-3 rounded-[3px] border border-transparent p-3 text-sm"
-        >
-            <AlertTriangle size={18} class="mt-0.5 shrink-0" />
-            <p>Any daemon currently using this token will be disconnected immediately.</p>
-        </div>
-    </div>
-</AlertDialog>
+/>

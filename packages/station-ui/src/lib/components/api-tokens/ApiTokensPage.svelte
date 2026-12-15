@@ -8,7 +8,7 @@
     import { toastFailure } from "../../utils/toast-failure.js";
     import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
-    import { Check, Copy, Key, Plus, Trash, TriangleAlert } from "@lucide/svelte";
+    import { Check, Copy, Key, Plus, Trash } from "@lucide/svelte";
     import {
         Alert,
         AlertDialog,
@@ -402,24 +402,10 @@
 
 <AlertDialog
     open={!!revokeTarget}
-    title="Revoke token?"
+    title="Revoke {revokeTarget?.name}?"
+    description="Anything using rwapi_{revokeTarget?.hint} stops working immediately."
     confirmLabel="Revoke token"
     confirmVariant="danger"
     onConfirm={confirmRevoke}
     onCancel={() => (revokeTarget = null)}
->
-    <div class="text-on-surface-muted space-y-3">
-        <p>
-            Revoke <strong>{revokeTarget?.name}</strong>
-            <span class="bg-surface-sunken text-on-surface rounded-[3px] px-1 font-mono"
-                >rwapi_{revokeTarget?.hint}</span
-            >?
-        </p>
-        <div
-            class="text-danger-soft-text bevel-danger-soft-text flex items-start gap-3 rounded-[3px] border border-transparent p-3 text-sm"
-        >
-            <TriangleAlert size={18} class="mt-0.5 shrink-0" />
-            <p>Anything using this token stops working immediately.</p>
-        </div>
-    </div>
-</AlertDialog>
+/>

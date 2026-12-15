@@ -12,7 +12,6 @@
     import { formatRelativeCompact } from "@runwisp/ui";
     import type { RunnerTask } from "./types.js";
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
-    import QueueRunDialog from "../QueueRunDialog.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import { getStatusDisplay, serviceListState } from "../tasks/status-display.js";
 
@@ -52,17 +51,6 @@
 
     // A run still going has no duration yet.
     const ACTIVE = new Set(["running", "dispatched", "stopping", "pending"]);
-
-    // Run now on an offline runner only queues the run; say so before, as the
-    // task page does (which also confirms a task with parameters).
-    let queueTask = $state<RunnerTask | null>(null);
-    let queueOpen = $state(false);
-    function requestRun(task: RunnerTask) {
-        if (offline && !task.hasParams) {
-            queueTask = task;
-            queueOpen = true;
-        } else void runTask(task);
-    }
 
     async function runTask(task: RunnerTask) {
         if (!onRunTask) return;
@@ -172,7 +160,7 @@
                 loading={runningId === task.id}
                 onclick={(e: MouseEvent) => {
                     e.stopPropagation();
-                    requestRun(task);
+                    void runTask(task);
                 }}
             >
                 {#snippet icon()}<Play size={13} />{/snippet}
@@ -257,9 +245,3 @@
 {#snippet pager()}
     <CursorPager {pages} count={tasks.length} bind:pageSize={pages.pageSize} />
 {/snippet}
-
-<QueueRunDialog
-    bind:open={queueOpen}
-    title="The runner is offline"
-    onConfirm={() => void (queueTask && runTask(queueTask))}
-/>

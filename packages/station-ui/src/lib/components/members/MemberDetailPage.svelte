@@ -158,8 +158,8 @@
         deleteAction={canRemove
             ? {
                   label: "Remove member",
-                  modalTitle: "Remove member?",
-                  modalDescription: `Are you sure you want to remove ${pageState.form.name}? They will lose all access immediately.`,
+                  modalTitle: `Remove ${pageState.form.name}?`,
+                  modalDescription: "They lose access immediately.",
                   // The host toasts a failure; rethrowing keeps the dialog open.
                   onDelete: () => onDelete(member.id),
               }
