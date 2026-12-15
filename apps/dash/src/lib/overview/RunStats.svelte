@@ -248,9 +248,7 @@
                         <span aria-hidden="true">·</span>
                     {/if}
                     {#if summary.avgSuccessDurationMs != null}
-                        <span title="Average of the successful runs; failures often stop early"
-                            >avg {formatDuration(summary.avgSuccessDurationMs)} per success</span
-                        >
+                        <span>avg {formatDuration(summary.avgSuccessDurationMs)} per success</span>
                     {/if}
                 </p>
             {/if}

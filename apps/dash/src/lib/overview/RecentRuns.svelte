@@ -161,7 +161,7 @@
             <p class="px-4 py-10 text-center text-sm text-on-surface-faint">Loading runs…</p>
         {:else if runs.length === 0}
             <div class="space-y-3 px-4 py-10 text-center">
-                <p class="text-sm text-on-surface-faint">No runs yet. Run a task to see it here.</p>
+                <p class="text-sm text-on-surface-faint">No runs yet</p>
                 {#if canCreate}
                     <Button variant="secondary" size="sm" onclick={() => goto("/tasks/new")}>
                         New task

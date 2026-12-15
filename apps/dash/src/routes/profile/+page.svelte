@@ -3,7 +3,7 @@
     import { refreshAll } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
-    import { oidcStartUrl } from "#lib/auth/oidc.js";
+    import { oidcStartUrl, SSO_RECENT_SIGNIN } from "#lib/auth/oidc.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { AlertDialog, Avatar, Button, Card, Input, PageContainer, Toggle } from "@runwisp/ui";
     import type { PageData } from "./$types";
@@ -131,11 +131,7 @@
                         <div class="flex items-center gap-4">
                             <!-- The saved avatar: a toggled Gravatar shows up after saving. -->
                             <Avatar name={name || user.email} src={user.image} size="lg" />
-                            <Toggle
-                                bind:checked={gravatar}
-                                label="Use Gravatar"
-                                description="Show the Gravatar for your email as your avatar."
-                            />
+                            <Toggle bind:checked={gravatar} label="Use Gravatar" />
                         </div>
                         <Input label="Name" bind:value={name} required autocomplete="name" />
                         <Input
@@ -146,11 +142,7 @@
                             autocomplete="email"
                         />
                         {#if emailChanged && !user.instance.hasPassword}
-                            <p class="text-sm text-on-surface-muted">
-                                You sign in through single sign-on, so changing your email needs a
-                                sign-in within the last 10 minutes. If it has been longer, sign out
-                                and sign in again first.
-                            </p>
+                            <p class="text-sm text-on-surface-muted">{SSO_RECENT_SIGNIN}</p>
                         {:else if emailChanged}
                             <Input
                                 label="Current password"
@@ -158,7 +150,6 @@
                                 bind:value={currentPassword}
                                 required
                                 autocomplete="current-password"
-                                hint="Required to change your email."
                             />
                         {/if}
                         <div class="flex justify-end">
@@ -219,16 +210,6 @@
                         </div>
                     </Card>
                 </form>
-            {:else}
-                <Card padding="lg">
-                    <div class="space-y-2">
-                        <h2 class="text-sm font-semibold text-on-surface">Password</h2>
-                        <p class="mt-1 text-sm text-on-surface-muted">
-                            You sign in through single sign-on, so this account has no password to
-                            change.
-                        </p>
-                    </div>
-                </Card>
             {/if}
 
             {#if canLinkSSO}
@@ -314,11 +295,7 @@
                             autocomplete="current-password"
                         />
                     {:else}
-                        <p class="text-sm">
-                            You sign in through single sign-on, so this needs a sign-in within the
-                            last 10 minutes instead of a password. If it has been longer, sign out
-                            and sign in again first.
-                        </p>
+                        <p class="text-sm">{SSO_RECENT_SIGNIN}</p>
                     {/if}
                     <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
                 </form>

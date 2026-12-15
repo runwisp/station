@@ -21,7 +21,7 @@
         relShort: (date: Date, exact?: boolean) => string;
         /** First-run checklist, shown instead of triage until the org has a runner and a task. */
         needsSetup: boolean;
-        setupSteps: { label: string; detail: string; done: boolean; href: string }[];
+        setupSteps: { label: string; done: boolean; href: string }[];
     } = $props();
 
     const nextStep = $derived(setupSteps.find((s) => !s.done));
@@ -108,11 +108,6 @@
                                 >
                                     {step.label}
                                 </p>
-                                {#if !step.done}
-                                    <p class="mt-0.5 text-xs text-on-surface-muted">
-                                        {step.detail}
-                                    </p>
-                                {/if}
                             </div>
                             {#if step === nextStep}
                                 <ArrowRight size={14} class="mt-0.5 shrink-0 text-primary" />

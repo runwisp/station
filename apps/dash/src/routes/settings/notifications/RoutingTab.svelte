@@ -140,8 +140,7 @@
     });
 </script>
 
-<div class="mb-4 flex items-center justify-between">
-    <span class="text-sm text-on-surface-muted">Which events reach which channels.</span>
+<div class="mb-4 flex items-center justify-end">
     {#if canManage}
         <Button variant="primary" size="sm" onclick={addRoute}>
             {#snippet icon()}<Plus size={16} />{/snippet}
@@ -155,11 +154,7 @@
 {:else if routesLoading && routes.length === 0}
     <div class="flex justify-center py-12"><Spinner /></div>
 {:else if routes.length === 0}
-    <EmptyState
-        icon={MailCheck}
-        title="No rules"
-        description="Add a rule to send failures, or any other events, to a channel."
-    />
+    <EmptyState icon={MailCheck} title="No rules" />
 {:else}
     <ul class="space-y-3">
         {#each routes as r (r.id)}

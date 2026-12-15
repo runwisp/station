@@ -4,9 +4,10 @@
     import { refreshAll } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
+    import { SSO_RECENT_SIGNIN } from "#lib/auth/oidc.js";
     import { can } from "#lib/auth/permissions.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { AlertDialog, Button, Card, Input, Link, PageContainer, Select } from "@runwisp/ui";
+    import { AlertDialog, Button, Card, Input, PageContainer, Select } from "@runwisp/ui";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
@@ -24,17 +25,14 @@
             canReadNotifications && {
                 href: "/settings/notifications",
                 title: "Notifications",
-                text: "What you're told about, and where: the inbox, Slack, email.",
             },
             canManageTokens && {
                 href: "/settings/api-tokens",
                 title: "API tokens",
-                text: "For scripts and CI calling the Station API.",
             },
             canReadAudit && {
                 href: "/settings/audit-log",
                 title: "Audit log",
-                text: "Who changed or ran what, and when.",
             },
         ].filter((l) => !!l),
     );
@@ -49,27 +47,13 @@
     let fallback = $state<Exclude<Mode, "inherit">>("archive");
 
     const MODES = {
-        archive: {
-            label: "Upload when finished",
-            description: "The runner uploads each log once its run ends.",
-        },
-        stream: {
-            label: "Upload while running",
-            description:
-                "The runner also uploads new output every few seconds, so a log survives losing the runner mid-run.",
-        },
-        runner: {
-            label: "Keep on runner",
-            description: "Nothing is uploaded; logs are read from the runner while it is online.",
-        },
+        archive: "Upload when finished",
+        stream: "Upload while running",
+        runner: "Keep on runner",
     };
     const options = $derived([
-        {
-            value: "inherit",
-            label: `Default (${MODES[fallback].label})`,
-            description: "Follow this installation's default.",
-        },
-        ...Object.entries(MODES).map(([value, m]) => ({ value, ...m })),
+        { value: "inherit", label: `Default (${MODES[fallback]})` },
+        ...Object.entries(MODES).map(([value, label]) => ({ value, label })),
     ]);
 
     // Retention overrides; null (an empty field) follows the station default.
@@ -231,12 +215,7 @@
                                 : "Only members who manage the organization can rename it."}
                         />
                         {#if canManage}
-                            <Select
-                                label="Log storage"
-                                bind:value={mode}
-                                {options}
-                                hint="Where run logs are kept. A task can pick its own; changes apply to runs started afterwards."
-                            />
+                            <Select label="Log storage" bind:value={mode} {options} />
                             <div class="flex justify-end">
                                 <Button
                                     type="submit"
@@ -256,20 +235,13 @@
                 <form onsubmit={handleSaveRetention}>
                     <Card padding="lg">
                         <div class="space-y-5">
-                            <div>
-                                <h2 class="text-sm font-semibold text-on-surface">Retention</h2>
-                                <p class="mt-1 text-sm text-on-surface-muted">
-                                    Leave a field empty to follow this installation's default. 0
-                                    keeps everything.
-                                </p>
-                            </div>
+                            <h2 class="text-sm font-semibold text-on-surface">Retention</h2>
                             <Input
                                 type="number"
                                 min={0}
                                 label="Runs kept per task"
                                 bind:value={retention.runs}
                                 placeholder="Default ({retentionDefaults.runs})"
-                                hint="Older runs go to the trash as new ones start. A task's own retention wins."
                             />
                             <Input
                                 type="number"
@@ -306,10 +278,9 @@
                                 href={l.href}
                                 class="group flex items-center gap-4 px-6 py-4 hover:bg-surface-sunken/60"
                             >
-                                <div class="min-w-0 flex-1">
-                                    <h2 class="text-sm font-semibold text-on-surface">{l.title}</h2>
-                                    <p class="mt-0.5 text-sm text-on-surface-muted">{l.text}</p>
-                                </div>
+                                <h2 class="min-w-0 flex-1 text-sm font-semibold text-on-surface">
+                                    {l.title}
+                                </h2>
                                 <ChevronRight
                                     size={16}
                                     class="shrink-0 text-on-surface-faint group-hover:text-on-surface"
@@ -414,22 +385,13 @@
                                 autocomplete="current-password"
                             />
                         {:else}
-                            <p class="text-sm">
-                                You sign in through single sign-on, so this needs a sign-in within
-                                the last 10 minutes instead of a password. If it has been longer,
-                                sign out and sign in again first.
-                            </p>
+                            <p class="text-sm">{SSO_RECENT_SIGNIN}</p>
                         {/if}
                         <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"
                         ></button>
                     </form>
                 </AlertDialog>
             {/if}
-
-            <p class="text-xs text-on-surface-muted">
-                Update check: {user?.instance.updateCheckEnabled ? "on" : "off"} (set by the station operator).
-                <Link href="/docs/monitoring#update-check" external>What it sends</Link>
-            </p>
         </div>
     </PageContainer>
 </RequireOrg>

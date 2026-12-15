@@ -40,11 +40,7 @@
 <RequireOrg {user}>
     {#if !user?.instance.grants.includes("custom_roles")}
         <div class="p-8">
-            <EmptyState
-                icon={Lock}
-                title="Custom roles need a license"
-                description="Community organizations use the default Owner, Developer, Operator and Viewer roles. With a license in force you can create your own and give access to single tasks and runners."
-            >
+            <EmptyState icon={Lock} title="Custom roles need a license">
                 {#snippet actions()}
                     <LinkButton variant="ghost" href="/roles">Back to roles</LinkButton>
                     {#if user?.instance.operator}

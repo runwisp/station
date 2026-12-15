@@ -128,15 +128,9 @@
             </dd>
         {/each}
     </dl>
-    {#if license.kind === "community"}
+    {#if license.kind !== "community" && license.over}
         <p class="mt-4 text-sm text-on-surface-muted">
-            No limit on machines or people. A license adds the audit log, custom roles, per-member
-            permissions and single sign-on (Entra ID, Okta and the like).
-        </p>
-    {:else if license.over}
-        <p class="mt-4 text-sm text-on-surface-muted">
-            More machines are connected than the license is sized for. Nothing is refused; adjust
-            the license when it renews.
+            More machines are connected than the license is sized for.
         </p>
     {/if}
 

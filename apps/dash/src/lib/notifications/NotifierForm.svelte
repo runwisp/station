@@ -54,9 +54,6 @@
         ).map((s) => ({ value: s.type, label: s.label })),
     );
 
-    // Channels that commonly point at a server on the operator's own network.
-    const selfHostedTypes: NotifierType[] = ["webhook", "ntfy", "gotify"];
-
     let spec = $derived(channelSpec(type));
     let urlKey = $derived(
         spec?.fields.find((f) => f.key === "url" || f.key === "webhook_url")?.key,
@@ -199,17 +196,6 @@
                 onchange={(v) => (type = v as NotifierType)}
             />
         </FormField>
-        {#if spec}
-            <p class="-mt-2 text-xs text-on-surface-muted">{spec.description}</p>
-        {/if}
-        {#if selfHostedTypes.includes(type)}
-            <p class="text-xs text-on-surface-muted">
-                The station sends these itself, so use an address the station can reach. Private
-                addresses (<code>localhost</code>, which is the station's own machine, and LAN
-                addresses) are refused unless the station sets
-                <code>RUNWISP_NOTIFY_ALLOW_PRIVATE=true</code>.
-            </p>
-        {/if}
 
         <FormField label="Name" required id="notifier-name">
             <Input
@@ -264,9 +250,6 @@
                         <Plus size={13} /> Add header
                     </button>
                 </div>
-                <p class="text-xs text-on-surface-muted">
-                    Sent with every request. Values are stored encrypted and never shown again.
-                </p>
                 {#each headers as header, i (i)}
                     <div class="flex items-center gap-2">
                         <label for="header-name-{i}" class="sr-only">Header {i + 1} name</label>

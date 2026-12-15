@@ -19,7 +19,6 @@ export interface ChannelField {
 export interface ChannelSpec {
     type: NotifierType;
     label: string;
-    description: string;
     fields: ChannelField[];
 }
 
@@ -27,13 +26,11 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
     {
         type: "inapp",
         label: "In-app inbox",
-        description: "Show notifications in the dashboard bell + inbox.",
         fields: [],
     },
     {
         type: "webhook",
         label: "Webhook",
-        description: "POST a JSON payload to an HTTP endpoint.",
         fields: [
             {
                 key: "url",
@@ -41,14 +38,12 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
                 required: true,
                 secret: true,
                 placeholder: "https://example.com/hook",
-                help: "The full URL to POST to. Stored encrypted.",
             },
         ],
     },
     {
         type: "slack",
         label: "Slack",
-        description: "Post to a Slack incoming webhook.",
         fields: [
             {
                 key: "webhook_url",
@@ -61,14 +56,12 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
                 key: "channel",
                 label: "Channel override",
                 placeholder: "#alerts",
-                help: "Optional. Overrides the webhook's default channel.",
             },
         ],
     },
     {
         type: "discord",
         label: "Discord",
-        description: "Post to a Discord channel webhook.",
         fields: [
             {
                 key: "webhook_url",
@@ -82,7 +75,6 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
     {
         type: "telegram",
         label: "Telegram",
-        description: "Send a message via a Telegram bot.",
         fields: [
             {
                 key: "bot_token",
@@ -112,7 +104,6 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
     {
         type: "ntfy",
         label: "ntfy",
-        description: "Publish to an ntfy topic (ntfy.sh or self-hosted).",
         fields: [
             {
                 key: "topic",
@@ -125,21 +116,18 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
                 key: "url",
                 label: "Server URL",
                 placeholder: "https://ntfy.sh",
-                help: "Optional. Defaults to https://ntfy.sh.",
             },
             {
                 key: "token",
                 label: "Access token",
                 secret: true,
                 placeholder: "tk_…",
-                help: "Optional. For servers that require auth.",
             },
         ],
     },
     {
         type: "gotify",
         label: "Gotify",
-        description: "Push to a Gotify server.",
         fields: [
             {
                 key: "url",
@@ -159,7 +147,6 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
     {
         type: "pushover",
         label: "Pushover",
-        description: "Push to the Pushover apps.",
         fields: [
             {
                 key: "token",
@@ -179,7 +166,6 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
     {
         type: "smtp",
         label: "Email (SMTP)",
-        description: "Send email through an SMTP relay.",
         fields: [
             {
                 key: "host",
@@ -192,7 +178,7 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
                 key: "from",
                 label: "From address",
                 placeholder: "alerts@example.com",
-                help: "Required with a host. Without one, email goes out from the station's own sender.",
+                help: "Required with a host.",
             },
             {
                 key: "recipients",
@@ -223,7 +209,6 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
     {
         type: "sendmail",
         label: "Email (sendmail)",
-        description: "Send email through the Station host's MTA, like cron's MAILTO.",
         fields: [
             {
                 key: "recipients",

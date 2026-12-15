@@ -203,15 +203,10 @@
 {/snippet}
 
 {#snippet channelsEmpty()}
-    <EmptyState
-        icon={Radio}
-        title="No channels yet"
-        description="A channel is where notifications go: email, a webhook, Slack, Telegram and the like. Add one to start sending them."
-    />
+    <EmptyState icon={Radio} title="No channels yet" />
 {/snippet}
 
-<div class="mb-4 flex items-center justify-between gap-4">
-    <span class="text-sm text-on-surface-muted">Where notifications are delivered.</span>
+<div class="mb-4 flex items-center justify-end gap-4">
     {#if canManage}
         <Button variant="primary" size="sm" class="shrink-0" onclick={addNotifier}>
             {#snippet icon()}<Plus size={16} />{/snippet}

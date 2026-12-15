@@ -146,12 +146,12 @@
             <Radio
                 value="failures"
                 label="Failures"
-                description="Failed, timed-out, crashed or missed runs, failing services, offline runners, and when they recover."
+                description="Failed runs and services, offline runners, and their recoveries."
             />
             <Radio
                 value="everything"
                 label="Everything"
-                description="Every event, successful runs included, except a run starting."
+                description="Every event except a run starting."
             />
             <Radio value="events" label="Specific events" />
         </RadioGroup>
@@ -198,11 +198,7 @@
             </div>
         </FormField>
 
-        <FormField
-            label="Tasks"
-            hint="Names or patterns, comma-separated: web-*, db-backup. Runner events ignore it."
-            id="route-task-glob"
-        >
+        <FormField label="Tasks" hint="Comma-separated" id="route-task-glob">
             <Input
                 id="route-task-glob"
                 bind:value={taskGlob}

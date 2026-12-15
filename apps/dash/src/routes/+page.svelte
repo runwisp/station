@@ -101,19 +101,16 @@
     const setupSteps = $derived([
         {
             label: "Connect a runner",
-            detail: "Install the RunWisp daemon on a machine that will run your tasks.",
             done: runnerTotal > 0,
             href: "/runners/connect",
         },
         {
             label: "Bring it online",
-            detail: "Run the connect command on that machine; it shows up here once it dials in.",
             done: onlineTotal > 0,
             href: runners.length > 0 ? `/runners/${runners[0].id}` : "/runners/connect",
         },
         {
             label: "Add a task",
-            detail: "Create one here with a script and an optional schedule, or define it in the runner's runwisp.toml and it syncs on its own.",
             done: taskTotal > 0,
             href: "/tasks/new",
         },

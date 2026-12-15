@@ -15,7 +15,7 @@
     import { errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { Alert, ErrorState, LinkButton } from "@runwisp/ui";
+    import { Alert, ErrorState, Link, LinkButton } from "@runwisp/ui";
     import { fetchRunnerDetail, type RunnerDetail } from "#lib/runner-detail.js";
     import { fetchRunHealth } from "#lib/api/run-health.js";
     import {
@@ -377,8 +377,8 @@
             title="{tokenExpiryLabel(expiryDays)}: rotate it"
             class="m-4 mb-0 md:m-6 md:mb-0"
         >
-            Create a new token under Manage runner tokens, put it in the daemon's config, then
-            revoke the old one. Once it expires, the daemon can no longer connect.
+            Once it expires, the runner can't connect.
+            <Link href="/docs/runners#runner-tokens">Rotate a token</Link>
         </Alert>
     {/if}
     <RunnerDetailPage
