@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { EmptyState, LinkButton, StatusDot } from "@runwisp/ui";
+    import { Card, EmptyState, LinkButton, StatusDot } from "@runwisp/ui";
 
     import PanelHead from "./PanelHead.svelte";
     import type { RunnerRow } from "#lib/api/overview.js";
@@ -56,7 +56,7 @@
 </script>
 
 <div class="lift relative rounded-[3px]">
-    <section class="overflow-hidden rounded-[3px] bg-surface-raised shadow-card">
+    <Card padding="none">
         <div class="px-5 pt-6 pb-1">
             <PanelHead title="Runners" meta="{online}/{enabled} online" href="/runners" />
         </div>
@@ -108,5 +108,5 @@
                 >
             {/if}
         {/if}
-    </section>
+    </Card>
 </div>

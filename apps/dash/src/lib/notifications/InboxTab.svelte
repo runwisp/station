@@ -7,7 +7,7 @@
         formatDayMonth,
         formatTimeHM,
     } from "@runwisp/ui/utils/format.js";
-    import { Bell, Settings } from "@lucide/svelte";
+    import { Settings } from "@lucide/svelte";
     import { errorMessage, toastError } from "#lib/api/errors.js";
     import { inbox, notificationHref, SEVERITY_LABEL } from "#lib/notifications/inbox.svelte.js";
     import {
@@ -212,7 +212,6 @@
 
 {#snippet inboxEmpty()}
     <EmptyState
-        icon={Bell}
         title="No notifications yet"
         description={filter
             ? "Events the rules send to the inbox show up here."

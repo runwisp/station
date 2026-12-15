@@ -14,7 +14,7 @@
         formatRelativeTime,
     } from "@runwisp/ui";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { Pencil, Plus, Power, Radio, Send, Trash } from "@lucide/svelte";
+    import { Pencil, Plus, Power, Send, Trash } from "@lucide/svelte";
     import { errorMessage, toastError } from "#lib/api/errors.js";
     import NotifierForm from "#lib/notifications/NotifierForm.svelte";
     import {
@@ -202,7 +202,7 @@
 {/snippet}
 
 {#snippet channelsEmpty()}
-    <EmptyState icon={Radio} title="No channels yet">
+    <EmptyState title="No channels yet">
         {#snippet actions()}
             {#if canManage}{@render addButton()}{/if}
         {/snippet}

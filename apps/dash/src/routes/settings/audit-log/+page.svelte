@@ -10,7 +10,6 @@
         type AuditEvent,
     } from "#lib/audit.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
-    import { Lock } from "@lucide/svelte";
     import {
         Button,
         DataGrid,
@@ -244,7 +243,7 @@
     <PageContainer>
         <PageTitle title="Audit log" parents={[{ label: "Settings", href: "/settings" }]} />
         {#if unlicensed}
-            <EmptyState icon={Lock} title="The audit log needs a license">
+            <EmptyState title="The audit log needs a license">
                 {#snippet actions()}
                     {#if user?.instance.operator}
                         <LinkButton variant="secondary" href="/station">Add a license</LinkButton>

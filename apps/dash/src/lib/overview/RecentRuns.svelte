@@ -1,8 +1,7 @@
 <script lang="ts">
     import { ChevronRight } from "@lucide/svelte";
-    import { goto } from "$app/navigation";
     import { SvelteSet } from "svelte/reactivity";
-    import { Button, StatusDot } from "@runwisp/ui";
+    import { Card, EmptyState, LinkButton, Spinner, StatusDot } from "@runwisp/ui";
     import type { StatusDotTone } from "@runwisp/ui";
     import { formatDuration } from "@runwisp/ui/utils/format.js";
     import { TaskRef, TRIGGER_DISPLAY } from "@runwisp/station-ui";
@@ -151,23 +150,22 @@
 {/snippet}
 
 <div class={["lift relative flex flex-col rounded-[3px]", fill && "lg:flex-1"]}>
-    <section
-        class="flex flex-1 flex-col overflow-hidden rounded-[3px] bg-surface-raised shadow-card"
-    >
+    <Card padding="none" class="flex flex-1 flex-col" bodyClass="flex flex-1 flex-col">
         <div class="px-5 pt-6 pb-2">
             <PanelHead title="Recent runs" href="/runs" />
         </div>
         {#if loading && runs.length === 0}
-            <p class="px-4 py-10 text-center text-sm text-on-surface-faint">Loading runs…</p>
+            <div class="flex justify-center py-12"><Spinner /></div>
         {:else if runs.length === 0}
-            <div class="space-y-3 px-4 py-10 text-center">
-                <p class="text-sm text-on-surface-faint">No runs yet</p>
-                {#if canCreate}
-                    <Button variant="secondary" size="sm" onclick={() => goto("/tasks/new")}>
-                        New task
-                    </Button>
-                {/if}
-            </div>
+            <EmptyState title="No runs yet">
+                {#snippet actions()}
+                    {#if canCreate}
+                        <LinkButton variant="secondary" size="sm" href="/tasks/new"
+                            >New task</LinkButton
+                        >
+                    {/if}
+                {/snippet}
+            </EmptyState>
         {:else}
             <!-- Wide and full: absolute, so the list adds no height and the card
              takes the right column's. Rows that don't fit wrap into a second
@@ -196,5 +194,5 @@
                 </div>
             </div>
         {/if}
-    </section>
+    </Card>
 </div>

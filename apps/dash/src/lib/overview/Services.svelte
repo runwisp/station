@@ -1,6 +1,5 @@
 <script lang="ts">
-    import { StatusDot } from "@runwisp/ui";
-
+    import { Card } from "@runwisp/ui";
     import PanelHead from "./PanelHead.svelte";
     import type { RunRow } from "#lib/api/overview.js";
 
@@ -68,7 +67,7 @@
 </script>
 
 <div class="lift relative rounded-[3px]">
-    <section class="overflow-hidden rounded-[3px] bg-surface-raised shadow-card">
+    <Card padding="none">
         <div class="px-5 pt-6 pb-1">
             <PanelHead
                 title="Services"
@@ -86,7 +85,6 @@
                     >
                     <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
                         {#each g.rows as row (row.id)}
-                            {@const fresh = isFresh(row)}
                             <a
                                 href={`/tasks/${row.taskId}/runs/${row.id}`}
                                 title={`Started ${row.startedAt.toLocaleString()} · run ${row.number}`}
@@ -95,15 +93,10 @@
                                     "text-on-surface hover:bevel-neutral",
                                 ]}
                             >
-                                <StatusDot tone="primary" />
                                 <span class="min-w-0 flex-1 truncate">{row.name}</span>
                                 <span
-                                    class={[
-                                        "shrink-0 font-mono text-xs tabular-nums",
-                                        fresh
-                                            ? "font-medium text-primary"
-                                            : "text-on-surface-faint",
-                                    ]}>{uptime(row.startedAt)}</span
+                                    class="shrink-0 font-mono text-xs text-on-surface-faint tabular-nums"
+                                    >{uptime(row.startedAt)}</span
                                 >
                             </a>
                         {/each}
@@ -120,5 +113,5 @@
                 {expanded ? "Show less" : `Show all ${services.length} · ${hidden} more`}
             </button>
         {/if}
-    </section>
+    </Card>
 </div>

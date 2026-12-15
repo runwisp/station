@@ -5,7 +5,7 @@
 <script lang="ts">
     import { page } from "$app/state";
     import { tick } from "svelte";
-    import { LinkButton, Logo } from "@runwisp/ui";
+    import { Card, LinkButton, Logo } from "@runwisp/ui";
     import { publishTrail } from "@runwisp/station-ui";
     import { docPages, docSections, docToc, renderDoc } from "#lib/docs.js";
     import type { PageData } from "./$types";
@@ -99,40 +99,42 @@
     </nav>
 
     <main class="flex min-w-0 flex-1 gap-8">
-        <article
-            class="min-w-0 flex-1 rounded-[3px] bg-surface-raised px-5 py-8 shadow-card sm:px-10 sm:py-10 lg:px-14"
-        >
-            {#if section}<p class="eyebrow mb-3">{section}</p>{/if}
-            {#if data.doc.plain}
-                <h1 class="doc-title">{data.doc.title}</h1>
-                <pre
-                    class="mt-8 overflow-x-auto font-mono text-xs whitespace-pre-wrap text-on-surface">{data
-                        .doc.source}</pre>
-            {:else}
-                <div class="doc">
-                    <!-- eslint-disable-next-line svelte/no-at-html-tags -- our own compiled-in docs -->
-                    {@html html}
-                </div>
-            {/if}
+        <article class="min-w-0 flex-1">
+            <Card padding="none" bodyClass="px-5 py-8 sm:px-10 sm:py-10 lg:px-14">
+                {#if section}<p class="eyebrow mb-3">{section}</p>{/if}
+                {#if data.doc.plain}
+                    <h1 class="doc-title">{data.doc.title}</h1>
+                    <pre
+                        class="mt-8 overflow-x-auto font-mono text-xs whitespace-pre-wrap text-on-surface">{data
+                            .doc.source}</pre>
+                {:else}
+                    <div class="doc">
+                        <!-- eslint-disable-next-line svelte/no-at-html-tags -- our own compiled-in docs -->
+                        {@html html}
+                    </div>
+                {/if}
 
-            {#if prev || next}
-                <div class="mt-14 grid gap-3 border-t border-outline pt-6 sm:grid-cols-2">
-                    {#if prev}
-                        <a href="/docs/{prev.slug}" class="pager">
-                            <span class="eyebrow text-on-surface-faint">← Previous</span>
-                            <span class="font-mono font-semibold text-on-surface">{prev.title}</span
-                            >
-                        </a>
-                    {:else}<span></span>{/if}
-                    {#if next}
-                        <a href="/docs/{next.slug}" class="pager sm:text-right">
-                            <span class="eyebrow text-on-surface-faint">Next →</span>
-                            <span class="font-mono font-semibold text-on-surface">{next.title}</span
-                            >
-                        </a>
-                    {/if}
-                </div>
-            {/if}
+                {#if prev || next}
+                    <div class="mt-14 grid gap-3 border-t border-outline pt-6 sm:grid-cols-2">
+                        {#if prev}
+                            <a href="/docs/{prev.slug}" class="pager">
+                                <span class="eyebrow text-on-surface-faint">← Previous</span>
+                                <span class="font-mono font-semibold text-on-surface"
+                                    >{prev.title}</span
+                                >
+                            </a>
+                        {:else}<span></span>{/if}
+                        {#if next}
+                            <a href="/docs/{next.slug}" class="pager sm:text-right">
+                                <span class="eyebrow text-on-surface-faint">Next →</span>
+                                <span class="font-mono font-semibold text-on-surface"
+                                    >{next.title}</span
+                                >
+                            </a>
+                        {/if}
+                    </div>
+                {/if}
+            </Card>
         </article>
 
         {#if toc.length > 1}

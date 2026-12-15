@@ -4,13 +4,14 @@
     import {
         AlertDialog,
         Button,
+        Card,
         Dropdown,
         EmptyState,
         ErrorState,
         Spinner,
         Toggle,
     } from "@runwisp/ui";
-    import { MailCheck, Pencil, Plus, Trash } from "@lucide/svelte";
+    import { Pencil, Plus, Trash } from "@lucide/svelte";
     import { errorMessage, toastError } from "#lib/api/errors.js";
     import RouteForm from "#lib/notifications/RouteForm.svelte";
     import RuleSentence from "#lib/notifications/RuleSentence.svelte";
@@ -163,7 +164,7 @@
 {:else if routesLoading && routes.length === 0}
     <div class="flex justify-center py-12"><Spinner /></div>
 {:else if routes.length === 0}
-    <EmptyState icon={MailCheck} title="No rules">
+    <EmptyState title="No rules">
         {#snippet actions()}
             {#if canManage}{@render addButton()}{/if}
         {/snippet}
@@ -171,39 +172,45 @@
 {:else}
     <ul class="space-y-3">
         {#each routes as r (r.id)}
-            <li class="rounded-[3px] bg-surface-raised px-4 py-3 shadow-card">
-                <div class="flex items-center gap-3">
-                    <p
-                        class="min-w-0 flex-1 text-sm text-on-surface-muted"
-                        class:opacity-50={!r.enabled}
-                    >
-                        <RuleSentence route={r} {notifiers} />
-                    </p>
-                    {#if canManage}
-                        <div class="flex shrink-0 items-center gap-1">
-                            <Toggle
-                                size="sm"
-                                checked={r.enabled}
-                                label="Enabled"
-                                class="mr-1 [&>div]:sr-only"
-                                onchange={(on) => setEnabled(r, on)}
-                            />
-                            <Dropdown
-                                triggerLabel="Actions for this rule"
-                                items={[
-                                    { label: "Edit", icon: Pencil, onClick: () => editRoute(r) },
-                                    { divider: true },
-                                    {
-                                        label: "Delete",
-                                        icon: Trash,
-                                        danger: true,
-                                        onClick: () => removeRoute(r),
-                                    },
-                                ]}
-                            />
-                        </div>
-                    {/if}
-                </div>
+            <li>
+                <Card padding="none" bodyClass="px-4 py-3">
+                    <div class="flex items-center gap-3">
+                        <p
+                            class="min-w-0 flex-1 text-sm text-on-surface-muted"
+                            class:opacity-50={!r.enabled}
+                        >
+                            <RuleSentence route={r} {notifiers} />
+                        </p>
+                        {#if canManage}
+                            <div class="flex shrink-0 items-center gap-1">
+                                <Toggle
+                                    size="sm"
+                                    checked={r.enabled}
+                                    label="Enabled"
+                                    class="mr-1 [&>div]:sr-only"
+                                    onchange={(on) => setEnabled(r, on)}
+                                />
+                                <Dropdown
+                                    triggerLabel="Actions for this rule"
+                                    items={[
+                                        {
+                                            label: "Edit",
+                                            icon: Pencil,
+                                            onClick: () => editRoute(r),
+                                        },
+                                        { divider: true },
+                                        {
+                                            label: "Delete",
+                                            icon: Trash,
+                                            danger: true,
+                                            onClick: () => removeRoute(r),
+                                        },
+                                    ]}
+                                />
+                            </div>
+                        {/if}
+                    </div>
+                </Card>
             </li>
         {/each}
     </ul>

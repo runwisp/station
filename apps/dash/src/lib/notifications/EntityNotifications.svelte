@@ -208,11 +208,9 @@
 
         {#if loaded && live}
             {#if applying.length > 0}
-                <ul class="mt-4 space-y-2">
+                <ul class="mt-4 divide-y divide-outline-faint">
                     {#each applying as { route: r, runners } (r.id)}
-                        <li
-                            class="rounded-[3px] bg-surface-sunken px-3 py-2 text-sm text-on-surface-muted"
-                        >
+                        <li class="py-2 text-sm text-on-surface-muted">
                             <RuleSentence route={r} {notifiers} />
                             {#if several && runners.length < taskCopies.length}
                                 <span class="block text-xs">Only on {runners.join(", ")}.</span>

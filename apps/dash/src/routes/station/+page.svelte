@@ -7,7 +7,7 @@
     import { untrack } from "svelte";
     import { MediaQuery } from "svelte/reactivity";
     import { goto } from "$app/navigation";
-    import PagedList from "./PagedList.svelte";
+    import SearchableTable from "./SearchableTable.svelte";
     import { Alert, Badge, Card, ErrorState, Link, PageContainer, type Column } from "@runwisp/ui";
     import {
         formatCalendarDate,
@@ -181,14 +181,14 @@
                 name={data.user?.name ?? ""}
             />
         </div>
-        <PagedList
+        <SearchableTable
             title="Organizations"
             columns={fit(orgColumns)}
             placeholder="Search name or id"
             initial={data.orgs}
             load={loadInstanceOrgs}
         />
-        <PagedList
+        <SearchableTable
             title="Users"
             columns={fit(userColumns)}
             placeholder="Search email or name"

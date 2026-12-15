@@ -1,6 +1,6 @@
 <script lang="ts">
     import { liveRefresh } from "#lib/live-refresh.js";
-    import { PageContainer, ErrorState } from "@runwisp/ui";
+    import { Card, EmptyState, ErrorState, PageContainer } from "@runwisp/ui";
     import { PageTitle, TaskRef } from "@runwisp/station-ui";
 
     import { errorMessage } from "#lib/api/errors.js";
@@ -315,16 +315,16 @@
 
                 {#if loadedAt !== null && canReadTasks && !needsSetup}
                     <div class="lift relative rounded-[3px]">
-                        <section class="rounded-[3px] bg-surface-raised shadow-card">
+                        <Card padding="none">
                             <div class="px-5 pt-6 pb-2">
                                 <PanelHead title="Up next" href="/tasks" />
                             </div>
                             {#if upcomingLive.length === 0}
-                                <p class="px-5 pt-4 pb-8 text-center text-sm text-on-surface-faint">
-                                    {upcoming.length
-                                        ? "Everything scheduled waits for an offline runner."
-                                        : "Nothing scheduled."}
-                                </p>
+                                <EmptyState
+                                    title={upcoming.length
+                                        ? "Everything scheduled waits for an offline runner"
+                                        : "Nothing scheduled"}
+                                />
                             {:else}
                                 <div class="px-2.5 pb-2.5">
                                     <!-- A task shows once per schedule, and two can fire at once, so
@@ -334,7 +334,7 @@
                                     {/each}
                                 </div>
                             {/if}
-                        </section>
+                        </Card>
                     </div>
                 {/if}
             </div>

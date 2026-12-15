@@ -3,7 +3,6 @@
     import { apiClient } from "#lib/api/client.js";
     import { unwrapVoid } from "#lib/api/errors.js";
     import { EmptyState, LinkButton } from "@runwisp/ui";
-    import { Lock } from "@lucide/svelte";
     import { RoleCreatePage, type Role } from "@runwisp/station-ui";
     import { buildGranularPresets } from "#lib/permissions/granular-presets.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
@@ -38,7 +37,7 @@
 <RequireOrg {user}>
     {#if !user?.instance.grants.includes("custom_roles")}
         <div class="p-8">
-            <EmptyState icon={Lock} title="Custom roles need a license">
+            <EmptyState title="Custom roles need a license">
                 {#snippet actions()}
                     {#if user?.instance.operator}
                         <LinkButton variant="secondary" href="/station">Add a license</LinkButton>
