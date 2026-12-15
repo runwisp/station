@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Plus, GripVertical } from "@lucide/svelte";
+    import { Plus, GripVertical, ArrowUp, ArrowDown } from "@lucide/svelte";
     import { Select, Button, Input, Textarea } from "@runwisp/ui";
     import type { SelectOption } from "@runwisp/ui/components/Select.svelte";
     import EnvironmentBlock from "./EnvironmentBlock.svelte";
@@ -52,7 +52,7 @@
     const imageSuggestionLabel = $derived.by(() => {
         if (!suggestedImage || suggestedImage === baseImage) return null;
         const img = BASE_IMAGES[suggestedImage];
-        return `${img.label} ${img.tag} detected in your script`;
+        return `${img.label} ${img.tag}`;
     });
 
     const installedPackageKeys = $derived(
@@ -145,16 +145,19 @@
         dragOverIdx = index;
     }
 
-    function handleDrop(index: number) {
-        if (draggingIdx === null || draggingIdx === index) {
-            draggingIdx = null;
-            dragOverIdx = null;
-            return;
-        }
+    // Drag, or the Move up/down buttons for keyboard and touch. The first
+    // and last block keep the button's space but not the button.
+    const MOVE =
+        "text-on-surface-faint hover:bevel-neutral hover:text-on-surface rounded-[3px] p-1";
+    function moveBlock(from: number, to: number) {
         const reordered = [...blocks];
-        const [moved] = reordered.splice(draggingIdx, 1);
-        reordered.splice(index, 0, moved);
+        const [moved] = reordered.splice(from, 1);
+        reordered.splice(to, 0, moved);
         blocks = reordered;
+    }
+
+    function handleDrop(index: number) {
+        if (draggingIdx !== null && draggingIdx !== index) moveBlock(draggingIdx, index);
         draggingIdx = null;
         dragOverIdx = null;
     }
@@ -167,68 +170,50 @@
 
 <div class="space-y-5">
     <!-- Base image selection -->
-    <div class="border-outline bg-surface-raised rounded-[3px] border p-4">
-        <div class="text-on-surface text-sm font-semibold">Base image</div>
-        <div class="text-on-surface-muted mt-0.5 text-sm">
-            The foundation for your container environment.
-        </div>
+    <div>
+        <Select
+            label="Base image"
+            options={imageOptions}
+            value={baseImage}
+            onchange={handleImageChange}
+            disabled={readonly}
+        />
 
-        <div class="mt-3">
-            <Select
-                label=""
-                options={imageOptions}
-                value={baseImage}
-                onchange={handleImageChange}
-                disabled={readonly}
-            />
-        </div>
-
-        {#if imageSuggestionLabel}
-            <button
-                type="button"
-                class="text-warning-soft-text bevel-warning-soft-text hover:bevel-stronger mt-2 flex w-full items-center gap-2 rounded-[3px] border border-transparent px-3 py-2 text-left text-sm"
-                onclick={acceptSuggestedImage}
-                disabled={readonly}
-            >
-                <span class="text-warning">&#9889;</span>
-                <span>{imageSuggestionLabel}: <b>click to switch</b></span>
-            </button>
+        {#if imageSuggestionLabel && !readonly}
+            <Button variant="secondary" size="sm" class="mt-2" onclick={acceptSuggestedImage}>
+                Use {imageSuggestionLabel}
+            </Button>
         {/if}
     </div>
 
     <!-- Package blocks -->
     <div class="space-y-3">
         <div class="flex items-center justify-between">
-            <div>
-                <div class="text-on-surface text-sm font-semibold">Packages &amp; Setup</div>
-                <div class="text-on-surface-muted mt-0.5 text-sm">
-                    Auto-detected from your script. Toggle, edit, or add your own.
+            <div class="text-on-surface text-sm font-semibold">Packages and setup</div>
+            {#if !readonly}
+                <div class="flex items-center gap-2">
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        onclick={() => (showAddPackage = !showAddPackage)}
+                    >
+                        {#snippet icon()}<Plus size={14} />{/snippet}
+                        Add package
+                    </Button>
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        onclick={() => (showAddCustom = !showAddCustom)}
+                    >
+                        {#snippet icon()}<Plus size={14} />{/snippet}
+                        Add block
+                    </Button>
                 </div>
-            </div>
-            <div class="flex items-center gap-2">
-                <Button
-                    variant="secondary"
-                    size="sm"
-                    onclick={() => (showAddPackage = !showAddPackage)}
-                    disabled={readonly}
-                >
-                    {#snippet icon()}<Plus size={14} />{/snippet}
-                    Package
-                </Button>
-                <Button
-                    variant="secondary"
-                    size="sm"
-                    onclick={() => (showAddCustom = !showAddCustom)}
-                    disabled={readonly}
-                >
-                    {#snippet icon()}<Plus size={14} />{/snippet}
-                    Custom
-                </Button>
-            </div>
+            {/if}
         </div>
 
         {#if showAddPackage}
-            <div class="border-outline bg-surface rounded-[3px] border p-3">
+            <div>
                 <Select
                     label="Add a package"
                     placeholder="Search packages…"
@@ -240,23 +225,25 @@
         {/if}
 
         {#if showAddCustom}
-            <div class="border-outline bg-surface space-y-3 rounded-[3px] border p-3">
+            <div class="space-y-3">
                 <div class="text-on-surface text-sm font-medium">Add custom Dockerfile block</div>
                 <Input
                     placeholder="Label (e.g. Set up work directory)"
+                    aria-label="Label"
                     bind:value={newCustomLabel}
                 />
                 <Textarea
                     rows={3}
                     placeholder="RUN mkdir -p /app/data"
+                    aria-label="Dockerfile instructions"
                     bind:value={newCustomDockerfile}
                 />
                 <div class="flex justify-end gap-2">
-                    <Button variant="secondary" size="sm" onclick={() => (showAddCustom = false)}>
+                    <Button variant="ghost" size="sm" onclick={() => (showAddCustom = false)}>
                         Cancel
                     </Button>
                     <Button
-                        variant="primary"
+                        variant="secondary"
                         size="sm"
                         onclick={addCustomBlock}
                         disabled={!newCustomDockerfile.trim()}
@@ -268,14 +255,9 @@
         {/if}
 
         {#if blocks.length === 0}
-            <div
-                class="border-outline-hover bg-surface text-on-surface-muted rounded-[3px] border border-dashed px-4 py-6 text-center text-sm"
-            >
-                No packages detected yet. Start writing your script; tools you use will appear here
-                automatically.
-            </div>
+            <p class="text-on-surface-muted text-sm">No packages</p>
         {:else}
-            <div class="space-y-2">
+            <div class="space-y-2" role="list">
                 {#each blocks as block, i (block.id)}
                     <div
                         class="relative flex items-start gap-1 {draggingIdx === i
@@ -291,11 +273,29 @@
                         role="listitem"
                     >
                         {#if !readonly}
-                            <div
-                                class="text-on-surface-faint hover:text-on-surface-muted flex h-9 cursor-grab items-center active:cursor-grabbing"
-                                aria-hidden="true"
-                            >
-                                <GripVertical size={16} />
+                            <div class="flex flex-col items-center">
+                                <div
+                                    class="text-on-surface-faint hover:text-on-surface-muted flex h-9 cursor-grab items-center active:cursor-grabbing"
+                                    aria-hidden="true"
+                                >
+                                    <GripVertical size={16} />
+                                </div>
+                                <button
+                                    type="button"
+                                    class={[MOVE, i === 0 && "invisible"]}
+                                    aria-label="Move {block.label} up"
+                                    onclick={() => moveBlock(i, i - 1)}
+                                >
+                                    <ArrowUp size={14} />
+                                </button>
+                                <button
+                                    type="button"
+                                    class={[MOVE, i === blocks.length - 1 && "invisible"]}
+                                    aria-label="Move {block.label} down"
+                                    onclick={() => moveBlock(i, i + 1)}
+                                >
+                                    <ArrowDown size={14} />
+                                </button>
                             </div>
                         {/if}
                         <div class="min-w-0 flex-1">

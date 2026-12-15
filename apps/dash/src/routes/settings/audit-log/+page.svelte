@@ -10,7 +10,6 @@
         type AuditEvent,
     } from "#lib/audit.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
-    import { Lock } from "@lucide/svelte";
     import {
         Button,
         DataGrid,
@@ -234,8 +233,8 @@
 
 {#snippet loadMoreFooter()}
     <div class="flex justify-center">
-        <Button variant="secondary" size="sm" disabled={loadingMore} onclick={loadMore}>
-            {loadingMore ? "Loading…" : "Load more"}
+        <Button variant="secondary" size="sm" loading={loadingMore} onclick={loadMore}>
+            Load more
         </Button>
     </div>
 {/snippet}
@@ -244,11 +243,7 @@
     <PageContainer>
         <PageTitle title="Audit log" parents={[{ label: "Settings", href: "/settings" }]} />
         {#if unlicensed}
-            <EmptyState
-                icon={Lock}
-                title="The audit log needs a license"
-                description="Community installations don't record changes. With a license in force, every change to tasks, runners, members, roles, tokens and settings is recorded here."
-            >
+            <EmptyState title="The audit log needs a license">
                 {#snippet actions()}
                     {#if user?.instance.operator}
                         <LinkButton variant="secondary" href="/station">Add a license</LinkButton>

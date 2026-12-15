@@ -41,3 +41,7 @@ export function oidcErrorMessage(code: string | null, name: string): string | un
             return `Sign-in with ${name} failed. Please try again.`;
     }
 }
+
+/** Why a sensitive change asks a single sign-on account for a fresh sign-in instead of a password. */
+export const SSO_RECENT_SIGNIN =
+    "Needs a sign-in within the last 10 minutes. If it has been longer, sign out and sign in again.";

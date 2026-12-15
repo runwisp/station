@@ -44,7 +44,6 @@
         [
             "Machines",
             `${license.connectedNow} connected now · ${of(license.machines, license.limit)} counted`,
-            "95th percentile of hourly samples over 30 days",
         ],
         ...(license.online && license.leaseUntil
             ? [["Renewed", `${date(license.renewedAt)}, valid until ${date(license.leaseUntil)}`]]
@@ -55,11 +54,10 @@
     let key = $state("");
     let removeOpen = $state(false);
 
-    async function change(run: () => Promise<License>, done: string) {
+    async function change(run: () => Promise<License>) {
         busy = true;
         try {
             license = await run();
-            toast.success(done);
             return true;
         } catch (err) {
             toastError(err, "Couldn't change the license key.");
@@ -70,9 +68,8 @@
     }
 
     const setKey = (k: string) =>
-        change(
-            async () => unwrap(await apiClient.PUT("/api/v1/license/key", { body: { key: k } })),
-            k ? "License key set" : "License key removed",
+        change(async () =>
+            unwrap(await apiClient.PUT("/api/v1/license/key", { body: { key: k } })),
         );
 
     async function submitKey(e: SubmitEvent) {
@@ -80,11 +77,7 @@
         if (await setKey(key.trim())) key = "";
     }
 
-    const move = () =>
-        change(
-            async () => unwrap(await apiClient.POST("/api/v1/license/move")),
-            "License moved to this station",
-        );
+    const move = () => change(async () => unwrap(await apiClient.POST("/api/v1/license/move")));
 
     // The free Early Access key comes from the license server's own page (it has the
     // email check and the captcha), opened as a popup. It posts the key back
@@ -119,24 +112,14 @@
 <Card padding="lg">
     <h2 class="mb-4 text-sm font-semibold text-on-surface">License</h2>
     <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
-        {#each rows as [label, value, hint] (label)}
+        {#each rows as [label, value] (label)}
             <dt class="text-on-surface-muted">{label}</dt>
-            <dd class="text-on-surface">
-                <span class={hint && "cursor-help underline decoration-dotted"} title={hint}
-                    >{value}</span
-                >
-            </dd>
+            <dd class="text-on-surface">{value}</dd>
         {/each}
     </dl>
-    {#if license.kind === "community"}
+    {#if license.kind !== "community" && license.over}
         <p class="mt-4 text-sm text-on-surface-muted">
-            No limit on machines or people. A license adds the audit log, custom roles, per-member
-            permissions and single sign-on (Entra ID, Okta and the like).
-        </p>
-    {:else if license.over}
-        <p class="mt-4 text-sm text-on-surface-muted">
-            More machines are connected than the license is sized for. Nothing is refused; adjust
-            the license when it renews.
+            More machines are connected than the license is sized for.
         </p>
     {/if}
 
@@ -173,11 +156,19 @@
                 placeholder={license.keySource ? "Replace the current key" : "rwlic_..."}
                 autocomplete="off"
             />
-            <Button type="submit" loading={busy} disabled={!key.trim()}>Set</Button>
+            <Button type="submit" variant="secondary" loading={busy} disabled={!key.trim()}
+                >Set</Button
+            >
         </form>
         <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             {#if license.server && license.kind === "community"}
-                <Button variant="primary" size="sm" loading={waiting} onclick={getEarlyAccessKey}>
+                <!-- The one primary: Move license here takes it while it shows. -->
+                <Button
+                    variant={license.inUseElsewhere ? "secondary" : "primary"}
+                    size="sm"
+                    loading={waiting}
+                    onclick={getEarlyAccessKey}
+                >
                     Get a free Early Access key
                 </Button>
             {/if}

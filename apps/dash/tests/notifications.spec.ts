@@ -38,8 +38,8 @@ test.describe("Notifications", () => {
             await page.getByRole("menuitem", { name: "Delete" }).click();
             await page
                 .getByRole("dialog")
-                .filter({ hasText: "Delete channel?" })
-                .getByRole("button", { name: "Delete", exact: true })
+                .filter({ hasText: `Delete ${channel}?` })
+                .getByRole("button", { name: "Delete channel", exact: true })
                 .click();
             await expect(row).toHaveCount(0);
         });

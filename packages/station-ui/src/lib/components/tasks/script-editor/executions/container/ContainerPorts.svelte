@@ -31,22 +31,17 @@
 </script>
 
 <div class="space-y-3">
-    <div class="flex items-center justify-between">
-        <div class="text-on-surface-muted text-sm">
-            Expose container ports on the host. Most cron tasks don't need this.
+    {#if !readonly}
+        <div class="flex items-center justify-end">
+            <Button variant="secondary" size="sm" onclick={addPort}>
+                {#snippet icon()}<Plus size={14} />{/snippet}
+                Add port
+            </Button>
         </div>
-        <Button variant="secondary" size="sm" onclick={addPort} disabled={readonly}>
-            {#snippet icon()}<Plus size={14} />{/snippet}
-            Add port
-        </Button>
-    </div>
+    {/if}
 
     {#if ports.length === 0}
-        <div
-            class="border-outline-hover bg-surface text-on-surface-muted rounded-[3px] border border-dashed px-4 py-3 text-sm"
-        >
-            No port mappings.
-        </div>
+        <p class="text-on-surface-muted text-sm">No port mappings.</p>
     {:else}
         <div class="space-y-2">
             <div
@@ -66,6 +61,7 @@
                         step="1"
                         class="[&_input]:px-2"
                         placeholder="8080"
+                        aria-label="Host port"
                         disabled={readonly}
                         value={port.host}
                         oninput={(e) =>
@@ -82,6 +78,7 @@
                         step="1"
                         class="[&_input]:px-2"
                         placeholder="80"
+                        aria-label="Container port"
                         disabled={readonly}
                         value={port.container}
                         oninput={(e) =>
@@ -97,15 +94,19 @@
                         options={PROTOCOLS}
                         onchange={(v) => updatePort(i, "protocol", String(v))}
                     />
-                    <button
-                        type="button"
-                        class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px] disabled:cursor-not-allowed disabled:opacity-50"
-                        title="Remove"
-                        disabled={readonly}
-                        onclick={() => removePort(i)}
-                    >
-                        <Trash size={16} />
-                    </button>
+                    {#if readonly}
+                        <div></div>
+                    {:else}
+                        <button
+                            type="button"
+                            class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px]"
+                            title="Remove"
+                            aria-label="Remove port"
+                            onclick={() => removePort(i)}
+                        >
+                            <Trash size={16} />
+                        </button>
+                    {/if}
                 </div>
             {/each}
         </div>

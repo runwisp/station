@@ -25,25 +25,19 @@
 
 <div class="space-y-4">
     <div class="flex items-center justify-between">
-        <div>
-            <div class="text-on-surface text-sm font-semibold">Volume mounts</div>
-            <div class="text-on-surface-muted mt-0.5 text-sm">
-                Mount host directories into the container. The runner allows only paths under /tmp
-                or its working directory.
-            </div>
-        </div>
-        <Button variant="secondary" size="sm" onclick={addVolume} disabled={readonly}>
-            {#snippet icon()}<Plus size={14} />{/snippet}
-            Add volume
-        </Button>
+        <p class="text-on-surface-muted text-sm">
+            The runner allows only paths under /tmp or its working directory.
+        </p>
+        {#if !readonly}
+            <Button variant="secondary" size="sm" onclick={addVolume}>
+                {#snippet icon()}<Plus size={14} />{/snippet}
+                Add volume
+            </Button>
+        {/if}
     </div>
 
     {#if volumes.length === 0}
-        <div
-            class="border-outline-hover bg-surface text-on-surface-muted rounded-[3px] border border-dashed px-4 py-3 text-sm"
-        >
-            No volumes configured. Most tasks don't need volume mounts.
-        </div>
+        <p class="text-on-surface-muted text-sm">No volumes</p>
     {:else}
         <div class="space-y-2">
             {#each volumes as vol, i (i)}
@@ -51,6 +45,7 @@
                     <div>
                         <Input
                             placeholder="/tmp/data"
+                            aria-label="Host path"
                             disabled={readonly}
                             value={vol.host}
                             oninput={(e) =>
@@ -63,6 +58,7 @@
                     </div>
                     <Input
                         placeholder="/container/path"
+                        aria-label="Container path"
                         disabled={readonly}
                         value={vol.container}
                         oninput={(e) =>
@@ -80,15 +76,19 @@
                         disabled={readonly}
                         onchange={() => updateVolume(i, "readonly", !vol.readonly)}
                     />
-                    <button
-                        type="button"
-                        class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px] disabled:cursor-not-allowed disabled:opacity-50"
-                        title="Remove"
-                        disabled={readonly}
-                        onclick={() => removeVolume(i)}
-                    >
-                        <Trash size={16} />
-                    </button>
+                    {#if readonly}
+                        <div></div>
+                    {:else}
+                        <button
+                            type="button"
+                            class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px]"
+                            title="Remove"
+                            aria-label="Remove volume"
+                            onclick={() => removeVolume(i)}
+                        >
+                            <Trash size={16} />
+                        </button>
+                    {/if}
                 </div>
             {/each}
         </div>

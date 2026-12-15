@@ -114,10 +114,6 @@
         <p class="py-6 text-center text-sm text-on-surface-muted">
             No results for “{query.trim()}”
         </p>
-    {:else}
-        <p class="py-6 text-center text-sm text-on-surface-faint">
-            Search every page of these docs
-        </p>
     {/if}
 </Modal>
 

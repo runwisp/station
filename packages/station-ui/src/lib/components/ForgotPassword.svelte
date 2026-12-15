@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ArrowRight, Mail } from "@lucide/svelte";
+    import { Mail } from "@lucide/svelte";
 
     import { Button, CodeBlock, Input, Alert, Link } from "@runwisp/ui";
     import AuthCard from "./AuthCard.svelte";
@@ -46,8 +46,7 @@
 <AuthCard class={className} subtitle="Reset your password">
     {#if !emailEnabled}
         <Alert variant="info" title="Email isn't set up on this server">
-            So we can't send you a reset link. Whoever runs this RunWisp Station (that might be you)
-            can reset your password from the server's command line.
+            Ask whoever runs this station to run the command below. It prints a temporary password.
         </Alert>
 
         <div class="space-y-3">
@@ -61,15 +60,8 @@
             >
                 {#snippet leadingIcon()}<Mail size={18} />{/snippet}
             </Input>
-            <p class="text-on-surface-muted text-sm">
-                Send them this command to run on the server:
-            </p>
             <CodeBlock code={resetCommand} size="sm" class="text-left" />
-            <p class="text-on-surface-muted text-sm">
-                It prints a temporary password. Sign in with it, then pick a new one on your profile
-                page.
-                <Link href="/docs/sign-in#lost-password" external>More help</Link>
-            </p>
+            <Link href="/docs/sign-in#lost-password" external class="text-sm">More help</Link>
         </div>
     {:else if success}
         <Alert variant="success" title="Check your email">
@@ -98,7 +90,6 @@
 
             <Button variant="primary" fullWidth type="submit" disabled={busy} loading={busy}>
                 Send reset link
-                <ArrowRight size={16} class="ml-2 opacity-60" />
             </Button>
         </form>
     {/if}

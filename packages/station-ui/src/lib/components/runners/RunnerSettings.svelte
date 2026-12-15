@@ -7,6 +7,7 @@
 -->
 
 <script lang="ts">
+    import Eyebrow from "../Eyebrow.svelte";
     import { Input, Button } from "@runwisp/ui";
 
     let {
@@ -23,12 +24,7 @@
 </script>
 
 <div>
-    <label
-        for="runner-concurrency-limit"
-        class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-    >
-        Max parallel runs
-    </label>
+    <Eyebrow as="label" for="runner-concurrency-limit">Max parallel runs</Eyebrow>
     <div class="mt-1 flex items-center gap-2">
         <div class="min-w-0 flex-1">
             <Input
@@ -41,12 +37,9 @@
             />
         </div>
         {#if onSave}
-            <Button variant="primary" onclick={onSave} loading={isSaving} disabled={!dirty}>
+            <Button variant="secondary" onclick={onSave} loading={isSaving} disabled={!dirty}>
                 Save
             </Button>
         {/if}
     </div>
-    <p class="text-on-surface-muted mt-1.5 text-xs">
-        Across all of this runner's daemons. Leave empty for no limit.
-    </p>
 </div>

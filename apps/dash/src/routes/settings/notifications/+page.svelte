@@ -1,9 +1,9 @@
 <script lang="ts">
-    import { PageContainer } from "@runwisp/ui";
+    import { Button, PageContainer } from "@runwisp/ui";
     import { PageTabs, PageTitle } from "@runwisp/station-ui";
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
-    import { MailCheck, Radio } from "@lucide/svelte";
+    import { MailCheck, Plus, Radio } from "@lucide/svelte";
     import { can } from "#lib/auth/permissions.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import ChannelsTab from "./ChannelsTab.svelte";
@@ -34,17 +34,35 @@
         else url.searchParams.set("tab", id);
         void goto(url, { replace: true, reset: false });
     }
+
+    let channelsTab = $state<ChannelsTab>();
+    let routingTab = $state<RoutingTab>();
+    let shown = $derived(
+        activeTab === "channels"
+            ? { tab: channelsTab, canManage: canManageChannels, label: "Add channel" }
+            : { tab: routingTab, canManage: canManageRules, label: "Add rule" },
+    );
 </script>
 
 <RequireOrg {user}>
     <PageContainer>
         <PageTitle title="Notifications" parents={[{ label: "Settings", href: "/settings" }]} />
 
-        <PageTabs {tabs} {activeTab} onChange={setTab} class="mb-5" />
+        <PageTabs {tabs} {activeTab} onChange={setTab} class="mb-5">
+            {#snippet actions()}
+                {#if shown.canManage && shown.tab && !shown.tab.isEmpty()}
+                    <Button variant="primary" size="sm" onclick={() => shown.tab?.add()}>
+                        {#snippet icon()}<Plus size={16} />{/snippet}
+                        {shown.label}
+                    </Button>
+                {/if}
+            {/snippet}
+        </PageTabs>
 
         {#if user?.activeOrgId}
             {#if activeTab === "channels"}
                 <ChannelsTab
+                    bind:this={channelsTab}
                     orgId={user.activeOrgId}
                     initial={initial.channels}
                     canManage={canManageChannels}
@@ -52,6 +70,7 @@
                 />
             {:else}
                 <RoutingTab
+                    bind:this={routingTab}
                     orgId={user.activeOrgId}
                     initial={initial.routing}
                     canManage={canManageRules}

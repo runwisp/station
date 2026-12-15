@@ -1,7 +1,6 @@
 <script lang="ts">
     import { toastFailure } from "../../utils/toast-failure.js";
     import { taskRef } from "@runwisp/station-common";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import {
         CalendarClock,
         Copy,
@@ -133,9 +132,6 @@
         togglingEnabled = true;
         try {
             await onSetEnabled(!enabled);
-            toast.success(
-                `${noun} ${enabled ? "disabled" : "enabled"}${picked ? ` on ${pickedNames}` : ""}`,
-            );
         } catch (err) {
             toastFailure(err, "Failed to update the task");
         } finally {
@@ -150,7 +146,7 @@
     titlePrefixHref="/runners/{task.runnerId}"
     lead={multi ? picker : undefined}
     breadcrumbItems={[
-        { label: "Tasks & Services", href: "/tasks" },
+        { label: "Tasks & services", href: "/tasks" },
         // The strip under the trail links the runner, so the trail names the task alone.
         { label: task.displayName },
     ]}
@@ -235,9 +231,6 @@
               // On a runwisp.toml task every saved edit pins the field over the
               // file; the fields then say so, with a reset.
               label: fromToml ? "Save override" : "Save changes",
-              title: fromToml
-                  ? "Keeps your values over runwisp.toml until you reset them"
-                  : undefined,
               onClick: onSave,
               loading: saving,
               shortcut: true,

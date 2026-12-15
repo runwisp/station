@@ -1,11 +1,13 @@
 <script lang="ts">
+    import Eyebrow from "../Eyebrow.svelte";
+    import { toastFailure } from "../../utils/toast-failure.js";
     import { onMount } from "svelte";
     import { slide } from "svelte/transition";
     import { Alert, AlertDialog, Input, Textarea, Heading, PageContainer } from "@runwisp/ui";
     import { UnsavedEditController } from "../../utils/unsaved-edit-controller.svelte.js";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
     import PermissionSelector from "./PermissionSelector.svelte";
-    import { Save, Shield, Users } from "@lucide/svelte";
+    import { Save, Users } from "@lucide/svelte";
     import { type GranularPreset } from "./utils.js";
     import type { Role } from "./utils.js";
     import { SYSTEM_PERMISSIONS, DEFAULT_ORG_ROLES } from "@runwisp/station-common";
@@ -99,7 +101,6 @@
             { label: "Roles", href: "/roles" },
             { label: isEdit ? name : "Create role" },
         ]}
-        icon={Shield}
         meta={[
             ...(isEdit && initialRole?.memberCount
                 ? [
@@ -116,15 +117,7 @@
                       { type: "badge", label: "Read only", variant: "warning" } as const,
                       ...(readOnlyReason ? [{ type: "text" as const, label: readOnlyReason }] : []),
                   ]
-                : isEdit
-                  ? []
-                  : [
-                        {
-                            type: "text" as const,
-                            label: "Define a new role and assign permissions.",
-                            color: "text-on-surface-muted",
-                        },
-                    ]),
+                : []),
         ]}
         deleteAction={isEdit && onDelete && !readOnly
             ? {
@@ -141,7 +134,7 @@
                           await onDelete(initialRole.id);
                           onBack();
                       } catch (e: unknown) {
-                          error = e instanceof Error ? e.message : "Failed to delete role";
+                          toastFailure(e, "Couldn't delete the role.");
                           loading = false;
                       }
                   },
@@ -177,37 +170,23 @@
                         <Heading level={2} size="sm" class="mb-5">Role details</Heading>
 
                         <div class="space-y-5">
-                            <div class="focus-within:text-primary space-y-1.5">
-                                <label
-                                    for="name"
-                                    class="text-on-surface-muted font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                >
-                                    Role name
-                                </label>
-                                <Input
-                                    id="name"
-                                    bind:value={name}
-                                    placeholder="e.g. Deployment manager"
-                                    maxlength={64}
-                                    class="font-medium"
-                                />
-                            </div>
+                            <Input
+                                label="Role name"
+                                id="name"
+                                bind:value={name}
+                                placeholder="e.g. Deployment manager"
+                                maxlength={64}
+                                class="font-medium"
+                            />
 
-                            <div class="space-y-1.5">
-                                <label
-                                    for="description"
-                                    class="text-on-surface-muted font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                >
-                                    Description
-                                </label>
-                                <Textarea
-                                    id="description"
-                                    bind:value={description}
-                                    placeholder="e.g. Deploys and restarts production tasks"
-                                    rows={4}
-                                    class="resize-none"
-                                />
-                            </div>
+                            <Textarea
+                                label="Description"
+                                id="description"
+                                bind:value={description}
+                                placeholder="e.g. Deploys and restarts production tasks"
+                                rows={4}
+                                class="resize-none"
+                            />
                         </div>
                     </section>
                 </div>
@@ -217,22 +196,14 @@
         <!-- Right Column: Permissions -->
         <div class="min-w-0">
             <section class="bg-surface-raised shadow-card overflow-hidden rounded-[3px]">
-                <div class="flex items-start justify-between gap-3 px-5 pt-6">
-                    <div>
-                        <Heading level={2} size="sm">Permissions</Heading>
-                        <p class="text-on-surface-muted mt-1 text-sm">
-                            What members with this role can do.
-                        </p>
-                    </div>
+                <div class="px-5 pt-6">
+                    <Heading level={2} size="sm">Permissions</Heading>
                 </div>
 
                 <div class="px-5 pt-5 pb-6">
                     {#if !readOnly}
                         <div class="mb-4 flex flex-wrap items-center gap-2">
-                            <span
-                                class="text-on-surface-faint font-mono text-[11px] tracking-[0.14em] uppercase"
-                                >Presets</span
-                            >
+                            <Eyebrow as="span">Presets</Eyebrow>
                             {#each DEFAULT_ORG_ROLES as preset (preset.name)}
                                 <button
                                     type="button"

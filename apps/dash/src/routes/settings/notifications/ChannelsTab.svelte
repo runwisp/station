@@ -14,7 +14,7 @@
         formatRelativeTime,
     } from "@runwisp/ui";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { Pencil, Plus, Power, Radio, Send, Trash } from "@lucide/svelte";
+    import { Pencil, Plus, Power, Send, Trash } from "@lucide/svelte";
     import { errorMessage, toastError } from "#lib/api/errors.js";
     import NotifierForm from "#lib/notifications/NotifierForm.svelte";
     import {
@@ -70,6 +70,11 @@
         }
     }
 
+    // The page's top bar carries the Add button once there is a row; while
+    // empty, the empty state carries it instead.
+    export const isEmpty = () => notifiers.length === 0;
+    export const add = () => addNotifier();
+
     function addNotifier() {
         editingNotifier = null;
         notifierFormOpen = true;
@@ -116,7 +121,6 @@
         try {
             await deleteNotifier(orgId, n.id);
             await loadNotifiers();
-            toast.success("Channel deleted.");
         } catch (err) {
             toastError(err, `Couldn't delete ${n.displayName}.`);
         }
@@ -203,22 +207,19 @@
 {/snippet}
 
 {#snippet channelsEmpty()}
-    <EmptyState
-        icon={Radio}
-        title="No channels yet"
-        description="A channel is where notifications go: email, a webhook, Slack, Telegram and the like. Add one to start sending them."
-    />
+    <EmptyState title="No channels yet">
+        {#snippet actions()}
+            {#if canManage}{@render addButton()}{/if}
+        {/snippet}
+    </EmptyState>
 {/snippet}
 
-<div class="mb-4 flex items-center justify-between gap-4">
-    <span class="text-sm text-on-surface-muted">Where notifications are delivered.</span>
-    {#if canManage}
-        <Button variant="primary" size="sm" class="shrink-0" onclick={addNotifier}>
-            {#snippet icon()}<Plus size={16} />{/snippet}
-            Add channel
-        </Button>
-    {/if}
-</div>
+{#snippet addButton()}
+    <Button variant="primary" size="sm" class="shrink-0" onclick={addNotifier}>
+        {#snippet icon()}<Plus size={16} />{/snippet}
+        Add channel
+    </Button>
+{/snippet}
 
 {#if loadError}
     <ErrorState title="Couldn't load channels" message={loadError} onRetry={loadNotifiers} />
@@ -241,15 +242,11 @@
 
 <AlertDialog
     bind:open={confirmOpen}
-    title="Delete channel?"
-    confirmLabel="Delete"
+    title="Delete {toDelete?.displayName}?"
+    description="Rules that send to it stop using it."
+    confirmLabel="Delete channel"
     onConfirm={handleConfirmDelete}
->
-    <div class="text-on-surface-muted">
-        Delete channel <strong>{toDelete?.displayName}</strong>? Rules that send to it will stop
-        using it.
-    </div>
-</AlertDialog>
+/>
 
 <NotifierForm
     bind:open={notifierFormOpen}

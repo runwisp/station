@@ -1,6 +1,6 @@
 <script lang="ts">
     import { CircleCheck, ArrowRight } from "@lucide/svelte";
-    import { Badge, Heading } from "@runwisp/ui";
+    import { Badge, Card, Heading } from "@runwisp/ui";
 
     import type { Snippet } from "svelte";
     import { TaskRef, getEndReasonText } from "@runwisp/station-ui";
@@ -21,7 +21,7 @@
         relShort: (date: Date, exact?: boolean) => string;
         /** First-run checklist, shown instead of triage until the org has a runner and a task. */
         needsSetup: boolean;
-        setupSteps: { label: string; detail: string; done: boolean; href: string }[];
+        setupSteps: { label: string; done: boolean; href: string }[];
     } = $props();
 
     const nextStep = $derived(setupSteps.find((s) => !s.done));
@@ -73,7 +73,7 @@
      at the top of its right column. -->
 {#if needsSetup}
     <div class="lift relative rounded-[3px]">
-        <section class="rounded-[3px] bg-surface-raised px-4 pt-6 pb-4 shadow-card md:px-6">
+        <Card padding="none" bodyClass="px-4 pt-6 pb-4 md:px-6">
             <div class="flex items-center justify-between gap-3">
                 <Heading level={2} size="sm">Get started</Heading>
                 <Badge variant="primary"
@@ -108,11 +108,6 @@
                                 >
                                     {step.label}
                                 </p>
-                                {#if !step.done}
-                                    <p class="mt-0.5 text-xs text-on-surface-muted">
-                                        {step.detail}
-                                    </p>
-                                {/if}
                             </div>
                             {#if step === nextStep}
                                 <ArrowRight size={14} class="mt-0.5 shrink-0 text-primary" />
@@ -121,7 +116,7 @@
                     </li>
                 {/each}
             </ol>
-        </section>
+        </Card>
     </div>
 {:else if count > 0}
     <!-- No card around it: the tinted keys carry the alarm themselves. -->

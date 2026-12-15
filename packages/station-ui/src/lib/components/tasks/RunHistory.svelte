@@ -1,8 +1,13 @@
 <script lang="ts">
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
-    import { Clock, Trash } from "@lucide/svelte";
-    import { formatRelativeCompact, formatRelativeTime, TickingNow } from "@runwisp/ui";
+    import {
+        Button,
+        EmptyState,
+        formatRelativeCompact,
+        formatRelativeTime,
+        TickingNow,
+    } from "@runwisp/ui";
     import {
         DataGrid,
         FilterBar,
@@ -132,7 +137,7 @@
     const filterFields = $derived<FilterField[]>([
         { type: "select", key: "status", label: "Status", options: statusOptions, primary: true },
         { type: "select", key: "trigger", label: "Trigger", options: triggerOptions },
-        { type: "number", key: "exitCode", label: "Exit code", placeholder: "Exit code" },
+        { type: "number", key: "exitCode", label: "Exit code" },
         { type: "daterange", key: "startedAt", label: "Date" },
         ...(bulkEnabled && allowed("restore")
             ? [
@@ -316,18 +321,16 @@
 {#snippet statusCell(row: TaskRun)}
     {@const cfg = RUN_STATUS[row.status]}
     <!-- Dot + label, the same shape as the overview and Tasks list. The
-         org-wide table on a phone keeps only the dot. -->
+         org-wide table on a phone drops the exit code; the label stays so
+         colour isn't the only signal. -->
     {@const dotOnly = !wide && (!!scope || showTask)}
-    <span
-        class="inline-flex items-center gap-2 text-sm whitespace-nowrap"
-        title={dotOnly ? `${cfg.label}: ${cfg.description}` : cfg.description}
-    >
+    <span class="inline-flex items-center gap-2 text-sm whitespace-nowrap" title={cfg.description}>
         <span
             class="h-2 w-2 shrink-0 rounded-full {cfg.dotColor} {cfg.loading
                 ? 'animate-pulse'
                 : ''}"
         ></span>
-        <span class={[cfg.textColor, dotOnly && "sr-only"]}>{cfg.label}</span>
+        <span class={cfg.textColor}>{cfg.label}</span>
         {#if row.exitCode && !dotOnly}
             <!-- The label already carries the colour. -->
             <span class="text-on-surface-faint font-mono text-xs">exit {row.exitCode}</span>
@@ -443,30 +446,21 @@
         onRowClick={trashView ? undefined : onRowClick}
     >
         {#snippet emptyState()}
-            <div class="text-on-surface-faint flex flex-col items-center gap-2 py-8">
-                {#if trashView}
-                    <Trash size={28} class="opacity-40" />
-                    <span class="text-sm">
-                        {hasActiveFilters ? "No deleted runs match filters" : "No deleted runs"}
-                    </span>
-                {:else}
-                    <Clock size={28} class="opacity-40" />
-                    <span class="text-sm">
-                        {hasActiveFilters ? "No runs match filters" : "No runs yet"}
-                    </span>
-                    {#if emptyHint && !hasActiveFilters}
-                        <span class="text-xs">{emptyHint}</span>
-                    {/if}
-                {/if}
-                {#if hasActiveFilters}
-                    <button
-                        class="text-primary hover:text-primary-soft-text mt-1 text-xs font-medium"
-                        onclick={clearFilters}
-                    >
-                        Clear all filters
-                    </button>
-                {/if}
-            </div>
+            <EmptyState
+                title={trashView
+                    ? hasActiveFilters
+                        ? "No deleted runs match filters"
+                        : "No deleted runs"
+                    : hasActiveFilters
+                      ? "No runs match filters"
+                      : "No runs yet"}
+                description={!trashView && !hasActiveFilters ? emptyHint : undefined}
+                actions={hasActiveFilters ? clearAction : undefined}
+            />
         {/snippet}
     </DataGrid>
 </div>
+
+{#snippet clearAction()}
+    <Button variant="ghost" size="sm" onclick={clearFilters}>Clear filters</Button>
+{/snippet}

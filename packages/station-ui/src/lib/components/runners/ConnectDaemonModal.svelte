@@ -6,8 +6,9 @@
 -->
 
 <script lang="ts">
-    import { Calendar, RotateCw, TriangleAlert as AlertTriangle } from "@lucide/svelte";
-    import { Button, Modal, Select } from "@runwisp/ui";
+    import Eyebrow from "../Eyebrow.svelte";
+    import { RotateCw } from "@lucide/svelte";
+    import { Alert, Button, Modal } from "@runwisp/ui";
     import DeployCommandTabs from "./DeployCommandTabs.svelte";
     import TokenField from "./TokenField.svelte";
     import { TOKEN_EXPIRY_DAYS } from "./presence.js";
@@ -21,7 +22,6 @@
 
     let { open = $bindable(), onCreateToken, stationUrl, onClose }: Props = $props();
 
-    let expiration = $state("1y");
     let isGenerating = $state(false);
     let generatedToken = $state("");
 
@@ -36,7 +36,7 @@
     async function handleGenerate() {
         isGenerating = true;
         try {
-            generatedToken = await onCreateToken(TOKEN_EXPIRY_DAYS[expiration]);
+            generatedToken = await onCreateToken(TOKEN_EXPIRY_DAYS);
         } catch {
             // The host reported it.
         } finally {
@@ -52,7 +52,6 @@
 
     function reset() {
         generatedToken = "";
-        expiration = "1y";
     }
 </script>
 
@@ -67,57 +66,25 @@
         <!-- Runner token: generate inline (optional: the command is copyable
              with the placeholder either way). -->
         <div>
-            <p
-                class="text-on-surface-faint mb-1.5 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-            >
-                Runner token
-            </p>
+            <Eyebrow class="mb-1.5">Runner token</Eyebrow>
             {#if generatedToken}
                 <TokenField token={generatedToken} />
-                <div
-                    class="text-warning-soft-text bevel-warning-soft-text mt-2 flex items-start gap-3 rounded-[3px] border border-transparent p-3 text-sm"
+                <Alert variant="warning" class="mt-2"
+                    >This token is only shown once. Copy it before closing.</Alert
                 >
-                    <AlertTriangle size={16} class="text-warning mt-0.5 shrink-0" />
-                    <p>This token is only shown once. Copy it before closing.</p>
-                </div>
                 <button
                     class="text-on-surface-muted hover:text-on-surface mt-2 inline-flex items-center gap-1.5 text-xs font-medium"
                     onclick={() => (generatedToken = "")}
                 >
                     <RotateCw size={13} /> Generate a different token
                 </button>
-                <p class="text-on-surface-faint mt-1 text-xs">
-                    This one stays valid until it expires. Revoke it under Manage runner tokens if
-                    you don't use it.
-                </p>
             {:else}
-                <div class="flex items-end gap-3">
-                    <div class="w-44">
-                        <Select
-                            label="Token expiration"
-                            bind:value={expiration}
-                            options={[
-                                { value: "30d", label: "30 days", icon: Calendar },
-                                { value: "90d", label: "90 days", icon: Calendar },
-                                { value: "1y", label: "1 year", icon: Calendar },
-                                { value: "2y", label: "2 years", icon: Calendar },
-                            ]}
-                        />
-                    </div>
-                    <Button variant="primary" loading={isGenerating} onclick={handleGenerate}>
-                        Generate token
-                    </Button>
-                </div>
+                <Button variant="secondary" loading={isGenerating} onclick={handleGenerate}>
+                    Generate token
+                </Button>
             {/if}
         </div>
 
         <DeployCommandTabs token={tokenValue} {stationUrl} />
-
-        {#if !generatedToken}
-            <p class="text-on-surface-muted -mt-2 text-xs">
-                Replace <code class="font-mono">{PLACEHOLDER}</code> with a runner token: generate one
-                above or reuse an existing one.
-            </p>
-        {/if}
     </div>
 </Modal>

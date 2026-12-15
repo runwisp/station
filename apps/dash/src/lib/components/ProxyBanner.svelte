@@ -23,11 +23,7 @@
         }}
         class="m-4 mb-0 md:m-6 md:mb-0"
     >
-        Requests reach this Station through <code>{proxy}</code>, which isn't in
-        <code>RUNWISP_HTTP_TRUSTED_PROXIES</code>, so its forwarding headers are ignored: every
-        client shares the proxy's address for sign-in rate limits, and HTTPS requests look like
-        plain HTTP to the Station, so the session cookie isn't marked <code>Secure</code>. Set
-        <code>RUNWISP_HTTP_TRUSTED_PROXIES={proxy}</code> and restart the Station.
+        Set <code>RUNWISP_HTTP_TRUSTED_PROXIES={proxy}</code> and restart the Station.
         <Link href="/docs/reverse-proxy">Reverse proxy setup</Link>
     </Alert>
 {/if}

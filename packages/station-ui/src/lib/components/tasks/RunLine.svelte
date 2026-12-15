@@ -119,7 +119,6 @@
                 waitedMs >= 1000 && {
                     label: "Waited",
                     text: formatDuration(waitedMs),
-                    title: "Time between being queued and starting",
                 },
                 run.trigger === "service" && run.instance
                     ? { label: "Instance", text: String(run.instance + 1) }
@@ -127,7 +126,6 @@
                 run.retryAttempt && {
                     label: "Retry",
                     text: `${run.retryAttempt}${retryOf ? ` of ${retryOf}` : ""}`,
-                    title: "Started again because an earlier run failed",
                     href: retryHref ?? undefined,
                 },
                 run.runBy && { label: "Run by", text: run.runBy },
@@ -139,13 +137,11 @@
                     timeoutMs && {
                         label: "Limit",
                         text: formatDuration(timeoutMs),
-                        title: "The task's time limit",
                     },
                 (active || slow) &&
                     usualMs && {
                         label: "Usually",
                         text: formatDuration(usualMs),
-                        title: "Median of the task's recent successful runs",
                         tone:
                             slow || (active && slowerThanUsual(clockMs, usualMs))
                                 ? "text-warning-soft-text"
@@ -155,12 +151,10 @@
                     label: "Memory",
                     text: formatBytes(run.peakMemoryBytes),
                     sub: "peak",
-                    title: "Highest memory use of the run's processes",
                 },
                 run.cpuTimeMs && {
                     label: "CPU",
                     text: formatDuration(run.cpuTimeMs),
-                    title: "CPU time used",
                 },
             ] as (Fact | false | null | undefined | 0 | "")[]
         ).filter((f): f is Fact => !!f),

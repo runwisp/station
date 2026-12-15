@@ -48,32 +48,28 @@
         title="More machines than the license covers"
         class="m-4 mb-0 md:m-6 md:mb-0"
     >
-        {license.machines} machines counted (95th percentile of hourly samples over 30 days), {license.connectedNow ??
-            0} connected now; the license is sized for {license.limit}. Nothing is refused; adjust
-        the license when it renews.
+        {license.machines} counted, {license.limit} licensed. Adjust the license when it renews.
         <Link href="/station">Open the Station page</Link>
     </Alert>
 {:else if renewFailing}
     <Alert variant="warning" title="The license can't be renewed" class="m-4 mb-0 md:m-6 md:mb-0">
-        {license?.renewError}. Nothing changes yet: the license stays valid until {date(
-            license?.leaseUntil,
-        )}, and the Station keeps trying every hour.
+        {license?.renewError}. The license stays valid until {date(license?.leaseUntil)}.
         <Link href="/station">Open the Station page</Link>
     </Alert>
 {:else if earlyAccessEnding}
-    <Alert variant="info" title="Time to update" class="m-4 mb-0 md:m-6 md:mb-0">
-        The Early Access key covers this release until {date(license?.earlyAccessEndsAt)}. Update to
-        {latestVersion ?? "the latest release"} and it carries on. If you don't, nothing stops: the Station
-        goes back to Community, and the audit log, custom roles and enterprise single sign-on wait for
-        a key.
+    <Alert
+        variant="info"
+        title="The Early Access key ends on {date(license?.earlyAccessEndsAt)}"
+        class="m-4 mb-0 md:m-6 md:mb-0"
+    >
+        Update to {latestVersion ?? "the latest release"} to keep it.
         <Link href="https://github.com/runwisp/station/releases/latest" external
             >{latestVersion ? `Get ${latestVersion}` : "Releases"}</Link
         >
     </Alert>
 {:else if paidExpiring}
     <Alert variant="warning" title="The license key is expiring" class="m-4 mb-0 md:m-6 md:mb-0">
-        Your license key expires on {date(license?.expiresAt)}. Renew it before then; after that the
-        Station goes back to Community.
+        It expires on {date(license?.expiresAt)}. Renew it before then.
         <Link href="/station">Open the Station page</Link>
     </Alert>
 {/if}

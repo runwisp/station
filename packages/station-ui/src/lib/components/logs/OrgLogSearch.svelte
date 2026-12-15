@@ -8,7 +8,7 @@
 <script lang="ts">
     import PageTitle from "../PageTitle.svelte";
     import { onMount, untrack } from "svelte";
-    import { LoaderCircle, Lock, Search, SearchX, TextSearch } from "@lucide/svelte";
+    import { LoaderCircle, Search } from "@lucide/svelte";
     import {
         Alert,
         Badge,
@@ -17,7 +17,6 @@
         Checkbox,
         EmptyState,
         Input,
-        Link,
         PageContainer,
         Progress,
         Select,
@@ -161,14 +160,9 @@
     }
 
     function notSearched(reason: string | undefined): [short: string, long: string] {
-        if (reason === "offline") return ["offline", "Not searched: the runner is offline."];
-        if (reason === "unsupported") {
-            return [
-                "daemon too old",
-                "Not searched: its daemon is too old to search logs. Upgrade runwisp on its host.",
-            ];
-        }
-        return ["not searched", `Not searched: ${reason ?? "no reason given"}.`];
+        if (reason === "offline") return ["offline", "The runner is offline"];
+        if (reason === "unsupported") return ["daemon too old", "Upgrade runwisp on its host"];
+        return ["not searched", reason ?? "No reason given"];
     }
 
     function days(s: LogSearchSource): string {
@@ -196,7 +190,7 @@
             case "not_searched":
                 return notSearched(s.reason)[1];
             case "timeout":
-                return "Didn't finish in time; the matches found so far are shown.";
+                return "Didn't finish in time";
             case "error":
                 return s.reason ?? "The search failed.";
             default:
@@ -328,22 +322,6 @@
                     onchange={(e) => refilter({ caseSensitive: e.currentTarget.checked })}
                 />
             </div>
-            <!-- The syntax helps until a search finds something; then the
-                 results need the room. -->
-            {#if results.hitCount === 0 && results.status !== "searching"}
-                <p class="text-on-surface-faint text-xs leading-5">
-                    Terms match whole words, all on one line: <code class="text-on-surface-muted"
-                        >timeout</code
-                    >
-                    won't find <code class="text-on-surface-muted">timeouts</code>.
-                    <code class="text-on-surface-muted">*</code> matches anything:
-                    <code class="text-on-surface-muted">*Exception</code>,
-                    <code class="text-on-surface-muted">a1b2c3d*</code>. Quotes keep spaces:
-                    <code class="text-on-surface-muted">"connection refused"</code>. A query needs a
-                    word of 3 or more letters or digits.
-                    <Link href="/docs/log-search">More about search</Link>
-                </p>
-            {/if}
         </form>
     </Card>
 
@@ -388,12 +366,7 @@
                 <Progress size="sm" value={percent} />
             {/if}
             {#if storedLocked}
-                <div
-                    class="border-outline-faint bg-surface-sunken text-on-surface-muted flex items-center gap-2 rounded-[3px] border px-3 py-2 text-sm"
-                >
-                    <Lock size={14} class="shrink-0" />
-                    Search of stored logs isn't enabled for this organization.
-                </div>
+                <Alert>Search of stored logs isn't enabled for this organization.</Alert>
             {/if}
             {#if results.status === "failed"}
                 <Alert variant="danger" title="Search failed">
@@ -440,19 +413,12 @@
         {/if}
     {:else if results.status === "done"}
         <EmptyState
-            icon={SearchX}
             title={results.widened
                 ? `No matches for ${results.widened.from} or ${results.widened.to}`
                 : "No matches"}
             description={notSearchedCount > 0
                 ? `${plural(notSearchedCount, "runner wasn't", "runners weren't")} searched, so their logs may still hold matches.`
-                : "Try fewer terms, a * wildcard, or a wider time range."}
-        />
-    {:else if results.status === "idle"}
-        <EmptyState
-            icon={TextSearch}
-            title="Search logs across runs"
-            description="Type a query and press Enter to search the logs of every run you can see."
+                : undefined}
         />
     {/if}
 </PageContainer>

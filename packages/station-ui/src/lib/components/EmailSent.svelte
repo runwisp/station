@@ -1,6 +1,4 @@
 <script lang="ts">
-    import { Mail, ArrowRight } from "@lucide/svelte";
-
     import { Button } from "@runwisp/ui";
     import AuthCard from "./AuthCard.svelte";
 
@@ -28,14 +26,6 @@
 
 <AuthCard class={className}>
     {#snippet header()}
-        <!-- Email Icon with Animation -->
-        <div class="relative">
-            <div class="bg-primary absolute inset-0 animate-ping rounded-full opacity-20"></div>
-            <div class="bevel-primary relative rounded-full p-4">
-                <Mail size={48} class="text-primary" />
-            </div>
-        </div>
-
         <div class="space-y-2">
             <h2 class="text-on-surface text-xl font-semibold">Check your email</h2>
             <p class="text-on-surface-muted text-sm">We've sent a verification link to</p>
@@ -45,18 +35,10 @@
         </div>
     {/snippet}
 
-    <div class="bg-surface rounded-[3px] p-4">
-        <p class="text-on-surface-muted text-sm">
-            Click the link in the email to verify your account and get started. The link expires in
-            48 hours.
-        </p>
-    </div>
+    <p class="text-on-surface-muted text-center text-sm">The link expires in 48 hours.</p>
 
     {#if onBackToLogin}
-        <Button variant="secondary" fullWidth onclick={onBackToLogin}>
-            Back to sign in
-            <ArrowRight size={16} class="ml-2 opacity-60" />
-        </Button>
+        <Button variant="secondary" fullWidth onclick={onBackToLogin}>Back to sign in</Button>
     {/if}
 
     <div class="text-on-surface-muted text-center text-xs">

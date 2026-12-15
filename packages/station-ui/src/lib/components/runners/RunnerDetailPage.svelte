@@ -17,7 +17,6 @@
         Bell,
         History,
         Zap,
-        Server,
         Pause,
         Play,
         Plus,
@@ -237,7 +236,6 @@
     <EntityDetailHeader
         title={currentRunner.id}
         breadcrumbItems={[{ label: "Runners", href: "/runners" }, { label: currentRunner.id }]}
-        icon={Server}
         meta={headerMeta}
         secondaryAction={onNewTask && { label: "New task", icon: Plus, onClick: onNewTask }}
         dropdownActions={[
@@ -258,7 +256,7 @@
                           icon: RotateCw,
                           onClick: handleRestartAgent,
                           disabled: restartable.length === 0,
-                          title: !connected
+                          disabledReason: !connected
                               ? "No daemon is connected."
                               : restartable.length === 0
                                 ? `Can't restart from Station: ${restartRefusal ?? "the daemons can't restart themselves"}.`

@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onDestroy, onMount } from "svelte";
-    import { CodeXml, Copy, WandSparkles } from "@lucide/svelte";
-    import { copyText } from "@runwisp/ui";
+    import { Copy, WandSparkles } from "@lucide/svelte";
+    import { Button, copyText } from "@runwisp/ui";
     import {
         EditorView,
         placeholder as placeholderExt,
@@ -196,26 +196,17 @@
             <label for={id} class="text-on-surface block text-sm font-medium">{label}</label>
             <div class="flex items-center gap-1">
                 {#if language === "json"}
-                    <button
-                        type="button"
-                        class="bevel-neutral text-on-surface hover:bevel-primary hover:text-primary inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium disabled:opacity-50"
-                        disabled={readonly}
-                        onclick={formatJson}
-                        title="Format JSON"
-                    >
-                        <WandSparkles size={14} class="text-on-surface-muted" />
-                        Format
-                    </button>
+                    {#if !readonly}
+                        <Button variant="ghost" size="xs" onclick={formatJson}>
+                            {#snippet icon()}<WandSparkles size={14} />{/snippet}
+                            Format
+                        </Button>
+                    {/if}
                 {/if}
-                <button
-                    type="button"
-                    class="bevel-neutral text-on-surface hover:bevel-primary hover:text-primary inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium"
-                    onclick={copyToClipboard}
-                    title="Copy"
-                >
-                    <Copy size={14} class="text-on-surface-muted" />
+                <Button variant="ghost" size="xs" onclick={copyToClipboard}>
+                    {#snippet icon()}<Copy size={14} />{/snippet}
                     Copy
-                </button>
+                </Button>
             </div>
         </div>
     {/if}
@@ -228,7 +219,6 @@
             class="flex shrink-0 items-center justify-between border-b border-mist-800 bg-mist-950 px-4 py-2"
         >
             <div class="flex items-center gap-2">
-                <CodeXml size={16} class="text-on-surface-faint" />
                 <span class="text-on-surface-faint text-xs font-medium tracking-wider uppercase">
                     {language}
                 </span>

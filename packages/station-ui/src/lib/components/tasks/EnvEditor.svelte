@@ -132,19 +132,17 @@
     {#if label}
         <div class="flex items-center justify-between gap-3">
             <div class="text-on-surface text-sm font-medium">{label}</div>
-            <Button variant="secondary" size="sm" onclick={addRow} disabled={readonly} class="!h-8">
-                {#snippet icon()}<Plus size={16} />{/snippet}
-                Add
-            </Button>
+            {#if !readonly}
+                <Button variant="secondary" size="sm" onclick={addRow}>
+                    {#snippet icon()}<Plus size={16} />{/snippet}
+                    Add
+                </Button>
+            {/if}
         </div>
     {/if}
 
     {#if value.length === 0}
-        <div
-            class="border-outline-hover bg-surface text-on-surface-muted rounded-[3px] border border-dashed px-4 py-3 text-sm"
-        >
-            {emptyText}
-        </div>
+        <p class="text-on-surface-muted text-sm">{emptyText}</p>
     {:else}
         <div class="space-y-2">
             {#each value as row, i (i)}

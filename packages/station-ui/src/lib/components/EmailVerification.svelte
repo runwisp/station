@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { CircleCheck, CircleX, LoaderCircle } from "@lucide/svelte";
+    import { LoaderCircle } from "@lucide/svelte";
 
     import { Button } from "@runwisp/ui";
     import AuthCard from "./AuthCard.svelte";
@@ -16,36 +16,15 @@
 
 <AuthCard class={className}>
     {#snippet header()}
-        <!-- Status Icon -->
         {#if status === "loading"}
-            <div class="relative">
-                <div class="bg-surface-sunken rounded-full p-4">
-                    <LoaderCircle size={48} class="text-on-surface-muted animate-spin" />
-                </div>
-            </div>
-            <div class="space-y-2">
-                <h2 class="text-on-surface text-xl font-semibold">Verifying your email</h2>
-                <p class="text-on-surface-muted text-sm">
-                    Please wait while we verify your account...
-                </p>
-            </div>
+            <LoaderCircle size={32} class="text-on-surface-muted animate-spin" />
+            <h2 class="text-on-surface text-xl font-semibold">Verifying your email</h2>
         {:else if status === "success"}
-            <div class="relative">
-                <div class="bg-success absolute inset-0 animate-ping rounded-full opacity-20"></div>
-                <div class="bevel-success-soft-text relative rounded-full p-4">
-                    <CircleCheck size={48} class="text-success-soft-text" />
-                </div>
-            </div>
             <div class="space-y-2">
                 <h2 class="text-on-surface text-xl font-semibold">Email verified</h2>
                 <p class="text-on-surface-muted text-sm">Taking you to sign in…</p>
             </div>
         {:else if status === "error"}
-            <div class="relative">
-                <div class="bevel-danger-soft-text rounded-full p-4">
-                    <CircleX size={48} class="text-danger-soft-text" />
-                </div>
-            </div>
             <div class="space-y-2">
                 <h2 class="text-on-surface text-xl font-semibold">Verification failed</h2>
                 <p class="text-on-surface-muted text-sm">

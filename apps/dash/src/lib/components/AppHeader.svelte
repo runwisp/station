@@ -51,7 +51,7 @@
     const userMenuItems = [
         { label: "Profile", icon: UserRound, href: "/profile" },
         { divider: true },
-        { label: "Sign out", icon: LogOut, onClick: () => onSignOut(), danger: true },
+        { label: "Sign out", icon: LogOut, onClick: () => onSignOut() },
     ];
 </script>
 

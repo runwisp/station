@@ -2,7 +2,7 @@
     import { toastFailure } from "../../utils/toast-failure.js";
     import { Button, CopyFeedback, Input, LinkButton, PageContainer } from "@runwisp/ui";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
-    import { Check, Copy, UserPlus } from "@lucide/svelte";
+    import { Check, Copy } from "@lucide/svelte";
     import { requiresPermission } from "./utils.js";
     import type { RoleId, MemberStatus, Role } from "./utils.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
@@ -50,6 +50,10 @@
     });
 
     let emailError = $state("");
+    // A member with no role and no permission couldn't do anything.
+    const noAccess = $derived(
+        inviteForm.roles.length === 0 && inviteForm.customPermissions.length === 0,
+    );
     let isInviteSaving = $state(false);
     // Set when the server could not email the invite (SMTP off); the inviter
     // must deliver the link themselves.
@@ -64,19 +68,12 @@
             : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
               ? ""
               : "Enter a valid email address, e.g. name@example.com";
-        if (emailError) return;
-        if (inviteForm.roles.length === 0 && inviteForm.customPermissions.length === 0) {
-            toast.warning("Pick at least one role, or the member won't be able to do anything.");
-            return;
-        }
+        if (emailError || noAccess) return;
         isInviteSaving = true;
         try {
             inviteUrl = (await onSave(inviteForm))?.inviteUrl ?? "";
-            toast.success(
-                inviteUrl
-                    ? "Invite created. Share the link below."
-                    : `Invitation sent to ${inviteForm.email}`,
-            );
+            // A share link shows on the page; an email goes out of sight.
+            if (!inviteUrl) toast.success(`Invitation sent to ${inviteForm.email}`);
         } catch (err) {
             toastFailure(err, "Failed to invite member");
         } finally {
@@ -89,15 +86,13 @@
     <EntityDetailHeader
         title="Invite member"
         breadcrumbItems={[{ label: "Members", href: "/members" }, { label: "Invite member" }]}
-        icon={UserPlus}
-        meta={[{ type: "text", label: "Add a new user to your organization." }]}
         primaryAction={{
             label: "Send invitation",
             onClick: handleInvite,
             loading: isInviteSaving,
             // Once the share link is shown the invite exists; a second send would duplicate it.
-            disabled: !canManage || !!inviteUrl,
-            title: !canManage ? manageReason : undefined,
+            disabled: !canManage || !!inviteUrl || noAccess,
+            title: !canManage ? manageReason : noAccess ? "Pick at least one role." : undefined,
         }}
     />
 
@@ -138,14 +133,13 @@
             class="grid max-w-2xl grid-cols-1 gap-5 md:grid-cols-2"
             onsubmit={(e) => {
                 e.preventDefault();
-                if (canManage && !inviteUrl) handleInvite();
+                if (canManage && !inviteUrl && !noAccess) handleInvite();
             }}
         >
             <Input
                 label="Full name (optional)"
                 bind:value={inviteForm.name}
                 placeholder="e.g. John Doe"
-                hint="Will be used if user is new"
                 autocomplete="off"
                 maxlength={128}
             />

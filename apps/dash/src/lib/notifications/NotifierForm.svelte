@@ -54,9 +54,6 @@
         ).map((s) => ({ value: s.type, label: s.label })),
     );
 
-    // Channels that commonly point at a server on the operator's own network.
-    const selfHostedTypes: NotifierType[] = ["webhook", "ntfy", "gotify"];
-
     let spec = $derived(channelSpec(type));
     let urlKey = $derived(
         spec?.fields.find((f) => f.key === "url" || f.key === "webhook_url")?.key,
@@ -165,13 +162,12 @@
         try {
             if (notifier) {
                 await updateNotifier(orgId, notifier.id, input);
-                toast.success("Channel updated.");
             } else {
                 const created = await createNotifier(orgId, input);
-                toast.success(
-                    "Channel created. Add a rule on the Rules tab to send events to it.",
-                    { action: { label: "Send test", onClick: () => void sendTest(created) } },
-                );
+                // For its Send test action; the list shows the channel itself.
+                toast.success("Channel created", {
+                    action: { label: "Send test", onClick: () => void sendTest(created) },
+                });
             }
             open = false;
             onSaved();
@@ -199,17 +195,6 @@
                 onchange={(v) => (type = v as NotifierType)}
             />
         </FormField>
-        {#if spec}
-            <p class="-mt-2 text-xs text-on-surface-muted">{spec.description}</p>
-        {/if}
-        {#if selfHostedTypes.includes(type)}
-            <p class="text-xs text-on-surface-muted">
-                The station sends these itself, so use an address the station can reach. Private
-                addresses (<code>localhost</code>, which is the station's own machine, and LAN
-                addresses) are refused unless the station sets
-                <code>RUNWISP_NOTIFY_ALLOW_PRIVATE=true</code>.
-            </p>
-        {/if}
 
         <FormField label="Name" required id="notifier-name">
             <Input
@@ -264,9 +249,6 @@
                         <Plus size={13} /> Add header
                     </button>
                 </div>
-                <p class="text-xs text-on-surface-muted">
-                    Sent with every request. Values are stored encrypted and never shown again.
-                </p>
                 {#each headers as header, i (i)}
                     <div class="flex items-center gap-2">
                         <label for="header-name-{i}" class="sr-only">Header {i + 1} name</label>
@@ -309,7 +291,8 @@
                     class="mr-auto"
                     title="Sends with the saved settings"
                     onclick={() => notifier && sendTest(notifier)}
-                    disabled={testing || saving}>{testing ? "Sending…" : "Send test"}</Button
+                    loading={testing}
+                    disabled={saving}>Send test</Button
                 >
             {/if}
             <Button
@@ -318,8 +301,8 @@
                 onclick={() => (open = false)}
                 disabled={saving}>Cancel</Button
             >
-            <Button type="submit" form="notifier-form" variant="primary" disabled={saving}>
-                {saving ? "Saving…" : isEdit ? "Save changes" : "Create channel"}
+            <Button type="submit" form="notifier-form" variant="primary" loading={saving}>
+                {isEdit ? "Save changes" : "Create channel"}
             </Button>
         </div>
     {/snippet}

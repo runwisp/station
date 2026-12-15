@@ -1,8 +1,7 @@
 <script lang="ts">
     import { goto } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
-    import { unwrap } from "#lib/api/errors.js";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
+    import { toastError, unwrap } from "#lib/api/errors.js";
     import { MemberInvitePage } from "@runwisp/station-ui";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
 
@@ -12,7 +11,7 @@
     let user = $derived(data.user);
 
     $effect(() => {
-        if (data.rolesError) toast.error(data.rolesError);
+        if (data.rolesError) toastError(data.rolesError, "Couldn't load the roles.");
     });
 
     async function handleSave(formData: {
@@ -46,7 +45,7 @@
     }
 </script>
 
-<RequireOrg {user} message="Loading...">
+<RequireOrg {user}>
     <MemberInvitePage
         availableRoles={data.availableRoles}
         userPermissions={user!.permissions}

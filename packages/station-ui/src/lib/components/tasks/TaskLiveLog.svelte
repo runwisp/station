@@ -1,8 +1,7 @@
 <!-- Live tab of a long-running task: the current run's status strip and
      its streaming log console. -->
 <script lang="ts">
-    import { Card, LogConsole } from "@runwisp/ui";
-    import { Radio } from "@lucide/svelte";
+    import { Card, EmptyState, LogConsole } from "@runwisp/ui";
     import { runNumber } from "@runwisp/station-common";
     import type { FetchLogsFn, LogEvent } from "@runwisp/ui/log-console/types.js";
     import type { TaskRun } from "./types.js";
@@ -61,15 +60,7 @@
                 <LogConsole bind:this={logConsole} {fetchLogs} class="min-h-[400px] flex-1" />
             {/key}
         {:else}
-            <div
-                class="text-on-surface-faint flex flex-1 flex-col items-center justify-center gap-3 py-16"
-            >
-                <Radio size={32} class="opacity-40" />
-                <p class="text-sm">No run currently running</p>
-                <p class="text-on-surface-faint text-xs">
-                    The task will restart automatically when triggered.
-                </p>
-            </div>
+            <EmptyState title="Not running" class="flex-1" />
         {/if}
     </div>
 </Card>

@@ -7,12 +7,11 @@
 
 <script lang="ts">
     import { ChevronRight, Play, PowerOff, ArrowLeftRight, List } from "@lucide/svelte";
-    import { Card, Badge, Button, DataGrid, TickingNow } from "@runwisp/ui";
+    import { Card, Badge, Button, DataGrid, EmptyState, TickingNow } from "@runwisp/ui";
     import { formatDuration } from "@runwisp/ui/utils/format.js";
     import { formatRelativeCompact } from "@runwisp/ui";
     import type { RunnerTask } from "./types.js";
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
-    import QueueRunDialog from "../QueueRunDialog.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import { getStatusDisplay, serviceListState } from "../tasks/status-display.js";
 
@@ -53,17 +52,6 @@
     // A run still going has no duration yet.
     const ACTIVE = new Set(["running", "dispatched", "stopping", "pending"]);
 
-    // Run now on an offline runner only queues the run; say so before, as the
-    // task page does (which also confirms a task with parameters).
-    let queueTask = $state<RunnerTask | null>(null);
-    let queueOpen = $state(false);
-    function requestRun(task: RunnerTask) {
-        if (offline && !task.hasParams) {
-            queueTask = task;
-            queueOpen = true;
-        } else void runTask(task);
-    }
-
     async function runTask(task: RunnerTask) {
         if (!onRunTask) return;
         runningId = task.id;
@@ -85,16 +73,11 @@
             title={task.name}>{task.displayName}</span
         >
         {#if !task.enabled}
-            <span
-                class="shrink-0"
-                title="Disabled: no scheduled or triggered runs. Run now still works."
-            >
-                <Badge variant="default" size="sm">
-                    {#snippet children()}
-                        <PowerOff size={11} /> Disabled
-                    {/snippet}
-                </Badge>
-            </span>
+            <Badge variant="default" size="sm" class="shrink-0">
+                {#snippet children()}
+                    <PowerOff size={11} /> Disabled
+                {/snippet}
+            </Badge>
         {/if}
     </div>
 {/snippet}
@@ -177,7 +160,7 @@
                 loading={runningId === task.id}
                 onclick={(e: MouseEvent) => {
                     e.stopPropagation();
-                    requestRun(task);
+                    void runTask(task);
                 }}
             >
                 {#snippet icon()}<Play size={13} />{/snippet}
@@ -210,13 +193,7 @@
         </div>
 
         {#if tasks.length === 0 && pages.index === 0}
-            <div class="px-4 py-12 text-center">
-                <List size={28} class="text-on-surface-faint mx-auto mb-3" />
-                <h4 class="text-on-surface text-sm font-medium">No tasks yet</h4>
-                <p class="text-on-surface-muted mt-1 text-xs">
-                    Tasks assigned to this runner will appear here with their latest run.
-                </p>
-            </div>
+            <EmptyState title="No tasks yet" />
         {:else}
             <!-- First column lines up with the card's title. -->
             <DataGrid
@@ -224,7 +201,7 @@
                 bare
                 compact
                 class="[&_td:first-child]:pl-5 [&_th:first-child]:pl-5"
-                emptyMessage="No tasks yet. They appear when a daemon syncs its config, or when you create one under Tasks."
+                emptyMessage="No tasks yet."
                 rowKey="id"
                 data={tasks}
                 onRowClick={(task) => onOpenTask?.(task)}
@@ -265,9 +242,3 @@
 {#snippet pager()}
     <CursorPager {pages} count={tasks.length} bind:pageSize={pages.pageSize} />
 {/snippet}
-
-<QueueRunDialog
-    bind:open={queueOpen}
-    title="The runner is offline"
-    onConfirm={() => void (queueTask && runTask(queueTask))}
-/>

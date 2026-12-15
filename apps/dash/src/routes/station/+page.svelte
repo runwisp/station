@@ -7,7 +7,7 @@
     import { untrack } from "svelte";
     import { MediaQuery } from "svelte/reactivity";
     import { goto } from "$app/navigation";
-    import PagedList from "./PagedList.svelte";
+    import SearchableTable from "./SearchableTable.svelte";
     import { Alert, Badge, Card, ErrorState, Link, PageContainer, type Column } from "@runwisp/ui";
     import {
         formatCalendarDate,
@@ -54,24 +54,18 @@
     };
     const date = (iso?: string) => (iso ? formatCalendarDate(iso) : "—");
 
-    // Each setting changes through environment variables; href is the docs
-    // section that says which.
-    type Setting = { label: string; value: string; href: string; note?: string };
+    // Each setting changes through environment variables (docs/configuration).
+    type Setting = { label: string; value: string };
     let settings = $derived<Setting[]>(
         instance
             ? [
                   {
                       label: "Sign-up",
                       value: SIGNUP[instance.signupMode] ?? instance.signupMode,
-                      href: "/docs/sign-in#who-can-sign-up",
                   },
                   {
                       label: "Email (SMTP)",
                       value: instance.emailEnabled ? "Configured" : "Not configured",
-                      href: "/docs/sign-in#email",
-                      note: instance.emailEnabled
-                          ? undefined
-                          : "Nothing is mailed: no emailed invites, password resets or email notifications.",
                   },
                   {
                       label: "Single sign-on",
@@ -82,12 +76,10 @@
                             : instance.oidcOnly
                               ? "On, password sign-in off"
                               : "On",
-                      href: "/docs/sign-in#single-sign-on-openid-connect",
                   },
                   {
                       label: "Update check",
                       value: instance.updateCheckEnabled ? "On" : "Off",
-                      href: "/docs/monitoring#update-check",
                   },
               ]
             : [],
@@ -154,16 +146,10 @@
 {/snippet}
 
 {#snippet facts(rows: Setting[])}
-    <dl class="grid grid-cols-[max-content_1fr_auto] gap-x-6 gap-y-2 text-sm">
+    <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
         {#each rows as row (row.label)}
             <dt class="text-on-surface-muted">{row.label}</dt>
-            <dd class="text-on-surface">
-                {row.value}
-                {#if row.note}
-                    <span class="block text-xs text-on-surface-muted">{row.note}</span>
-                {/if}
-            </dd>
-            <dd><Link href={row.href} variant="muted" class="text-xs">How to change</Link></dd>
+            <dd class="text-on-surface">{row.value}</dd>
         {/each}
     </dl>
 {/snippet}
@@ -175,17 +161,18 @@
     {:else if instance}
         {#if instance.oidcNeedsLicense}
             <Alert variant="warning" title="Single sign-on is paused">
-                This station signs in through an enterprise identity provider (Microsoft Entra ID,
-                ADFS, Okta, Ping and the like), which needs a license key. Until one is set, nobody
-                can sign in through it; people already signed in stay signed in, and you, as the
-                station's operator, can sign in with a password. Nothing is deleted. Set a key below
-                and single sign-on comes back.
+                Set a license key to resume it.
                 <Link href="https://runwisp.com/licensing" external>About licensing</Link>
             </Alert>
         {/if}
         <div class="grid gap-6 xl:grid-cols-2">
             <Card padding="lg">
-                <h2 class="mb-4 text-sm font-semibold text-on-surface">Settings</h2>
+                <div class="mb-4 flex items-baseline justify-between gap-4">
+                    <h2 class="text-sm font-semibold text-on-surface">Settings</h2>
+                    <Link href="/docs/configuration" variant="muted" class="text-xs"
+                        >How to change</Link
+                    >
+                </div>
                 {@render facts(settings)}
             </Card>
             <LicenseCard
@@ -194,14 +181,14 @@
                 name={data.user?.name ?? ""}
             />
         </div>
-        <PagedList
+        <SearchableTable
             title="Organizations"
             columns={fit(orgColumns)}
             placeholder="Search name or id"
             initial={data.orgs}
             load={loadInstanceOrgs}
         />
-        <PagedList
+        <SearchableTable
             title="Users"
             columns={fit(userColumns)}
             placeholder="Search email or name"

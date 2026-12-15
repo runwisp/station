@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ChevronDown, ChevronRight, Variable, HardDrive, Network } from "@lucide/svelte";
+    import { AccordionItem, Badge } from "@runwisp/ui";
     import KeyValueCollection from "../../KeyValueCollection.svelte";
     import ContainerVolumes from "./ContainerVolumes.svelte";
     import ContainerPorts from "./ContainerPorts.svelte";
@@ -31,107 +31,31 @@
     });
 </script>
 
-<div class="space-y-3">
-    <!-- Env Vars section -->
-    <div class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border">
-        <button
-            type="button"
-            class="hover:bevel-neutral flex w-full items-center justify-between px-4 py-3 text-left"
-            onclick={() => (envExpanded = !envExpanded)}
-        >
-            <div class="flex items-center gap-2">
-                {#if envExpanded}
-                    <ChevronDown size={14} class="text-on-surface-faint" />
-                {:else}
-                    <ChevronRight size={14} class="text-on-surface-faint" />
-                {/if}
-                <Variable size={14} class="text-on-surface-muted" />
-                <span class="text-on-surface text-sm font-semibold">Environment variables</span>
-                {#if env.length > 0}
-                    <span
-                        class="bg-surface-sunken text-on-surface-muted rounded-full px-1.5 py-0.5 text-xs"
-                    >
-                        {env.length}
-                    </span>
-                {/if}
-            </div>
-        </button>
-        {#if envExpanded}
-            <div class="border-outline-faint border-t px-4 py-3">
-                <KeyValueCollection
-                    label="Environment variables"
-                    bind:value={env}
-                    keyPlaceholder="VARIABLE_NAME"
-                    valuePlaceholder="value"
-                    emptyText="No environment variables. Add variables your script needs at runtime."
-                    hint="Available inside the container as standard environment variables."
-                    {readonly}
-                />
-            </div>
-        {/if}
-    </div>
-
-    <!-- Volumes section -->
-    <div class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border">
-        <button
-            type="button"
-            class="hover:bevel-neutral flex w-full items-center justify-between px-4 py-3 text-left"
-            onclick={() => (volumesExpanded = !volumesExpanded)}
-        >
-            <div class="flex items-center gap-2">
-                {#if volumesExpanded}
-                    <ChevronDown size={14} class="text-on-surface-faint" />
-                {:else}
-                    <ChevronRight size={14} class="text-on-surface-faint" />
-                {/if}
-                <HardDrive size={14} class="text-on-surface-muted" />
-                <span class="text-on-surface text-sm font-semibold">Volumes</span>
-                {#if volumes.length > 0}
-                    <span
-                        class="bg-surface-sunken text-on-surface-muted rounded-full px-1.5 py-0.5 text-xs"
-                    >
-                        {volumes.length}
-                    </span>
-                {/if}
-            </div>
-            <span class="text-on-surface-faint text-xs">optional</span>
-        </button>
-        {#if volumesExpanded}
-            <div class="border-outline-faint border-t px-4 py-3">
-                <ContainerVolumes bind:volumes {readonly} />
-            </div>
-        {/if}
-    </div>
-
-    <!-- Ports section -->
-    <div class="border-outline bg-surface-raised overflow-hidden rounded-[3px] border">
-        <button
-            type="button"
-            class="hover:bevel-neutral flex w-full items-center justify-between px-4 py-3 text-left"
-            onclick={() => (portsExpanded = !portsExpanded)}
-        >
-            <div class="flex items-center gap-2">
-                {#if portsExpanded}
-                    <ChevronDown size={14} class="text-on-surface-faint" />
-                {:else}
-                    <ChevronRight size={14} class="text-on-surface-faint" />
-                {/if}
-                <Network size={14} class="text-on-surface-muted" />
-                <span class="text-on-surface text-sm font-semibold">Ports</span>
-                {#if ports.length > 0}
-                    <span
-                        class="bg-surface-sunken text-on-surface-muted rounded-full px-1.5 py-0.5 text-xs"
-                    >
-                        {ports.length}
-                    </span>
-                {/if}
-            </div>
-            <span class="text-on-surface-faint text-xs">optional</span>
-        </button>
-        {#if portsExpanded}
-            <div class="border-outline-faint border-t px-4 py-3">
-                <ContainerPorts bind:ports {readonly} />
-            </div>
-        {/if}
-    </div>
+<div class="divide-outline-faint divide-y">
+    <AccordionItem bind:open={envExpanded}>
+        {#snippet title()}{@render heading("Environment variables", env.length)}{/snippet}
+        <KeyValueCollection
+            label="Environment variables"
+            bind:value={env}
+            keyPlaceholder="VARIABLE_NAME"
+            valuePlaceholder="value"
+            emptyText="No environment variables"
+            {readonly}
+        />
+    </AccordionItem>
+    <AccordionItem bind:open={volumesExpanded}>
+        {#snippet title()}{@render heading("Volumes", volumes.length)}{/snippet}
+        <ContainerVolumes bind:volumes {readonly} />
+    </AccordionItem>
+    <AccordionItem bind:open={portsExpanded}>
+        {#snippet title()}{@render heading("Ports", ports.length)}{/snippet}
+        <ContainerPorts bind:ports {readonly} />
+    </AccordionItem>
 </div>
+
+{#snippet heading(label: string, count: number)}
+    <span class="flex items-center gap-2">
+        {label}
+        {#if count > 0}<Badge size="sm">{count}</Badge>{/if}
+    </span>
+{/snippet}

@@ -31,7 +31,6 @@
         SecretRef,
     } from "./types.js";
     import { variableNames } from "./env-rows.js";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
 
     let {
         runners,
@@ -260,10 +259,8 @@
                 runnerIds = failed;
                 return;
             }
+            // No toast: onCreate opens the new task.
             created = true;
-            toast.success(
-                runnerIds.length > 1 ? `Created on ${runnerIds.length} runners` : "Task created",
-            );
         } catch {
             // onCreate toasted it; the form stays as it was.
         } finally {
@@ -276,7 +273,7 @@
     <EntityDetailHeader
         title={takenRunners.length > 0 ? `Add ${name} to runners` : "New task"}
         breadcrumbItems={[
-            { label: "Tasks & Services", href: "/tasks" },
+            { label: "Tasks & services", href: "/tasks" },
             { label: takenRunners.length > 0 ? "Add to runners" : "New task" },
         ]}
         icon={ListTodo}

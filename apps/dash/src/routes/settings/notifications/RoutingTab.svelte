@@ -1,9 +1,17 @@
 <script lang="ts">
     import { untrack } from "svelte";
     import { CursorPager, CursorPages, savedPageSize } from "@runwisp/station-ui";
-    import { AlertDialog, Button, EmptyState, ErrorState, Spinner, Toggle } from "@runwisp/ui";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { MailCheck, Pencil, Plus, Trash } from "@lucide/svelte";
+    import {
+        AlertDialog,
+        Button,
+        Card,
+        Dropdown,
+        EmptyState,
+        ErrorState,
+        Spinner,
+        Toggle,
+    } from "@runwisp/ui";
+    import { Pencil, Plus, Trash } from "@lucide/svelte";
     import { errorMessage, toastError } from "#lib/api/errors.js";
     import RouteForm from "#lib/notifications/RouteForm.svelte";
     import RuleSentence from "#lib/notifications/RuleSentence.svelte";
@@ -80,6 +88,11 @@
         }
     }
 
+    // The page's top bar carries the Add button once there is a row; while
+    // empty, the empty state carries it instead.
+    export const isEmpty = () => routes.length === 0;
+    export const add = () => addRoute();
+
     function addRoute() {
         editingRoute = null;
         routeFormOpen = true;
@@ -115,7 +128,6 @@
         try {
             await deleteRoute(orgId, deletingRoute.id);
             await loadRoutes();
-            toast.success("Rule deleted.");
         } catch (err) {
             toastError(err, "Couldn't delete the rule.");
         }
@@ -140,65 +152,65 @@
     });
 </script>
 
-<div class="mb-4 flex items-center justify-between">
-    <span class="text-sm text-on-surface-muted">Which events reach which channels.</span>
-    {#if canManage}
-        <Button variant="primary" size="sm" onclick={addRoute}>
-            {#snippet icon()}<Plus size={16} />{/snippet}
-            Add rule
-        </Button>
-    {/if}
-</div>
+{#snippet addButton()}
+    <Button variant="primary" size="sm" onclick={addRoute}>
+        {#snippet icon()}<Plus size={16} />{/snippet}
+        Add rule
+    </Button>
+{/snippet}
 
 {#if loadError}
     <ErrorState title="Couldn't load rules" message={loadError} onRetry={load} />
 {:else if routesLoading && routes.length === 0}
     <div class="flex justify-center py-12"><Spinner /></div>
 {:else if routes.length === 0}
-    <EmptyState
-        icon={MailCheck}
-        title="No rules"
-        description="Add a rule to send failures, or any other events, to a channel."
-    />
+    <EmptyState title="No rules">
+        {#snippet actions()}
+            {#if canManage}{@render addButton()}{/if}
+        {/snippet}
+    </EmptyState>
 {:else}
     <ul class="space-y-3">
         {#each routes as r (r.id)}
-            <li class="rounded-[3px] bg-surface-raised px-4 py-3 shadow-card">
-                <div class="flex items-center gap-3">
-                    <p
-                        class="min-w-0 flex-1 text-sm text-on-surface-muted"
-                        class:opacity-50={!r.enabled}
-                    >
-                        <RuleSentence route={r} {notifiers} />
-                    </p>
-                    {#if canManage}
-                        <div class="flex shrink-0 items-center gap-1">
-                            <Toggle
-                                size="sm"
-                                checked={r.enabled}
-                                label="Enabled"
-                                class="mr-1 [&>div]:sr-only"
-                                onchange={(on) => setEnabled(r, on)}
-                            />
-                            <button
-                                type="button"
-                                class="flex h-8 w-8 items-center justify-center rounded-[3px] text-on-surface-faint hover:text-on-surface hover:bevel-neutral"
-                                aria-label="Edit rule"
-                                onclick={() => editRoute(r)}
-                            >
-                                <Pencil size={15} />
-                            </button>
-                            <button
-                                type="button"
-                                class="flex h-8 w-8 items-center justify-center rounded-[3px] text-on-surface-faint hover:text-danger-soft-text hover:bevel-danger-soft-text"
-                                aria-label="Delete rule"
-                                onclick={() => removeRoute(r)}
-                            >
-                                <Trash size={15} />
-                            </button>
-                        </div>
-                    {/if}
-                </div>
+            <li>
+                <Card padding="none" bodyClass="px-4 py-3">
+                    <div class="flex items-center gap-3">
+                        <p
+                            class="min-w-0 flex-1 text-sm text-on-surface-muted"
+                            class:opacity-50={!r.enabled}
+                        >
+                            <RuleSentence route={r} {notifiers} />
+                        </p>
+                        {#if canManage}
+                            <div class="flex shrink-0 items-center gap-1">
+                                <Toggle
+                                    size="sm"
+                                    checked={r.enabled}
+                                    label="Enabled"
+                                    class="mr-1 [&>div]:sr-only"
+                                    onchange={(on) => setEnabled(r, on)}
+                                />
+                                <Dropdown
+                                    triggerLabel="Actions for this rule"
+                                    items={[
+                                        {
+                                            label: "Edit",
+                                            icon: Pencil,
+                                            onClick: () => editRoute(r),
+                                        },
+                                        { divider: true },
+                                        {
+                                            label: "Delete",
+                                            icon: Trash,
+                                            danger: true,
+                                            onClick: () => removeRoute(r),
+                                        },
+                                    ]}
+                                />
+                            </div>
+                        {/if}
+                    </div>
+                </Card>
             </li>
         {/each}
     </ul>
@@ -217,8 +229,12 @@
 
 <AlertDialog
     bind:open={deleteOpen}
-    title="Delete this rule?"
-    description="Events it matched stop being delivered to its channels."
-    confirmLabel="Delete"
+    title="Delete rule?"
+    confirmLabel="Delete rule"
     onConfirm={confirmRemoveRoute}
-/>
+>
+    <div class="space-y-2 text-on-surface-muted">
+        {#if deletingRoute}<p><RuleSentence route={deletingRoute} {notifiers} /></p>{/if}
+        <p>Events it matched stop being delivered to its channels.</p>
+    </div>
+</AlertDialog>

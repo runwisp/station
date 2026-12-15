@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { BuildingComplex, Check, Mail, Plus, X } from "@lucide/svelte";
+    import { Check, Mail, Plus, X } from "@lucide/svelte";
 
     import { Alert, AlertDialog, Avatar, Button, Input, Select } from "@runwisp/ui";
     import AuthCard from "./AuthCard.svelte";
@@ -85,6 +85,8 @@
     let orgName = $state("");
     // Declining can't be undone from here, so it asks first.
     let declining = $state<OnboardingInvite | undefined>(undefined);
+    // Titles the error alert with what the last action was.
+    let failed = $state("Couldn't open the organization");
     let declineOpen = $state(false);
 
     const hasInvites = $derived(invites.length > 0);
@@ -108,12 +110,14 @@
             !busy &&
             user?.name
         ) {
+            failed = "Couldn't open the organization";
             onContinueToOrg(singleOrg.id);
         }
     });
 
     function handleContinueOrg() {
         if (!selectedOrgId || !onContinueToOrg) return;
+        failed = "Couldn't open the organization";
         onContinueToOrg(selectedOrgId);
     }
 
@@ -126,6 +130,7 @@
 
         const name = orgName.trim();
         if (!name) return;
+        failed = "Couldn't create the organization";
         onCreateOrg({ name });
     }
 </script>
@@ -133,23 +138,9 @@
 <AuthCard class={className} brand={false}>
     <!-- Header -->
     <div class="space-y-2">
-        <div class="flex items-center gap-3">
-            <div
-                class="bg-primary text-on-primary flex h-10 w-10 items-center justify-center rounded-[3px]"
-            >
-                <BuildingComplex size={20} />
-            </div>
-            <div class="min-w-0">
-                <h1 class="text-on-surface truncate text-lg font-semibold">
-                    Welcome{user?.name ? `, ${user?.name}` : ""}
-                </h1>
-                <p class="text-on-surface-muted text-sm">
-                    {firstOwner
-                        ? "Your station is ready. One step left."
-                        : "Finish setting up your organization."}
-                </p>
-            </div>
-        </div>
+        <h1 class="text-on-surface truncate text-lg font-semibold">
+            Welcome{user?.name ? `, ${user?.name}` : ""}
+        </h1>
 
         {#if user?.email}
             <div class="text-on-surface-muted flex items-center gap-2 text-sm">
@@ -160,7 +151,7 @@
     </div>
 
     {#if error}
-        <Alert variant="danger" title="Something went wrong">
+        <Alert variant="danger" title={failed}>
             {error}
         </Alert>
     {/if}
@@ -168,10 +159,7 @@
     <!-- Invites -->
     {#if hasInvites}
         <div class="space-y-3">
-            <div class="flex items-center justify-between">
-                <h2 class="text-on-surface text-sm font-semibold">Invitations</h2>
-                <p class="text-on-surface-muted text-xs">Optional</p>
-            </div>
+            <h2 class="text-on-surface text-sm font-semibold">Invitations</h2>
 
             <div class="space-y-2">
                 {#each invites as invite (invite.id)}
@@ -194,10 +182,13 @@
 
                         <div class="mt-3 flex items-center gap-2">
                             <Button
-                                variant="success"
+                                variant="secondary"
                                 size="sm"
                                 disabled={busy || !onAcceptInvite}
-                                onclick={() => onAcceptInvite?.(invite.id)}
+                                onclick={() => {
+                                    failed = "Couldn't accept the invitation";
+                                    onAcceptInvite?.(invite.id);
+                                }}
                             >
                                 {#snippet icon()}<Check size={16} />{/snippet}
                                 Accept
@@ -227,18 +218,11 @@
             <h2 class="text-on-surface text-sm font-semibold">Choose an organization</h2>
 
             {#if singleOrg}
-                <div class="border-outline bg-surface-raised rounded-[3px] border p-4">
-                    <div class="flex items-center gap-3">
-                        <Avatar name={singleOrg.name} size="md" />
-                        <div class="min-w-0 flex-1">
-                            <p class="text-on-surface truncate text-sm font-medium">
-                                {singleOrg.name}
-                            </p>
-                        </div>
-                        <div class="text-primary">
-                            <Check size={20} />
-                        </div>
-                    </div>
+                <div class="flex items-center gap-3">
+                    <Avatar name={singleOrg.name} size="md" />
+                    <p class="text-on-surface min-w-0 truncate text-sm font-medium">
+                        {singleOrg.name}
+                    </p>
                 </div>
             {:else}
                 <Select
@@ -271,17 +255,6 @@
             <h2 class="text-on-surface text-sm font-semibold">
                 {hasOrganizations ? "Create an organization" : "Create your organization"}
             </h2>
-            {#if firstOwner && !hasOrganizations}
-                <p class="text-on-surface-muted text-sm">
-                    An organization holds your runners, tasks and teammates. You'll be its owner,
-                    and you can invite others once it exists.
-                </p>
-            {:else if !hasOrganizations}
-                <p class="text-on-surface-muted text-sm">
-                    You don’t belong to any organizations yet. Create one to get started. Expecting
-                    an invite? Open the link from your invitation email instead.
-                </p>
-            {/if}
 
             <form
                 class="space-y-4"
@@ -327,5 +300,8 @@
     title="Decline the invitation to {declining?.orgName}?"
     description="You'll need a new invite to join."
     confirmLabel="Decline"
-    onConfirm={() => onDeclineInvite?.(declining!.id)}
+    onConfirm={() => {
+        failed = "Couldn't decline the invitation";
+        return onDeclineInvite?.(declining!.id);
+    }}
 />

@@ -1,19 +1,7 @@
 <script lang="ts">
-    import { Input } from "@runwisp/ui";
-    import {
-        Bell,
-        Check,
-        ListTodo,
-        Play,
-        ScrollText,
-        Search,
-        Server,
-        Settings,
-        Shield,
-        Users,
-    } from "@lucide/svelte";
+    import { EmptyState, Input } from "@runwisp/ui";
+    import { Check, Search } from "@lucide/svelte";
     import { type Permission, can, groupPermissions } from "@runwisp/station-common";
-    import type { Component } from "svelte";
 
     let {
         systemPermissions,
@@ -69,17 +57,6 @@
         }
     }
 
-    // Same icons as the sidebar where a page exists for the group.
-    const GROUP_ICONS: Record<string, Component> = {
-        Organization: Settings,
-        Members: Users,
-        Tasks: ListTodo,
-        Runs: Play,
-        Logs: ScrollText,
-        Runners: Server,
-        Notifications: Bell,
-    };
-
     // Read-only shows what the role grants, wildcards resolved, and nothing else.
     const grantedGroups = $derived(
         Object.entries(grouped)
@@ -94,12 +71,8 @@
 {#if readOnly}
     <div class="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
         {#each grantedGroups as [group, perms] (group)}
-            {@const GroupIcon = GROUP_ICONS[group] || Shield}
             <div>
-                <h3 class="text-on-surface mb-2 flex items-center gap-2 text-sm font-semibold">
-                    <GroupIcon size={14} class="text-on-surface-muted" />
-                    {group}
-                </h3>
+                <h3 class="text-on-surface mb-2 text-sm font-semibold">{group}</h3>
                 <ul class="text-on-surface-muted space-y-1 text-sm">
                     {#each perms as perm (perm.id)}
                         <li>{perm.label}</li>
@@ -121,17 +94,9 @@
             {#snippet leadingIcon()}<Search size={16} />{/snippet}
         </Input>
         {#each Object.entries(filteredGroups) as [group, perms] (group)}
-            {@const GroupIcon = GROUP_ICONS[group] || Shield}
             <div class="group/section">
                 <div class="mb-4 flex items-center justify-between">
-                    <div class="text-on-surface flex items-center gap-2">
-                        <div
-                            class="group-hover/section:text-on-surface border-outline-faint bg-surface-raised text-on-surface-muted group-hover/section:border-outline-hover flex h-8 w-8 items-center justify-center rounded-[3px] border"
-                        >
-                            <GroupIcon size={16} strokeWidth={2} />
-                        </div>
-                        <h3 class="font-semibold">{group}</h3>
-                    </div>
+                    <h3 class="text-on-surface font-semibold">{group}</h3>
                     <!-- Hover-revealed only where there is hover; touch and keyboard always see it. -->
                     <button
                         class="hover:text-on-surface text-on-surface-muted text-xs font-medium focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/section:opacity-100"
@@ -150,6 +115,7 @@
                         {@const isSelected = explicit || implied}
                         <button
                             onclick={() => togglePermission(perm.id)}
+                            aria-pressed={isSelected}
                             disabled={implied}
                             title={implied ? "Included by a wildcard permission" : undefined}
                             class="group relative flex items-start gap-3 rounded-[3px] border p-3 text-left
@@ -196,12 +162,7 @@
         {/each}
 
         {#if Object.keys(filteredGroups).length === 0}
-            <div
-                class="text-on-surface-faint flex flex-col items-center justify-center py-12 text-center"
-            >
-                <Search size={32} class="mb-3 opacity-50" />
-                <p>No permissions match "{searchQuery}"</p>
-            </div>
+            <EmptyState title="No permissions match “{searchQuery}”" />
         {/if}
     </div>
 {/if}

@@ -24,8 +24,7 @@
     import { Plus, SquarePen, Trash } from "@lucide/svelte";
 
     import type { Role } from "./utils.js";
-    import { LICENSE_ROLES_REASON, MANAGE_ROLES_REASON } from "./utils.js";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
+    import { LICENSE_ROLES_REASON, MANAGE_ROLES_REASON, OWN_ROLE_REASON } from "./utils.js";
     import { can } from "@runwisp/station-common";
 
     let {
@@ -97,39 +96,18 @@
     // delete a role someone still holds.
     function removeBlockedReason(row: Role): string | undefined {
         if (!canManage) return manageReason;
-        if (userRoleIds.includes(row.id)) return "You cannot remove your own role";
+        if (userRoleIds.includes(row.id)) return OWN_ROLE_REASON;
         if (row.memberCount)
             return `${row.memberCount === 1 ? "1 member has" : `${row.memberCount} members have`} this role. Take it away from them first.`;
         return undefined;
     }
 
+    // Selected roles that can go; the rest stay selected but untouched.
+    const deletable = $derived(selectedRows.filter((r: Role) => !removeBlockedReason(r)));
+
     function listPromptDelete(ids: string[]) {
-        const inUse = roles.filter((r: Role) => ids.includes(r.id) && r.memberCount);
-        if (inUse.length > 0) {
-            toast.info(
-                `Still assigned, so not removed: ${inUse.map((r: Role) => r.name).join(", ")}`,
-            );
-            ids = ids.filter((id) => !inUse.some((r: Role) => r.id === id));
-            if (ids.length === 0) return;
-        }
-        // Filter out own roles
-        const ownRoles = roles
-            .filter((r: Role) => ids.includes(r.id) && userRoleIds.includes(r.id))
-            .map((r: Role) => r.name);
-
-        if (ownRoles.length > 0) {
-            toast.warning(`Cannot delete your own roles: ${ownRoles.join(", ")}`);
-            // Only delete non-own
-            const validIds = ids.filter((id) => !userRoleIds.includes(id));
-            if (validIds.length === 0) return;
-            listToDeleteIds = validIds;
-        } else {
-            listToDeleteIds = ids;
-        }
-
-        if (listToDeleteIds.length > 0) {
-            listConfirmOpen = true;
-        }
+        listToDeleteIds = ids;
+        listConfirmOpen = true;
     }
 
     async function listConfirmDelete() {
@@ -138,7 +116,6 @@
         try {
             await onDelete(listToDeleteIds);
             selectedRows = [];
-            toast.success("Roles removed");
         } catch (err) {
             toastFailure(err, "Failed to remove roles");
         } finally {
@@ -203,19 +180,19 @@
                 icon: SquarePen,
                 onClick: () => onEdit(row),
                 disabled: !canManage || userRoleIds.includes(row.id),
-                title: userRoleIds.includes(row.id)
-                    ? "You cannot edit your own role"
+                disabledReason: userRoleIds.includes(row.id)
+                    ? OWN_ROLE_REASON
                     : !canManage
                       ? manageReason
                       : undefined,
             },
             { divider: true },
             {
-                label: "Remove",
+                label: "Delete role",
                 icon: Trash,
                 danger: true,
                 disabled: !!removeBlockedReason(row),
-                title: removeBlockedReason(row),
+                disabledReason: removeBlockedReason(row),
                 onClick: () => listPromptDelete([row.id]),
             },
         ]}
@@ -223,26 +200,25 @@
 {/snippet}
 
 <PageContainer>
-    <PageTitle title="Roles">
-        {#snippet actions()}
-            <Button
-                size="sm"
-                variant="primary"
-                onclick={onCreate}
-                disabled={!canManage || !licensed}
-                title={!canManage ? manageReason : !licensed ? LICENSE_ROLES_REASON : undefined}
-            >
-                {#snippet icon()}<Plus size={16} />{/snippet}
-                Create role
-            </Button>
-        {/snippet}
-    </PageTitle>
+    <PageTitle title="Roles" />
 
     <div class="flex flex-col space-y-4">
         <CrudToolbar
             selectedCount={selectedRows.length}
             onClearSelection={() => (selectedRows = [])}
         >
+            {#snippet actions()}
+                <Button
+                    size="sm"
+                    variant="primary"
+                    onclick={onCreate}
+                    disabled={!canManage || !licensed}
+                    title={!canManage ? manageReason : !licensed ? LICENSE_ROLES_REASON : undefined}
+                >
+                    {#snippet icon()}<Plus size={16} />{/snippet}
+                    Create role
+                </Button>
+            {/snippet}
             {#snippet filters()}
                 <FilterBar fields={filterFields} bind:values={filterValues} />
             {/snippet}
@@ -250,11 +226,13 @@
                 <Button
                     variant="secondary"
                     size="sm"
-                    disabled={!canManage}
-                    title={!canManage ? manageReason : undefined}
-                    onclick={() => listPromptDelete(selectedRows.map((m) => m.id))}
+                    disabled={deletable.length === 0}
+                    title={deletable.length === 0
+                        ? removeBlockedReason(selectedRows[0])
+                        : undefined}
+                    onclick={() => listPromptDelete(deletable.map((m: Role) => m.id))}
                 >
-                    {#snippet icon()}<Trash size={14} />{/snippet} Remove {count}
+                    {#snippet icon()}<Trash size={14} />{/snippet} Delete {count}
                 </Button>
             {/snippet}
         </CrudToolbar>
@@ -290,7 +268,7 @@
     <AlertDialog
         bind:open={listConfirmOpen}
         title={listToDeleteIds.length === 1 ? "Delete role?" : "Delete roles?"}
-        confirmLabel="Delete role"
+        confirmLabel={listToDeleteIds.length === 1 ? "Delete role" : "Delete roles"}
         onConfirm={listConfirmDelete}
     >
         <div class="text-on-surface-muted">

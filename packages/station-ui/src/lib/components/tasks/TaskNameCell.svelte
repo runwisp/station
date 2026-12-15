@@ -71,25 +71,16 @@
                     <TaskRef runnerId={row.runnerId} name={row.displayName} fullName={row.name} />
                 {/if}
                 {#if row.deletedAt}
-                    <span
-                        title="Removed from the runner's runwisp.toml. It doesn't run, comes back with its runs if the TOML declares it again, and is deleted a week after removal."
-                    >
-                        <Badge variant="warning" size="sm">
-                            {#snippet children()}
-                                <Trash2 size={11} /> Removed {formatRelativeTime(
-                                    row.deletedAt as Date,
-                                    now,
-                                )}
-                            {/snippet}
-                        </Badge>
-                    </span>
+                    <Badge variant="warning" size="sm">
+                        {#snippet children()}
+                            <Trash2 size={11} /> Removed {formatRelativeTime(
+                                row.deletedAt as Date,
+                                now,
+                            )}
+                        {/snippet}
+                    </Badge>
                 {:else if !row.enabled}
-                    <Badge
-                        variant="default"
-                        size="sm"
-                        tooltip="No scheduled or triggered runs. Run now still works."
-                        >Disabled</Badge
-                    >
+                    <Badge variant="default" size="sm">Disabled</Badge>
                 {/if}
             </div>
             <!-- runwisp.toml is the norm; only a Station-defined task is marked.
@@ -99,14 +90,12 @@
             {#if group || row.source === "station" || fanOut || row.description}
                 <div class="text-on-surface-faint mt-0.5 flex min-w-0 items-center gap-2 text-xs">
                     {#if fanOut}
-                        <span class="text-primary flex shrink-0 items-center gap-1">
+                        <span class="flex shrink-0 items-center gap-1">
                             <ArrowLeftRight size={10} /> Fan-out
                         </span>
                     {/if}
                     {#if row.source === "station"}
-                        <Badge variant="default" size="sm" tooltip="Created in Station"
-                            >Station</Badge
-                        >
+                        <Badge variant="default" size="sm">Station</Badge>
                     {/if}
                     {#if group}<span class="shrink-0">{group}</span>{/if}
                     {#if group && row.description}<span aria-hidden="true">·</span>{/if}

@@ -4,16 +4,15 @@
      would read 0 or a dash. The overall state and the controls live in the
      page header. -->
 <script lang="ts">
-    import { TickingNow, formatDuration } from "@runwisp/ui";
+    import { Alert, TickingNow, formatDuration } from "@runwisp/ui";
     import {
         formatClockTime,
         formatDayMonth,
         formatFullDateTime,
     } from "@runwisp/ui/utils/format.js";
-    import { ArrowRight, TriangleAlert } from "@lucide/svelte";
+    import { ArrowRight } from "@lucide/svelte";
     import { slide } from "svelte/transition";
     import { serviceCrashLoop } from "./status-display.js";
-    import InfoTip from "../InfoTip.svelte";
     import type { ServiceStatus, ServiceInstanceState } from "./types.js";
 
     interface Props {
@@ -92,39 +91,20 @@
     <section class="space-y-3">
         {#if crashing}
             {@const n = crashing.restarts}
-            <div
-                transition:slide={{ duration: 200 }}
-                class="bevel-warning-soft-text flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[3px] px-4 py-2.5"
-            >
-                <TriangleAlert size={16} class="text-warning-soft-text shrink-0" />
-                <span class="text-warning-soft-text text-sm font-semibold"
-                    >{crashing.exit === 0 ? "Exits too soon" : "Crashing"}</span
+            <div transition:slide={{ duration: 200 }}>
+                <Alert
+                    variant="warning"
+                    title={crashing.exit === 0 ? "Exits too soon" : "Crashing"}
+                    actions={runHref && crashingRunId ? lastRun : undefined}
                 >
-                <span class="text-on-surface-muted font-mono text-xs tabular-nums"
-                    >{crashing.streak
-                        ? `${n} failed ${n === 1 ? "start" : "starts"} in a row`
-                        : `restarted ${n}×`}{crashing.exit != null
-                        ? ` · exit ${crashing.exit}`
-                        : ""}</span
-                >
-                <InfoTip
-                    text={[
-                        crashing.exitText && `${crashing.exitText}.`,
-                        crashing.exit === 0
-                            ? "It exits before healthy_after, which counts as a failed start: a service must stay in the foreground."
-                            : "It stops before healthy_after, which counts as a failed start.",
-                        "The runner keeps restarting it until restart_attempts failed starts in a row.",
-                    ]
-                        .filter(Boolean)
-                        .join(" ")}
-                />
-                {#if runHref && crashingRunId}
-                    <a
-                        href={runHref(crashingRunId)}
-                        class="text-on-surface-muted hover:text-on-surface hover:bevel-neutral -mr-1.5 ml-auto flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 font-mono text-xs"
-                        >Last run <ArrowRight size={12} /></a
+                    <span class="font-mono text-xs tabular-nums"
+                        >{crashing.streak
+                            ? `${n} failed ${n === 1 ? "start" : "starts"} in a row`
+                            : `restarted ${n}×`}{crashing.exit != null
+                            ? ` · exit ${crashing.exit}`
+                            : ""}</span
                     >
-                {/if}
+                </Alert>
             </div>
         {/if}
 
@@ -194,7 +174,13 @@
         </div>
     </section>
 {:else if !runnerOffline}
-    <p class="text-on-surface-faint text-sm">
-        No status from the runner yet. Its instances show here once the service reports.
-    </p>
+    <p class="text-on-surface-faint text-sm">No status from the runner yet.</p>
 {/if}
+
+{#snippet lastRun()}
+    <a
+        href={runHref?.(crashingRunId ?? "")}
+        class="text-on-surface-muted hover:text-on-surface inline-flex items-center gap-1 font-mono text-xs hover:underline"
+        >Last run <ArrowRight size={12} /></a
+    >
+{/snippet}

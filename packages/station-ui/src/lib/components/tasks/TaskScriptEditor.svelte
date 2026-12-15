@@ -232,12 +232,7 @@
 </script>
 
 <div class="space-y-4 {className}">
-    <div class="flex items-center justify-between gap-3">
-        <div class="text-on-surface-muted text-sm">
-            Define how this task runs.{recommendContainer
-                ? " Running scripts in a container is recommended."
-                : ""}
-        </div>
+    <div class="flex items-center justify-end gap-3">
         <!-- The JSON is for the API and the TOML, not everyday editing, so it
              lives in the overflow menu with Reset. -->
         <Dropdown
@@ -272,9 +267,11 @@
                 </div>
             </div>
             {#snippet actions()}
-                <Button variant="primary" size="sm" onclick={resetToDefault} disabled={readonly}>
-                    Start fresh
-                </Button>
+                {#if !readonly}
+                    <Button variant="secondary" size="sm" onclick={resetToDefault}>
+                        Start fresh
+                    </Button>
+                {/if}
             {/snippet}
         </Alert>
         <!-- The real script, never the default in its place: saving that
@@ -333,13 +330,7 @@
                 </div>
             {/snippet}
 
-            {@render choices(
-                "Execution type",
-                KINDS,
-                kind,
-                (id) => kindReason(id as Kind),
-                setKind,
-            )}
+            {@render choices("Type", KINDS, kind, (id) => kindReason(id as Kind), setKind)}
 
             {#if kind === "script"}
                 <div class="mt-3 flex flex-wrap items-center gap-3">
@@ -355,11 +346,7 @@
             {/if}
 
             {#if disabledReason}
-                <div
-                    class="text-warning-soft-text bevel-warning-soft-text mt-3 rounded-[3px] border border-transparent px-3 py-2 text-sm"
-                >
-                    {disabledReason}
-                </div>
+                <Alert variant="warning" class="mt-3">{disabledReason}</Alert>
             {/if}
 
             <div class="mt-4">
@@ -379,28 +366,14 @@
             </div>
 
             {#if problem}
-                <div
-                    class="text-danger-soft-text bevel-danger-soft-text mt-4 rounded-[3px] border border-transparent px-3 py-2 text-sm"
-                    role="alert"
-                >
-                    Can't save yet. {problem}
-                </div>
+                <Alert variant="danger" class="mt-4">Can't save yet. {problem}</Alert>
             {/if}
         </div>
     {/if}
 
     {#if jsonPreviewOpen}
         <div class="space-y-2">
-            <div class="flex items-center justify-between gap-3">
-                <div class="text-on-surface text-sm font-medium">Output JSON</div>
-                <button
-                    type="button"
-                    class="bevel-neutral text-on-surface hover:bevel-primary hover:text-primary rounded-[3px] px-2 py-1 text-xs font-medium"
-                    onclick={() => (jsonPreviewOpen = false)}
-                >
-                    Hide
-                </button>
-            </div>
+            <div class="text-on-surface text-sm font-medium">Output JSON</div>
             <CodeEditor value={value ?? ""} language="json" readonly rows={10} />
         </div>
     {/if}
@@ -430,6 +403,6 @@
         {/if}
     </div>
     {#snippet footer()}
-        <Button variant="primary" onclick={() => (explained = null)}>OK</Button>
+        <Button variant="primary" onclick={() => (explained = null)}>Close</Button>
     {/snippet}
 </Modal>

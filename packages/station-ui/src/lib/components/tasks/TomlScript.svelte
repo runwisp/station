@@ -4,7 +4,7 @@
   the script editor. Reset the override to come back here.
 -->
 <script lang="ts">
-    import { FileCode, Pencil } from "@lucide/svelte";
+    import { Pencil } from "@lucide/svelte";
     import { Button } from "@runwisp/ui";
     import CodeEditor from "./script-editor/CodeEditor.svelte";
     import { taskExecutionSchema, type TaskExecution } from "./task-script-schema.js";
@@ -40,19 +40,9 @@
 
 <div class="bg-surface-raised shadow-card space-y-4 rounded-[3px] p-4">
     <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="flex items-start gap-3">
-            <FileCode size={18} class="text-on-surface-faint mt-0.5 shrink-0" />
-            <div>
-                <div class="text-on-surface text-sm font-semibold">
-                    Defined in <code class="font-mono">runwisp.toml</code> on
-                    <span class="font-mono">{runnerId}</span>
-                </div>
-                <div class="text-on-surface-muted mt-0.5 max-w-prose text-sm">
-                    The runner runs the command its runwisp.toml defines, and picks up changes to
-                    it. Override it to run something else from Station; you can reset it to the TOML
-                    later.
-                </div>
-            </div>
+        <div class="text-on-surface text-sm font-semibold">
+            Defined in <code class="font-mono">runwisp.toml</code> on
+            <span class="font-mono">{runnerId}</span>
         </div>
         {#if !readonly}
             <Button

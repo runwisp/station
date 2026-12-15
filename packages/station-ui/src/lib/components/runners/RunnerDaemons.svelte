@@ -1,6 +1,7 @@
 <script lang="ts">
+    import Eyebrow from "../Eyebrow.svelte";
     import { Server, Clock, Plus, Activity } from "@lucide/svelte";
-    import { Card, Badge, Button, Separator } from "@runwisp/ui";
+    import { Card, Badge, Button, EmptyState, Separator } from "@runwisp/ui";
     import ConnectDaemonModal from "./ConnectDaemonModal.svelte";
     import type {
         RunnerConnection,
@@ -54,48 +55,27 @@
 
 <div class="space-y-4">
     <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-            <h3 class="text-on-surface text-base font-semibold">Daemons</h3>
-            <p class="text-on-surface-muted text-sm">
-                Every daemon connected with this runner's token. Runs go to one of them, or to each
-                of them when a task fans out.
-            </p>
-        </div>
-        <div class="flex shrink-0 items-center gap-2">
-            {#if onCreateToken}
-                <Button variant="primary" size="sm" onclick={() => (isConnectOpen = true)}>
-                    {#snippet icon()}<Plus size={14} />{/snippet}
-                    Connect a daemon
-                </Button>
-            {/if}
-        </div>
+        <h3 class="text-on-surface text-base font-semibold">Daemons</h3>
+        <!-- Empty, the list's own button below offers this. -->
+        {#if onCreateToken && connections.length > 0}
+            <Button variant="primary" size="sm" onclick={() => (isConnectOpen = true)}>
+                {#snippet icon()}<Plus size={14} />{/snippet}
+                Connect a daemon
+            </Button>
+        {/if}
     </div>
 
     {#if connections.length === 0}
-        <div
-            class="border-outline bg-surface/50 rounded-[3px] border border-dashed py-12 text-center"
-        >
-            <Server size={32} class="text-on-surface-faint mx-auto mb-3" />
-            <h4 class="text-on-surface text-sm font-medium">No daemon connected</h4>
-            <p class="text-on-surface-muted mt-1 text-xs">
+        <EmptyState title="No daemon connected">
+            {#snippet actions()}
                 {#if onCreateToken}
-                    Generate a token and run the daemon on your machine.
-                {:else}
-                    This runner is currently offline.
+                    <Button variant="primary" onclick={() => (isConnectOpen = true)}>
+                        {#snippet icon()}<Plus size={14} />{/snippet}
+                        Connect a daemon
+                    </Button>
                 {/if}
-            </p>
-            {#if onCreateToken}
-                <Button
-                    variant="primary"
-                    size="sm"
-                    class="mt-5"
-                    onclick={() => (isConnectOpen = true)}
-                >
-                    {#snippet icon()}<Plus size={14} />{/snippet}
-                    Connect a daemon
-                </Button>
-            {/if}
-        </div>
+            {/snippet}
+        </EmptyState>
     {:else}
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {#each connections as conn (conn.id)}
@@ -139,21 +119,13 @@
                         <Separator class="mt-auto mb-4" />
                         <div class="grid grid-cols-2 gap-x-2 gap-y-4">
                             <div>
-                                <div
-                                    class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                >
-                                    Daemon
-                                </div>
+                                <Eyebrow class="mb-1">Daemon</Eyebrow>
                                 <Badge variant="default" size="sm" class="font-mono"
                                     >v{formatAgentVersion(conn.agentVersion)}</Badge
                                 >
                             </div>
                             <div>
-                                <div
-                                    class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                >
-                                    Connected for
-                                </div>
+                                <Eyebrow class="mb-1">Connected for</Eyebrow>
                                 <div class="text-on-surface-muted flex items-center gap-1 text-xs">
                                     <Clock size={12} />
                                     {formatRelativeCompact(conn.connectedAt, clock.now)}
@@ -161,11 +133,7 @@
                             </div>
                             {#if stats}
                                 <div>
-                                    <div
-                                        class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                    >
-                                        CPU
-                                    </div>
+                                    <Eyebrow class="mb-1">CPU</Eyebrow>
                                     <div
                                         class="text-on-surface-muted text-xs"
                                         title="{stats.cpuCores} cores"
@@ -174,22 +142,14 @@
                                     </div>
                                 </div>
                                 <div>
-                                    <div
-                                        class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                    >
-                                        Memory
-                                    </div>
+                                    <Eyebrow class="mb-1">Memory</Eyebrow>
                                     <div class="text-on-surface-muted text-xs">
                                         {Math.round(stats.memUsage)}%
                                     </div>
                                 </div>
                             {/if}
                             <div class="col-span-2">
-                                <div
-                                    class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                >
-                                    Running now
-                                </div>
+                                <Eyebrow class="mb-1">Running now</Eyebrow>
                                 <div class="text-on-surface-muted flex items-center gap-1 text-xs">
                                     <Activity size={12} class="text-primary" />
                                     {conn.activeRuns ?? 0} run{(conn.activeRuns ?? 0) === 1
@@ -198,11 +158,7 @@
                                 </div>
                             </div>
                             <div class="col-span-2">
-                                <div
-                                    class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                >
-                                    Fingerprint
-                                </div>
+                                <Eyebrow class="mb-1">Fingerprint</Eyebrow>
                                 <div
                                     class="bg-surface text-on-surface-muted truncate rounded-[3px] px-1.5 py-1 font-mono text-xs"
                                     title={conn.fingerprint}
@@ -210,29 +166,18 @@
                                     {conn.fingerprint || "No fingerprint"}
                                 </div>
                             </div>
-                            {#if conn.capabilities}
+                            {#if CAPABILITY_LABELS.some(({ key }) => conn.capabilities?.[key]?.available)}
                                 <div class="col-span-2">
-                                    <div
-                                        class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                    >
-                                        Capabilities
-                                    </div>
+                                    <Eyebrow class="mb-1">Capabilities</Eyebrow>
                                     <div class="flex flex-wrap gap-1">
+                                        <!-- Only what it can do: a missing capability is simply absent. -->
                                         {#each CAPABILITY_LABELS as { key, label } (key)}
-                                            {@const cap = conn.capabilities[key]}
-                                            {#if cap}
+                                            {#if conn.capabilities?.[key]?.available}
                                                 <span
-                                                    class="inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 text-[10px] font-medium {cap.available
-                                                        ? 'bevel-success-soft-text text-success-soft-text'
-                                                        : 'bevel-neutral text-on-surface-faint'}"
-                                                    title={cap.available
-                                                        ? `${label} available`
-                                                        : (cap.reason ?? `${label} unavailable`)}
+                                                    class="bevel-success-soft-text text-success-soft-text inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 text-[10px] font-medium"
                                                 >
                                                     <span
-                                                        class="h-1.5 w-1.5 rounded-full {cap.available
-                                                            ? 'bg-success'
-                                                            : 'bg-outline-hover'}"
+                                                        class="bg-success h-1.5 w-1.5 rounded-full"
                                                     ></span>
                                                     {label}
                                                 </span>

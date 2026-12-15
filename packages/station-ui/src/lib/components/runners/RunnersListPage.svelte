@@ -23,7 +23,7 @@
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import RotateTokensDialog from "./RotateTokensDialog.svelte";
-    import { Plus, SquarePen, Trash, Server, Pause, Play, KeyRound } from "@lucide/svelte";
+    import { Plus, SquarePen, Trash, Pause, Play, KeyRound } from "@lucide/svelte";
     import { formatBytes, formatRelativeTime } from "@runwisp/ui/utils/format.js";
 
     import type { Runner } from "./types.js";
@@ -192,6 +192,8 @@
     // A phone keeps just the name, with the state under it.
     const phone = $derived(listWidth > 0 && listWidth < 440);
 
+    const noRunners = $derived(runners.length === 0 && pages.index === 0 && !filtering);
+
     const onlineFirst = $derived(
         [...runners].sort(
             (a: Runner, b: Runner) => Number(b.status === "active") - Number(a.status === "active"),
@@ -211,18 +213,12 @@
             <div class="text-on-surface flex items-center gap-2 truncate font-medium">
                 {row.id}
                 {#if row.stationDispatch === false}
-                    <Badge
-                        variant="default"
-                        size="sm"
-                        tooltip="Station dispatch is off: it only runs tasks from its runwisp.toml"
+                    <Badge variant="default" size="sm" tooltip="Station dispatch is off"
                         >runwisp.toml only</Badge
                     >
                 {/if}
                 {#if tokenExpiryDays(row.tokenExpiresAt, clock.now.getTime()) !== null}
-                    <Badge
-                        variant="warning"
-                        size="sm"
-                        tooltip="Rotate it: create a new token, put it in the daemon's config, then revoke the old one"
+                    <Badge variant="warning" size="sm"
                         >{tokenExpiryLabel(
                             tokenExpiryDays(row.tokenExpiresAt, clock.now.getTime()) ?? 0,
                         )}</Badge
@@ -319,7 +315,7 @@
                 ? [
                       { divider: true },
                       {
-                          label: "Delete",
+                          label: "Delete runner",
                           icon: Trash,
                           danger: true,
                           onClick: () => listPromptDelete([row.id]),
@@ -331,22 +327,22 @@
 {/snippet}
 
 <PageContainer>
-    <PageTitle title="Runners">
-        {#snippet actions()}
-            {#if onCreate}
-                <Button size="sm" variant="primary" onclick={onCreate}>
-                    {#snippet icon()}<Plus size={16} />{/snippet}
-                    Connect runner
-                </Button>
-            {/if}
-        {/snippet}
-    </PageTitle>
+    <PageTitle title="Runners" />
 
     <div class="flex flex-col space-y-4" bind:clientWidth={listWidth}>
         <CrudToolbar
             selectedCount={selectedRows.length}
             onClearSelection={() => (selectedRows = [])}
         >
+            {#snippet actions()}
+                <!-- With no runners the empty state offers this instead. -->
+                {#if onCreate && (loading || !noRunners)}
+                    <Button size="sm" variant="primary" onclick={onCreate}>
+                        {#snippet icon()}<Plus size={16} />{/snippet}
+                        Connect runner
+                    </Button>
+                {/if}
+            {/snippet}
             {#snippet filters()}
                 <FilterBar fields={filterFields} bind:values={filterValues} />
             {/snippet}
@@ -423,9 +419,7 @@
             stickyHeader
             showHeader={!phone}
             loading={isListLoading || loading}
-            emptyState={runners.length === 0 && pages.index === 0 && !filtering
-                ? runnersEmpty
-                : undefined}
+            emptyState={noRunners ? runnersEmpty : undefined}
             emptyMessage="No runners match your filters."
         >
             {#snippet rowAction(row)}
@@ -439,7 +433,7 @@
         title={listToDeleteIds.length === 1
             ? `Delete runner ${listToDeleteIds[0]}?`
             : `Delete ${listToDeleteIds.length} runners?`}
-        confirmLabel="Delete"
+        confirmLabel={listToDeleteIds.length === 1 ? "Delete runner" : "Delete runners"}
         onConfirm={handleConfirmDelete}
     >
         <div class="text-on-surface-muted">
@@ -459,11 +453,7 @@
 </PageContainer>
 
 {#snippet runnersEmpty()}
-    <EmptyState
-        icon={Server}
-        title="No runners yet"
-        description="A runner is the RunWisp daemon on one of your machines. Connect one to start running tasks."
-    >
+    <EmptyState title="No runners yet">
         {#snippet actions()}
             {#if onCreate}
                 <Button variant="primary" onclick={onCreate}>

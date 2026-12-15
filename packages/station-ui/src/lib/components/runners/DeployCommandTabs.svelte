@@ -6,6 +6,7 @@
 -->
 
 <script lang="ts">
+    import Eyebrow from "../Eyebrow.svelte";
     import { Container, Layers, Terminal } from "@lucide/svelte";
     import { CodeBlock, Input, Tabs } from "@runwisp/ui";
 
@@ -134,12 +135,9 @@ volumes:
 
 <div class="space-y-3">
     <div>
-        <label
-            for="deploy-station-url"
-            class="text-on-surface-faint mb-1.5 block font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
+        <Eyebrow as="label" for="deploy-station-url" class="mb-1.5 block"
+            >Station URL the runner connects to</Eyebrow
         >
-            Station URL the runner connects to
-        </label>
         <Input id="deploy-station-url" bind:value={urlInput} size="sm" spellcheck={false} />
     </div>
 
@@ -169,28 +167,21 @@ volumes:
         {#if activeTab === "binary"}
             <li>Installs a systemd service that runs as root and starts on boot.</li>
             {#if dockerUrl}
-                <li>localhost works from this machine only; use the server's address elsewhere.</li>
+                <li>localhost works from this machine only.</li>
             {/if}
         {:else}
             {#if dockerUrl}
                 <li>
-                    <code class="font-mono">host.docker.internal</code> reaches this station from this
-                    machine only; use the server's address elsewhere.
+                    <code class="font-mono">host.docker.internal</code> works from this machine only.
                 </li>
             {/if}
-            <li>
-                The Docker socket gives anyone who can create tasks root here. Without it, use
-                <code class="font-mono">runwisp/runwisp:latest</code> for Shell and HTTP tasks.
-            </li>
+            <li>The Docker socket gives anyone who can create tasks root here.</li>
             <li>
                 Keep the <code class="font-mono">runwisp-data</code> volume: it is the runner's identity.
             </li>
         {/if}
         {#if insecure}
-            <li>
-                Plain <code class="font-mono">http://</code> uploads logs unencrypted; use HTTPS outside
-                a network you trust.
-            </li>
+            <li>Plain <code class="font-mono">http://</code> uploads logs unencrypted.</li>
         {/if}
     </ul>
 </div>

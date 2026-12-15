@@ -1,6 +1,6 @@
 <!-- The task's parameters, read-only: they are declared in runwisp.toml. -->
 <script lang="ts">
-    import { Variable } from "@lucide/svelte";
+    import SectionHeading from "../SectionHeading.svelte";
     import { Card } from "@runwisp/ui";
     import { paramDefaults, taskParams } from "./params.js";
     import type { Task } from "./types.js";
@@ -13,11 +13,7 @@
 
 {#if params.length > 0}
     <section class="mt-8 max-w-4xl space-y-4">
-        <h3
-            class="text-on-surface-muted flex items-center gap-2 text-sm font-semibold tracking-wider uppercase"
-        >
-            <Variable size={16} /> Parameters
-        </h3>
+        <SectionHeading>Parameters</SectionHeading>
         <Card padding="none">
             <dl class="divide-outline m-0 divide-y">
                 {#each params as [name, p] (name)}

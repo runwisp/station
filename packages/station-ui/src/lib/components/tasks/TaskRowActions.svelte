@@ -43,7 +43,7 @@
                       label: runners > 1 ? `Run on ${runners} runners` : "Run now",
                       icon: Play,
                       disabled: row.deletedAt != null || starting || row.manualTrigger === false,
-                      title: row.manualTrigger === false ? MANUAL_TRIGGER_OFF : undefined,
+                      disabledReason: row.manualTrigger === false ? MANUAL_TRIGGER_OFF : undefined,
                       onClick: onRunNow,
                   },
               ]),
@@ -61,7 +61,7 @@
                       icon: Trash,
                       danger: true,
                       disabled: !deletable,
-                      title: deletable
+                      disabledReason: deletable
                           ? undefined
                           : "Defined in the runner's runwisp.toml. Disable it instead, or remove it from the TOML.",
                       onClick: onDelete,

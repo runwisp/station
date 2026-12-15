@@ -30,14 +30,7 @@
     import TaskRowActions from "./TaskRowActions.svelte";
     import TasksEmptyState from "./TasksEmptyState.svelte";
     import TaskDeleteDialog from "./TaskDeleteDialog.svelte";
-    import QueueRunDialog from "../QueueRunDialog.svelte";
-    import {
-        copiesOf,
-        deletableCopies,
-        deletableCopy,
-        offlineRunners,
-        runnableCopy,
-    } from "./task-rows.js";
+    import { copiesOf, deletableCopies, deletableCopy, runnableCopy } from "./task-rows.js";
 
     let {
         tasks = [] as TaskRow[],
@@ -160,6 +153,8 @@
     const filtering = $derived(
         !!runnerFilter || Object.values(filterValues).some((v) => !isBlank(v) && v !== "all"),
     );
+    // The empty state offers New task itself, so the header hides its own.
+    const empty = $derived(tasks.length === 0 && pages.index === 0 && !showRemoved && !filtering);
     const deletable = (t: TaskRow) => copiesOf(t).some(deletableCopy);
     const deletableSelected = $derived(selectedRows.filter(deletable));
     // Rows with a copy that can start, and those copies.
@@ -203,9 +198,6 @@
         try {
             await onDelete?.(deletableCopies(listToDelete).map((t: TaskRow) => t.id));
             selectedRows = [];
-            toast.success(
-                `Deleted ${listToDelete.length} task${listToDelete.length === 1 ? "" : "s"}`,
-            );
         } catch {
             // onDelete reported it; keep the selection for a retry.
         } finally {
@@ -217,23 +209,7 @@
     // second click meanwhile can't start a second run.
     let startingId = $state<string | null>(null);
 
-    // Run now on an offline runner only queues the run; say so before, as
-    // the task page does.
-    let queueOpen = $state(false);
-    let queueTitle = $state("");
-    let queueAction = () => {};
-    function confirmQueue(offline: string[], action: () => void) {
-        queueTitle = `${nameList(offline)} ${offline.length === 1 ? "is" : "are"} offline`;
-        queueAction = action;
-        queueOpen = true;
-    }
-
     let runningMany = $state(false);
-    function requestRunMany() {
-        const offline = offlineRunners(runnableSelected);
-        if (offline.length > 0) confirmQueue(offline, handleRunMany);
-        else void handleRunMany();
-    }
     async function handleRunMany() {
         if (runningMany) return;
         runningMany = true;
@@ -250,12 +226,6 @@
         } finally {
             runningMany = false;
         }
-    }
-    function requestRunNow(task: TaskRow) {
-        // A task with parameters asks on its page, which confirms the queue itself.
-        const offline = task.hasParams ? [] : offlineRunners(copiesOf(task));
-        if (offline.length > 0) confirmQueue(offline, () => void handleRunNow(task));
-        else void handleRunNow(task);
     }
     async function handleRunNow(task: TaskRow) {
         if (startingId) return;
@@ -298,7 +268,7 @@
         {row}
         starting={startingId != null}
         deletable={deletable(row)}
-        onRunNow={onRunNow ? () => requestRunNow(row) : undefined}
+        onRunNow={onRunNow ? () => void handleRunNow(row) : undefined}
         {canEdit}
         onEdit={() => onEdit(row)}
         onDuplicate={onDuplicate ? () => onDuplicate(row) : undefined}
@@ -307,26 +277,25 @@
 {/snippet}
 
 <PageContainer>
-    <PageTitle title="Tasks & Services">
-        {#snippet actions()}
-            {#if onCreate}
-                <Button
-                    size="sm"
-                    variant="primary"
-                    onclick={() => onCreate(runnerFilter || undefined)}
-                >
-                    {#snippet icon()}<Plus size={16} />{/snippet}
-                    New task
-                </Button>
-            {/if}
-        {/snippet}
-    </PageTitle>
+    <PageTitle title="Tasks & services" />
 
     <div class="flex flex-col space-y-4" bind:clientWidth={listWidth}>
         <CrudToolbar
             selectedCount={selectedRows.length}
             onClearSelection={() => (selectedRows = [])}
         >
+            {#snippet actions()}
+                {#if onCreate && !empty}
+                    <Button
+                        size="sm"
+                        variant="primary"
+                        onclick={() => onCreate(runnerFilter || undefined)}
+                    >
+                        {#snippet icon()}<Plus size={16} />{/snippet}
+                        New task
+                    </Button>
+                {/if}
+            {/snippet}
             {#snippet filters()}
                 <div class="w-44">
                     <SearchSelect
@@ -338,13 +307,13 @@
                 <FilterBar fields={filterFields} bind:values={filterValues} />
                 {#if removedCount > 0}
                     <Button
-                        variant={showRemoved ? "primary" : "ghost"}
+                        variant={showRemoved ? "secondary" : "ghost"}
                         size="sm"
+                        aria-pressed={showRemoved}
                         onclick={() => {
                             showRemoved = !showRemoved;
                             selectedRows = [];
                         }}
-                        title="Tasks their runner's runwisp.toml no longer declares"
                     >
                         {#snippet icon()}<Trash2 size={14} />{/snippet}
                         {showRemoved ? "Back to tasks" : `Removed (${removedCount})`}
@@ -360,10 +329,8 @@
                         title={runnableRows.length < selectedRows.length ||
                         needParamsSelected.length > 0
                             ? "Services, disabled and removed tasks, and tasks that need parameter values, are skipped"
-                            : runnableSelected.length > runnableRows.length
-                              ? `Starts ${runnableSelected.length} runs, one per runner`
-                              : undefined}
-                        onclick={requestRunMany}
+                            : undefined}
+                        onclick={handleRunMany}
                     >
                         {#snippet icon()}<Play size={14} />{/snippet} Run {runnableRows.length}
                     </Button>
@@ -411,9 +378,7 @@
             stickyHeader
             class="[&_th]:whitespace-nowrap"
             loading={isListLoading || loading}
-            emptyState={tasks.length === 0 && pages.index === 0 && !showRemoved && !filtering
-                ? tasksEmpty
-                : undefined}
+            emptyState={empty ? tasksEmpty : undefined}
             emptyMessage="No tasks match your filters."
         >
             {#snippet rowAction(row)}
@@ -421,8 +386,6 @@
             {/snippet}
         </DataGrid>
     </div>
-
-    <QueueRunDialog bind:open={queueOpen} title={queueTitle} onConfirm={() => queueAction()} />
 
     <TaskDeleteDialog
         bind:open={listConfirmOpen}

@@ -30,12 +30,10 @@
         <span class="text-on-surface-muted text-sm">Starting…</span>
     {:else if row.lastRunStatus}
         {@const status = getStatusDisplay(row.lastRunStatus)}
-        <div
-            class="h-2 w-2 shrink-0 rounded-full {status.dotColor}"
-            title={wide ? undefined : status.label}
-        ></div>
-        <!-- A narrow list keeps only the dot: the name needs the width. -->
-        <div class={["flex flex-col text-sm whitespace-nowrap", !wide && "sr-only"]}>
+        <div class="h-2 w-2 shrink-0 rounded-full {status.dotColor}"></div>
+        <!-- A narrow list keeps the dot and the word: the name needs the width.
+             The word stays so colour isn't the only signal. -->
+        <div class="flex flex-col text-sm whitespace-nowrap">
             {#if row.lastRunId}
                 <a
                     href="/tasks/{runTaskId}/runs/{row.lastRunId}"
@@ -45,7 +43,7 @@
                 <span class={status.textColor}>{status.label}</span>
             {/if}
             <span
-                class="text-on-surface-muted text-xs"
+                class={["text-on-surface-muted text-xs", !wide && "sr-only"]}
                 title={row.lastRunAt ? formatFullDateTime(row.lastRunAt) : undefined}
             >
                 {row.lastRunAt ? formatRelativeTime(row.lastRunAt, now) : "—"}

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Button, Heading, Input, Separator } from "@runwisp/ui";
+    import { Button, EmptyState, Heading, Input, Separator } from "@runwisp/ui";
     import { Key } from "@lucide/svelte";
     import RoleCard from "./RoleCard.svelte";
     import PermissionTag from "./PermissionTag.svelte";
@@ -59,15 +59,12 @@
     <Separator />
 
     <section>
-        <div class="flex items-baseline gap-3">
+        <div class="mb-4 flex items-baseline gap-3">
             <Heading level={3} size="sm">Effective permissions</Heading>
             <span class="text-on-surface-faint font-mono text-xs tabular-nums">
                 {effectivePermissions.length} active
             </span>
         </div>
-        <p class="text-on-surface-muted mt-1 mb-4 text-sm">
-            Combined access from all roles and direct assignments.
-        </p>
 
         {#if !licensed}
             <p class="text-on-surface-muted mb-4 text-sm">
@@ -82,7 +79,7 @@
                      suggests the system ones with readable names. -->
                     <Input
                         aria-label="Add a permission"
-                        placeholder="Add a permission, e.g. tasks.run.start"
+                        placeholder="tasks.run.start"
                         list="member-permission-suggestions"
                         bind:value={newPermInput}
                         class="pl-9"
@@ -104,9 +101,7 @@
             class="bg-surface-sunken flex min-h-16 flex-wrap content-start gap-2 rounded-[3px] p-3"
         >
             {#if effectivePermissions.length === 0}
-                <div class="text-on-surface-faint w-full py-4 text-center text-sm italic">
-                    No permissions granted
-                </div>
+                <EmptyState title="No permissions granted" class="w-full" />
             {/if}
 
             {#each effectivePermissions as perm (perm)}

@@ -1,15 +1,9 @@
 <script lang="ts">
-    import {
-        CircleOff,
-        MoveRight,
-        RefreshCw,
-        ShieldAlert,
-        TrendingUp,
-        TriangleAlert as AlertTriangle,
-    } from "@lucide/svelte";
     import { Card, DurationInput, Input, Select } from "@runwisp/ui";
     import Overridable from "./Overridable.svelte";
     import TaskFailures from "./TaskFailures.svelte";
+    import OptionCards from "./OptionCards.svelte";
+    import SectionHeading from "../SectionHeading.svelte";
     import type { RestartPolicy, TaskKind } from "./types.js";
 
     // A task's automatic retry of failed runs.
@@ -29,111 +23,36 @@
         kind?: TaskKind;
     } = $props();
 
-    // Task-only: a task run is retried as a new run, never "restarted"
-    // (services restart, see the Restart Backoff section). Both retrying
-    // policies stop after maxRetries, so the cap is part of the copy.
-    const retryCap = $derived(
-        maxRetries && maxRetries > 0
-            ? `up to ${maxRetries} ${maxRetries === 1 ? "retry" : "retries"}`
-            : "once max retries is set",
-    );
-
-    const restartPolicies = $derived([
-        {
-            value: "never",
-            label: "Never retry",
-            description: "A finished run is final.",
-            icon: CircleOff,
-            color: "text-on-surface-muted",
-        },
-        {
-            value: "on-failure",
-            label: "Retry on failure",
-            description: `Run again when a run fails, ${retryCap}.`,
-            icon: AlertTriangle,
-            color: "text-warning",
-        },
-        {
-            value: "always",
-            label: "Always rerun",
-            description: `Run again after every exit, ${retryCap}.`,
-            icon: RefreshCw,
-            color: "text-primary",
-        },
-    ] as const);
+    const restartPolicies = [
+        { value: "never", label: "Never retry" },
+        { value: "on-failure", label: "Retry on failure" },
+        { value: "always", label: "Always rerun" },
+    ] as const;
 </script>
 
 <section class="space-y-4">
-    <h3
-        data-rw-heading
-        class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-    >
-        <ShieldAlert size={16} /> Reliability
-    </h3>
+    <SectionHeading>Reliability</SectionHeading>
     <Card padding="none">
         <div class="space-y-6 p-6">
             <Overridable field="restartPolicy">
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-                    {#each restartPolicies as policy (policy.value)}
-                        {@const Icon = policy.icon}
-                        {@const isActive = restartPolicy === policy.value}
-                        <button
-                            type="button"
-                            class={[
-                                "hover:border-primary relative flex flex-col gap-2 rounded-[3px] border p-4 text-left",
-                                isActive
-                                    ? "bevel-primary border-transparent"
-                                    : "border-outline bg-surface-raised",
-                            ]}
-                            onclick={() => (restartPolicy = policy.value)}
-                        >
-                            <div
-                                class={[
-                                    "flex h-8 w-8 items-center justify-center rounded-full",
-                                    isActive ? "bg-surface-raised" : "bg-surface-sunken",
-                                    isActive ? policy.color : "text-on-surface-muted",
-                                ]}
-                            >
-                                <Icon size={18} />
-                            </div>
-                            <div>
-                                <div
-                                    class={[
-                                        "font-medium",
-                                        isActive ? "text-primary-soft-text" : "text-on-surface",
-                                    ]}
-                                >
-                                    {policy.label}
-                                </div>
-                                <div class="text-on-surface-muted mt-1 text-xs">
-                                    {policy.description}
-                                </div>
-                            </div>
-                        </button>
-                    {/each}
-                </div>
+                <OptionCards
+                    label="Restart policy"
+                    options={restartPolicies}
+                    bind:value={restartPolicy}
+                />
             </Overridable>
 
-            <TaskFailures bind:failures {kind} purpose="Decides retries and alert severity." />
+            <TaskFailures bind:failures {kind} />
 
             {#if restartPolicy !== "never"}
                 <div
                     class="border-outline-faint grid grid-cols-1 gap-4 border-t pt-4 sm:grid-cols-3"
                 >
                     <Overridable field="maxRetries">
-                        <Input
-                            type="number"
-                            label="Max retries"
-                            bind:value={maxRetries}
-                            hint="Give up after N attempts"
-                        />
+                        <Input type="number" label="Max retries" bind:value={maxRetries} />
                     </Overridable>
                     <Overridable field="retryDelay">
-                        <DurationInput
-                            label="Retry delay"
-                            bind:value={retryDelay}
-                            hint="Wait before retrying"
-                        />
+                        <DurationInput label="Retry delay" bind:value={retryDelay} />
                     </Overridable>
                     <Overridable field="retryBackoff">
                         <Select
@@ -143,17 +62,14 @@
                                 {
                                     value: "linear",
                                     label: "Linear",
-                                    icon: MoveRight,
                                     description: "Fixed delay between retries",
                                 },
                                 {
                                     value: "exponential",
                                     label: "Exponential",
-                                    icon: TrendingUp,
                                     description: "Delay doubles after each attempt",
                                 },
                             ]}
-                            hint="Increase delay over time"
                         />
                     </Overridable>
                 </div>

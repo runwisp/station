@@ -7,9 +7,9 @@
 <script lang="ts">
     import { toastFailure } from "../../utils/toast-failure.js";
     import PageTitle from "../PageTitle.svelte";
+    import CrudToolbar from "../crud/CrudToolbar.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { Check, Copy, Key, Plus, Trash, TriangleAlert } from "@lucide/svelte";
+    import { Check, Copy, Key, Plus, Trash } from "@lucide/svelte";
     import {
         Alert,
         AlertDialog,
@@ -19,6 +19,7 @@
         CodeBlock,
         CopyFeedback,
         DataGrid,
+        Dropdown,
         EmptyState,
         Input,
         Link,
@@ -27,7 +28,13 @@
         Select,
     } from "@runwisp/ui";
     import { formatDateTime } from "@runwisp/ui/utils/format.js";
-    import { can, permissionLabel, SYSTEM_PERMISSIONS, taskRef } from "@runwisp/station-common";
+    import {
+        alreadyReported,
+        can,
+        permissionLabel,
+        SYSTEM_PERMISSIONS,
+        taskRef,
+    } from "@runwisp/station-common";
     import type { ApiToken, ApiTokenInput } from "./types.js";
     import { requiresPermission } from "../members/utils.js";
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
@@ -93,6 +100,7 @@
     let revokeTarget = $state<ApiToken | null>(null);
     let sampleTaskId = $state("");
     const tokenCopy = new CopyFeedback();
+    const empty = $derived(tokens.length === 0 && pages.index === 0);
 
     const chosen = $derived(
         (preset === "custom" ? custom : [...PRESETS[preset].perms]).filter((p) =>
@@ -131,7 +139,9 @@
             });
             view = "result";
         } catch (err) {
-            formError = err instanceof Error ? err.message : "Failed to create token.";
+            // The API client may have toasted it already; then say nothing twice.
+            if (!alreadyReported(err))
+                formError = err instanceof Error ? err.message : "Failed to create token.";
         } finally {
             creating = false;
         }
@@ -151,16 +161,16 @@
         ].join("\n"),
     );
 
+    // Awaited inside the dialog's onConfirm so it shows busy; a throw keeps it open.
     async function confirmRevoke() {
         if (!revokeTarget) return;
-        const target = revokeTarget;
-        revokeTarget = null;
         try {
-            await onRevoke(target.id);
-            toast.success(`Revoked ${target.name}`);
+            await onRevoke(revokeTarget.id);
         } catch (err) {
             toastFailure(err, "Failed to revoke the token");
+            throw err;
         }
+        revokeTarget = null;
     }
 </script>
 
@@ -204,14 +214,12 @@
 {/snippet}
 
 {#snippet revokeAction(t: ApiToken)}
-    <button
-        class="text-on-surface-faint hover:bevel-danger-soft-text hover:text-danger-soft-text rounded-[3px] p-1.5"
-        title="Revoke token"
-        aria-label="Revoke token {t.name}"
-        onclick={() => (revokeTarget = t)}
-    >
-        <Trash size={16} />
-    </button>
+    <Dropdown
+        triggerLabel="Actions for {t.name}"
+        items={[
+            { label: "Revoke token", icon: Trash, danger: true, onClick: () => (revokeTarget = t) },
+        ]}
+    />
 {/snippet}
 
 {#snippet pager()}
@@ -233,34 +241,32 @@
     {/if}
 {/snippet}
 
-<PageContainer>
-    <PageTitle title="API tokens" parents={[{ label: "Settings", href: "/settings" }]}>
-        {#snippet actions()}
-            <Button
-                size="sm"
-                variant="primary"
-                onclick={openCreate}
-                disabled={!canManage}
-                title={!canManage ? requiresPermission("org.manage.tokens") : undefined}
-            >
-                {#snippet icon()}<Plus size={16} />{/snippet}
-                Create token
-            </Button>
-        {/snippet}
-    </PageTitle>
+{#snippet createButton(size: "sm" | "md")}
+    <Button
+        {size}
+        variant="primary"
+        onclick={openCreate}
+        disabled={!canManage}
+        title={!canManage ? requiresPermission("org.manage.tokens") : undefined}
+    >
+        {#snippet icon()}<Plus size={16} />{/snippet}
+        Create token
+    </Button>
+{/snippet}
 
-    <!-- No tokens: say what one is for instead of an empty table. -->
-    {#if tokens.length === 0 && pages.index === 0}
-        <EmptyState
-            icon={Key}
-            title="No API tokens yet"
-            description="A token lets a script or CI job call the Station API: start a run, read its result."
-        >
+<PageContainer>
+    <PageTitle title="API tokens" parents={[{ label: "Settings", href: "/settings" }]} />
+
+    {#if empty}
+        <EmptyState title="No API tokens yet">
             {#snippet actions()}
-                <Link href="/api-docs/" variant="muted">API reference</Link>
+                {@render createButton("md")}
             {/snippet}
         </EmptyState>
     {:else}
+        <CrudToolbar class="mb-4">
+            {#snippet actions()}{@render createButton("sm")}{/snippet}
+        </CrudToolbar>
         <DataGrid
             footer={pagerVisible(pages, tokens.length) ? pager : undefined}
             columns={[
@@ -316,8 +322,8 @@
                 label="Permissions"
                 bind:value={preset}
                 options={[
-                    { value: "trigger", label: "Trigger runs (view and run tasks)" },
-                    { value: "read", label: "Read-only (view everything)" },
+                    { value: "trigger", label: "Trigger runs" },
+                    { value: "read", label: "Read-only" },
                     { value: "custom", label: "Custom" },
                 ]}
             />
@@ -377,7 +383,7 @@
                         class="mb-2"
                         size="sm"
                         searchable
-                        placeholder="Pick a task to fill in its ids"
+                        placeholder="Pick a task"
                         bind:value={sampleTaskId}
                         options={tasks.map((t) => ({
                             value: t.id,
@@ -386,10 +392,9 @@
                     />
                 {/if}
                 <CodeBlock code={curl} size="sm" class="text-left" />
-                <p class="text-on-surface-muted mt-1.5 text-xs">
-                    Every endpoint is in the
-                    <Link href="{origin}/api-docs/" external>API reference</Link>.
-                </p>
+                <Link href="{origin}/api-docs/" external class="mt-1.5 inline-block text-xs"
+                    >API reference</Link
+                >
             </div>
         </div>
     {/if}
@@ -397,24 +402,10 @@
 
 <AlertDialog
     open={!!revokeTarget}
-    title="Revoke token?"
+    title="Revoke {revokeTarget?.name}?"
+    description="Anything using rwapi_{revokeTarget?.hint} stops working immediately."
     confirmLabel="Revoke token"
     confirmVariant="danger"
     onConfirm={confirmRevoke}
     onCancel={() => (revokeTarget = null)}
->
-    <div class="text-on-surface-muted space-y-3">
-        <p>
-            Revoke <strong>{revokeTarget?.name}</strong>
-            <span class="bg-surface-sunken text-on-surface rounded-[3px] px-1 font-mono"
-                >rwapi_{revokeTarget?.hint}</span
-            >?
-        </p>
-        <div
-            class="text-danger-soft-text bevel-danger-soft-text flex items-start gap-3 rounded-[3px] border border-transparent p-3 text-sm"
-        >
-            <TriangleAlert size={18} class="mt-0.5 shrink-0" />
-            <p>Anything using this token stops working immediately.</p>
-        </div>
-    </div>
-</AlertDialog>
+/>

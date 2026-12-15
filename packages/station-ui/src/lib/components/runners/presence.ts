@@ -77,13 +77,9 @@ export function formatAgentVersion(v: number | string | null | undefined): strin
     return `${major}.${minor}.${patch}`;
 }
 
-// Lifetimes offered for a new runner token, in days. The API caps it at two years.
-export const TOKEN_EXPIRY_DAYS: Record<string, number> = {
-    "30d": 30,
-    "90d": 90,
-    "1y": 365,
-    "2y": 730,
-};
+// A new runner token's lifetime, in days: a year, with no picker. The API
+// takes up to two years for anyone who needs another lifetime.
+export const TOKEN_EXPIRY_DAYS = 365;
 
 // tokenExpiryDays is the days left on a runner's token once it is inside the
 // two weeks the station warns in (runner.token_expiring), else null.

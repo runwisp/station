@@ -15,7 +15,7 @@
     import { errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { Alert, ErrorState, LinkButton } from "@runwisp/ui";
+    import { Alert, ErrorState, Link, LinkButton } from "@runwisp/ui";
     import { fetchRunnerDetail, type RunnerDetail } from "#lib/runner-detail.js";
     import { fetchRunHealth } from "#lib/api/run-health.js";
     import {
@@ -250,7 +250,6 @@
             toastError(err, "Couldn't save the runner variables.");
             return;
         }
-        toast.success("Runner variables saved");
         await loadData();
     }
 
@@ -302,14 +301,14 @@
                 }),
             );
             if (res.delivered) {
-                toast.success("Restart command sent to the daemon");
+                toast.success("Restart command sent");
             } else if (res.reason) {
                 toast.warning(`Couldn't restart: ${res.reason}.`);
             } else {
-                toast.warning("The runner is offline, so there is no daemon to restart");
+                toast.warning("The runner is offline");
             }
         } catch (err) {
-            toastError(err, "Couldn't restart the daemons.");
+            toastError(err, "Couldn't send the restart command.");
         }
     }
 
@@ -324,7 +323,6 @@
                     body: { enabled },
                 }),
             );
-            toast.success(`Runner ${verb}d.`);
         } catch (err) {
             toastError(err, `Couldn't ${verb} the runner.`);
             return;
@@ -346,7 +344,6 @@
             toastError(err, `Couldn't delete runner ${id}.`);
             return;
         }
-        toast.success(`Runner ${id} deleted.`);
         goto("/runners");
     }
 
@@ -377,8 +374,8 @@
             title="{tokenExpiryLabel(expiryDays)}: rotate it"
             class="m-4 mb-0 md:m-6 md:mb-0"
         >
-            Create a new token under Manage runner tokens, put it in the daemon's config, then
-            revoke the old one. Once it expires, the daemon can no longer connect.
+            Once it expires, the runner can't connect.
+            <Link href="/docs/runners#runner-tokens">Rotate a token</Link>
         </Alert>
     {/if}
     <RunnerDetailPage

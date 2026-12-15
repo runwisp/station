@@ -9,7 +9,7 @@
 -->
 
 <script lang="ts">
-    import { Server, WifiOff, SquareTerminal } from "@lucide/svelte";
+    import { Server, SquareTerminal } from "@lucide/svelte";
     import { Card, Button, Link, TickingNow } from "@runwisp/ui";
     import RunnerTokenList from "./RunnerTokenList.svelte";
     import ConnectDaemonModal from "./ConnectDaemonModal.svelte";
@@ -189,16 +189,7 @@
     <!-- Never connected: a setup step still to do, not an outage. -->
     <Card class="h-full">
         <div class="flex flex-col items-center px-4 py-8 text-center">
-            <div
-                class="bg-surface-sunken text-on-surface-muted mb-4 flex h-12 w-12 items-center justify-center rounded-full"
-            >
-                <Server size={22} />
-            </div>
             <h3 class="text-on-surface text-base font-semibold">Waiting for first connection</h3>
-            <p class="text-on-surface-muted mt-1 max-w-md text-sm">
-                Run the connect command on the machine. This page updates as soon as the daemon
-                connects.
-            </p>
             {@render waiting()}
             {#if onCreateToken}
                 <Button variant="primary" class="mt-5" onclick={() => (connectOpen = true)}>
@@ -212,11 +203,6 @@
     <div class="h-full space-y-4">
         <Card class="bevel-danger-soft-text h-full border-transparent">
             <div class="flex flex-col items-center px-4 py-8 text-center">
-                <div
-                    class="bevel-danger-soft-text text-danger-soft-text mb-4 flex h-12 w-12 items-center justify-center rounded-full"
-                >
-                    <WifiOff size={22} />
-                </div>
                 <!-- No status pill: the page header already says Offline. -->
                 <h3 class="text-on-surface text-base font-semibold">Reconnect this host</h3>
                 {#if lastSeenLabel}
@@ -224,11 +210,6 @@
                 {/if}
                 {#if offlineReason}
                     <p class="text-on-surface-muted mt-1 max-w-md text-sm">{offlineReason.text}</p>
-                {:else}
-                    <p class="text-on-surface-muted mt-1 max-w-md text-sm">
-                        The daemon isn't connected. Runs due meanwhile wait for it, one per task by
-                        default. Run the connect command on the machine to bring it online.
-                    </p>
                 {/if}
                 {@render waiting()}
                 {#if onCreateToken && (!offlineReason || offlineReason.token)}

@@ -1,6 +1,6 @@
 <script lang="ts">
+    import SectionHeading from "../SectionHeading.svelte";
     import { Card, Button } from "@runwisp/ui";
-    import { Terminal } from "@lucide/svelte";
     import EnvEditor from "../tasks/EnvEditor.svelte";
     import { fromEnvRows, savedSecretNames, toEnvRows, type EnvRow } from "../tasks/env-rows.js";
     import type { SecretPatch, SecretRef } from "../tasks/types.js";
@@ -55,12 +55,7 @@
 </script>
 
 <section class="space-y-4">
-    <h3
-        data-rw-heading
-        class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-    >
-        <Terminal size={16} /> Runner variables
-    </h3>
+    <SectionHeading>Runner variables</SectionHeading>
     <Card padding="none">
         <div class="space-y-4 p-6">
             <EnvEditor
@@ -72,7 +67,7 @@
             />
             {#if onSave}
                 <div class="flex justify-end">
-                    <Button variant="primary" onclick={save} loading={saving} disabled={!dirty}>
+                    <Button variant="secondary" onclick={save} loading={saving} disabled={!dirty}>
                         Save variables
                     </Button>
                 </div>

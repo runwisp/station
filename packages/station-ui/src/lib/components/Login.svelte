@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ArrowRight, KeyRound, Lock, Mail } from "@lucide/svelte";
+    import { KeyRound, Lock, Mail } from "@lucide/svelte";
 
     import { Button, Input, Alert } from "@runwisp/ui";
     import AuthCard from "./AuthCard.svelte";
@@ -27,7 +27,7 @@
         onForgotPassword,
         onSignUp,
         emailPrefill,
-        subtitle = "Sign in to your account",
+        subtitle,
         ssoName = "SSO",
         onSso,
         passwordLogin = true,
@@ -115,7 +115,6 @@
 
             <Button variant="primary" fullWidth type="submit" disabled={busy} loading={busy}>
                 Sign in
-                <ArrowRight size={16} class="ml-2 opacity-60" />
             </Button>
         </form>
     {/if}

@@ -27,6 +27,9 @@ export interface GranularPreset {
     format: (resourceId: string, action: string) => string;
 }
 
+/** Why your own role is read-only: editing it could lock you out. */
+export const OWN_ROLE_REASON = "You can't change your own role.";
+
 /** Why roles can't be created or edited without a license. */
 export const LICENSE_ROLES_REASON =
     "Creating and editing roles needs a license. The installation's operator can add one on the Station page.";

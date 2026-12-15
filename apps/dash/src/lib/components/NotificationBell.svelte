@@ -85,7 +85,7 @@
                                 <span class="truncate">{n.body}</span>
                                 {#if n.count > 1}
                                     <span
-                                        class="rounded-[3px] bg-surface-sunken px-1 text-[10px] text-on-surface-muted"
+                                        class="rounded-[3px] bg-surface-sunken px-1 text-2xs text-on-surface-muted"
                                         >×{n.count}</span
                                     >
                                 {/if}

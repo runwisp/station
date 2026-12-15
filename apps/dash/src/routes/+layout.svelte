@@ -4,8 +4,7 @@
     import { afterNavigate, beforeNavigate, goto, refreshAll } from "$app/navigation";
     import { navigating, page } from "$app/state";
     import { hadSession, logout, setActiveOrg, storeSignedIn } from "#lib/auth/session.js";
-    import { ApiError, errorMessage } from "#lib/api/errors.js";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
+    import { ApiError, toastError } from "#lib/api/errors.js";
     import { can } from "#lib/auth/permissions.js";
     import { resolve } from "$app/paths";
     import { ErrorState, ToastContainer } from "@runwisp/ui";
@@ -145,7 +144,7 @@
             .catch((err: unknown) => {
                 busy = false;
                 if (err instanceof ApiError && (err.status === 403 || err.status === 410)) drop();
-                else toast.error(errorMessage(err, "Failed to switch organization."));
+                else toastError(err, "Couldn't switch organization.");
             });
     });
 
@@ -166,8 +165,7 @@
                 window.location.href = section ? `/${section}` : "/";
             })
             .catch((err: unknown) => {
-                console.error("Failed to set active organization", err);
-                toast.error(errorMessage(err, "Failed to switch organization."));
+                toastError(err, "Couldn't switch organization.");
                 // Snap the picker back so it reflects the org still in effect.
                 selectedOrgId = previousOrgId;
                 busy = false;
@@ -180,8 +178,7 @@
             await logout();
             window.location.href = "/";
         } catch (err) {
-            console.error("Failed to sign out", err);
-            toast.error(errorMessage(err, "Failed to sign out."));
+            toastError(err, "Couldn't sign out.");
             busy = false;
         }
     }

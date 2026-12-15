@@ -6,6 +6,7 @@
 -->
 
 <script lang="ts">
+    import Eyebrow from "../Eyebrow.svelte";
     import type { Snippet } from "svelte";
     import { Card, Progress, Separator } from "@runwisp/ui";
     import { formatBytes } from "@runwisp/ui/utils/format.js";
@@ -41,11 +42,9 @@
     <div class="flex flex-col gap-5 px-5 pt-4 pb-5">
         <div>
             <div class="mb-1 flex items-baseline justify-between">
-                <span
-                    class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
+                <Eyebrow as="span"
+                    >CPU · {stats.cpuCores} core{stats.cpuCores === 1 ? "" : "s"}</Eyebrow
                 >
-                    CPU · {stats.cpuCores} core{stats.cpuCores === 1 ? "" : "s"}
-                </span>
                 <span class="text-on-surface text-lg font-semibold">{cpuPct.toFixed(0)}%</span>
             </div>
             <Progress value={cpuPct} variant={barVariant(cpuPct)} />
@@ -53,11 +52,9 @@
 
         <div>
             <div class="mb-1 flex items-baseline justify-between">
-                <span
-                    class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
+                <Eyebrow as="span"
+                    >Memory · {formatBytes(stats.memUsed)} / {formatBytes(stats.memTotal)}</Eyebrow
                 >
-                    Memory · {formatBytes(stats.memUsed)} / {formatBytes(stats.memTotal)}
-                </span>
                 <span class="text-on-surface text-lg font-semibold">{memPct.toFixed(0)}%</span>
             </div>
             <Progress value={memPct} variant={barVariant(memPct)} />
@@ -67,19 +64,11 @@
         <Separator class="-mb-2" />
         <div class="grid grid-cols-2 gap-3">
             <div>
-                <div
-                    class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                >
-                    Daemon uptime
-                </div>
+                <Eyebrow>Daemon uptime</Eyebrow>
                 <div class="text-on-surface mt-0.5 text-sm font-medium">{stats.uptime || "—"}</div>
             </div>
             <div>
-                <div
-                    class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                >
-                    Running now
-                </div>
+                <Eyebrow>Running now</Eyebrow>
                 <div class="text-on-surface mt-0.5 text-sm font-medium">
                     {runningNow}
                     <span class="text-on-surface-faint text-xs font-normal"

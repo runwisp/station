@@ -31,7 +31,7 @@
                     { label: "Runners", href: "/runners" },
                     { label: run.runnerId, href: `/runners/${run.runnerId}` },
                 ]
-              : [{ label: "Tasks & Services", href: tasksHref }]),
+              : [{ label: "Tasks & services", href: tasksHref }]),
         {
             label: from === "runner" ? taskName : taskRef(run.runnerId, taskName),
             ...(taskHref ? { href: taskHref } : {}),

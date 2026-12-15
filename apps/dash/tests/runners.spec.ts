@@ -65,10 +65,9 @@ test.describe("Runners", () => {
             await expect(
                 page.getByRole("heading", { name: `Delete runner ${runnerId}?` }),
             ).toBeVisible();
-            await page.getByRole("button", { name: /^delete$/i }).click();
+            await page.getByRole("button", { name: /^delete runner$/i }).click();
 
-            // Check the row, not getByText: the "Runner X deleted." toast also
-            // names the runner, and two matches is a strict-mode failure.
+            // Check the row: another element on the page may name the runner too.
             await expect(row).toHaveCount(0, { timeout: 10000 });
         });
     });

@@ -180,7 +180,7 @@
                         label: label(action),
                         icon: BUTTONS[action].icon,
                         disabled: !!inFlight || !!reason,
-                        title: reason,
+                        disabledReason: reason,
                         onClick: () => (action === "start" ? control("start") : ask(action)),
                     };
                 }),

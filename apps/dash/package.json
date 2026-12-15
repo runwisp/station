@@ -48,7 +48,7 @@
         "@lucide/svelte": "^1.53.0",
         "@runwisp/station-common": "workspace:*",
         "@runwisp/station-ui": "workspace:*",
-        "@runwisp/ui": "https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@88ec7840",
+        "@runwisp/ui": "https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@0c26978b",
         "marked": "^18.2.0",
         "openapi-fetch": "^0.17.0"
     },

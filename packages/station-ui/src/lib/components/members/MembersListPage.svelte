@@ -149,11 +149,13 @@
             : undefined,
     );
 
+    // The last owner and you can't be removed here; the server would reject
+    // them after removing the rest.
+    const removable = $derived(selectedRows.filter((row) => !row.lastOwner && !isSelf(row)));
+
+    const SELF_REASON = "To leave this organization, use Settings.";
+
     function listPromptDelete(ids: string[]) {
-        if (ids.length === 0) {
-            toast.info(LAST_OWNER_REASON);
-            return;
-        }
         listToDeleteIds = ids;
         listConfirmOpen = true;
     }
@@ -162,7 +164,7 @@
         try {
             const url = await onCopyInviteLink!(row);
             if (await copyText(url)) {
-                toast.success("Invite link copied. Links shared earlier no longer work.");
+                toast.success("Invite link copied");
             } else {
                 // No clipboard access (the copy ran too long after the click): let them copy it.
                 window.prompt("Copy the invite link:", url);
@@ -178,7 +180,6 @@
         try {
             await onDelete(listToDeleteIds);
             selectedRows = [];
-            toast.success("Members removed");
         } catch (err) {
             toastFailure(err, "Failed to remove members");
         } finally {
@@ -237,7 +238,7 @@
                 icon: SquarePen,
                 onClick: () => onEdit(row),
                 disabled: !canEdit,
-                title: !canEdit ? editReason : undefined,
+                disabledReason: !canEdit ? editReason : undefined,
             },
             ...(onCopyInviteLink && row.status === "invited"
                 ? [
@@ -249,9 +250,7 @@
                               inviteLinkOpen = true;
                           },
                           disabled: !canInvite,
-                          title: !canInvite
-                              ? inviteReason
-                              : "Creates a new link; links shared earlier stop working.",
+                          disabledReason: !canInvite ? inviteReason : undefined,
                       },
                   ]
                 : []),
@@ -261,12 +260,12 @@
                 icon: Trash,
                 danger: true,
                 disabled: !canRemove || row.lastOwner || isSelf(row),
-                title: !canRemove
+                disabledReason: !canRemove
                     ? removeReason
                     : row.lastOwner
                       ? LAST_OWNER_REASON
                       : isSelf(row)
-                        ? "To leave this organization, use Settings."
+                        ? SELF_REASON
                         : undefined,
                 onClick: () => listPromptDelete([row.id]),
             },
@@ -275,26 +274,25 @@
 {/snippet}
 
 <PageContainer>
-    <PageTitle title="Members">
-        {#snippet actions()}
-            <Button
-                size="sm"
-                variant="primary"
-                onclick={onCreate}
-                disabled={!canInvite}
-                title={!canInvite ? inviteReason : undefined}
-            >
-                {#snippet icon()}<Plus size={16} />{/snippet}
-                Invite member
-            </Button>
-        {/snippet}
-    </PageTitle>
+    <PageTitle title="Members" />
 
     <div class="flex flex-col space-y-4">
         <CrudToolbar
             selectedCount={selectedRows.length}
             onClearSelection={() => (selectedRows = [])}
         >
+            {#snippet actions()}
+                <Button
+                    size="sm"
+                    variant="primary"
+                    onclick={onCreate}
+                    disabled={!canInvite}
+                    title={!canInvite ? inviteReason : undefined}
+                >
+                    {#snippet icon()}<Plus size={16} />{/snippet}
+                    Invite member
+                </Button>
+            {/snippet}
             {#snippet filters()}
                 <FilterBar fields={filterFields} bind:values={filterValues} />
             {/snippet}
@@ -302,16 +300,15 @@
                 <Button
                     variant="secondary"
                     size="sm"
-                    disabled={!canRemove}
-                    title={!canRemove ? removeReason : undefined}
-                    onclick={() =>
-                        listPromptDelete(
-                            // The last owner and you can't be removed here; the server
-                            // would reject them after removing the rest.
-                            selectedRows
-                                .filter((row) => !row.lastOwner && !isSelf(row))
-                                .map((row) => row.id),
-                        )}
+                    disabled={!canRemove || removable.length === 0}
+                    title={!canRemove
+                        ? removeReason
+                        : removable.length > 0
+                          ? undefined
+                          : selectedRows.some((row) => row.lastOwner)
+                            ? LAST_OWNER_REASON
+                            : SELF_REASON}
+                    onclick={() => listPromptDelete(removable.map((row) => row.id))}
                 >
                     {#snippet icon()}<Trash size={14} />{/snippet} Remove {count}
                 </Button>
@@ -323,7 +320,7 @@
         {/snippet}
         <DataGrid
             footer={pagerVisible(pages, members.length) ? pager : undefined}
-            emptyMessage="No members match your filters."
+            emptyMessage={filtering ? "No members match your filters." : "No members."}
             columns={[
                 {
                     key: "user.name",

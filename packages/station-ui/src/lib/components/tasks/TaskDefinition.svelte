@@ -1,24 +1,14 @@
 <script lang="ts">
     import { toastFailure } from "../../utils/toast-failure.js";
-    import {
-        Network,
-        Server,
-        Zap,
-        Infinity as InfinityIcon,
-        ArrowLeftRight,
-        FileText,
-        Terminal,
-        Shapes,
-        Pin,
-        RotateCcw,
-    } from "@lucide/svelte";
-    import { Button, Card, Checkbox, Input, SearchInput, Textarea } from "@runwisp/ui";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
+    import { RotateCcw } from "@lucide/svelte";
+    import { Alert, Button, Card, Checkbox, Input, SearchInput, Textarea } from "@runwisp/ui";
     import { getTaskOverrides } from "./overrides.js";
     import { untrack } from "svelte";
     import TaskScriptEditor from "./TaskScriptEditor.svelte";
     import TomlScript from "./TomlScript.svelte";
     import Overridable from "./Overridable.svelte";
+    import OptionCards from "./OptionCards.svelte";
+    import SectionHeading from "../SectionHeading.svelte";
     import { containerRefusal, type TaskExecutionType } from "./task-script-schema.js";
     import type { TaskKind, TaskDistribution, TaskRunner } from "./types.js";
     import type { RunnerCapabilities } from "../runners/types.js";
@@ -90,7 +80,6 @@
         reverting = true;
         try {
             await overrides.reset(["script"]);
-            toast.success("Back to the runwisp.toml command.");
         } catch (err) {
             toastFailure(err, "Failed to reset");
         } finally {
@@ -109,8 +98,7 @@
     // copies off; on all of them it renames the task.
     const copyScope = $derived(overrides?.scope);
     const renameHint = $derived.by(() => {
-        if (!copyScope || name === copyScope.name)
-            return "Required. A short, unique name used in lists, logs and the API.";
+        if (!copyScope || name === copyScope.name) return undefined;
         const { selected, copies } = copyScope;
         if (selected.length === copies.length) return "Renames it on every runner.";
         return `Renames it on ${selected.join(", ")} only; ${selected.length === 1 ? "it becomes" : "they become"} a separate task.`;
@@ -162,7 +150,7 @@
                 description: takenRunners.includes(r.id)
                     ? "Already has this task"
                     : r.stationDispatch === false
-                      ? "Station dispatch is off: only runs tasks from its runwisp.toml"
+                      ? "Station dispatch is off: restart its daemon with RUNWISP_ALLOW=station-defaults"
                       : [
                             r.online === true ? "Online" : r.online === false ? "Offline" : "",
                             r.taskNames
@@ -174,7 +162,6 @@
                 disabled: r.stationDispatch === false || takenRunners.includes(r.id),
             })),
     );
-    const hasBlockedRunner = $derived(runners.some((r: TaskRunner) => r.stationDispatch === false));
     let runnerQuery = $state("");
     // SearchInput debounces; the host answers by replacing runners.
     let searchedQuery = "";
@@ -188,35 +175,13 @@
     // a service is kept alive by the runner's daemon. The choice reshapes the
     // Scheduling and Runtime tabs, so it leads the definition.
     const kinds = [
-        {
-            value: "task",
-            label: "Task",
-            description: "Run-to-completion. Fires on a schedule, a trigger, or manually.",
-            icon: Zap,
-        },
-        {
-            value: "service",
-            label: "Service",
-            description:
-                "Always-on. The runner's daemon keeps the desired number of instances alive and restarts them on exit.",
-            icon: InfinityIcon,
-        },
+        { value: "task", label: "Task" },
+        { value: "service", label: "Service" },
     ] as const;
 
     const distributions = [
-        {
-            value: "load-balanced",
-            label: "Load balanced",
-            description: "Each run goes to one of the runner's daemons. Right for most tasks.",
-            icon: Zap,
-        },
-        {
-            value: "fan-out",
-            label: "Fan out",
-            description:
-                "Each run goes to every connected daemon, for work each machine does itself.",
-            icon: Network,
-        },
+        { value: "load-balanced", label: "Load balanced" },
+        { value: "fan-out", label: "Fan out" },
     ] as const;
 </script>
 
@@ -227,57 +192,21 @@
     <fieldset disabled={readonly} class="min-w-0 space-y-8">
         <!-- Type: the leading decision; reshapes Scheduling + Runtime. -->
         <section class="space-y-4">
-            <h3
-                data-rw-heading
-                class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-            >
-                <Shapes size={16} /> Type
-            </h3>
-            <Overridable field="kind" class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {#each kinds as option (option.value)}
-                    {@const Icon = option.icon}
-                    {@const active = isService === (option.value === "service")}
-                    <button
-                        type="button"
-                        class={[
-                            "relative flex flex-col gap-2 rounded-[3px] border p-4 text-left",
-                            active
-                                ? "bevel-primary border-transparent"
-                                : "border-outline bg-surface-raised",
-                            fromToml ? "cursor-not-allowed" : "hover:border-primary",
-                            fromToml && !active && "opacity-50",
-                        ]}
-                        disabled={fromToml}
-                        title={fromToml ? "Set in the runner's runwisp.toml" : undefined}
-                        onclick={() => (kind = option.value)}
-                    >
-                        <div
-                            class={[
-                                "text-primary flex h-8 w-8 items-center justify-center rounded-full",
-                                active ? "bg-surface-raised" : "bg-surface-sunken",
-                            ]}
-                        >
-                            <Icon size={18} />
-                        </div>
-                        <div>
-                            <div class="text-on-surface font-medium">{option.label}</div>
-                            <div class="text-on-surface-muted mt-1 text-xs">
-                                {option.description}
-                            </div>
-                        </div>
-                    </button>
-                {/each}
+            <SectionHeading>Type</SectionHeading>
+            <Overridable field="kind">
+                <OptionCards
+                    label="Type"
+                    options={kinds}
+                    bind:value={() => (isService ? "service" : "task"), (v) => (kind = v)}
+                    disabled={fromToml}
+                    hint={fromToml ? "Set in the runner's runwisp.toml" : undefined}
+                />
             </Overridable>
         </section>
 
         <!-- Details: what this task is called. -->
         <section class="space-y-4">
-            <h3
-                data-rw-heading
-                class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-            >
-                <FileText size={16} /> Details
-            </h3>
+            <SectionHeading>Details</SectionHeading>
             <Card padding="none">
                 <div class="space-y-6 p-6">
                     <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -293,29 +222,17 @@
                                   : renameHint}
                         />
                         <Overridable field="group">
-                            <Input
-                                label="Group"
-                                bind:value={group}
-                                placeholder="(none)"
-                                hint="Optional label for grouping tasks in lists."
-                            />
+                            <Input label="Group" bind:value={group} placeholder="(none)" />
                         </Overridable>
                     </div>
                     <Overridable field="description">
-                        <Textarea
-                            label="Description"
-                            bind:value={description}
-                            placeholder="What does this task do?"
-                            rows={2}
-                            hint="Shown under the name in lists and on the task page."
-                        />
+                        <Textarea label="Description" bind:value={description} rows={2} />
                     </Overridable>
 
                     <!-- Where it runs: which runner, and whether a run goes to one
                          or all its daemons. Part of the same card, not one of its own. -->
                     {#if editableRunner && runnerOptions.length === 0 && !runnerQuery}
                         <p class="text-on-surface-muted text-sm">
-                            No runners yet. A task needs a runner to execute on.
                             <a
                                 href="/runners/connect"
                                 class="text-primary font-medium hover:underline">Connect a runner</a
@@ -360,22 +277,9 @@
                                     />
                                 {/each}
                             </div>
-                            {#if !hasBlockedRunner}
-                                <p class="text-on-surface-muted mt-1.5 text-xs">
-                                    The task is created on each runner you pick.
-                                </p>
-                            {/if}
                         </fieldset>
-                        {#if hasBlockedRunner}
-                            <p class="text-on-surface-muted mt-1.5 text-xs">
-                                Greyed-out runners don't accept tasks from Station. To allow it,
-                                restart the runner's daemon with
-                                <code class="font-mono">RUNWISP_ALLOW=station-defaults</code>.
-                            </p>
-                        {/if}
                     {:else}
-                        <p class="text-on-surface-muted flex items-center gap-2 text-sm">
-                            <Server size={15} class="text-on-surface-faint" />
+                        <p class="text-on-surface-muted text-sm">
                             Runs on
                             <span class="text-on-surface font-mono"
                                 >{copyScope ? copyScope.selected.join(", ") : runnerId}</span
@@ -385,48 +289,12 @@
 
                     {#if !isService}
                         <Overridable field="distribution">
-                            <div class="space-y-3">
-                                <div
-                                    class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium"
-                                >
-                                    <ArrowLeftRight size={13} /> Distribution
-                                </div>
-                                <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                                    {#each distributions as option (option.value)}
-                                        {@const Icon = option.icon}
-                                        {@const active = distribution === option.value}
-                                        <button
-                                            type="button"
-                                            class={[
-                                                "hover:border-primary relative flex flex-col gap-2 rounded-[3px] border p-4 text-left",
-                                                active
-                                                    ? "bevel-primary border-transparent"
-                                                    : "border-outline bg-surface-raised",
-                                            ]}
-                                            onclick={() => (distribution = option.value)}
-                                        >
-                                            <div
-                                                class={[
-                                                    "text-primary flex h-8 w-8 items-center justify-center rounded-full",
-                                                    active
-                                                        ? "bg-surface-raised"
-                                                        : "bg-surface-sunken",
-                                                ]}
-                                            >
-                                                <Icon size={18} />
-                                            </div>
-                                            <div>
-                                                <div class="text-on-surface font-medium">
-                                                    {option.label}
-                                                </div>
-                                                <div class="text-on-surface-muted mt-1 text-xs">
-                                                    {option.description}
-                                                </div>
-                                            </div>
-                                        </button>
-                                    {/each}
-                                </div>
-                            </div>
+                            <OptionCards
+                                label="Distribution"
+                                showLabel
+                                options={distributions}
+                                bind:value={distribution}
+                            />
                         </Overridable>
                     {/if}
                 </div>
@@ -436,12 +304,7 @@
 
     <!-- Script: the work itself, the centrepiece of the definition. -->
     <section class="space-y-4">
-        <h3
-            data-rw-heading
-            class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-        >
-            <Terminal size={16} /> Script
-        </h3>
+        <SectionHeading>Script</SectionHeading>
         <Overridable field="script">
             <!-- No script: the task runs its TOML's command. -->
             {#if fromToml && !script}
@@ -453,27 +316,24 @@
                 />
             {:else}
                 {#if fromToml}
-                    <div
-                        class="text-warning-soft-text bevel-warning-soft-text flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-transparent px-4 py-2.5 text-sm"
-                    >
-                        <span class="flex items-center gap-2">
-                            <Pin size={14} class="shrink-0" />
-                            {scriptSaved
-                                ? "Overrides the command in runwisp.toml."
-                                : "Overrides the command in runwisp.toml once you save."}
-                        </span>
-                        {#if canRevertScript}
-                            <Button
-                                variant="secondary"
-                                size="sm"
-                                onclick={revertScript}
-                                loading={reverting}
-                            >
-                                {#snippet icon()}<RotateCcw size={14} />{/snippet}
-                                Back to runwisp.toml
-                            </Button>
-                        {/if}
-                    </div>
+                    <Alert variant="warning">
+                        {scriptSaved
+                            ? "Overrides the command in runwisp.toml."
+                            : "Overrides the command in runwisp.toml once you save."}
+                        {#snippet actions()}
+                            {#if canRevertScript}
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onclick={revertScript}
+                                    loading={reverting}
+                                >
+                                    {#snippet icon()}<RotateCcw size={14} />{/snippet}
+                                    Back to runwisp.toml
+                                </Button>
+                            {/if}
+                        {/snippet}
+                    </Alert>
                 {/if}
                 <TaskScriptEditor
                     bind:value={script}

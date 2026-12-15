@@ -69,67 +69,50 @@
             </div>
         </div>
 
-        <div class="border-outline bg-surface-raised rounded-[3px] border p-4">
-            <KeyValueCollection
-                label="Headers"
-                bind:value={execution.headers}
-                keyPlaceholder="Header"
-                valuePlaceholder="value"
-                emptyText="No custom headers."
-                hint="A repeated header keeps its last value."
-                {readonly}
-            />
-        </div>
+        <KeyValueCollection
+            label="Headers"
+            bind:value={execution.headers}
+            keyPlaceholder="Header"
+            valuePlaceholder="value"
+            emptyText="No custom headers."
+            {readonly}
+        />
 
-        <div class="border-outline bg-surface rounded-[3px] border p-4">
-            <div class="flex items-center justify-between gap-3">
-                <div>
-                    <div class="text-on-surface text-sm font-semibold">Request body</div>
-                    <div class="text-on-surface-muted mt-0.5 text-sm">
-                        JSON or form fields. GET and HEAD send none.
-                    </div>
-                </div>
+        <div class="space-y-4">
+            <div class="max-w-xs">
                 <Select
-                    label=""
+                    label="Body"
                     disabled={readonly || method === "GET" || method === "HEAD"}
+                    hint={method === "GET" || method === "HEAD"
+                        ? "GET and HEAD send no body"
+                        : undefined}
                     value={bodyKind}
                     options={[
                         { value: "none", label: "None" },
                         { value: "json", label: "JSON" },
-                        { value: "formData", label: "FormData" },
+                        { value: "formData", label: "Form fields" },
                     ]}
                     onchange={(v) => setBodyKind(v as TaskHttpBody["kind"])}
                 />
             </div>
-
-            <div class="mt-4">
-                {#if execution.body?.kind === "json"}
-                    <CodeEditor
-                        bind:value={execution.body.json}
-                        language="json"
-                        label="JSON body"
-                        hint="Sent as-is with Content-Type: application/json, unless a header sets another."
-                        {readonly}
-                        rows={12}
-                    />
-                {:else if execution.body?.kind === "formData"}
-                    <KeyValueCollection
-                        label="Form fields"
-                        bind:value={execution.body.fields}
-                        keyPlaceholder="field"
-                        valuePlaceholder="value"
-                        emptyText="No fields."
-                        hint="Sent as application/x-www-form-urlencoded. A repeated field keeps its last value."
-                        {readonly}
-                    />
-                {:else}
-                    <div
-                        class="border-outline-hover bg-surface-raised text-on-surface-muted rounded-[3px] border border-dashed px-4 py-3 text-sm"
-                    >
-                        No request body.
-                    </div>
-                {/if}
-            </div>
+            {#if execution.body?.kind === "json"}
+                <CodeEditor
+                    bind:value={execution.body.json}
+                    language="json"
+                    label="JSON body"
+                    {readonly}
+                    rows={12}
+                />
+            {:else if execution.body?.kind === "formData"}
+                <KeyValueCollection
+                    label="Form fields"
+                    bind:value={execution.body.fields}
+                    keyPlaceholder="field"
+                    valuePlaceholder="value"
+                    emptyText="No fields."
+                    {readonly}
+                />
+            {/if}
         </div>
     </div>
 </VariableComplete>

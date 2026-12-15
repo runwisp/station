@@ -4,7 +4,6 @@
 -->
 <script lang="ts">
     import { ArrowRight, Trash2 } from "@lucide/svelte";
-    import InfoTip from "../InfoTip.svelte";
     import { formatRelativeTime } from "@runwisp/ui";
     import type { TaskRun } from "./types.js";
 
@@ -43,9 +42,6 @@
 {#if currentHref}
     <div class={strip}>
         <span class="text-on-surface font-medium">A newer run replaced this one</span>
-        <InfoTip
-            text="A service's runner starts the instance again when its run ends, as a new run."
-        />
         <a
             class="text-primary ml-auto inline-flex items-center gap-1 font-medium hover:underline"
             href={currentHref}>Open current run <ArrowRight size={13} /></a

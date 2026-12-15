@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { CalendarClock, Plus } from "@lucide/svelte";
+    import SectionHeading from "../SectionHeading.svelte";
+    import { Plus } from "@lucide/svelte";
     import { Button, Badge } from "@runwisp/ui";
     import { untrack } from "svelte";
     import { SvelteSet } from "svelte/reactivity";
@@ -86,15 +87,7 @@
 <div class="max-w-4xl space-y-6">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-            <h3
-                data-rw-heading
-                class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-            >
-                <CalendarClock size={16} /> Schedules
-            </h3>
-            <p class="text-on-surface-muted mt-1 text-sm">
-                Define when this task should run automatically.
-            </p>
+            <SectionHeading>Schedules</SectionHeading>
 
             {#if pausedCount > 0 || nextUpcoming}
                 <div class="mt-3 flex flex-wrap items-center gap-2">
@@ -102,7 +95,7 @@
                         <Badge variant="warning" size="sm">{pausedCount} paused</Badge>
                     {/if}
                     {#if nextUpcoming}
-                        <Badge variant="primary" size="sm">
+                        <Badge variant="default" size="sm">
                             Next run {formatRelativeDate(nextUpcoming.nextRunAt)}
                         </Badge>
                     {/if}
@@ -146,9 +139,7 @@
             <div
                 class="border-outline-hover flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-dashed px-4 py-3"
             >
-                <p class="text-on-surface-muted text-sm">
-                    No schedule: runs only when started by hand, through the API or by another task.
-                </p>
+                <p class="text-on-surface-muted text-sm">No schedules</p>
                 <Button variant="secondary" size="sm" onclick={addSchedule}>Add schedule</Button>
             </div>
         {/if}

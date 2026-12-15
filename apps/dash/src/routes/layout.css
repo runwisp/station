@@ -13,12 +13,9 @@
     --rw-glass-tint: color-mix(in oklab, var(--rw-surface-raised) 88%, transparent);
 }
 
-/* The sign-in and setup screens: the page tone with a soft teal glow behind
-   the glass card, like the daemon's login, so the card doesn't float on a void. */
+/* The sign-in and setup screens: the page tone behind the card. */
 @utility auth-page {
-    background:
-        radial-gradient(55rem 55rem at 50% 26%, var(--rw-primary-soft), transparent 60%),
-        var(--rw-surface-sunken);
+    background: var(--rw-surface-sunken);
 }
 
 /* A pressed segment in a frosted bar (PageTabs, the task page's runner

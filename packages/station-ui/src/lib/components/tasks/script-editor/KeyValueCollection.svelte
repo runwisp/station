@@ -39,25 +39,24 @@
     {#if label}
         <div class="flex items-center justify-between gap-3">
             <div class="text-on-surface text-sm font-medium">{label}</div>
-            <Button variant="secondary" size="sm" onclick={addRow} disabled={readonly} class="!h-8">
-                {#snippet icon()}<Plus size={16} />{/snippet}
-                Add
-            </Button>
+            {#if !readonly}
+                <Button variant="secondary" size="sm" onclick={addRow}>
+                    {#snippet icon()}<Plus size={16} />{/snippet}
+                    Add
+                </Button>
+            {/if}
         </div>
     {/if}
 
     {#if value.length === 0}
-        <div
-            class="border-outline-hover bg-surface text-on-surface-muted rounded-[3px] border border-dashed px-4 py-3 text-sm"
-        >
-            {emptyText}
-        </div>
+        <p class="text-on-surface-muted text-sm">{emptyText}</p>
     {:else}
         <div class="space-y-2">
             {#each value as row, i (i)}
                 <div class="grid grid-cols-[1fr_1fr_40px] gap-2">
                     <Input
                         placeholder={keyPlaceholder}
+                        aria-label={keyPlaceholder}
                         disabled={readonly}
                         value={row.key}
                         oninput={(e) => {
@@ -71,6 +70,7 @@
                     />
                     <Input
                         placeholder={valuePlaceholder}
+                        aria-label={row.key ? `Value of ${row.key}` : valuePlaceholder}
                         disabled={readonly}
                         value={row.value}
                         oninput={(e) => {
@@ -82,15 +82,19 @@
                             value = next;
                         }}
                     />
-                    <button
-                        type="button"
-                        class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px] disabled:cursor-not-allowed disabled:opacity-50"
-                        title="Remove"
-                        disabled={readonly}
-                        onclick={() => removeRow(i)}
-                    >
-                        <Trash size={16} />
-                    </button>
+                    {#if readonly}
+                        <div></div>
+                    {:else}
+                        <button
+                            type="button"
+                            class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px]"
+                            title="Remove"
+                            aria-label={row.key ? `Remove ${row.key}` : "Remove"}
+                            onclick={() => removeRow(i)}
+                        >
+                            <Trash size={16} />
+                        </button>
+                    {/if}
                 </div>
             {/each}
         </div>

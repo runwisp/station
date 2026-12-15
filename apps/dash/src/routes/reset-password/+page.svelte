@@ -6,7 +6,6 @@
     import { Input, Button, Alert } from "@runwisp/ui";
     import { AuthCard } from "@runwisp/station-ui";
     import { page } from "$app/state";
-    import { Lock, ArrowRight } from "@lucide/svelte";
 
     let error = $state<string | undefined>(undefined);
     let busy = $state(false);
@@ -90,9 +89,7 @@
                 required
                 minlength={8}
                 maxlength={72}
-            >
-                {#snippet leadingIcon()}<Lock size={18} />{/snippet}
-            </Input>
+            />
             <Input
                 label="Confirm password"
                 type="password"
@@ -103,9 +100,7 @@
                 required
                 error={mismatch ? "Passwords don't match." : undefined}
                 oninput={() => (mismatch = false)}
-            >
-                {#snippet leadingIcon()}<Lock size={18} />{/snippet}
-            </Input>
+            />
 
             <Button
                 variant="primary"
@@ -115,7 +110,6 @@
                 loading={busy}
             >
                 Reset password
-                <ArrowRight size={16} class="ml-2 opacity-60" />
             </Button>
         </form>
     {/if}

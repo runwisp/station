@@ -3,9 +3,8 @@
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
-    import { errorMessage, unwrapVoid } from "#lib/api/errors.js";
+    import { errorMessage, toastError, unwrapVoid } from "#lib/api/errors.js";
     import { ErrorState, LinkButton } from "@runwisp/ui";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { RoleDetailPage, type Role } from "@runwisp/station-ui";
     import { buildGranularPresets } from "#lib/permissions/granular-presets.js";
     import { fetchRoleDetail } from "#lib/role-detail.js";
@@ -38,7 +37,7 @@
             userRoleIds = res.userRoleIds;
             loadError = null;
         } catch (err) {
-            if (role) toast.error(errorMessage(err, "Failed to load the role."));
+            if (role) toastError(err, "Couldn't load the role.");
             else loadError = errorMessage(err, "This role couldn't be loaded.");
         }
     }
@@ -58,7 +57,6 @@
                 },
             }),
         );
-        toast.success("Role saved");
         await loadData();
     }
 

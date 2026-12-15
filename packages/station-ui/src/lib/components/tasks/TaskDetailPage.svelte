@@ -7,7 +7,6 @@
     import TaskDetailTabs from "./TaskDetailTabs.svelte";
     import TaskDetailHeader from "./TaskDetailHeader.svelte";
     import RunParamsDialog from "./RunParamsDialog.svelte";
-    import QueueRunDialog from "../QueueRunDialog.svelte";
     import { taskParams } from "./params.js";
     import { taskRunStats } from "./run-stats.svelte.js";
     import { serviceListState } from "./status-display.js";
@@ -296,7 +295,7 @@
             );
             toast.success(`Saved ${what.join("; ")}.`, {
                 action: changes
-                    ? { label: "See Changes", onClick: () => (activeEditTab = "changes") }
+                    ? { label: "See changes", onClick: () => (activeEditTab = "changes") }
                     : undefined,
             });
             return true;
@@ -315,8 +314,6 @@
 
     let isRunningTask = $state(false);
 
-    // Run now on an offline runner only queues the run; say so before, not after.
-    let offlineConfirmOpen = $state(false);
     const runner = $derived(
         multi ? undefined : runners.find((r: TaskRunner) => r.id === task.runnerId),
     );
@@ -328,10 +325,9 @@
     // A task with parameters asks for their values first, if the viewer may set them.
     let paramsOpen = $state(false);
 
-    /** Run now as the header's button does: parameters, then the offline confirm. */
+    /** Run now as the header's button does: parameters first, if it has any. */
     export function requestRunNow() {
         if (canChooseInputs && taskParams(task).length > 0) paramsOpen = true;
-        else if (runnerOffline) offlineConfirmOpen = true;
         else void handleRunNow();
     }
 
@@ -439,12 +435,6 @@
         />
     {/if}
 </PageContainer>
-
-<QueueRunDialog
-    bind:open={offlineConfirmOpen}
-    title="{task.runnerId} is offline"
-    onConfirm={() => handleRunNow()}
-/>
 
 <RunParamsDialog bind:open={paramsOpen} {task} offline={runnerOffline} onRun={handleRunNow} />
 

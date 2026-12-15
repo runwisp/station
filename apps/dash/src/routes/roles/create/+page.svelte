@@ -2,9 +2,7 @@
     import { goto } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { unwrapVoid } from "#lib/api/errors.js";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { EmptyState, LinkButton } from "@runwisp/ui";
-    import { Lock } from "@lucide/svelte";
     import { RoleCreatePage, type Role } from "@runwisp/station-ui";
     import { buildGranularPresets } from "#lib/permissions/granular-presets.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
@@ -28,7 +26,6 @@
                 },
             }),
         );
-        toast.success("Role created");
         goto("/roles");
     }
 
@@ -40,13 +37,8 @@
 <RequireOrg {user}>
     {#if !user?.instance.grants.includes("custom_roles")}
         <div class="p-8">
-            <EmptyState
-                icon={Lock}
-                title="Custom roles need a license"
-                description="Community organizations use the default Owner, Developer, Operator and Viewer roles. With a license in force you can create your own and give access to single tasks and runners."
-            >
+            <EmptyState title="Custom roles need a license">
                 {#snippet actions()}
-                    <LinkButton variant="ghost" href="/roles">Back to roles</LinkButton>
                     {#if user?.instance.operator}
                         <LinkButton variant="secondary" href="/station">Add a license</LinkButton>
                     {/if}

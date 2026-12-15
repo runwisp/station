@@ -1,7 +1,7 @@
 <script lang="ts">
     import { toastFailure } from "../../utils/toast-failure.js";
     import { untrack } from "svelte";
-    import { ArrowRight, Link2, Plus, X } from "@lucide/svelte";
+    import { ArrowRight, Plus, X } from "@lucide/svelte";
     import { AccordionItem, Button, Select } from "@runwisp/ui";
     import type { TaskTrigger, TaskTriggerCondition } from "./types.js";
 
@@ -76,7 +76,6 @@
     <AccordionItem variant="framed" bind:open>
         {#snippet title()}
             <span class="flex items-center gap-2.5">
-                <Link2 size={16} class="text-on-surface-faint" />
                 <span class="text-on-surface text-sm font-medium">Triggers</span>
                 <span class="text-on-surface-faint text-xs">
                     {triggers.length
@@ -128,7 +127,7 @@
                     placeholder="Select a task…"
                     disabled={busy}
                 />
-                <Button variant="secondary" disabled={busy || !newTarget} onclick={add}>
+                <Button variant="secondary" loading={busy} disabled={!newTarget} onclick={add}>
                     {#snippet icon()}<Plus size={14} />{/snippet}
                     Add
                 </Button>

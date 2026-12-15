@@ -4,8 +4,6 @@
      the station listens on (localhost in a container), so it also takes the
      pasted link or its code and carries on at this page's own address. -->
 <script lang="ts">
-    import { ArrowRight, KeyRound } from "@lucide/svelte";
-
     import { Button, Input } from "@runwisp/ui";
     import AuthCard from "./AuthCard.svelte";
     import { setupCode } from "./setup-code.js";
@@ -29,24 +27,17 @@
 
 <AuthCard>
     {#snippet header()}
-        <div class="bevel-primary rounded-full p-4">
-            <KeyRound size={40} class="text-primary" />
-        </div>
         <div class="space-y-2">
             <h2 class="text-on-surface text-xl font-semibold">Finish setting up this station</h2>
             <p class="text-on-surface-muted text-sm">
-                There's no account yet. The first account, the owner, is created through a one-time
-                setup link the station prints to its log when it starts.
+                The owner account needs the setup link from the station's log.
             </p>
         </div>
     {/snippet}
 
-    <div class="bg-surface-sunken space-y-2 rounded-[3px] p-4 text-sm">
-        <p class="text-on-surface-muted">Find it with:</p>
-        <code class="text-on-surface block font-mono text-xs"
-            >docker compose logs station | grep setup=</code
-        >
-    </div>
+    <code class="text-on-surface block text-center font-mono text-xs"
+        >docker compose logs station | grep setup=</code
+    >
 
     {#if onSetupCode}
         <form class="space-y-4" onsubmit={submit}>
@@ -56,10 +47,7 @@
                 bind:value={pasted}
                 required
             />
-            <Button variant="primary" fullWidth type="submit">
-                Continue
-                <ArrowRight size={16} class="ml-2 opacity-60" />
-            </Button>
+            <Button variant="primary" fullWidth type="submit">Continue</Button>
         </form>
     {/if}
 

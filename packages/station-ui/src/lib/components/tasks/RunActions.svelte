@@ -98,7 +98,7 @@
         icon={rerunIcon}
         loading={rerunning}
         disabled={!!rerunBlocked}
-        title={rerunBlocked ?? "Start a new run of this task with the same input"}
+        title={rerunBlocked ?? undefined}
         onclick={onRerun}>Rerun</Button
     >
 {/if}

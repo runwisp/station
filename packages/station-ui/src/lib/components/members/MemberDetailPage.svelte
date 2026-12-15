@@ -3,7 +3,7 @@
     import { onMount, type Snippet } from "svelte";
     import { Avatar, StatusIndicator, PageContainer, AlertDialog, copyText } from "@runwisp/ui";
     import EntityDetailHeader, { type HeaderMetaItem } from "../EntityDetailHeader.svelte";
-    import { Link, Mail, User } from "@lucide/svelte";
+    import { Link, Mail } from "@lucide/svelte";
     import { LAST_OWNER_REASON, requiresPermission } from "./utils.js";
     import type { RoleId, MemberStatus, Role, Member } from "./utils.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
@@ -124,7 +124,7 @@
         try {
             const url = await onCopyInviteLink!();
             if (await copyText(url)) {
-                toast.success("Invite link copied. Links shared earlier no longer work.");
+                toast.success("Invite link copied");
             } else {
                 // No clipboard access (the copy ran too long after the click): let them copy it.
                 window.prompt("Copy the invite link:", url);
@@ -154,13 +154,12 @@
             { label: "Members", href: "/members" },
             { label: pageState.form.name || "Member details" },
         ]}
-        icon={User}
         meta={headerMeta}
         deleteAction={canRemove
             ? {
                   label: "Remove member",
-                  modalTitle: "Remove member?",
-                  modalDescription: `Are you sure you want to remove ${pageState.form.name}? They will lose all access immediately.`,
+                  modalTitle: `Remove ${pageState.form.name}?`,
+                  modalDescription: "They lose access immediately.",
                   // The host toasts a failure; rethrowing keeps the dialog open.
                   onDelete: () => onDelete(member.id),
               }

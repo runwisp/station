@@ -1,6 +1,6 @@
 <script lang="ts">
     import { liveRefresh } from "#lib/live-refresh.js";
-    import { PageContainer, ErrorState } from "@runwisp/ui";
+    import { Card, EmptyState, ErrorState, PageContainer } from "@runwisp/ui";
     import { PageTitle, TaskRef } from "@runwisp/station-ui";
 
     import { errorMessage } from "#lib/api/errors.js";
@@ -101,19 +101,16 @@
     const setupSteps = $derived([
         {
             label: "Connect a runner",
-            detail: "Install the RunWisp daemon on a machine that will run your tasks.",
             done: runnerTotal > 0,
             href: "/runners/connect",
         },
         {
             label: "Bring it online",
-            detail: "Run the connect command on that machine; it shows up here once it dials in.",
             done: onlineTotal > 0,
             href: runners.length > 0 ? `/runners/${runners[0].id}` : "/runners/connect",
         },
         {
             label: "Add a task",
-            detail: "Create one here with a script and an optional schedule, or define it in the runner's runwisp.toml and it syncs on its own.",
             done: taskTotal > 0,
             href: "/tasks/new",
         },
@@ -233,15 +230,12 @@
 
 {#if user && user.activeOrgId}
     <PageContainer class="space-y-5">
-        <PageTitle title="Overview">
-            {#snippet actions()}
-                {#if stale && loadedAt}
-                    <span class="hidden font-mono text-xs text-on-surface-faint sm:inline"
-                        >updated {relShort(new Date(loadedAt))}</span
-                    >
-                {/if}
-            {/snippet}
-        </PageTitle>
+        <PageTitle title="Overview" />
+        {#if stale && loadedAt}
+            <p class="text-right font-mono text-xs text-on-surface-faint">
+                Updated {relShort(new Date(loadedAt))}
+            </p>
+        {/if}
 
         {#if loadError}
             <ErrorState
@@ -254,7 +248,7 @@
         <!-- An org with no runs has no stats: "no failures" and "backlog clear"
              would be true but meaningless there. -->
         {#if summary && (summary.total > 0 || summary.active > 0 || summary.pending > 0)}
-            <RunStats {summary} {serviceTotal} offlineCount={offlineRunners.length} {relShort} />
+            <RunStats {summary} {serviceTotal} {relShort} />
         {/if}
 
         <!-- Every card sits in a cell that casts its lift (theme.css `lift`), so
@@ -318,16 +312,16 @@
 
                 {#if loadedAt !== null && canReadTasks && !needsSetup}
                     <div class="lift relative rounded-[3px]">
-                        <section class="rounded-[3px] bg-surface-raised shadow-card">
+                        <Card padding="none">
                             <div class="px-5 pt-6 pb-2">
                                 <PanelHead title="Up next" href="/tasks" />
                             </div>
                             {#if upcomingLive.length === 0}
-                                <p class="px-5 pt-4 pb-8 text-center text-sm text-on-surface-faint">
-                                    {upcoming.length
-                                        ? "Everything scheduled waits for an offline runner."
-                                        : "Nothing scheduled."}
-                                </p>
+                                <EmptyState
+                                    title={upcoming.length
+                                        ? "Everything scheduled waits for an offline runner"
+                                        : "Nothing scheduled"}
+                                />
                             {:else}
                                 <div class="px-2.5 pb-2.5">
                                     <!-- A task shows once per schedule, and two can fire at once, so
@@ -337,7 +331,7 @@
                                     {/each}
                                 </div>
                             {/if}
-                        </section>
+                        </Card>
                     </div>
                 {/if}
             </div>

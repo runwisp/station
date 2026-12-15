@@ -3,13 +3,12 @@
         ChevronDown,
         ChevronRight,
         Pencil,
-        Zap,
         Pin,
         PinOff,
         Trash,
         RotateCcw,
     } from "@lucide/svelte";
-    import { Toggle, Textarea, Button } from "@runwisp/ui";
+    import { Badge, Toggle, Textarea, Button } from "@runwisp/ui";
     import type { DockerfileBlock } from "../../container/types.js";
 
     interface Props {
@@ -73,7 +72,16 @@
           : 'border-outline-faint bg-surface'} {block.enabled ? '' : 'opacity-60'}"
 >
     <div class="flex items-center gap-3 px-3 py-2.5">
-        <Toggle checked={block.enabled} size="sm" disabled={readonly} onchange={handleToggle} />
+        <!-- label names the switch for screen readers; its visible copy is
+             hidden because the block's name follows on the same row. -->
+        <Toggle
+            class="[&>div]:sr-only"
+            checked={block.enabled}
+            size="sm"
+            label={block.label}
+            disabled={readonly}
+            onchange={handleToggle}
+        />
 
         <button
             type="button"
@@ -93,39 +101,10 @@
             <div class="flex items-center gap-2">
                 <span class="text-on-surface truncate text-sm font-medium">{block.label}</span>
 
-                {#if block.autoDetected}
-                    <span
-                        class="text-warning-soft-text bevel-warning-soft-text inline-flex items-center gap-1 rounded-[3px] border border-transparent px-1.5 py-0.5 text-[10px] font-medium"
-                    >
-                        <Zap size={10} />
-                        auto
-                    </span>
-                {/if}
-
-                {#if block.pinned}
-                    <span
-                        class="border-outline bg-surface-sunken text-on-surface-muted inline-flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[10px] font-medium"
-                    >
-                        <Pin size={10} />
-                        pinned
-                    </span>
-                {/if}
-
-                {#if block.modified}
-                    <span
-                        class="text-info-soft-text bevel-info-soft-text rounded-[3px] border border-transparent px-1.5 py-0.5 text-[10px] font-medium"
-                    >
-                        edited
-                    </span>
-                {/if}
-
-                {#if staleLabel}
-                    <span
-                        class="text-warning-soft-text bevel-warning-soft-text rounded-[3px] border border-transparent px-1.5 py-0.5 text-[10px] font-medium"
-                    >
-                        stale
-                    </span>
-                {/if}
+                {#if block.autoDetected}<Badge size="sm">Auto</Badge>{/if}
+                {#if block.pinned}<Badge size="sm">Pinned</Badge>{/if}
+                {#if block.modified}<Badge size="sm">Edited</Badge>{/if}
+                {#if staleLabel}<Badge variant="warning" size="sm">Stale</Badge>{/if}
             </div>
 
             <div class="text-on-surface-muted mt-0.5 truncate text-xs">{block.reason}</div>
@@ -137,6 +116,7 @@
                     type="button"
                     class="text-on-surface-faint hover:bevel-neutral hover:text-on-surface rounded-[3px] p-1"
                     title="Edit Dockerfile instruction"
+                    aria-label="Edit {block.label}"
                     onclick={startEdit}
                 >
                     <Pencil size={14} />
@@ -151,6 +131,7 @@
                         title={block.pinned
                             ? "Unpin (allow auto-removal)"
                             : "Pin (prevent auto-removal)"}
+                        aria-label="{block.pinned ? 'Unpin' : 'Pin'} {block.label}"
                         onclick={() => (block.pinned ? onUnpin?.() : onPin?.())}
                     >
                         {#if block.pinned}
@@ -166,6 +147,7 @@
                         type="button"
                         class="text-on-surface-faint hover:bevel-warning-soft-text hover:text-warning-soft-text rounded-[3px] p-1"
                         title="Reset to auto-generated"
+                        aria-label="Reset {block.label}"
                         onclick={() => onReset?.()}
                     >
                         <RotateCcw size={14} />
@@ -177,6 +159,7 @@
                         type="button"
                         class="text-on-surface-faint hover:bevel-danger-soft-text hover:text-danger-soft-text rounded-[3px] p-1"
                         title="Remove block"
+                        aria-label="Remove {block.label}"
                         onclick={() => onRemove?.()}
                     >
                         <Trash size={14} />
@@ -195,8 +178,8 @@
                         bind:value={editValue}
                     />
                     <div class="flex items-center justify-end gap-2">
-                        <Button variant="secondary" size="sm" onclick={cancelEdit}>Cancel</Button>
-                        <Button variant="primary" size="sm" onclick={commitEdit}>Apply</Button>
+                        <Button variant="ghost" size="sm" onclick={cancelEdit}>Cancel</Button>
+                        <Button variant="secondary" size="sm" onclick={commitEdit}>Apply</Button>
                     </div>
                 </div>
             {:else}
