@@ -321,18 +321,16 @@
 {#snippet statusCell(row: TaskRun)}
     {@const cfg = RUN_STATUS[row.status]}
     <!-- Dot + label, the same shape as the overview and Tasks list. The
-         org-wide table on a phone keeps only the dot. -->
+         org-wide table on a phone drops the exit code; the label stays so
+         colour isn't the only signal. -->
     {@const dotOnly = !wide && (!!scope || showTask)}
-    <span
-        class="inline-flex items-center gap-2 text-sm whitespace-nowrap"
-        title={dotOnly ? `${cfg.label}: ${cfg.description}` : cfg.description}
-    >
+    <span class="inline-flex items-center gap-2 text-sm whitespace-nowrap" title={cfg.description}>
         <span
             class="h-2 w-2 shrink-0 rounded-full {cfg.dotColor} {cfg.loading
                 ? 'animate-pulse'
                 : ''}"
         ></span>
-        <span class={[cfg.textColor, dotOnly && "sr-only"]}>{cfg.label}</span>
+        <span class={cfg.textColor}>{cfg.label}</span>
         {#if row.exitCode && !dotOnly}
             <!-- The label already carries the colour. -->
             <span class="text-on-surface-faint font-mono text-xs">exit {row.exitCode}</span>

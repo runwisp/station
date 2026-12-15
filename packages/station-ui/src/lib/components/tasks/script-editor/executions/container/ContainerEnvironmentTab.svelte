@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Plus, GripVertical } from "@lucide/svelte";
+    import { Plus, GripVertical, ArrowUp, ArrowDown } from "@lucide/svelte";
     import { Select, Button, Input, Textarea } from "@runwisp/ui";
     import type { SelectOption } from "@runwisp/ui/components/Select.svelte";
     import EnvironmentBlock from "./EnvironmentBlock.svelte";
@@ -145,16 +145,19 @@
         dragOverIdx = index;
     }
 
-    function handleDrop(index: number) {
-        if (draggingIdx === null || draggingIdx === index) {
-            draggingIdx = null;
-            dragOverIdx = null;
-            return;
-        }
+    // Drag, or the Move up/down buttons for keyboard and touch. The first
+    // and last block keep the button's space but not the button.
+    const MOVE =
+        "text-on-surface-faint hover:bevel-neutral hover:text-on-surface rounded-[3px] p-1";
+    function moveBlock(from: number, to: number) {
         const reordered = [...blocks];
-        const [moved] = reordered.splice(draggingIdx, 1);
-        reordered.splice(index, 0, moved);
+        const [moved] = reordered.splice(from, 1);
+        reordered.splice(to, 0, moved);
         blocks = reordered;
+    }
+
+    function handleDrop(index: number) {
+        if (draggingIdx !== null && draggingIdx !== index) moveBlock(draggingIdx, index);
         draggingIdx = null;
         dragOverIdx = null;
     }
@@ -226,11 +229,13 @@
                 <div class="text-on-surface text-sm font-medium">Add custom Dockerfile block</div>
                 <Input
                     placeholder="Label (e.g. Set up work directory)"
+                    aria-label="Label"
                     bind:value={newCustomLabel}
                 />
                 <Textarea
                     rows={3}
                     placeholder="RUN mkdir -p /app/data"
+                    aria-label="Dockerfile instructions"
                     bind:value={newCustomDockerfile}
                 />
                 <div class="flex justify-end gap-2">
@@ -252,7 +257,7 @@
         {#if blocks.length === 0}
             <p class="text-on-surface-muted text-sm">No packages</p>
         {:else}
-            <div class="space-y-2">
+            <div class="space-y-2" role="list">
                 {#each blocks as block, i (block.id)}
                     <div
                         class="relative flex items-start gap-1 {draggingIdx === i
@@ -268,11 +273,29 @@
                         role="listitem"
                     >
                         {#if !readonly}
-                            <div
-                                class="text-on-surface-faint hover:text-on-surface-muted flex h-9 cursor-grab items-center active:cursor-grabbing"
-                                aria-hidden="true"
-                            >
-                                <GripVertical size={16} />
+                            <div class="flex flex-col items-center">
+                                <div
+                                    class="text-on-surface-faint hover:text-on-surface-muted flex h-9 cursor-grab items-center active:cursor-grabbing"
+                                    aria-hidden="true"
+                                >
+                                    <GripVertical size={16} />
+                                </div>
+                                <button
+                                    type="button"
+                                    class={[MOVE, i === 0 && "invisible"]}
+                                    aria-label="Move {block.label} up"
+                                    onclick={() => moveBlock(i, i - 1)}
+                                >
+                                    <ArrowUp size={14} />
+                                </button>
+                                <button
+                                    type="button"
+                                    class={[MOVE, i === blocks.length - 1 && "invisible"]}
+                                    aria-label="Move {block.label} down"
+                                    onclick={() => moveBlock(i, i + 1)}
+                                >
+                                    <ArrowDown size={14} />
+                                </button>
                             </div>
                         {/if}
                         <div class="min-w-0 flex-1">

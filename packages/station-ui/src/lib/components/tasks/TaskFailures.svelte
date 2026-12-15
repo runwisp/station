@@ -105,6 +105,7 @@
                         <div class="ml-8 max-w-xs space-y-1.5">
                             <Input
                                 placeholder="e.g. 1, 3-5, 42"
+                                aria-label="Exit codes that fail"
                                 aria-invalid={codesError ? "true" : undefined}
                                 bind:value={
                                     () => rules.codes,
@@ -132,6 +133,7 @@
                             <Input
                                 class="flex-1 font-mono"
                                 placeholder="(?i)error|fatal"
+                                aria-label="Output pattern"
                                 bind:value={
                                     () => rules.patterns[i],
                                     (v: string) => {

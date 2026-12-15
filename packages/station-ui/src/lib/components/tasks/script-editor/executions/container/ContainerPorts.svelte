@@ -31,14 +31,14 @@
 </script>
 
 <div class="space-y-3">
-    <div class="flex items-center justify-end">
-        {#if !readonly}
+    {#if !readonly}
+        <div class="flex items-center justify-end">
             <Button variant="secondary" size="sm" onclick={addPort}>
                 {#snippet icon()}<Plus size={14} />{/snippet}
                 Add port
             </Button>
-        {/if}
-    </div>
+        </div>
+    {/if}
 
     {#if ports.length === 0}
         <p class="text-on-surface-muted text-sm">No port mappings.</p>
@@ -61,6 +61,7 @@
                         step="1"
                         class="[&_input]:px-2"
                         placeholder="8080"
+                        aria-label="Host port"
                         disabled={readonly}
                         value={port.host}
                         oninput={(e) =>
@@ -77,6 +78,7 @@
                         step="1"
                         class="[&_input]:px-2"
                         placeholder="80"
+                        aria-label="Container port"
                         disabled={readonly}
                         value={port.container}
                         oninput={(e) =>
@@ -99,6 +101,7 @@
                             type="button"
                             class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px]"
                             title="Remove"
+                            aria-label="Remove port"
                             onclick={() => removePort(i)}
                         >
                             <Trash size={16} />

@@ -72,7 +72,16 @@
           : 'border-outline-faint bg-surface'} {block.enabled ? '' : 'opacity-60'}"
 >
     <div class="flex items-center gap-3 px-3 py-2.5">
-        <Toggle checked={block.enabled} size="sm" disabled={readonly} onchange={handleToggle} />
+        <!-- label names the switch for screen readers; its visible copy is
+             hidden because the block's name follows on the same row. -->
+        <Toggle
+            class="[&>div]:sr-only"
+            checked={block.enabled}
+            size="sm"
+            label={block.label}
+            disabled={readonly}
+            onchange={handleToggle}
+        />
 
         <button
             type="button"
@@ -107,6 +116,7 @@
                     type="button"
                     class="text-on-surface-faint hover:bevel-neutral hover:text-on-surface rounded-[3px] p-1"
                     title="Edit Dockerfile instruction"
+                    aria-label="Edit {block.label}"
                     onclick={startEdit}
                 >
                     <Pencil size={14} />
@@ -121,6 +131,7 @@
                         title={block.pinned
                             ? "Unpin (allow auto-removal)"
                             : "Pin (prevent auto-removal)"}
+                        aria-label="{block.pinned ? 'Unpin' : 'Pin'} {block.label}"
                         onclick={() => (block.pinned ? onUnpin?.() : onPin?.())}
                     >
                         {#if block.pinned}
@@ -136,6 +147,7 @@
                         type="button"
                         class="text-on-surface-faint hover:bevel-warning-soft-text hover:text-warning-soft-text rounded-[3px] p-1"
                         title="Reset to auto-generated"
+                        aria-label="Reset {block.label}"
                         onclick={() => onReset?.()}
                     >
                         <RotateCcw size={14} />
@@ -147,6 +159,7 @@
                         type="button"
                         class="text-on-surface-faint hover:bevel-danger-soft-text hover:text-danger-soft-text rounded-[3px] p-1"
                         title="Remove block"
+                        aria-label="Remove {block.label}"
                         onclick={() => onRemove?.()}
                     >
                         <Trash size={14} />

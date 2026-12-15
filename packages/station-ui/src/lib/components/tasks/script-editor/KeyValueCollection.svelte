@@ -56,6 +56,7 @@
                 <div class="grid grid-cols-[1fr_1fr_40px] gap-2">
                     <Input
                         placeholder={keyPlaceholder}
+                        aria-label={keyPlaceholder}
                         disabled={readonly}
                         value={row.key}
                         oninput={(e) => {
@@ -69,6 +70,7 @@
                     />
                     <Input
                         placeholder={valuePlaceholder}
+                        aria-label={row.key ? `Value of ${row.key}` : valuePlaceholder}
                         disabled={readonly}
                         value={row.value}
                         oninput={(e) => {
@@ -87,6 +89,7 @@
                             type="button"
                             class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px]"
                             title="Remove"
+                            aria-label={row.key ? `Remove ${row.key}` : "Remove"}
                             onclick={() => removeRow(i)}
                         >
                             <Trash size={16} />

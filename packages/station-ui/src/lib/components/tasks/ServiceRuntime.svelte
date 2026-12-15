@@ -55,11 +55,13 @@
                         >Autostart</span
                     >
                     <!-- h-9.5 matches the Input's height so the toggle sits level with it. -->
-                    <label class="flex h-9.5 items-center gap-3">
-                        <Toggle checked={autostart} onchange={(c) => (autostart = c)} />
-                        <span class="text-on-surface text-sm">Start automatically when applied</span
-                        >
-                    </label>
+                    <div class="flex h-9.5 items-center">
+                        <Toggle
+                            label="Start automatically when applied"
+                            checked={autostart}
+                            onchange={(c) => (autostart = c)}
+                        />
+                    </div>
                 </div>
             </Overridable>
         </div>

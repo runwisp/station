@@ -45,6 +45,7 @@
                     <div>
                         <Input
                             placeholder="/tmp/data"
+                            aria-label="Host path"
                             disabled={readonly}
                             value={vol.host}
                             oninput={(e) =>
@@ -57,6 +58,7 @@
                     </div>
                     <Input
                         placeholder="/container/path"
+                        aria-label="Container path"
                         disabled={readonly}
                         value={vol.container}
                         oninput={(e) =>
@@ -81,6 +83,7 @@
                             type="button"
                             class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px]"
                             title="Remove"
+                            aria-label="Remove volume"
                             onclick={() => removeVolume(i)}
                         >
                             <Trash size={16} />
