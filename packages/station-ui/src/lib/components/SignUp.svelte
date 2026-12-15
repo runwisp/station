@@ -31,7 +31,7 @@
         emailPrefill,
         emailLocked = false,
         namePrefill,
-        subtitle = "Create your account",
+        subtitle,
         ssoName = "SSO",
         onSso,
         passwordSignup = true,

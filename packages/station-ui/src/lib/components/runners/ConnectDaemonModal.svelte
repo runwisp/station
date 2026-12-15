@@ -83,10 +83,6 @@
                 >
                     <RotateCw size={13} /> Generate a different token
                 </button>
-                <p class="text-on-surface-faint mt-1 text-xs">
-                    This one stays valid until it expires. Revoke it under Manage runner tokens if
-                    you don't use it.
-                </p>
             {:else}
                 <div class="flex items-end gap-3">
                     <div class="w-44">
@@ -109,12 +105,5 @@
         </div>
 
         <DeployCommandTabs token={tokenValue} {stationUrl} />
-
-        {#if !generatedToken}
-            <p class="text-on-surface-muted -mt-2 text-xs">
-                Replace <code class="font-mono">{PLACEHOLDER}</code> with a runner token: generate one
-                above or reuse an existing one.
-            </p>
-        {/if}
     </div>
 </Modal>

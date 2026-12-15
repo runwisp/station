@@ -139,16 +139,9 @@
             >
                 <BuildingComplex size={20} />
             </div>
-            <div class="min-w-0">
-                <h1 class="text-on-surface truncate text-lg font-semibold">
-                    Welcome{user?.name ? `, ${user?.name}` : ""}
-                </h1>
-                <p class="text-on-surface-muted text-sm">
-                    {firstOwner
-                        ? "Your station is ready. One step left."
-                        : "Finish setting up your organization."}
-                </p>
-            </div>
+            <h1 class="text-on-surface min-w-0 truncate text-lg font-semibold">
+                Welcome{user?.name ? `, ${user?.name}` : ""}
+            </h1>
         </div>
 
         {#if user?.email}
@@ -168,10 +161,7 @@
     <!-- Invites -->
     {#if hasInvites}
         <div class="space-y-3">
-            <div class="flex items-center justify-between">
-                <h2 class="text-on-surface text-sm font-semibold">Invitations</h2>
-                <p class="text-on-surface-muted text-xs">Optional</p>
-            </div>
+            <h2 class="text-on-surface text-sm font-semibold">Invitations</h2>
 
             <div class="space-y-2">
                 {#each invites as invite (invite.id)}
@@ -271,17 +261,6 @@
             <h2 class="text-on-surface text-sm font-semibold">
                 {hasOrganizations ? "Create an organization" : "Create your organization"}
             </h2>
-            {#if firstOwner && !hasOrganizations}
-                <p class="text-on-surface-muted text-sm">
-                    An organization holds your runners, tasks and teammates. You'll be its owner,
-                    and you can invite others once it exists.
-                </p>
-            {:else if !hasOrganizations}
-                <p class="text-on-surface-muted text-sm">
-                    You don’t belong to any organizations yet. Create one to get started. Expecting
-                    an invite? Open the link from your invitation email instead.
-                </p>
-            {/if}
 
             <form
                 class="space-y-4"

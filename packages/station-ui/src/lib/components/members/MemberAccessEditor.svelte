@@ -59,15 +59,12 @@
     <Separator />
 
     <section>
-        <div class="flex items-baseline gap-3">
+        <div class="mb-4 flex items-baseline gap-3">
             <Heading level={3} size="sm">Effective permissions</Heading>
             <span class="text-on-surface-faint font-mono text-xs tabular-nums">
                 {effectivePermissions.length} active
             </span>
         </div>
-        <p class="text-on-surface-muted mt-1 mb-4 text-sm">
-            Combined access from all roles and direct assignments.
-        </p>
 
         {#if !licensed}
             <p class="text-on-surface-muted mb-4 text-sm">
@@ -82,7 +79,7 @@
                      suggests the system ones with readable names. -->
                     <Input
                         aria-label="Add a permission"
-                        placeholder="Add a permission, e.g. tasks.run.start"
+                        placeholder="tasks.run.start"
                         list="member-permission-suggestions"
                         bind:value={newPermInput}
                         class="pl-9"

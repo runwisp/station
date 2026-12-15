@@ -211,18 +211,12 @@
             <div class="text-on-surface flex items-center gap-2 truncate font-medium">
                 {row.id}
                 {#if row.stationDispatch === false}
-                    <Badge
-                        variant="default"
-                        size="sm"
-                        tooltip="Station dispatch is off: it only runs tasks from its runwisp.toml"
+                    <Badge variant="default" size="sm" tooltip="Station dispatch is off"
                         >runwisp.toml only</Badge
                     >
                 {/if}
                 {#if tokenExpiryDays(row.tokenExpiresAt, clock.now.getTime()) !== null}
-                    <Badge
-                        variant="warning"
-                        size="sm"
-                        tooltip="Rotate it: create a new token, put it in the daemon's config, then revoke the old one"
+                    <Badge variant="warning" size="sm"
                         >{tokenExpiryLabel(
                             tokenExpiryDays(row.tokenExpiresAt, clock.now.getTime()) ?? 0,
                         )}</Badge
@@ -459,11 +453,7 @@
 </PageContainer>
 
 {#snippet runnersEmpty()}
-    <EmptyState
-        icon={Server}
-        title="No runners yet"
-        description="A runner is the RunWisp daemon on one of your machines. Connect one to start running tasks."
-    >
+    <EmptyState icon={Server} title="No runners yet">
         {#snippet actions()}
             {#if onCreate}
                 <Button variant="primary" onclick={onCreate}>

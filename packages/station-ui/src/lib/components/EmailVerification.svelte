@@ -23,12 +23,7 @@
                     <LoaderCircle size={48} class="text-on-surface-muted animate-spin" />
                 </div>
             </div>
-            <div class="space-y-2">
-                <h2 class="text-on-surface text-xl font-semibold">Verifying your email</h2>
-                <p class="text-on-surface-muted text-sm">
-                    Please wait while we verify your account...
-                </p>
-            </div>
+            <h2 class="text-on-surface text-xl font-semibold">Verifying your email</h2>
         {:else if status === "success"}
             <div class="relative">
                 <div class="bg-success absolute inset-0 animate-ping rounded-full opacity-20"></div>

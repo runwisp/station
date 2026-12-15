@@ -55,13 +55,7 @@
 
 <div class="space-y-4">
     <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-            <h3 class="text-on-surface text-base font-semibold">Daemons</h3>
-            <p class="text-on-surface-muted text-sm">
-                Every daemon connected with this runner's token. Runs go to one of them, or to each
-                of them when a task fans out.
-            </p>
-        </div>
+        <h3 class="text-on-surface text-base font-semibold">Daemons</h3>
         <div class="flex shrink-0 items-center gap-2">
             {#if onCreateToken}
                 <Button variant="primary" size="sm" onclick={() => (isConnectOpen = true)}>

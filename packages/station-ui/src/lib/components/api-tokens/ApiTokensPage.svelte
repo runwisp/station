@@ -93,6 +93,7 @@
     let revokeTarget = $state<ApiToken | null>(null);
     let sampleTaskId = $state("");
     const tokenCopy = new CopyFeedback();
+    const empty = $derived(tokens.length === 0 && pages.index === 0);
 
     const chosen = $derived(
         (preset === "custom" ? custom : [...PRESETS[preset].perms]).filter((p) =>
@@ -233,31 +234,30 @@
     {/if}
 {/snippet}
 
+{#snippet createButton(size: "sm" | "md")}
+    <Button
+        {size}
+        variant="primary"
+        onclick={openCreate}
+        disabled={!canManage}
+        title={!canManage ? requiresPermission("org.manage.tokens") : undefined}
+    >
+        {#snippet icon()}<Plus size={16} />{/snippet}
+        Create token
+    </Button>
+{/snippet}
+
 <PageContainer>
     <PageTitle title="API tokens" parents={[{ label: "Settings", href: "/settings" }]}>
         {#snippet actions()}
-            <Button
-                size="sm"
-                variant="primary"
-                onclick={openCreate}
-                disabled={!canManage}
-                title={!canManage ? requiresPermission("org.manage.tokens") : undefined}
-            >
-                {#snippet icon()}<Plus size={16} />{/snippet}
-                Create token
-            </Button>
+            {#if !empty}{@render createButton("sm")}{/if}
         {/snippet}
     </PageTitle>
 
-    <!-- No tokens: say what one is for instead of an empty table. -->
-    {#if tokens.length === 0 && pages.index === 0}
-        <EmptyState
-            icon={Key}
-            title="No API tokens yet"
-            description="A token lets a script or CI job call the Station API: start a run, read its result."
-        >
+    {#if empty}
+        <EmptyState icon={Key} title="No API tokens yet">
             {#snippet actions()}
-                <Link href="/api-docs/" variant="muted">API reference</Link>
+                {@render createButton("md")}
             {/snippet}
         </EmptyState>
     {:else}
@@ -316,8 +316,8 @@
                 label="Permissions"
                 bind:value={preset}
                 options={[
-                    { value: "trigger", label: "Trigger runs (view and run tasks)" },
-                    { value: "read", label: "Read-only (view everything)" },
+                    { value: "trigger", label: "Trigger runs" },
+                    { value: "read", label: "Read-only" },
                     { value: "custom", label: "Custom" },
                 ]}
             />
@@ -377,7 +377,7 @@
                         class="mb-2"
                         size="sm"
                         searchable
-                        placeholder="Pick a task to fill in its ids"
+                        placeholder="Pick a task"
                         bind:value={sampleTaskId}
                         options={tasks.map((t) => ({
                             value: t.id,
@@ -386,10 +386,9 @@
                     />
                 {/if}
                 <CodeBlock code={curl} size="sm" class="text-left" />
-                <p class="text-on-surface-muted mt-1.5 text-xs">
-                    Every endpoint is in the
-                    <Link href="{origin}/api-docs/" external>API reference</Link>.
-                </p>
+                <Link href="{origin}/api-docs/" external class="mt-1.5 inline-block text-xs"
+                    >API reference</Link
+                >
             </div>
         </div>
     {/if}

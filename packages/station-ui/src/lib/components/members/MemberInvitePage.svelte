@@ -89,7 +89,6 @@
     <EntityDetailHeader
         title="Invite member"
         breadcrumbItems={[{ label: "Members", href: "/members" }, { label: "Invite member" }]}
-        meta={[{ type: "text", label: "Add a new user to your organization." }]}
         primaryAction={{
             label: "Send invitation",
             onClick: handleInvite,
@@ -144,7 +143,6 @@
                 label="Full name (optional)"
                 bind:value={inviteForm.name}
                 placeholder="e.g. John Doe"
-                hint="Will be used if user is new"
                 autocomplete="off"
                 maxlength={128}
             />

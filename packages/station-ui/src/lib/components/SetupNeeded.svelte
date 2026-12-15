@@ -35,8 +35,7 @@
         <div class="space-y-2">
             <h2 class="text-on-surface text-xl font-semibold">Finish setting up this station</h2>
             <p class="text-on-surface-muted text-sm">
-                There's no account yet. The first account, the owner, is created through a one-time
-                setup link the station prints to its log when it starts.
+                The owner account needs the setup link from the station's log.
             </p>
         </div>
     {/snippet}

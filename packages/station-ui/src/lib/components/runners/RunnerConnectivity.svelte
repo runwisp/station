@@ -195,10 +195,6 @@
                 <Server size={22} />
             </div>
             <h3 class="text-on-surface text-base font-semibold">Waiting for first connection</h3>
-            <p class="text-on-surface-muted mt-1 max-w-md text-sm">
-                Run the connect command on the machine. This page updates as soon as the daemon
-                connects.
-            </p>
             {@render waiting()}
             {#if onCreateToken}
                 <Button variant="primary" class="mt-5" onclick={() => (connectOpen = true)}>
@@ -224,11 +220,6 @@
                 {/if}
                 {#if offlineReason}
                     <p class="text-on-surface-muted mt-1 max-w-md text-sm">{offlineReason.text}</p>
-                {:else}
-                    <p class="text-on-surface-muted mt-1 max-w-md text-sm">
-                        The daemon isn't connected. Runs due meanwhile wait for it, one per task by
-                        default. Run the connect command on the machine to bring it online.
-                    </p>
                 {/if}
                 {@render waiting()}
                 {#if onCreateToken && (!offlineReason || offlineReason.token)}

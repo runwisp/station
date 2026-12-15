@@ -45,12 +45,7 @@
         </div>
     {/snippet}
 
-    <div class="bg-surface rounded-[3px] p-4">
-        <p class="text-on-surface-muted text-sm">
-            Click the link in the email to verify your account and get started. The link expires in
-            48 hours.
-        </p>
-    </div>
+    <p class="text-on-surface-muted text-center text-sm">The link expires in 48 hours.</p>
 
     {#if onBackToLogin}
         <Button variant="secondary" fullWidth onclick={onBackToLogin}>

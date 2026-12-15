@@ -1,6 +1,6 @@
 <script lang="ts">
     import { Check, ArrowRight } from "@lucide/svelte";
-    import { Alert, Button, Input, LinkButton } from "@runwisp/ui";
+    import { Alert, Button, Input, Link, LinkButton } from "@runwisp/ui";
     import { slide } from "svelte/transition";
     import { formatCalendarDate } from "@runwisp/ui/utils/format.js";
     import RunnerDeployInstructions from "./RunnerDeployInstructions.svelte";
@@ -147,13 +147,7 @@
         {#if step === 1}
             <!-- A form, so Enter in the ID field creates the runner. -->
             <form class="mx-auto max-w-lg space-y-6" onsubmit={handleSubmit}>
-                <div class="text-center">
-                    <h2 class="text-on-surface text-lg font-semibold">Name your runner</h2>
-                    <p class="text-on-surface-muted text-sm">
-                        A runner is the RunWisp daemon on one machine, or on several that share its
-                        token and its tasks.
-                    </p>
-                </div>
+                <h2 class="text-on-surface text-center text-lg font-semibold">Name your runner</h2>
 
                 <div class="space-y-4">
                     <Input
@@ -162,7 +156,6 @@
                         bind:value={formData.id}
                         oninput={() => (formData.id = slugify(formData.id))}
                         maxlength={32}
-                        hint="Up to 32 characters: letters, digits and dashes."
                         autofocus
                     />
                 </div>
@@ -200,10 +193,6 @@
                     <Check size={28} strokeWidth={3} />
                 </div>
                 <h2 class="text-on-surface text-xl font-bold">Runner created</h2>
-                <p class="text-on-surface-muted mt-2">
-                    Run the command below on the machine to connect. Run it on more machines to
-                    share this runner's tasks between them.
-                </p>
 
                 <div class="mt-6 space-y-5 text-left">
                     <Alert variant="warning">
@@ -249,39 +238,11 @@
                     {#if stuck}
                         <div class="mt-4 text-left" role="status">
                             <Alert variant="info" title="Still waiting? Check the runner's log">
-                                <div class="space-y-2">
-                                    <p>
-                                        Run <code class="font-mono">docker logs runwisp</code> (or
-                                        <code class="font-mono">journalctl -u runwisp</code> for the binary)
-                                        on the machine. The usual causes:
-                                    </p>
-                                    <ul class="list-disc space-y-1 pl-4">
-                                        <li>
-                                            <code class="font-mono">connection refused</code> or a timeout:
-                                            the station URL isn't reachable from that machine. Fix the
-                                            URL above and run the command again.
-                                        </li>
-                                        <li>
-                                            <code class="font-mono"
-                                                >insecure http:// station URL rejected</code
-                                            >: the command needs
-                                            <code class="font-mono"
-                                                >RUNWISP_STATION_ALLOW_INSECURE=true</code
-                                            >, or put HTTPS in front of the station.
-                                        </li>
-                                        <li>
-                                            <code class="font-mono">AUTH_ERROR</code>: the token was
-                                            mistyped or revoked. Generate a new one on the runner's
-                                            page.
-                                        </li>
-                                        <li>
-                                            Nothing at all: a firewall or proxy drops the WebSocket
-                                            upgrade on <code class="font-mono"
-                                                >/api/v1/runner/ws</code
-                                            >.
-                                        </li>
-                                    </ul>
-                                </div>
+                                <code class="font-mono">docker logs runwisp</code> says what went
+                                wrong.
+                                <Link href="/docs/troubleshooting#a-daemon-doesnt-connect"
+                                    >Troubleshooting</Link
+                                >
                             </Alert>
                         </div>
                     {/if}

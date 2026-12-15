@@ -85,16 +85,11 @@
             title={task.name}>{task.displayName}</span
         >
         {#if !task.enabled}
-            <span
-                class="shrink-0"
-                title="Disabled: no scheduled or triggered runs. Run now still works."
-            >
-                <Badge variant="default" size="sm">
-                    {#snippet children()}
-                        <PowerOff size={11} /> Disabled
-                    {/snippet}
-                </Badge>
-            </span>
+            <Badge variant="default" size="sm" class="shrink-0">
+                {#snippet children()}
+                    <PowerOff size={11} /> Disabled
+                {/snippet}
+            </Badge>
         {/if}
     </div>
 {/snippet}
@@ -213,9 +208,6 @@
             <div class="px-4 py-12 text-center">
                 <List size={28} class="text-on-surface-faint mx-auto mb-3" />
                 <h4 class="text-on-surface text-sm font-medium">No tasks yet</h4>
-                <p class="text-on-surface-muted mt-1 text-xs">
-                    Tasks assigned to this runner will appear here with their latest run.
-                </p>
             </div>
         {:else}
             <!-- First column lines up with the card's title. -->
@@ -224,7 +216,7 @@
                 bare
                 compact
                 class="[&_td:first-child]:pl-5 [&_th:first-child]:pl-5"
-                emptyMessage="No tasks yet. They appear when a daemon syncs its config, or when you create one under Tasks."
+                emptyMessage="No tasks yet."
                 rowKey="id"
                 data={tasks}
                 onRowClick={(task) => onOpenTask?.(task)}

@@ -249,9 +249,7 @@
                               inviteLinkOpen = true;
                           },
                           disabled: !canInvite,
-                          title: !canInvite
-                              ? inviteReason
-                              : "Creates a new link; links shared earlier stop working.",
+                          title: !canInvite ? inviteReason : undefined,
                       },
                   ]
                 : []),

@@ -42,7 +42,4 @@
             </Button>
         {/if}
     </div>
-    <p class="text-on-surface-muted mt-1.5 text-xs">
-        Across all of this runner's daemons. Leave empty for no limit.
-    </p>
 </div>

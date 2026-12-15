@@ -116,15 +116,7 @@
                       { type: "badge", label: "Read only", variant: "warning" } as const,
                       ...(readOnlyReason ? [{ type: "text" as const, label: readOnlyReason }] : []),
                   ]
-                : isEdit
-                  ? []
-                  : [
-                        {
-                            type: "text" as const,
-                            label: "Define a new role and assign permissions.",
-                            color: "text-on-surface-muted",
-                        },
-                    ]),
+                : []),
         ]}
         deleteAction={isEdit && onDelete && !readOnly
             ? {
@@ -203,13 +195,8 @@
         <!-- Right Column: Permissions -->
         <div class="min-w-0">
             <section class="bg-surface-raised shadow-card overflow-hidden rounded-[3px]">
-                <div class="flex items-start justify-between gap-3 px-5 pt-6">
-                    <div>
-                        <Heading level={2} size="sm">Permissions</Heading>
-                        <p class="text-on-surface-muted mt-1 text-sm">
-                            What members with this role can do.
-                        </p>
-                    </div>
+                <div class="px-5 pt-6">
+                    <Heading level={2} size="sm">Permissions</Heading>
                 </div>
 
                 <div class="px-5 pt-5 pb-6">

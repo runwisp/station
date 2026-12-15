@@ -27,7 +27,7 @@
         onForgotPassword,
         onSignUp,
         emailPrefill,
-        subtitle = "Sign in to your account",
+        subtitle,
         ssoName = "SSO",
         onSso,
         passwordLogin = true,

@@ -158,7 +158,6 @@
 >
     {#if view === "list"}
         <div class="space-y-3">
-            <p class="text-on-surface-muted text-sm">Tokens this runner uses to authenticate.</p>
             {#if tokens.length === 0}
                 <div
                     class="border-outline flex flex-col items-center justify-center rounded-[3px] border px-4 py-12 text-center"
@@ -207,10 +206,6 @@
         </div>
     {:else if view === "config"}
         <div class="space-y-4">
-            <p class="text-on-surface-muted text-sm">
-                This token will allow a daemon to connect as this runner. Treat it like a password.
-            </p>
-
             <div class="space-y-1.5">
                 <Select
                     label="Expiration"
