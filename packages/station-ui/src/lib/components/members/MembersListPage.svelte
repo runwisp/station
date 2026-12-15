@@ -238,8 +238,7 @@
                 icon: SquarePen,
                 onClick: () => onEdit(row),
                 disabled: !canEdit,
-                // TODO(disabledReason): move this title to the Dropdown's disabledReason.
-                title: !canEdit ? editReason : undefined,
+                disabledReason: !canEdit ? editReason : undefined,
             },
             ...(onCopyInviteLink && row.status === "invited"
                 ? [
@@ -251,8 +250,7 @@
                               inviteLinkOpen = true;
                           },
                           disabled: !canInvite,
-                          // TODO(disabledReason): move this title to the Dropdown's disabledReason.
-                          title: !canInvite ? inviteReason : undefined,
+                          disabledReason: !canInvite ? inviteReason : undefined,
                       },
                   ]
                 : []),
@@ -262,8 +260,7 @@
                 icon: Trash,
                 danger: true,
                 disabled: !canRemove || row.lastOwner || isSelf(row),
-                // TODO(disabledReason): move this title to the Dropdown's disabledReason.
-                title: !canRemove
+                disabledReason: !canRemove
                     ? removeReason
                     : row.lastOwner
                       ? LAST_OWNER_REASON

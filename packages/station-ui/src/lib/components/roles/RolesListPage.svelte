@@ -180,8 +180,7 @@
                 icon: SquarePen,
                 onClick: () => onEdit(row),
                 disabled: !canManage || userRoleIds.includes(row.id),
-                // TODO(disabledReason): move this title to the Dropdown's disabledReason.
-                title: userRoleIds.includes(row.id)
+                disabledReason: userRoleIds.includes(row.id)
                     ? OWN_ROLE_REASON
                     : !canManage
                       ? manageReason
@@ -193,8 +192,7 @@
                 icon: Trash,
                 danger: true,
                 disabled: !!removeBlockedReason(row),
-                // TODO(disabledReason): move this title to the Dropdown's disabledReason.
-                title: removeBlockedReason(row),
+                disabledReason: removeBlockedReason(row),
                 onClick: () => listPromptDelete([row.id]),
             },
         ]}

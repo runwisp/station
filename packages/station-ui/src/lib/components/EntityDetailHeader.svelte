@@ -54,6 +54,7 @@
         divider?: boolean;
         disabled?: boolean;
         title?: string;
+        disabledReason?: string;
     }
 
     export interface DeleteAction {
@@ -138,8 +139,7 @@
             onClick: openDeleteModal,
             danger: true,
             disabled: deleteAction.disabled,
-            // TODO(disabledReason): pass it through the Dropdown's disabledReason.
-            title: deleteAction.disabled ? deleteAction.disabledReason : undefined,
+            disabledReason: deleteAction.disabled ? deleteAction.disabledReason : undefined,
         });
 
         return list;

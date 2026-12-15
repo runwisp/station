@@ -180,8 +180,7 @@
                         label: label(action),
                         icon: BUTTONS[action].icon,
                         disabled: !!inFlight || !!reason,
-                        // TODO(disabledReason): move to the Dropdown item's disabledReason.
-                        title: reason,
+                        disabledReason: reason,
                         onClick: () => (action === "start" ? control("start") : ask(action)),
                     };
                 }),

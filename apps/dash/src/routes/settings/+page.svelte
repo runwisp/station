@@ -202,8 +202,7 @@
                                 icon: LogOut,
                                 danger: true,
                                 disabled: lastOwner,
-                                // TODO(disabledReason)
-                                title: lastOwner
+                                disabledReason: lastOwner
                                     ? "You're its only owner. Make someone else an owner first."
                                     : undefined,
                                 onClick: () => (leaveOpen = true),

@@ -140,8 +140,7 @@
                                 icon: Trash,
                                 danger: true,
                                 disabled: data.deleteBlockers.length > 0,
-                                // TODO(disabledReason)
-                                title: data.deleteBlockers.length
+                                disabledReason: data.deleteBlockers.length
                                     ? `You're the last owner of ${data.deleteBlockers.map((o) => o.name).join(", ")}. Make someone else an owner first.`
                                     : undefined,
                                 onClick: () => {
