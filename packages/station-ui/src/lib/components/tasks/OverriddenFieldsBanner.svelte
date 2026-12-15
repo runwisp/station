@@ -1,7 +1,7 @@
 <script lang="ts">
     import { toastFailure } from "../../utils/toast-failure.js";
     import { Button } from "@runwisp/ui";
-    import { Pin, X, RotateCcw } from "@lucide/svelte";
+    import { X, RotateCcw } from "@lucide/svelte";
     import { overrideLabel } from "./overrides.js";
 
     interface Props {
@@ -43,10 +43,7 @@
     <div
         class="border-outline bg-surface text-on-surface-muted flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[3px] border px-4 py-2.5 text-sm"
     >
-        <p class="flex items-center gap-2">
-            <Pin size={16} class="text-on-surface-faint shrink-0" />
-            <span class="text-on-surface font-medium">Overridden in Station</span>
-        </p>
+        <p class="text-on-surface font-medium">Overridden in Station</p>
         <div class="flex flex-wrap items-center gap-2">
             {#each sorted as key (key)}
                 <span

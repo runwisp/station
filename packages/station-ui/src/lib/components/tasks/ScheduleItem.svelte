@@ -1,6 +1,6 @@
 <script lang="ts">
     import Eyebrow from "../Eyebrow.svelte";
-    import { Trash, Clock, ChevronDown, Play, Pause } from "@lucide/svelte";
+    import { Trash, ChevronDown } from "@lucide/svelte";
     import { Button, Badge, TimezoneSelect, CronInput, Toggle } from "@runwisp/ui";
     import type { TaskSchedule } from "./types.js";
     import {
@@ -38,13 +38,6 @@
             class="focus-visible:ring-ring flex flex-1 items-center gap-4 rounded-[3px] text-left focus:outline-none focus-visible:ring-2"
             onclick={onToggle}
         >
-            <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[3px] {schedule.enabled
-                    ? 'bevel-success-soft-text text-success-soft-text'
-                    : 'bevel-neutral text-on-surface-faint'}"
-            >
-                <Clock size={20} />
-            </div>
             <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
                     <Eyebrow as="span">Schedule {index + 1}</Eyebrow>
@@ -74,33 +67,14 @@
                 </div>
             {/if}
 
-            <div
-                class="flex items-center gap-2 rounded-[3px] px-2 py-1 {schedule.enabled
-                    ? 'bevel-success-soft-text'
-                    : 'bevel-neutral'}"
-                onclick={(e) => e.stopPropagation()}
-                onkeydown={(e) => e.stopPropagation()}
-                role="presentation"
-            >
-                <span
-                    class="text-xs font-medium {schedule.enabled
-                        ? 'text-success-soft-text'
-                        : 'text-on-surface-muted'}"
-                >
-                    {#if schedule.enabled}
-                        <Play size={12} class="mb-0.5 inline" /> Active
-                    {:else}
-                        <Pause size={12} class="mb-0.5 inline" /> Paused
-                    {/if}
-                </span>
-                <Toggle
-                    size="sm"
-                    checked={schedule.enabled}
-                    onchange={(checked) => {
-                        schedule.enabled = checked;
-                    }}
-                />
-            </div>
+            <Toggle
+                size="sm"
+                label="Active"
+                checked={schedule.enabled}
+                onchange={(checked) => {
+                    schedule.enabled = checked;
+                }}
+            />
 
             <button
                 type="button"
@@ -128,12 +102,7 @@
             </div>
 
             <div class="mt-6 flex items-center justify-end">
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    class="text-danger hover:bevel-danger-soft-text hover:text-danger-soft-text"
-                    onclick={onRemove}
-                >
+                <Button variant="ghost" size="sm" onclick={onRemove}>
                     {#snippet icon()}<Trash size={16} />{/snippet} Remove schedule
                 </Button>
             </div>

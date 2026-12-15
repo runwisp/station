@@ -67,7 +67,7 @@
     );
 </script>
 
-<AccordionItem variant="framed" bind:open>
+<AccordionItem bind:open>
     {#snippet title()}
         <span class="flex items-center gap-2.5">
             <span class="text-on-surface text-sm font-medium">What counts as a failure</span>

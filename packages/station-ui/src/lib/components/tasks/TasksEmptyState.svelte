@@ -1,6 +1,6 @@
 <script lang="ts">
     import { Button, EmptyState, LinkButton } from "@runwisp/ui";
-    import { Plus, Server, Zap } from "@lucide/svelte";
+    import { Plus } from "@lucide/svelte";
 
     interface Props {
         /** False when the org has no runner yet: say to connect one. */
@@ -13,7 +13,7 @@
 </script>
 
 {#if !hasRunners}
-    <EmptyState icon={Server} title="Connect a runner first">
+    <EmptyState title="Connect a runner first">
         {#snippet actions()}
             {#if canConnectRunner}
                 <LinkButton variant="primary" href="/runners/connect">Connect runner</LinkButton>
@@ -21,7 +21,7 @@
         {/snippet}
     </EmptyState>
 {:else}
-    <EmptyState icon={Zap} title="No tasks yet">
+    <EmptyState title="No tasks yet">
         {#snippet actions()}
             {#if onCreate}
                 <Button variant="primary" onclick={onCreate}>

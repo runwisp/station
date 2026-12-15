@@ -3,13 +3,12 @@
         ChevronDown,
         ChevronRight,
         Pencil,
-        Zap,
         Pin,
         PinOff,
         Trash,
         RotateCcw,
     } from "@lucide/svelte";
-    import { Toggle, Textarea, Button } from "@runwisp/ui";
+    import { Badge, Toggle, Textarea, Button } from "@runwisp/ui";
     import type { DockerfileBlock } from "../../container/types.js";
 
     interface Props {
@@ -93,39 +92,10 @@
             <div class="flex items-center gap-2">
                 <span class="text-on-surface truncate text-sm font-medium">{block.label}</span>
 
-                {#if block.autoDetected}
-                    <span
-                        class="text-warning-soft-text bevel-warning-soft-text inline-flex items-center gap-1 rounded-[3px] border border-transparent px-1.5 py-0.5 text-[10px] font-medium"
-                    >
-                        <Zap size={10} />
-                        Auto
-                    </span>
-                {/if}
-
-                {#if block.pinned}
-                    <span
-                        class="border-outline bg-surface-sunken text-on-surface-muted inline-flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[10px] font-medium"
-                    >
-                        <Pin size={10} />
-                        Pinned
-                    </span>
-                {/if}
-
-                {#if block.modified}
-                    <span
-                        class="text-info-soft-text bevel-info-soft-text rounded-[3px] border border-transparent px-1.5 py-0.5 text-[10px] font-medium"
-                    >
-                        Edited
-                    </span>
-                {/if}
-
-                {#if staleLabel}
-                    <span
-                        class="text-warning-soft-text bevel-warning-soft-text rounded-[3px] border border-transparent px-1.5 py-0.5 text-[10px] font-medium"
-                    >
-                        Stale
-                    </span>
-                {/if}
+                {#if block.autoDetected}<Badge size="sm">Auto</Badge>{/if}
+                {#if block.pinned}<Badge size="sm">Pinned</Badge>{/if}
+                {#if block.modified}<Badge size="sm">Edited</Badge>{/if}
+                {#if staleLabel}<Badge variant="warning" size="sm">Stale</Badge>{/if}
             </div>
 
             <div class="text-on-surface-muted mt-0.5 truncate text-xs">{block.reason}</div>

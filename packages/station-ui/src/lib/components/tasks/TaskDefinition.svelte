@@ -1,7 +1,7 @@
 <script lang="ts">
     import { toastFailure } from "../../utils/toast-failure.js";
-    import { Server, Pin, RotateCcw } from "@lucide/svelte";
-    import { Button, Card, Checkbox, Input, SearchInput, Textarea } from "@runwisp/ui";
+    import { RotateCcw } from "@lucide/svelte";
+    import { Alert, Button, Card, Checkbox, Input, SearchInput, Textarea } from "@runwisp/ui";
     import { getTaskOverrides } from "./overrides.js";
     import { untrack } from "svelte";
     import TaskScriptEditor from "./TaskScriptEditor.svelte";
@@ -279,8 +279,7 @@
                             </div>
                         </fieldset>
                     {:else}
-                        <p class="text-on-surface-muted flex items-center gap-2 text-sm">
-                            <Server size={15} class="text-on-surface-faint" />
+                        <p class="text-on-surface-muted text-sm">
                             Runs on
                             <span class="text-on-surface font-mono"
                                 >{copyScope ? copyScope.selected.join(", ") : runnerId}</span
@@ -317,27 +316,24 @@
                 />
             {:else}
                 {#if fromToml}
-                    <div
-                        class="text-warning-soft-text bevel-warning-soft-text flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-transparent px-4 py-2.5 text-sm"
-                    >
-                        <span class="flex items-center gap-2">
-                            <Pin size={14} class="shrink-0" />
-                            {scriptSaved
-                                ? "Overrides the command in runwisp.toml."
-                                : "Overrides the command in runwisp.toml once you save."}
-                        </span>
-                        {#if canRevertScript}
-                            <Button
-                                variant="secondary"
-                                size="sm"
-                                onclick={revertScript}
-                                loading={reverting}
-                            >
-                                {#snippet icon()}<RotateCcw size={14} />{/snippet}
-                                Back to runwisp.toml
-                            </Button>
-                        {/if}
-                    </div>
+                    <Alert variant="warning">
+                        {scriptSaved
+                            ? "Overrides the command in runwisp.toml."
+                            : "Overrides the command in runwisp.toml once you save."}
+                        {#snippet actions()}
+                            {#if canRevertScript}
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onclick={revertScript}
+                                    loading={reverting}
+                                >
+                                    {#snippet icon()}<RotateCcw size={14} />{/snippet}
+                                    Back to runwisp.toml
+                                </Button>
+                            {/if}
+                        {/snippet}
+                    </Alert>
                 {/if}
                 <TaskScriptEditor
                     bind:value={script}

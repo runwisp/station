@@ -90,7 +90,7 @@
             {#if group || row.source === "station" || fanOut || row.description}
                 <div class="text-on-surface-faint mt-0.5 flex min-w-0 items-center gap-2 text-xs">
                     {#if fanOut}
-                        <span class="text-primary flex shrink-0 items-center gap-1">
+                        <span class="flex shrink-0 items-center gap-1">
                             <ArrowLeftRight size={10} /> Fan-out
                         </span>
                     {/if}

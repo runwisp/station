@@ -344,11 +344,7 @@
             {/if}
 
             {#if disabledReason}
-                <div
-                    class="text-warning-soft-text bevel-warning-soft-text mt-3 rounded-[3px] border border-transparent px-3 py-2 text-sm"
-                >
-                    {disabledReason}
-                </div>
+                <Alert variant="warning" class="mt-3">{disabledReason}</Alert>
             {/if}
 
             <div class="mt-4">
@@ -368,28 +364,14 @@
             </div>
 
             {#if problem}
-                <div
-                    class="text-danger-soft-text bevel-danger-soft-text mt-4 rounded-[3px] border border-transparent px-3 py-2 text-sm"
-                    role="alert"
-                >
-                    Can't save yet. {problem}
-                </div>
+                <Alert variant="danger" class="mt-4">Can't save yet. {problem}</Alert>
             {/if}
         </div>
     {/if}
 
     {#if jsonPreviewOpen}
         <div class="space-y-2">
-            <div class="flex items-center justify-between gap-3">
-                <div class="text-on-surface text-sm font-medium">Output JSON</div>
-                <button
-                    type="button"
-                    class="bevel-neutral text-on-surface hover:bevel-primary hover:text-primary rounded-[3px] px-2 py-1 text-xs font-medium"
-                    onclick={() => (jsonPreviewOpen = false)}
-                >
-                    Hide
-                </button>
-            </div>
+            <div class="text-on-surface text-sm font-medium">Output JSON</div>
             <CodeEditor value={value ?? ""} language="json" readonly rows={10} />
         </div>
     {/if}

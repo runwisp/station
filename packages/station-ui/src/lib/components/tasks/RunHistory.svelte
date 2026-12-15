@@ -1,8 +1,13 @@
 <script lang="ts">
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
-    import { Clock, Trash } from "@lucide/svelte";
-    import { formatRelativeCompact, formatRelativeTime, TickingNow } from "@runwisp/ui";
+    import {
+        Button,
+        EmptyState,
+        formatRelativeCompact,
+        formatRelativeTime,
+        TickingNow,
+    } from "@runwisp/ui";
     import {
         DataGrid,
         FilterBar,
@@ -443,30 +448,21 @@
         onRowClick={trashView ? undefined : onRowClick}
     >
         {#snippet emptyState()}
-            <div class="text-on-surface-faint flex flex-col items-center gap-2 py-8">
-                {#if trashView}
-                    <Trash size={28} class="opacity-40" />
-                    <span class="text-sm">
-                        {hasActiveFilters ? "No deleted runs match filters" : "No deleted runs"}
-                    </span>
-                {:else}
-                    <Clock size={28} class="opacity-40" />
-                    <span class="text-sm">
-                        {hasActiveFilters ? "No runs match filters" : "No runs yet"}
-                    </span>
-                    {#if emptyHint && !hasActiveFilters}
-                        <span class="text-xs">{emptyHint}</span>
-                    {/if}
-                {/if}
-                {#if hasActiveFilters}
-                    <button
-                        class="text-primary hover:text-primary-soft-text mt-1 text-xs font-medium"
-                        onclick={clearFilters}
-                    >
-                        Clear all filters
-                    </button>
-                {/if}
-            </div>
+            <EmptyState
+                title={trashView
+                    ? hasActiveFilters
+                        ? "No deleted runs match filters"
+                        : "No deleted runs"
+                    : hasActiveFilters
+                      ? "No runs match filters"
+                      : "No runs yet"}
+                description={!trashView && !hasActiveFilters ? emptyHint : undefined}
+                actions={hasActiveFilters ? clearAction : undefined}
+            />
         {/snippet}
     </DataGrid>
 </div>
+
+{#snippet clearAction()}
+    <Button variant="ghost" size="sm" onclick={clearFilters}>Clear filters</Button>
+{/snippet}

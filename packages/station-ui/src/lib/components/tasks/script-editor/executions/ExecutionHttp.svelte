@@ -69,22 +69,19 @@
             </div>
         </div>
 
-        <div class="border-outline bg-surface-raised rounded-[3px] border p-4">
-            <KeyValueCollection
-                label="Headers"
-                bind:value={execution.headers}
-                keyPlaceholder="Header"
-                valuePlaceholder="value"
-                emptyText="No custom headers."
-                {readonly}
-            />
-        </div>
+        <KeyValueCollection
+            label="Headers"
+            bind:value={execution.headers}
+            keyPlaceholder="Header"
+            valuePlaceholder="value"
+            emptyText="No custom headers."
+            {readonly}
+        />
 
-        <div class="border-outline bg-surface rounded-[3px] border p-4">
-            <div class="flex items-center justify-between gap-3">
-                <div class="text-on-surface text-sm font-semibold">Request body</div>
+        <div class="space-y-4">
+            <div class="max-w-xs">
                 <Select
-                    label=""
+                    label="Body"
                     disabled={readonly || method === "GET" || method === "HEAD"}
                     hint={method === "GET" || method === "HEAD"
                         ? "GET and HEAD send no body"
@@ -98,33 +95,24 @@
                     onchange={(v) => setBodyKind(v as TaskHttpBody["kind"])}
                 />
             </div>
-
-            <div class="mt-4">
-                {#if execution.body?.kind === "json"}
-                    <CodeEditor
-                        bind:value={execution.body.json}
-                        language="json"
-                        label="JSON body"
-                        {readonly}
-                        rows={12}
-                    />
-                {:else if execution.body?.kind === "formData"}
-                    <KeyValueCollection
-                        label="Form fields"
-                        bind:value={execution.body.fields}
-                        keyPlaceholder="field"
-                        valuePlaceholder="value"
-                        emptyText="No fields."
-                        {readonly}
-                    />
-                {:else}
-                    <div
-                        class="border-outline-hover bg-surface-raised text-on-surface-muted rounded-[3px] border border-dashed px-4 py-3 text-sm"
-                    >
-                        No request body.
-                    </div>
-                {/if}
-            </div>
+            {#if execution.body?.kind === "json"}
+                <CodeEditor
+                    bind:value={execution.body.json}
+                    language="json"
+                    label="JSON body"
+                    {readonly}
+                    rows={12}
+                />
+            {:else if execution.body?.kind === "formData"}
+                <KeyValueCollection
+                    label="Form fields"
+                    bind:value={execution.body.fields}
+                    keyPlaceholder="field"
+                    valuePlaceholder="value"
+                    emptyText="No fields."
+                    {readonly}
+                />
+            {/if}
         </div>
     </div>
 </VariableComplete>

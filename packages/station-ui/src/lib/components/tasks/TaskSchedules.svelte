@@ -95,7 +95,7 @@
                         <Badge variant="warning" size="sm">{pausedCount} paused</Badge>
                     {/if}
                     {#if nextUpcoming}
-                        <Badge variant="primary" size="sm">
+                        <Badge variant="default" size="sm">
                             Next run {formatRelativeDate(nextUpcoming.nextRunAt)}
                         </Badge>
                     {/if}

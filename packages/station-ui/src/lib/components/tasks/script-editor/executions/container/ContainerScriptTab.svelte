@@ -4,7 +4,7 @@
     import { BASE_IMAGES } from "../../container/base-images.js";
     import type { DetectedFeature } from "../../container/types.js";
     import { PACKAGE_REGISTRY } from "../../container/package-registry.js";
-    import { Zap, Mountain } from "@lucide/svelte";
+    import { Badge } from "@runwisp/ui";
 
     interface Props {
         script: string;
@@ -27,25 +27,17 @@
 
 <div class="space-y-3">
     <div class="flex items-center justify-between gap-3">
-        <div class="text-on-surface-muted flex items-center gap-2 text-sm">
-            <Mountain size={14} class="text-on-surface-faint" />
-            <span>
-                Running on <span class="text-on-surface font-medium"
-                    >{imageDef.label} {imageDef.tag}</span
-                >
-            </span>
+        <div class="text-on-surface-muted text-sm">
+            Running on <span class="text-on-surface font-medium"
+                >{imageDef.label} {imageDef.tag}</span
+            >
         </div>
 
         {#if featureLabels.length > 0}
             <div class="text-on-surface-muted flex items-center gap-1.5 text-xs">
-                <Zap size={12} class="text-warning" />
                 <span>Detected:</span>
                 {#each featureLabels as label (label)}
-                    <span
-                        class="text-warning-soft-text bevel-warning-soft-text rounded-[3px] border border-transparent px-1.5 py-0.5"
-                    >
-                        {label}
-                    </span>
+                    <Badge size="sm">{label}</Badge>
                 {/each}
                 {#if detectedFeatures.length > 5}
                     <span class="text-on-surface-faint">+{detectedFeatures.length - 5} more</span>

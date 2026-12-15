@@ -167,18 +167,14 @@
 
 <div class="space-y-5">
     <!-- Base image selection -->
-    <div class="border-outline bg-surface-raised rounded-[3px] border p-4">
-        <div class="text-on-surface text-sm font-semibold">Base image</div>
-
-        <div class="mt-3">
-            <Select
-                label=""
-                options={imageOptions}
-                value={baseImage}
-                onchange={handleImageChange}
-                disabled={readonly}
-            />
-        </div>
+    <div>
+        <Select
+            label="Base image"
+            options={imageOptions}
+            value={baseImage}
+            onchange={handleImageChange}
+            disabled={readonly}
+        />
 
         {#if imageSuggestionLabel}
             <Button
@@ -220,7 +216,7 @@
         </div>
 
         {#if showAddPackage}
-            <div class="border-outline bg-surface rounded-[3px] border p-3">
+            <div>
                 <Select
                     label="Add a package"
                     placeholder="Search packages…"
@@ -232,7 +228,7 @@
         {/if}
 
         {#if showAddCustom}
-            <div class="border-outline bg-surface space-y-3 rounded-[3px] border p-3">
+            <div class="space-y-3">
                 <div class="text-on-surface text-sm font-medium">Add custom Dockerfile block</div>
                 <Input
                     placeholder="Label (e.g. Set up work directory)"
@@ -260,11 +256,7 @@
         {/if}
 
         {#if blocks.length === 0}
-            <div
-                class="border-outline-hover bg-surface text-on-surface-muted rounded-[3px] border border-dashed px-4 py-6 text-center text-sm"
-            >
-                No packages
-            </div>
+            <p class="text-on-surface-muted text-sm">No packages</p>
         {:else}
             <div class="space-y-2">
                 {#each blocks as block, i (block.id)}

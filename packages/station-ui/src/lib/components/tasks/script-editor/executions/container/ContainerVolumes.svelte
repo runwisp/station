@@ -35,11 +35,7 @@
     </div>
 
     {#if volumes.length === 0}
-        <div
-            class="border-outline-hover bg-surface text-on-surface-muted rounded-[3px] border border-dashed px-4 py-3 text-sm"
-        >
-            No volumes
-        </div>
+        <p class="text-on-surface-muted text-sm">No volumes</p>
     {:else}
         <div class="space-y-2">
             {#each volumes as vol, i (i)}
