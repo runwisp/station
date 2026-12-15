@@ -1,7 +1,15 @@
 <script lang="ts">
     import { untrack } from "svelte";
     import { CursorPager, CursorPages, savedPageSize } from "@runwisp/station-ui";
-    import { AlertDialog, Button, EmptyState, ErrorState, Spinner, Toggle } from "@runwisp/ui";
+    import {
+        AlertDialog,
+        Button,
+        Dropdown,
+        EmptyState,
+        ErrorState,
+        Spinner,
+        Toggle,
+    } from "@runwisp/ui";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { MailCheck, Pencil, Plus, Trash } from "@lucide/svelte";
     import { errorMessage, toastError } from "#lib/api/errors.js";
@@ -140,21 +148,28 @@
     });
 </script>
 
-<div class="mb-4 flex items-center justify-end">
-    {#if canManage}
-        <Button variant="primary" size="sm" onclick={addRoute}>
-            {#snippet icon()}<Plus size={16} />{/snippet}
-            Add rule
-        </Button>
-    {/if}
-</div>
+{#snippet addButton()}
+    <Button variant="primary" size="sm" onclick={addRoute}>
+        {#snippet icon()}<Plus size={16} />{/snippet}
+        Add rule
+    </Button>
+{/snippet}
+
+<!-- While empty, the empty state carries the Add button instead. -->
+{#if canManage && routes.length > 0}
+    <div class="mb-4 flex items-center justify-end">{@render addButton()}</div>
+{/if}
 
 {#if loadError}
     <ErrorState title="Couldn't load rules" message={loadError} onRetry={load} />
 {:else if routesLoading && routes.length === 0}
     <div class="flex justify-center py-12"><Spinner /></div>
 {:else if routes.length === 0}
-    <EmptyState icon={MailCheck} title="No rules" />
+    <EmptyState icon={MailCheck} title="No rules">
+        {#snippet actions()}
+            {#if canManage}{@render addButton()}{/if}
+        {/snippet}
+    </EmptyState>
 {:else}
     <ul class="space-y-3">
         {#each routes as r (r.id)}
@@ -175,22 +190,19 @@
                                 class="mr-1 [&>div]:sr-only"
                                 onchange={(on) => setEnabled(r, on)}
                             />
-                            <button
-                                type="button"
-                                class="flex h-8 w-8 items-center justify-center rounded-[3px] text-on-surface-faint hover:text-on-surface hover:bevel-neutral"
-                                aria-label="Edit rule"
-                                onclick={() => editRoute(r)}
-                            >
-                                <Pencil size={15} />
-                            </button>
-                            <button
-                                type="button"
-                                class="flex h-8 w-8 items-center justify-center rounded-[3px] text-on-surface-faint hover:text-danger-soft-text hover:bevel-danger-soft-text"
-                                aria-label="Delete rule"
-                                onclick={() => removeRoute(r)}
-                            >
-                                <Trash size={15} />
-                            </button>
+                            <Dropdown
+                                triggerLabel="Actions for this rule"
+                                items={[
+                                    { label: "Edit", icon: Pencil, onClick: () => editRoute(r) },
+                                    { divider: true },
+                                    {
+                                        label: "Delete",
+                                        icon: Trash,
+                                        danger: true,
+                                        onClick: () => removeRoute(r),
+                                    },
+                                ]}
+                            />
                         </div>
                     {/if}
                 </div>
@@ -212,8 +224,12 @@
 
 <AlertDialog
     bind:open={deleteOpen}
-    title="Delete this rule?"
-    description="Events it matched stop being delivered to its channels."
-    confirmLabel="Delete"
+    title="Delete rule?"
+    confirmLabel="Delete rule"
     onConfirm={confirmRemoveRoute}
-/>
+>
+    <div class="space-y-2 text-on-surface-muted">
+        {#if deletingRoute}<p><RuleSentence route={deletingRoute} {notifiers} /></p>{/if}
+        <p>Events it matched stop being delivered to its channels.</p>
+    </div>
+</AlertDialog>

@@ -1,11 +1,21 @@
 <script lang="ts">
+    import { Ellipsis, Trash } from "@lucide/svelte";
     import { PageTitle } from "@runwisp/station-ui";
     import { refreshAll } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { oidcStartUrl, SSO_RECENT_SIGNIN } from "#lib/auth/oidc.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { AlertDialog, Avatar, Button, Card, Input, PageContainer, Toggle } from "@runwisp/ui";
+    import {
+        AlertDialog,
+        Avatar,
+        Button,
+        Card,
+        Dropdown,
+        Input,
+        PageContainer,
+        Toggle,
+    } from "@runwisp/ui";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
@@ -123,7 +133,32 @@
 {#if user}
     <PageContainer>
         <div class="max-w-2xl space-y-5">
-            <PageTitle title="Profile" />
+            <PageTitle title="Profile">
+                {#snippet actions()}
+                    <Dropdown
+                        triggerLabel="More actions"
+                        items={[
+                            {
+                                label: "Delete account",
+                                icon: Trash,
+                                danger: true,
+                                disabled: data.deleteBlockers.length > 0,
+                                // TODO(disabledReason)
+                                title: data.deleteBlockers.length
+                                    ? `You're the last owner of ${data.deleteBlockers.map((o) => o.name).join(", ")}. Make someone else an owner first.`
+                                    : undefined,
+                                onClick: () => {
+                                    deletePassword = "";
+                                    deleteTyped = "";
+                                    deleteOpen = true;
+                                },
+                            },
+                        ]}
+                    >
+                        {#snippet trigger()}<Ellipsis size={18} strokeWidth={2} />{/snippet}
+                    </Dropdown>
+                {/snippet}
+            </PageTitle>
 
             <form onsubmit={handleSave}>
                 <Card padding="lg">
@@ -200,7 +235,7 @@
                             <div class="flex justify-end">
                                 <Button
                                     type="submit"
-                                    variant="primary"
+                                    variant="secondary"
                                     loading={pwSaving}
                                     disabled={!pwCurrent || pwNew.length < 8}
                                 >
@@ -227,37 +262,6 @@
                 </Card>
             {/if}
 
-            <Card padding="lg">
-                <div class="flex items-center justify-between gap-4">
-                    <div>
-                        <h2 class="text-sm font-semibold text-on-surface">Delete account</h2>
-                        <p class="mt-1 text-sm text-on-surface-muted">
-                            Removes your account, your memberships and your API tokens, and every
-                            organization where you are the only member. If you are the last owner of
-                            an organization with other members, make someone else an owner first.
-                        </p>
-                        {#if data.deleteBlockers.length}
-                            <p class="mt-2 text-sm text-danger">
-                                You're the last owner of {data.deleteBlockers
-                                    .map((o) => o.name)
-                                    .join(", ")}.
-                            </p>
-                        {/if}
-                    </div>
-                    <Button
-                        variant="danger"
-                        disabled={data.deleteBlockers.length > 0}
-                        onclick={() => {
-                            deletePassword = "";
-                            deleteTyped = "";
-                            deleteOpen = true;
-                        }}
-                    >
-                        Delete
-                    </Button>
-                </div>
-            </Card>
-
             <AlertDialog
                 bind:open={deleteOpen}
                 title="Delete your account?"
@@ -273,7 +277,9 @@
                         if (canConfirmDelete) handleDeleteAccount().catch(() => {});
                     }}
                 >
-                    <p>This can't be undone.</p>
+                    <p>
+                        Your account, memberships and API tokens are removed. This can't be undone.
+                    </p>
                     {#if deletePhrase}
                         <p>
                             You're the only member of {deleteOrgs.map((o) => o.name).join(", ")}, so

@@ -1,6 +1,5 @@
 <script lang="ts">
-    import { goto } from "$app/navigation";
-    import { Button, StatusDot } from "@runwisp/ui";
+    import { EmptyState, LinkButton, StatusDot } from "@runwisp/ui";
 
     import PanelHead from "./PanelHead.svelte";
     import type { RunnerRow } from "#lib/api/overview.js";
@@ -62,14 +61,15 @@
             <PanelHead title="Runners" meta="{online}/{enabled} online" href="/runners" />
         </div>
         {#if runners.length === 0}
-            <div class="space-y-3 px-4 py-8 text-center">
-                <p class="text-sm text-on-surface-faint">No runners connected yet.</p>
-                {#if canConnect}
-                    <Button variant="primary" size="sm" onclick={() => goto("/runners/connect")}>
-                        Connect runner
-                    </Button>
-                {/if}
-            </div>
+            <EmptyState title="No runners yet">
+                {#snippet actions()}
+                    {#if canConnect}
+                        <LinkButton variant="secondary" size="sm" href="/runners/connect"
+                            >Connect runner</LinkButton
+                        >
+                    {/if}
+                {/snippet}
+            </EmptyState>
         {:else}
             <div class="px-2.5 pb-3">
                 {#each groups as g (g.label)}

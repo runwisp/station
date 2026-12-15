@@ -42,7 +42,6 @@
         <div class="p-8">
             <EmptyState icon={Lock} title="Custom roles need a license">
                 {#snippet actions()}
-                    <LinkButton variant="ghost" href="/roles">Back to roles</LinkButton>
                     {#if user?.instance.operator}
                         <LinkButton variant="secondary" href="/station">Add a license</LinkButton>
                     {/if}

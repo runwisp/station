@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ChevronRight } from "@lucide/svelte";
+    import { ChevronRight, Ellipsis, LogOut, Trash } from "@lucide/svelte";
     import { PageTitle } from "@runwisp/station-ui";
     import { refreshAll } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
@@ -7,7 +7,7 @@
     import { SSO_RECENT_SIGNIN } from "#lib/auth/oidc.js";
     import { can } from "#lib/auth/permissions.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { AlertDialog, Button, Card, Input, PageContainer, Select } from "@runwisp/ui";
+    import { AlertDialog, Button, Card, Dropdown, Input, PageContainer, Select } from "@runwisp/ui";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
@@ -118,7 +118,6 @@
     let name = $derived(orgName);
     let saving = $state(false);
     let leaveOpen = $state(false);
-    let leaving = $state(false);
     let deleteOpen = $state(false);
     let deletePassword = $state("");
     let deleteTyped = $state("");
@@ -158,7 +157,6 @@
     }
 
     async function handleLeave() {
-        leaving = true;
         try {
             unwrapVoid(
                 await apiClient.POST("/api/v1/orgs/{orgId}/leave", { params: { path: { orgId } } }),
@@ -167,7 +165,6 @@
             window.location.href = "/";
         } catch (err) {
             toastError(err, "Couldn't leave the organization.");
-            leaving = false;
             leaveOpen = false;
         }
     }
@@ -198,7 +195,42 @@
          form column is narrowed inside it. -->
     <PageContainer>
         <div class="max-w-2xl space-y-5">
-            <PageTitle title="Settings" />
+            <PageTitle title="Settings">
+                {#snippet actions()}
+                    <Dropdown
+                        triggerLabel="More actions"
+                        items={[
+                            {
+                                label: "Leave organization",
+                                icon: LogOut,
+                                danger: true,
+                                disabled: lastOwner,
+                                // TODO(disabledReason)
+                                title: lastOwner
+                                    ? "You're its only owner. Make someone else an owner first."
+                                    : undefined,
+                                onClick: () => (leaveOpen = true),
+                            },
+                            ...(isOwner
+                                ? [
+                                      {
+                                          label: "Delete organization",
+                                          icon: Trash,
+                                          danger: true,
+                                          onClick: () => {
+                                              deleteTyped = "";
+                                              deletePassword = "";
+                                              deleteOpen = true;
+                                          },
+                                      },
+                                  ]
+                                : []),
+                        ]}
+                    >
+                        {#snippet trigger()}<Ellipsis size={18} strokeWidth={2} />{/snippet}
+                    </Dropdown>
+                {/snippet}
+            </PageTitle>
 
             <form onsubmit={handleSaveGeneral}>
                 <Card padding="lg">
@@ -257,7 +289,7 @@
                             <div class="flex justify-end">
                                 <Button
                                     type="submit"
-                                    variant="primary"
+                                    variant="secondary"
                                     loading={savingRetention}
                                     disabled={!retentionChanged}
                                 >
@@ -291,67 +323,15 @@
                 </Card>
             {/if}
 
-            <section
-                aria-labelledby="danger-zone"
-                class="space-y-4 rounded-[3px] bg-surface-raised p-6 shadow-card"
-            >
-                <h2
-                    id="danger-zone"
-                    data-rw-heading
-                    class="font-mono text-[11px] font-medium tracking-[0.14em] text-danger uppercase"
-                >
-                    Danger zone
-                </h2>
-                <div class="flex items-center justify-between gap-4">
-                    <div>
-                        <h3 class="font-semibold text-on-surface">Leave organization</h3>
-                        <p class="mt-1 text-sm text-on-surface-muted">
-                            {lastOwner
-                                ? "You're its only owner. Make someone else an owner on the Members page first, or delete the organization."
-                                : "You lose access right away, and your API tokens for it are revoked."}
-                        </p>
-                    </div>
-                    <Button
-                        variant="danger"
-                        onclick={() => (leaveOpen = true)}
-                        loading={leaving}
-                        disabled={lastOwner}
-                    >
-                        Leave
-                    </Button>
-                </div>
-                {#if isOwner}
-                    <div
-                        class="flex items-center justify-between gap-4 border-t border-outline pt-4"
-                    >
-                        <div>
-                            <h3 class="font-semibold text-on-surface">Delete organization</h3>
-                            <p class="mt-1 text-sm text-on-surface-muted">
-                                Removes its runners, tasks, runs, log archives and members for good,
-                                and disconnects its runners.
-                            </p>
-                        </div>
-                        <Button
-                            variant="danger"
-                            onclick={() => {
-                                deleteTyped = "";
-                                deletePassword = "";
-                                deleteOpen = true;
-                            }}
-                        >
-                            Delete
-                        </Button>
-                    </div>
-                {/if}
-            </section>
-
             <AlertDialog
                 bind:open={leaveOpen}
                 title="Leave {orgName}?"
-                confirmLabel="Leave"
+                confirmLabel="Leave organization"
                 onConfirm={handleLeave}
             >
-                <div class="text-on-surface-muted">You'll need a new invite to get back in.</div>
+                <div class="text-on-surface-muted">
+                    Your API tokens for it are revoked, and you'll need a new invite to get back in.
+                </div>
             </AlertDialog>
 
             {#if isOwner}
@@ -370,7 +350,10 @@
                             if (canConfirmDelete) handleDelete().catch(() => {});
                         }}
                     >
-                        <p>This can't be undone.</p>
+                        <p>
+                            Its runners, tasks, runs, log archives and members are removed for good.
+                            This can't be undone.
+                        </p>
                         <Input
                             label="Type {orgName} to confirm"
                             bind:value={deleteTyped}

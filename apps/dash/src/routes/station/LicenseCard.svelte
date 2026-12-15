@@ -167,11 +167,19 @@
                 placeholder={license.keySource ? "Replace the current key" : "rwlic_..."}
                 autocomplete="off"
             />
-            <Button type="submit" loading={busy} disabled={!key.trim()}>Set</Button>
+            <Button type="submit" variant="secondary" loading={busy} disabled={!key.trim()}
+                >Set</Button
+            >
         </form>
         <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             {#if license.server && license.kind === "community"}
-                <Button variant="primary" size="sm" loading={waiting} onclick={getEarlyAccessKey}>
+                <!-- The one primary: Move license here takes it while it shows. -->
+                <Button
+                    variant={license.inUseElsewhere ? "secondary" : "primary"}
+                    size="sm"
+                    loading={waiting}
+                    onclick={getEarlyAccessKey}
+                >
                     Get a free Early Access key
                 </Button>
             {/if}

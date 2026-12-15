@@ -203,17 +203,24 @@
 {/snippet}
 
 {#snippet channelsEmpty()}
-    <EmptyState icon={Radio} title="No channels yet" />
+    <EmptyState icon={Radio} title="No channels yet">
+        {#snippet actions()}
+            {#if canManage}{@render addButton()}{/if}
+        {/snippet}
+    </EmptyState>
 {/snippet}
 
-<div class="mb-4 flex items-center justify-end gap-4">
-    {#if canManage}
-        <Button variant="primary" size="sm" class="shrink-0" onclick={addNotifier}>
-            {#snippet icon()}<Plus size={16} />{/snippet}
-            Add channel
-        </Button>
-    {/if}
-</div>
+{#snippet addButton()}
+    <Button variant="primary" size="sm" class="shrink-0" onclick={addNotifier}>
+        {#snippet icon()}<Plus size={16} />{/snippet}
+        Add channel
+    </Button>
+{/snippet}
+
+<!-- While empty, the empty state carries the Add button instead. -->
+{#if canManage && notifiers.length > 0}
+    <div class="mb-4 flex items-center justify-end">{@render addButton()}</div>
+{/if}
 
 {#if loadError}
     <ErrorState title="Couldn't load channels" message={loadError} onRetry={loadNotifiers} />
@@ -236,15 +243,11 @@
 
 <AlertDialog
     bind:open={confirmOpen}
-    title="Delete channel?"
-    confirmLabel="Delete"
+    title="Delete {toDelete?.displayName}?"
+    description="Rules that send to it stop using it."
+    confirmLabel="Delete channel"
     onConfirm={handleConfirmDelete}
->
-    <div class="text-on-surface-muted">
-        Delete channel <strong>{toDelete?.displayName}</strong>? Rules that send to it will stop
-        using it.
-    </div>
-</AlertDialog>
+/>
 
 <NotifierForm
     bind:open={notifierFormOpen}
