@@ -45,8 +45,10 @@
                 {#if item.divider}
                     <Separator class="my-1" />
                 {:else if item.href}
+                    <!-- No href while disabled, so it can't navigate. -->
                     <a
-                        href={item.href}
+                        href={item.disabled ? undefined : item.href}
+                        aria-disabled={item.disabled || undefined}
                         class="
 							flex items-center gap-3 px-4 py-2 text-sm
 							{item.danger

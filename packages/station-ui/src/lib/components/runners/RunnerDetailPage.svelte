@@ -256,6 +256,7 @@
                           icon: RotateCw,
                           onClick: handleRestartAgent,
                           disabled: restartable.length === 0,
+                          // TODO(disabledReason): move this title to the Dropdown's disabledReason.
                           title: !connected
                               ? "No daemon is connected."
                               : restartable.length === 0

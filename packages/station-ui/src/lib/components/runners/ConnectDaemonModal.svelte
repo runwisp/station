@@ -7,8 +7,8 @@
 
 <script lang="ts">
     import Eyebrow from "../Eyebrow.svelte";
-    import { Calendar, RotateCw } from "@lucide/svelte";
-    import { Alert, Button, Modal, Select } from "@runwisp/ui";
+    import { RotateCw } from "@lucide/svelte";
+    import { Alert, Button, Modal } from "@runwisp/ui";
     import DeployCommandTabs from "./DeployCommandTabs.svelte";
     import TokenField from "./TokenField.svelte";
     import { TOKEN_EXPIRY_DAYS } from "./presence.js";
@@ -22,7 +22,6 @@
 
     let { open = $bindable(), onCreateToken, stationUrl, onClose }: Props = $props();
 
-    let expiration = $state("1y");
     let isGenerating = $state(false);
     let generatedToken = $state("");
 
@@ -37,7 +36,7 @@
     async function handleGenerate() {
         isGenerating = true;
         try {
-            generatedToken = await onCreateToken(TOKEN_EXPIRY_DAYS[expiration]);
+            generatedToken = await onCreateToken(TOKEN_EXPIRY_DAYS);
         } catch {
             // The host reported it.
         } finally {
@@ -53,7 +52,6 @@
 
     function reset() {
         generatedToken = "";
-        expiration = "1y";
     }
 </script>
 
@@ -81,23 +79,9 @@
                     <RotateCw size={13} /> Generate a different token
                 </button>
             {:else}
-                <div class="flex items-end gap-3">
-                    <div class="w-44">
-                        <Select
-                            label="Token expiration"
-                            bind:value={expiration}
-                            options={[
-                                { value: "30d", label: "30 days", icon: Calendar },
-                                { value: "90d", label: "90 days", icon: Calendar },
-                                { value: "1y", label: "1 year", icon: Calendar },
-                                { value: "2y", label: "2 years", icon: Calendar },
-                            ]}
-                        />
-                    </div>
-                    <Button variant="secondary" loading={isGenerating} onclick={handleGenerate}>
-                        Generate token
-                    </Button>
-                </div>
+                <Button variant="secondary" loading={isGenerating} onclick={handleGenerate}>
+                    Generate token
+                </Button>
             {/if}
         </div>
 

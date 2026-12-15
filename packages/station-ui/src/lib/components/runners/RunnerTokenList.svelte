@@ -1,22 +1,13 @@
 <!--
   Runner-token lifecycle for a runner. Renders as a compact "Manage runner
   tokens (N)" trigger so the token table doesn't pollute the Overview; the full
-  list + create + revoke flow lives inside a modal. Creation is folded into the
+  list + create + revoke flow lives inside a modal. A new token shows in the
   same modal (a view swap) rather than a second stacked modal.
 -->
 
 <script lang="ts">
-    import { Trash, Plus, Key, Calendar } from "@lucide/svelte";
-    import {
-        Button,
-        Modal,
-        Select,
-        Alert,
-        DataGrid,
-        Dropdown,
-        AlertDialog,
-        EmptyState,
-    } from "@runwisp/ui";
+    import { Trash, Plus, Key } from "@lucide/svelte";
+    import { Button, Modal, Alert, DataGrid, Dropdown, AlertDialog, EmptyState } from "@runwisp/ui";
     import type { RunnerToken } from "./types.js";
     import TokenField from "./TokenField.svelte";
     import { TOKEN_EXPIRY_DAYS } from "./presence.js";
@@ -29,11 +20,10 @@
 
     let { tokens, onCreate, onRevoke }: Props = $props();
 
-    // "list" is the token table; "config"/"result" are the fold-in create flow.
-    type View = "list" | "config" | "result";
+    // "list" is the token table; "result" shows a new token once.
+    type View = "list" | "result";
     let isManageOpen = $state(false);
     let view = $state<View>("list");
-    let createExpiration = $state("1y");
     let createdToken = $state("");
     let isCreating = $state(false);
 
@@ -56,17 +46,16 @@
         setTimeout(() => {
             view = "list";
             createdToken = "";
-            createExpiration = "1y";
         }, 300);
     }
 
     async function handleCreateSubmit() {
         isCreating = true;
         try {
-            createdToken = await onCreate(TOKEN_EXPIRY_DAYS[createExpiration]);
+            createdToken = await onCreate(TOKEN_EXPIRY_DAYS);
             view = "result";
         } catch {
-            // The host reported it; stay on the config step.
+            // The host reported it; stay on the list.
         } finally {
             isCreating = false;
         }
@@ -135,18 +124,11 @@
 {#snippet footer()}
     {#if view === "list"}
         <div class="flex w-full justify-between">
-            <Button variant="secondary" onclick={() => (view = "config")}>
+            <Button variant="secondary" loading={isCreating} onclick={handleCreateSubmit}>
                 {#snippet icon()}<Plus size={16} />{/snippet}
                 Generate token
             </Button>
             <Button variant="primary" onclick={closeManage}>Done</Button>
-        </div>
-    {:else if view === "config"}
-        <div class="flex w-full justify-end gap-3">
-            <Button variant="ghost" onclick={() => (view = "list")}>Back</Button>
-            <Button variant="primary" loading={isCreating} onclick={handleCreateSubmit}>
-                Generate token
-            </Button>
         </div>
     {:else}
         <div class="flex w-full justify-end">
@@ -176,7 +158,6 @@
                 <EmptyState title="No active tokens" />
             {:else}
                 <DataGrid
-                    emptyMessage="No tokens. Create one to connect a daemon."
                     columns={[
                         { key: "hint", label: "Token hint", width: "220px", render: hintCell },
                         { key: "createdAt", label: "Created", width: "130px", render: createdCell },
@@ -197,21 +178,6 @@
                     {/snippet}
                 </DataGrid>
             {/if}
-        </div>
-    {:else if view === "config"}
-        <div class="space-y-4">
-            <div class="space-y-1.5">
-                <Select
-                    label="Expiration"
-                    bind:value={createExpiration}
-                    options={[
-                        { value: "30d", label: "30 days", icon: Calendar },
-                        { value: "90d", label: "90 days", icon: Calendar },
-                        { value: "1y", label: "1 year", icon: Calendar },
-                        { value: "2y", label: "2 years", icon: Calendar },
-                    ]}
-                />
-            </div>
         </div>
     {:else}
         <div class="space-y-6">

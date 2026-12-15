@@ -166,25 +166,18 @@
                                     {conn.fingerprint || "No fingerprint"}
                                 </div>
                             </div>
-                            {#if conn.capabilities}
+                            {#if CAPABILITY_LABELS.some(({ key }) => conn.capabilities?.[key]?.available)}
                                 <div class="col-span-2">
                                     <Eyebrow class="mb-1">Capabilities</Eyebrow>
                                     <div class="flex flex-wrap gap-1">
+                                        <!-- Only what it can do: a missing capability is simply absent. -->
                                         {#each CAPABILITY_LABELS as { key, label } (key)}
-                                            {@const cap = conn.capabilities[key]}
-                                            {#if cap}
+                                            {#if conn.capabilities?.[key]?.available}
                                                 <span
-                                                    class="inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 text-[10px] font-medium {cap.available
-                                                        ? 'bevel-success-soft-text text-success-soft-text'
-                                                        : 'bevel-neutral text-on-surface-faint'}"
-                                                    title={cap.available
-                                                        ? `${label} available`
-                                                        : (cap.reason ?? `${label} unavailable`)}
+                                                    class="bevel-success-soft-text text-success-soft-text inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 text-[10px] font-medium"
                                                 >
                                                     <span
-                                                        class="h-1.5 w-1.5 rounded-full {cap.available
-                                                            ? 'bg-success'
-                                                            : 'bg-outline-hover'}"
+                                                        class="bg-success h-1.5 w-1.5 rounded-full"
                                                     ></span>
                                                     {label}
                                                 </span>
