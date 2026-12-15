@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { LifeBuoy, RotateCcwClock, ListChecks, SkipForward } from "@lucide/svelte";
     import { AccordionItem, Select, Input, DurationInput } from "@runwisp/ui";
     import TaskSchedules from "./TaskSchedules.svelte";
     import Overridable from "./Overridable.svelte";
@@ -33,7 +32,6 @@
         <AccordionItem variant="framed" bind:open={recoveryOpen}>
             {#snippet title()}
                 <span class="flex items-center gap-2.5">
-                    <LifeBuoy size={16} class="text-on-surface-faint" />
                     <span class="text-on-surface text-sm font-medium">Schedule recovery</span>
                     <span class="text-on-surface-faint text-xs"
                         >Missed ticks &amp; start jitter</span
@@ -55,19 +53,16 @@
                                 {
                                     value: "latest",
                                     label: "Latest",
-                                    icon: RotateCcwClock,
                                     description: "Run once to catch up the backlog.",
                                 },
                                 {
                                     value: "all",
                                     label: "All",
-                                    icon: ListChecks,
                                     description: "Run once per missed tick.",
                                 },
                                 {
                                     value: "skip",
                                     label: "Skip",
-                                    icon: SkipForward,
                                     description: "Drop the backlog, resume on schedule.",
                                 },
                             ]}

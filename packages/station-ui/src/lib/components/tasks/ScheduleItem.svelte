@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Eyebrow from "../Eyebrow.svelte";
     import { Trash, Clock, ChevronDown, Play, Pause } from "@lucide/svelte";
     import { Button, Badge, TimezoneSelect, CronInput, Toggle } from "@runwisp/ui";
     import type { TaskSchedule } from "./types.js";
@@ -46,11 +47,7 @@
             </div>
             <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
-                    <span
-                        class="text-on-surface-muted font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                    >
-                        Schedule {index + 1}
-                    </span>
+                    <Eyebrow as="span">Schedule {index + 1}</Eyebrow>
                     {#if explanation === "Invalid schedule"}
                         <Badge variant="danger" size="sm">Invalid</Badge>
                     {/if}

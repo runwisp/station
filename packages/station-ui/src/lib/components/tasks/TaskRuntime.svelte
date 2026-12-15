@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ShieldAlert, Ban, Archive, Terminal, ScrollText } from "@lucide/svelte";
+    import SectionHeading from "../SectionHeading.svelte";
     import type {
         ConcurrencyBehavior,
         RestartPolicy,
@@ -181,12 +181,7 @@
 
     <!-- Environment: overlaid on every run's process env (tasks and services). -->
     <section class="space-y-4">
-        <h3
-            data-rw-heading
-            class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-        >
-            <Terminal size={16} /> Environment
-        </h3>
+        <SectionHeading>Environment</SectionHeading>
         <Card padding="none">
             <div class="p-6">
                 <Overridable field="env">
@@ -205,12 +200,7 @@
 
     <!-- Logging: output limits and the shutdown window. -->
     <section class="space-y-4">
-        <h3
-            data-rw-heading
-            class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-        >
-            <ScrollText size={16} /> Logging &amp; Shutdown
-        </h3>
+        <SectionHeading>Logging &amp; Shutdown</SectionHeading>
         <Card padding="none">
             <div class="grid grid-cols-1 gap-6 p-6 sm:grid-cols-2">
                 <Overridable field="logMaxSize">
@@ -232,19 +222,16 @@
                             {
                                 value: "drop_new",
                                 label: "Drop new",
-                                icon: Ban,
                                 description: "Discard new log lines once the cap is hit.",
                             },
                             {
                                 value: "drop_old",
                                 label: "Drop old",
-                                icon: Archive,
                                 description: "Evict oldest lines to make room.",
                             },
                             {
                                 value: "kill",
                                 label: "Kill task",
-                                icon: ShieldAlert,
                                 description: "Terminate the run when the cap is hit.",
                             },
                         ]}
@@ -296,12 +283,7 @@
 
     <!-- Retention: how long run history is kept. -->
     <section class="space-y-4">
-        <h3
-            data-rw-heading
-            class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-        >
-            <Archive size={16} /> Retention
-        </h3>
+        <SectionHeading>Retention</SectionHeading>
         <Card padding="none">
             <div class="space-y-4 p-6">
                 <Overridable

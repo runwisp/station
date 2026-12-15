@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Boxes, MoveRight, RefreshCw, TrendingUp } from "@lucide/svelte";
+    import SectionHeading from "../SectionHeading.svelte";
     import { Card, Input, Toggle, Select } from "@runwisp/ui";
     import Overridable from "./Overridable.svelte";
     import TaskFailures from "./TaskFailures.svelte";
@@ -36,12 +36,7 @@
 
 <!-- Instances: the desired live count. -->
 <section class="space-y-4">
-    <h3
-        data-rw-heading
-        class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-    >
-        <Boxes size={16} /> Instances
-    </h3>
+    <SectionHeading>Instances</SectionHeading>
     <Card padding="none">
         <div class="grid grid-cols-1 gap-6 p-6 sm:grid-cols-2">
             <Overridable field="instances">
@@ -72,12 +67,7 @@
 
 <!-- Restart backoff: how a crashed instance is brought back. -->
 <section class="space-y-4">
-    <h3
-        data-rw-heading
-        class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-    >
-        <RefreshCw size={16} /> Restart Backoff
-    </h3>
+    <SectionHeading>Restart Backoff</SectionHeading>
     <Card padding="none">
         <div class="grid grid-cols-1 gap-6 p-6 sm:grid-cols-3">
             <Overridable field="restartDelay">
@@ -99,19 +89,16 @@
                         {
                             value: "constant",
                             label: "Constant",
-                            icon: MoveRight,
                             description: "Same delay between every restart.",
                         },
                         {
                             value: "linear",
                             label: "Linear",
-                            icon: MoveRight,
                             description: "Delay grows by a fixed step.",
                         },
                         {
                             value: "exponential",
                             label: "Exponential",
-                            icon: TrendingUp,
                             description: "Delay doubles after each restart.",
                         },
                     ]}

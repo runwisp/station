@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { CalendarClock, Plus } from "@lucide/svelte";
+    import SectionHeading from "../SectionHeading.svelte";
+    import { Plus } from "@lucide/svelte";
     import { Button, Badge } from "@runwisp/ui";
     import { untrack } from "svelte";
     import { SvelteSet } from "svelte/reactivity";
@@ -86,12 +87,7 @@
 <div class="max-w-4xl space-y-6">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-            <h3
-                data-rw-heading
-                class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-            >
-                <CalendarClock size={16} /> Schedules
-            </h3>
+            <SectionHeading>Schedules</SectionHeading>
             <p class="text-on-surface-muted mt-1 text-sm">
                 Define when this task should run automatically.
             </p>

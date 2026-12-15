@@ -1,17 +1,6 @@
 <script lang="ts">
     import { toastFailure } from "../../utils/toast-failure.js";
-    import {
-        Network,
-        Server,
-        Zap,
-        Infinity as InfinityIcon,
-        ArrowLeftRight,
-        FileText,
-        Terminal,
-        Shapes,
-        Pin,
-        RotateCcw,
-    } from "@lucide/svelte";
+    import { Server, Pin, RotateCcw } from "@lucide/svelte";
     import { Button, Card, Checkbox, Input, SearchInput, Textarea } from "@runwisp/ui";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { getTaskOverrides } from "./overrides.js";
@@ -19,6 +8,8 @@
     import TaskScriptEditor from "./TaskScriptEditor.svelte";
     import TomlScript from "./TomlScript.svelte";
     import Overridable from "./Overridable.svelte";
+    import OptionCards from "./OptionCards.svelte";
+    import SectionHeading from "../SectionHeading.svelte";
     import { containerRefusal, type TaskExecutionType } from "./task-script-schema.js";
     import type { TaskKind, TaskDistribution, TaskRunner } from "./types.js";
     import type { RunnerCapabilities } from "../runners/types.js";
@@ -188,35 +179,13 @@
     // a service is kept alive by the runner's daemon. The choice reshapes the
     // Scheduling and Runtime tabs, so it leads the definition.
     const kinds = [
-        {
-            value: "task",
-            label: "Task",
-            description: "Run-to-completion. Fires on a schedule, a trigger, or manually.",
-            icon: Zap,
-        },
-        {
-            value: "service",
-            label: "Service",
-            description:
-                "Always-on. The runner's daemon keeps the desired number of instances alive and restarts them on exit.",
-            icon: InfinityIcon,
-        },
+        { value: "task", label: "Task" },
+        { value: "service", label: "Service" },
     ] as const;
 
     const distributions = [
-        {
-            value: "load-balanced",
-            label: "Load balanced",
-            description: "Each run goes to one of the runner's daemons. Right for most tasks.",
-            icon: Zap,
-        },
-        {
-            value: "fan-out",
-            label: "Fan out",
-            description:
-                "Each run goes to every connected daemon, for work each machine does itself.",
-            icon: Network,
-        },
+        { value: "load-balanced", label: "Load balanced" },
+        { value: "fan-out", label: "Fan out" },
     ] as const;
 </script>
 
@@ -227,57 +196,21 @@
     <fieldset disabled={readonly} class="min-w-0 space-y-8">
         <!-- Type: the leading decision; reshapes Scheduling + Runtime. -->
         <section class="space-y-4">
-            <h3
-                data-rw-heading
-                class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-            >
-                <Shapes size={16} /> Type
-            </h3>
-            <Overridable field="kind" class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {#each kinds as option (option.value)}
-                    {@const Icon = option.icon}
-                    {@const active = isService === (option.value === "service")}
-                    <button
-                        type="button"
-                        class={[
-                            "relative flex flex-col gap-2 rounded-[3px] border p-4 text-left",
-                            active
-                                ? "bevel-primary border-transparent"
-                                : "border-outline bg-surface-raised",
-                            fromToml ? "cursor-not-allowed" : "hover:border-primary",
-                            fromToml && !active && "opacity-50",
-                        ]}
-                        disabled={fromToml}
-                        title={fromToml ? "Set in the runner's runwisp.toml" : undefined}
-                        onclick={() => (kind = option.value)}
-                    >
-                        <div
-                            class={[
-                                "text-primary flex h-8 w-8 items-center justify-center rounded-full",
-                                active ? "bg-surface-raised" : "bg-surface-sunken",
-                            ]}
-                        >
-                            <Icon size={18} />
-                        </div>
-                        <div>
-                            <div class="text-on-surface font-medium">{option.label}</div>
-                            <div class="text-on-surface-muted mt-1 text-xs">
-                                {option.description}
-                            </div>
-                        </div>
-                    </button>
-                {/each}
+            <SectionHeading>Type</SectionHeading>
+            <Overridable field="kind">
+                <OptionCards
+                    label="Type"
+                    options={kinds}
+                    bind:value={() => (isService ? "service" : "task"), (v) => (kind = v)}
+                    disabled={fromToml}
+                    hint={fromToml ? "Set in the runner's runwisp.toml" : undefined}
+                />
             </Overridable>
         </section>
 
         <!-- Details: what this task is called. -->
         <section class="space-y-4">
-            <h3
-                data-rw-heading
-                class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-            >
-                <FileText size={16} /> Details
-            </h3>
+            <SectionHeading>Details</SectionHeading>
             <Card padding="none">
                 <div class="space-y-6 p-6">
                     <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -385,48 +318,12 @@
 
                     {#if !isService}
                         <Overridable field="distribution">
-                            <div class="space-y-3">
-                                <div
-                                    class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium"
-                                >
-                                    <ArrowLeftRight size={13} /> Distribution
-                                </div>
-                                <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                                    {#each distributions as option (option.value)}
-                                        {@const Icon = option.icon}
-                                        {@const active = distribution === option.value}
-                                        <button
-                                            type="button"
-                                            class={[
-                                                "hover:border-primary relative flex flex-col gap-2 rounded-[3px] border p-4 text-left",
-                                                active
-                                                    ? "bevel-primary border-transparent"
-                                                    : "border-outline bg-surface-raised",
-                                            ]}
-                                            onclick={() => (distribution = option.value)}
-                                        >
-                                            <div
-                                                class={[
-                                                    "text-primary flex h-8 w-8 items-center justify-center rounded-full",
-                                                    active
-                                                        ? "bg-surface-raised"
-                                                        : "bg-surface-sunken",
-                                                ]}
-                                            >
-                                                <Icon size={18} />
-                                            </div>
-                                            <div>
-                                                <div class="text-on-surface font-medium">
-                                                    {option.label}
-                                                </div>
-                                                <div class="text-on-surface-muted mt-1 text-xs">
-                                                    {option.description}
-                                                </div>
-                                            </div>
-                                        </button>
-                                    {/each}
-                                </div>
-                            </div>
+                            <OptionCards
+                                label="Distribution"
+                                showLabel
+                                options={distributions}
+                                bind:value={distribution}
+                            />
                         </Overridable>
                     {/if}
                 </div>
@@ -436,12 +333,7 @@
 
     <!-- Script: the work itself, the centrepiece of the definition. -->
     <section class="space-y-4">
-        <h3
-            data-rw-heading
-            class="text-on-surface-muted flex items-center gap-2 font-mono text-xs font-medium tracking-[0.14em] uppercase"
-        >
-            <Terminal size={16} /> Script
-        </h3>
+        <SectionHeading>Script</SectionHeading>
         <Overridable field="script">
             <!-- No script: the task runs its TOML's command. -->
             {#if fromToml && !script}
