@@ -117,7 +117,7 @@ test.describe("Tasks", () => {
 
         await test.step("An edit with both runners picked saves to both", async () => {
             await page.getByRole("tab", { name: "Definition" }).click();
-            await page.getByPlaceholder("What does this task do?").fill("on every runner");
+            await page.getByLabel("Description").fill("on every runner");
             const bar = page.getByRole("region", { name: "Unsaved edits" });
             await expect(bar).toContainText("Description → all 2 runners");
             await bar.getByRole("button", { name: "Save to all 2 runners" }).click();
