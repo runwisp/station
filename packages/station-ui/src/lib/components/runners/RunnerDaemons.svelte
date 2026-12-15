@@ -1,7 +1,7 @@
 <script lang="ts">
     import Eyebrow from "../Eyebrow.svelte";
     import { Server, Clock, Plus, Activity } from "@lucide/svelte";
-    import { Card, Badge, Button, Separator } from "@runwisp/ui";
+    import { Card, Badge, Button, EmptyState, Separator } from "@runwisp/ui";
     import ConnectDaemonModal from "./ConnectDaemonModal.svelte";
     import type {
         RunnerConnection,
@@ -66,30 +66,16 @@
     </div>
 
     {#if connections.length === 0}
-        <div
-            class="border-outline bg-surface/50 rounded-[3px] border border-dashed py-12 text-center"
-        >
-            <Server size={32} class="text-on-surface-faint mx-auto mb-3" />
-            <h4 class="text-on-surface text-sm font-medium">No daemon connected</h4>
-            <p class="text-on-surface-muted mt-1 text-xs">
+        <EmptyState title="No daemon connected">
+            {#snippet actions()}
                 {#if onCreateToken}
-                    Generate a token and run the daemon on your machine.
-                {:else}
-                    This runner is currently offline.
+                    <Button variant="primary" onclick={() => (isConnectOpen = true)}>
+                        {#snippet icon()}<Plus size={14} />{/snippet}
+                        Connect a daemon
+                    </Button>
                 {/if}
-            </p>
-            {#if onCreateToken}
-                <Button
-                    variant="primary"
-                    size="sm"
-                    class="mt-5"
-                    onclick={() => (isConnectOpen = true)}
-                >
-                    {#snippet icon()}<Plus size={14} />{/snippet}
-                    Connect a daemon
-                </Button>
-            {/if}
-        </div>
+            {/snippet}
+        </EmptyState>
     {:else}
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {#each connections as conn (conn.id)}

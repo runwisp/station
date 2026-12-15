@@ -7,8 +7,8 @@
 
 <script lang="ts">
     import Eyebrow from "../Eyebrow.svelte";
-    import { Calendar, RotateCw, TriangleAlert as AlertTriangle } from "@lucide/svelte";
-    import { Button, Modal, Select } from "@runwisp/ui";
+    import { Calendar, RotateCw } from "@lucide/svelte";
+    import { Alert, Button, Modal, Select } from "@runwisp/ui";
     import DeployCommandTabs from "./DeployCommandTabs.svelte";
     import TokenField from "./TokenField.svelte";
     import { TOKEN_EXPIRY_DAYS } from "./presence.js";
@@ -71,12 +71,9 @@
             <Eyebrow class="mb-1.5">Runner token</Eyebrow>
             {#if generatedToken}
                 <TokenField token={generatedToken} />
-                <div
-                    class="text-warning-soft-text bevel-warning-soft-text mt-2 flex items-start gap-3 rounded-[3px] border border-transparent p-3 text-sm"
+                <Alert variant="warning" class="mt-2"
+                    >This token is only shown once. Copy it before closing.</Alert
                 >
-                    <AlertTriangle size={16} class="text-warning mt-0.5 shrink-0" />
-                    <p>This token is only shown once. Copy it before closing.</p>
-                </div>
                 <button
                     class="text-on-surface-muted hover:text-on-surface mt-2 inline-flex items-center gap-1.5 text-xs font-medium"
                     onclick={() => (generatedToken = "")}

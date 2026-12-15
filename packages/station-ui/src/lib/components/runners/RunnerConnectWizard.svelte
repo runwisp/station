@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Check, ArrowRight } from "@lucide/svelte";
+    import { Check } from "@lucide/svelte";
     import { Alert, Button, Input, Link, LinkButton } from "@runwisp/ui";
     import { slide } from "svelte/transition";
     import { formatCalendarDate } from "@runwisp/ui/utils/format.js";
@@ -164,15 +164,14 @@
                 </div>
 
                 {#if error}
-                    <div
-                        class="bevel-danger-soft-text text-danger-soft-text rounded-[3px] p-3 text-sm"
-                        transition:slide
-                    >
-                        {error}
-                        {#if existingId}
-                            <a class="underline" href="/runners/{existingId}">Open {existingId}</a> to
-                            generate a new token for it.
-                        {/if}
+                    <div transition:slide>
+                        <Alert variant="danger">
+                            {error}
+                            {#if existingId}
+                                <Link href="/runners/{existingId}">Open {existingId}</Link> to generate
+                                a new token for it.
+                            {/if}
+                        </Alert>
                     </div>
                 {/if}
 
@@ -184,17 +183,12 @@
                         loading={isSubmitting}
                         disabled={!formData.id}
                     >
-                        Create runner <ArrowRight size={16} class="ml-2" />
+                        Create runner
                     </Button>
                 </div>
             </form>
         {:else if step === 2 && result}
             <div class="mx-auto max-w-2xl text-center">
-                <div
-                    class="bevel-success-soft-text text-success-soft-text mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full"
-                >
-                    <Check size={28} strokeWidth={3} />
-                </div>
                 <h2 class="text-on-surface text-xl font-bold">Runner created</h2>
 
                 <div class="mt-6 space-y-5 text-left">

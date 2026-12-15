@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { BuildingComplex, Check, Mail, Plus, X } from "@lucide/svelte";
+    import { Check, Mail, Plus, X } from "@lucide/svelte";
 
     import { Alert, AlertDialog, Avatar, Button, Input, Select } from "@runwisp/ui";
     import AuthCard from "./AuthCard.svelte";
@@ -138,16 +138,9 @@
 <AuthCard class={className} brand={false}>
     <!-- Header -->
     <div class="space-y-2">
-        <div class="flex items-center gap-3">
-            <div
-                class="bg-primary text-on-primary flex h-10 w-10 items-center justify-center rounded-[3px]"
-            >
-                <BuildingComplex size={20} />
-            </div>
-            <h1 class="text-on-surface min-w-0 truncate text-lg font-semibold">
-                Welcome{user?.name ? `, ${user?.name}` : ""}
-            </h1>
-        </div>
+        <h1 class="text-on-surface truncate text-lg font-semibold">
+            Welcome{user?.name ? `, ${user?.name}` : ""}
+        </h1>
 
         {#if user?.email}
             <div class="text-on-surface-muted flex items-center gap-2 text-sm">
@@ -225,18 +218,11 @@
             <h2 class="text-on-surface text-sm font-semibold">Choose an organization</h2>
 
             {#if singleOrg}
-                <div class="border-outline bg-surface-raised rounded-[3px] border p-4">
-                    <div class="flex items-center gap-3">
-                        <Avatar name={singleOrg.name} size="md" />
-                        <div class="min-w-0 flex-1">
-                            <p class="text-on-surface truncate text-sm font-medium">
-                                {singleOrg.name}
-                            </p>
-                        </div>
-                        <div class="text-primary">
-                            <Check size={20} />
-                        </div>
-                    </div>
+                <div class="flex items-center gap-3">
+                    <Avatar name={singleOrg.name} size="md" />
+                    <p class="text-on-surface min-w-0 truncate text-sm font-medium">
+                        {singleOrg.name}
+                    </p>
                 </div>
             {:else}
                 <Select

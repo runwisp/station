@@ -7,7 +7,16 @@
 
 <script lang="ts">
     import { Trash, Plus, Key, Calendar } from "@lucide/svelte";
-    import { Button, Modal, Select, Alert, DataGrid, Dropdown, AlertDialog } from "@runwisp/ui";
+    import {
+        Button,
+        Modal,
+        Select,
+        Alert,
+        DataGrid,
+        Dropdown,
+        AlertDialog,
+        EmptyState,
+    } from "@runwisp/ui";
     import type { RunnerToken } from "./types.js";
     import TokenField from "./TokenField.svelte";
     import { TOKEN_EXPIRY_DAYS } from "./presence.js";
@@ -163,27 +172,8 @@
     {#if view === "list"}
         <div class="space-y-3">
             {#if tokens.length === 0}
-                <div
-                    class="border-outline flex flex-col items-center justify-center rounded-[3px] border px-4 py-12 text-center"
-                >
-                    <div
-                        class="bg-surface text-on-surface-faint ring-outline mb-4 flex h-12 w-12 items-center justify-center rounded-full ring-1"
-                    >
-                        <Key size={24} />
-                    </div>
-                    <h4 class="text-on-surface font-medium">No active tokens</h4>
-                    <p class="text-on-surface-muted mt-1 max-w-xs text-sm">
-                        This runner cannot connect until you generate a token.
-                    </p>
-                    <Button
-                        variant="secondary"
-                        size="sm"
-                        class="mt-4"
-                        onclick={() => (view = "config")}
-                    >
-                        Generate your first token
-                    </Button>
-                </div>
+                <!-- The footer's Generate token fills it. -->
+                <EmptyState title="No active tokens" />
             {:else}
                 <DataGrid
                     emptyMessage="No tokens. Create one to connect a daemon."

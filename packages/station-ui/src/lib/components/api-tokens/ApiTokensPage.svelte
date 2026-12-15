@@ -261,7 +261,7 @@
     </PageTitle>
 
     {#if empty}
-        <EmptyState icon={Key} title="No API tokens yet">
+        <EmptyState title="No API tokens yet">
             {#snippet actions()}
                 {@render createButton("md")}
             {/snippet}

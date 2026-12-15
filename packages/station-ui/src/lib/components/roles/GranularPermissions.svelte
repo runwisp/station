@@ -1,7 +1,7 @@
 <script lang="ts">
     import Eyebrow from "../Eyebrow.svelte";
-    import { Plus, X, Server, Trash } from "@lucide/svelte";
-    import { Input, Select, Checkbox, Button, Separator } from "@runwisp/ui";
+    import { X, Trash } from "@lucide/svelte";
+    import { Input, Select, Checkbox, Button, EmptyState, Separator } from "@runwisp/ui";
     import type { Permission } from "@runwisp/station-common";
     import { SvelteMap, SvelteSet } from "svelte/reactivity";
     import type { GranularPreset } from "./utils.js";
@@ -173,11 +173,8 @@
 <div class="space-y-8">
     {#if !readOnly}
         <!-- 1. Add New Granular Permission -->
-        <div class="bg-surface-raised shadow-card rounded-[3px] p-6">
-            <h3 class="text-on-surface mb-4 flex items-center gap-2 text-sm font-semibold">
-                <Plus size={16} />
-                Add granular permission
-            </h3>
+        <div>
+            <h3 class="text-on-surface mb-4 text-sm font-semibold">Add granular permission</h3>
 
             <div class="flex items-end gap-3">
                 {#if granularPresets.length > 1}
@@ -229,16 +226,9 @@
                     <Eyebrow class="mt-4">{preset.name} Permissions</Eyebrow>
 
                     {#each blocks.entries() as [resourceId, actions] (resourceId)}
-                        <div
-                            class="group border-outline bg-surface-raised hover:border-outline-hover relative flex items-center justify-between rounded-[3px] border p-4"
-                        >
+                        <div class="group relative flex items-center justify-between py-2">
                             <div class="flex flex-1 flex-col gap-1.5">
                                 <div class="flex items-center gap-2">
-                                    <div
-                                        class="bg-surface-sunken text-on-surface-muted flex h-6 w-6 items-center justify-center rounded-[3px]"
-                                    >
-                                        <Server size={14} />
-                                    </div>
                                     <div>
                                         <span class="text-on-surface leading-none font-medium">
                                             {resourceLabels[resourceId] || resourceId}
@@ -253,7 +243,7 @@
                                     </div>
                                 </div>
 
-                                <div class="flex items-center gap-4 pl-8">
+                                <div class="flex items-center gap-4">
                                     {#each preset.actions as action (action.value)}
                                         <Checkbox
                                             checked={actions.has(action.value)}
@@ -316,7 +306,7 @@
         {/if}
 
         {#if rawCustomPermissions.length === 0}
-            <p class="text-on-surface-faint text-sm italic">No raw custom permissions.</p>
+            <EmptyState title="No raw custom permissions" />
         {:else}
             <div class="flex flex-wrap gap-3">
                 {#each rawCustomPermissions as perm (perm)}

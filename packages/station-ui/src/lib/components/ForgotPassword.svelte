@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ArrowRight, Mail } from "@lucide/svelte";
+    import { Mail } from "@lucide/svelte";
 
     import { Button, CodeBlock, Input, Alert, Link } from "@runwisp/ui";
     import AuthCard from "./AuthCard.svelte";
@@ -90,7 +90,6 @@
 
             <Button variant="primary" fullWidth type="submit" disabled={busy} loading={busy}>
                 Send reset link
-                <ArrowRight size={16} class="ml-2 opacity-60" />
             </Button>
         </form>
     {/if}

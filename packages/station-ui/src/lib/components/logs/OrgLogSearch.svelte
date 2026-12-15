@@ -8,7 +8,7 @@
 <script lang="ts">
     import PageTitle from "../PageTitle.svelte";
     import { onMount, untrack } from "svelte";
-    import { LoaderCircle, Lock, Search, SearchX } from "@lucide/svelte";
+    import { LoaderCircle, Search } from "@lucide/svelte";
     import {
         Alert,
         Badge,
@@ -366,12 +366,7 @@
                 <Progress size="sm" value={percent} />
             {/if}
             {#if storedLocked}
-                <div
-                    class="border-outline-faint bg-surface-sunken text-on-surface-muted flex items-center gap-2 rounded-[3px] border px-3 py-2 text-sm"
-                >
-                    <Lock size={14} class="shrink-0" />
-                    Search of stored logs isn't enabled for this organization.
-                </div>
+                <Alert>Search of stored logs isn't enabled for this organization.</Alert>
             {/if}
             {#if results.status === "failed"}
                 <Alert variant="danger" title="Search failed">
@@ -418,7 +413,6 @@
         {/if}
     {:else if results.status === "done"}
         <EmptyState
-            icon={SearchX}
             title={results.widened
                 ? `No matches for ${results.widened.from} or ${results.widened.to}`
                 : "No matches"}

@@ -7,7 +7,7 @@
 
 <script lang="ts">
     import { ChevronRight, Play, PowerOff, ArrowLeftRight, List } from "@lucide/svelte";
-    import { Card, Badge, Button, DataGrid, TickingNow } from "@runwisp/ui";
+    import { Card, Badge, Button, DataGrid, EmptyState, TickingNow } from "@runwisp/ui";
     import { formatDuration } from "@runwisp/ui/utils/format.js";
     import { formatRelativeCompact } from "@runwisp/ui";
     import type { RunnerTask } from "./types.js";
@@ -193,10 +193,7 @@
         </div>
 
         {#if tasks.length === 0 && pages.index === 0}
-            <div class="px-4 py-12 text-center">
-                <List size={28} class="text-on-surface-faint mx-auto mb-3" />
-                <h4 class="text-on-surface text-sm font-medium">No tasks yet</h4>
-            </div>
+            <EmptyState title="No tasks yet" />
         {:else}
             <!-- First column lines up with the card's title. -->
             <DataGrid

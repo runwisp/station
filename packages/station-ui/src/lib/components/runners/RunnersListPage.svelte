@@ -23,7 +23,7 @@
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import RotateTokensDialog from "./RotateTokensDialog.svelte";
-    import { Plus, SquarePen, Trash, Server, Pause, Play, KeyRound } from "@lucide/svelte";
+    import { Plus, SquarePen, Trash, Pause, Play, KeyRound } from "@lucide/svelte";
     import { formatBytes, formatRelativeTime } from "@runwisp/ui/utils/format.js";
 
     import type { Runner } from "./types.js";
@@ -454,7 +454,7 @@
 </PageContainer>
 
 {#snippet runnersEmpty()}
-    <EmptyState icon={Server} title="No runners yet">
+    <EmptyState title="No runners yet">
         {#snippet actions()}
             {#if onCreate}
                 <Button variant="primary" onclick={onCreate}>
