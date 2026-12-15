@@ -191,7 +191,9 @@
             {:else if !loaded}
                 <!-- The form fills in from an effect after the first render;
                      the editors below bind to its fields, so wait for it
-                     (matters when ?tab= opens straight onto one). -->
+                     (matters when ?tab= opens straight onto one). The
+                     height it holds keeps the footer from jumping. -->
+                <div class="min-h-[500px]"></div>
             {:else}
                 <TaskEditTab
                     {tabId}

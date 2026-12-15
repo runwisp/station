@@ -28,10 +28,12 @@
         <p class="text-on-surface-muted text-sm">
             The runner allows only paths under /tmp or its working directory.
         </p>
-        <Button variant="secondary" size="sm" onclick={addVolume} disabled={readonly}>
-            {#snippet icon()}<Plus size={14} />{/snippet}
-            Add volume
-        </Button>
+        {#if !readonly}
+            <Button variant="secondary" size="sm" onclick={addVolume}>
+                {#snippet icon()}<Plus size={14} />{/snippet}
+                Add volume
+            </Button>
+        {/if}
     </div>
 
     {#if volumes.length === 0}
@@ -72,15 +74,18 @@
                         disabled={readonly}
                         onchange={() => updateVolume(i, "readonly", !vol.readonly)}
                     />
-                    <button
-                        type="button"
-                        class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px] disabled:cursor-not-allowed disabled:opacity-50"
-                        title="Remove"
-                        disabled={readonly}
-                        onclick={() => removeVolume(i)}
-                    >
-                        <Trash size={16} />
-                    </button>
+                    {#if readonly}
+                        <div></div>
+                    {:else}
+                        <button
+                            type="button"
+                            class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px]"
+                            title="Remove"
+                            onclick={() => removeVolume(i)}
+                        >
+                            <Trash size={16} />
+                        </button>
+                    {/if}
                 </div>
             {/each}
         </div>

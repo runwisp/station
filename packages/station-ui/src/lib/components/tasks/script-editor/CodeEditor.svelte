@@ -196,10 +196,12 @@
             <label for={id} class="text-on-surface block text-sm font-medium">{label}</label>
             <div class="flex items-center gap-1">
                 {#if language === "json"}
-                    <Button variant="ghost" size="xs" disabled={readonly} onclick={formatJson}>
-                        {#snippet icon()}<WandSparkles size={14} />{/snippet}
-                        Format
-                    </Button>
+                    {#if !readonly}
+                        <Button variant="ghost" size="xs" onclick={formatJson}>
+                            {#snippet icon()}<WandSparkles size={14} />{/snippet}
+                            Format
+                        </Button>
+                    {/if}
                 {/if}
                 <Button variant="ghost" size="xs" onclick={copyToClipboard}>
                     {#snippet icon()}<Copy size={14} />{/snippet}

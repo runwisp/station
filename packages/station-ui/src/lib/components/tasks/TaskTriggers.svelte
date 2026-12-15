@@ -127,7 +127,7 @@
                     placeholder="Select a task…"
                     disabled={busy}
                 />
-                <Button variant="secondary" disabled={busy || !newTarget} onclick={add}>
+                <Button variant="secondary" loading={busy} disabled={!newTarget} onclick={add}>
                     {#snippet icon()}<Plus size={14} />{/snippet}
                     Add
                 </Button>

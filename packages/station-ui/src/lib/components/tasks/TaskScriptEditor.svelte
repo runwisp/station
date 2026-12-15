@@ -267,9 +267,11 @@
                 </div>
             </div>
             {#snippet actions()}
-                <Button variant="secondary" size="sm" onclick={resetToDefault} disabled={readonly}>
-                    Start fresh
-                </Button>
+                {#if !readonly}
+                    <Button variant="secondary" size="sm" onclick={resetToDefault}>
+                        Start fresh
+                    </Button>
+                {/if}
             {/snippet}
         </Alert>
         <!-- The real script, never the default in its place: saving that

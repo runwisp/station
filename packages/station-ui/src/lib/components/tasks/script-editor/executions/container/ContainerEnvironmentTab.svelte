@@ -176,14 +176,8 @@
             disabled={readonly}
         />
 
-        {#if imageSuggestionLabel}
-            <Button
-                variant="secondary"
-                size="sm"
-                class="mt-2"
-                onclick={acceptSuggestedImage}
-                disabled={readonly}
-            >
+        {#if imageSuggestionLabel && !readonly}
+            <Button variant="secondary" size="sm" class="mt-2" onclick={acceptSuggestedImage}>
                 Use {imageSuggestionLabel}
             </Button>
         {/if}
@@ -193,26 +187,26 @@
     <div class="space-y-3">
         <div class="flex items-center justify-between">
             <div class="text-on-surface text-sm font-semibold">Packages and setup</div>
-            <div class="flex items-center gap-2">
-                <Button
-                    variant="secondary"
-                    size="sm"
-                    onclick={() => (showAddPackage = !showAddPackage)}
-                    disabled={readonly}
-                >
-                    {#snippet icon()}<Plus size={14} />{/snippet}
-                    Add package
-                </Button>
-                <Button
-                    variant="secondary"
-                    size="sm"
-                    onclick={() => (showAddCustom = !showAddCustom)}
-                    disabled={readonly}
-                >
-                    {#snippet icon()}<Plus size={14} />{/snippet}
-                    Add block
-                </Button>
-            </div>
+            {#if !readonly}
+                <div class="flex items-center gap-2">
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        onclick={() => (showAddPackage = !showAddPackage)}
+                    >
+                        {#snippet icon()}<Plus size={14} />{/snippet}
+                        Add package
+                    </Button>
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        onclick={() => (showAddCustom = !showAddCustom)}
+                    >
+                        {#snippet icon()}<Plus size={14} />{/snippet}
+                        Add block
+                    </Button>
+                </div>
+            {/if}
         </div>
 
         {#if showAddPackage}

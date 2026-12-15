@@ -132,10 +132,12 @@
     {#if label}
         <div class="flex items-center justify-between gap-3">
             <div class="text-on-surface text-sm font-medium">{label}</div>
-            <Button variant="secondary" size="sm" onclick={addRow} disabled={readonly}>
-                {#snippet icon()}<Plus size={16} />{/snippet}
-                Add
-            </Button>
+            {#if !readonly}
+                <Button variant="secondary" size="sm" onclick={addRow}>
+                    {#snippet icon()}<Plus size={16} />{/snippet}
+                    Add
+                </Button>
+            {/if}
         </div>
     {/if}
 

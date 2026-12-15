@@ -32,10 +32,12 @@
 
 <div class="space-y-3">
     <div class="flex items-center justify-end">
-        <Button variant="secondary" size="sm" onclick={addPort} disabled={readonly}>
-            {#snippet icon()}<Plus size={14} />{/snippet}
-            Add port
-        </Button>
+        {#if !readonly}
+            <Button variant="secondary" size="sm" onclick={addPort}>
+                {#snippet icon()}<Plus size={14} />{/snippet}
+                Add port
+            </Button>
+        {/if}
     </div>
 
     {#if ports.length === 0}
@@ -90,15 +92,18 @@
                         options={PROTOCOLS}
                         onchange={(v) => updatePort(i, "protocol", String(v))}
                     />
-                    <button
-                        type="button"
-                        class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px] disabled:cursor-not-allowed disabled:opacity-50"
-                        title="Remove"
-                        disabled={readonly}
-                        onclick={() => removePort(i)}
-                    >
-                        <Trash size={16} />
-                    </button>
+                    {#if readonly}
+                        <div></div>
+                    {:else}
+                        <button
+                            type="button"
+                            class="bevel-neutral text-on-surface-muted hover:bevel-danger-soft-text hover:text-danger-soft-text inline-flex h-10 w-10 items-center justify-center rounded-[3px]"
+                            title="Remove"
+                            onclick={() => removePort(i)}
+                        >
+                            <Trash size={16} />
+                        </button>
+                    {/if}
                 </div>
             {/each}
         </div>
