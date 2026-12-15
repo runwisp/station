@@ -176,6 +176,55 @@ design is probably wrong.
 - **sqlc query comments stay ASCII**: non-ASCII characters in a `.sql` comment
   shift sqlc's byte offsets and scramble the generated query text.
 
+## UX rules
+
+The dashboard follows Apple's principles: clarity, deference to content,
+consistency. Less is more. The default answer to "should I add this?" is no:
+an element earns its place by what the user would lose without it, and
+removing something beats adding something.
+
+- **No explanatory text.** No hints, tips, intro paragraphs, subtitles that
+  restate the title, or placeholders that repeat the label. Text appears only
+  to report an error or say why an action is blocked. A control that needs
+  explaining needs redesigning; long explanations belong in `docs/`.
+  `InfoTip` is a last resort for one term, never a paragraph.
+- **One primary action per view**: the thing most people came to do. Other
+  actions are quieter buttons, rare ones go in the overflow menu. Destructive
+  actions are never primary and live in the overflow menu
+  (`EntityDetailHeader`'s `deleteAction`).
+- **Content over chrome.** The data is the interface. No decorative icons,
+  illustrations, gradients, cards inside cards, or a border around
+  everything. Color means state (status, danger), never decoration.
+- **Same thing, same look, same place.** Build from `@runwisp/ui` and
+  `station-ui` (`Button`, `AlertDialog`, `EmptyState`, `ErrorState`,
+  `EntityDetailHeader`, `PagedList`, `RunList`) and the theme tokens. No
+  one-off styles, spacing or component variants: a new pattern is adopted
+  app-wide or not at all.
+- **Plain, short words.** Sentence case. Buttons are verbs naming the result
+  ("Delete runner", "Save"), never "OK" or "Submit". Only the user's terms
+  (see "One term per concept"). No marketing tone, exclamation marks or emoji.
+  An error says what failed and, when it isn't obvious, what to do.
+- **Feedback in proportion.** A button shows it's busy while its request
+  runs; failures go through `toastFailure`. Don't toast a success the screen
+  already shows (the row disappears, the save indicator updates); toast only
+  results that happen out of sight ("Test sent", "Restart command sent").
+- **Confirm only what can't be undone**, with an `AlertDialog` that names the
+  thing and the consequence and puts the verb on its button. Reversible
+  actions just happen. Unsaved edits are guarded by `UnsavedEditController`.
+- **No dead controls.** An action the user can't take is hidden, or disabled
+  with a one-line reason (`disabledReason`, an input's `hint`) when seeing it
+  matters.
+- **Defaults beat settings.** Pick what most people want instead of adding a
+  toggle. An option exists only when real users need both behaviours;
+  advanced ones sit behind a disclosure, off the main form.
+- **Empty, error and loading states**: `EmptyState` says what's missing and
+  offers the one action that fills it, `ErrorState` shows failures, and
+  loading never makes the layout jump.
+- **Everyone can use it.** Every action works by keyboard with visible focus,
+  icon-only buttons have an `aria-label`, color is never the only signal,
+  nothing is hover-only (touch has no hover), and every page works at phone
+  width.
+
 ## Recipes
 
 Paths under `apps/backend/`.
