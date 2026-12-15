@@ -186,17 +186,18 @@
         {/if}
 
         <FormField label="Runners" hint="None picked is every runner.">
-            <div class="flex flex-wrap gap-2">
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {#each runnerChoices as id (id)}
-                    {@const on = runnerIds.includes(id)}
-                    <button
-                        type="button"
-                        aria-pressed={on}
-                        class="rounded-[3px] border px-2.5 py-1 font-mono text-sm {on
-                            ? 'border-primary bg-primary/10 text-primary'
-                            : 'border-outline text-on-surface-muted hover:text-on-surface'}"
-                        onclick={() => (runnerIds = toggle(runnerIds, id, !on))}>{id}</button
-                    >
+                    <Checkbox
+                        checked={runnerIds.includes(id)}
+                        label={id}
+                        onchange={(e) =>
+                            (runnerIds = toggle(
+                                runnerIds,
+                                id,
+                                (e.target as HTMLInputElement).checked,
+                            ))}
+                    />
                 {/each}
             </div>
         </FormField>

@@ -7,13 +7,11 @@
     let {
         summary,
         serviceTotal,
-        offlineCount,
         relShort,
     }: {
         summary: RunSummary;
         /** Running services, counted out of summary.active. */
         serviceTotal: number;
-        offlineCount: number;
         /** Terse relative time; reads the page clock so it ticks. */
         relShort: (date: Date) => string;
     } = $props();
@@ -21,8 +19,7 @@
     // The day at a glance: a headline count over a quiet hourly bar chart,
     // and beside it a success ring next to the number it draws (the Runners
     // card below has the runners). Successes
-    // are the calm teal, failures the one red thing. Pointing at an hour dims
-    // the others and the headline and legend read that hour.
+    // are the calm teal, failures the one red thing.
     type Counts = Pick<RunHour, "succeeded" | "failed" | "other">;
     const total = (c: Counts) => c.succeeded + c.failed + c.other;
 
@@ -45,10 +42,6 @@
         return ([1, 2, 5, 10].find((m) => m * mag >= peak) ?? 10) * mag;
     });
 
-    let hovered = $state<number | null>(null);
-    const focus = $derived(hovered == null ? null : hours[hovered]);
-    const shown = $derived<Counts>(focus ?? day);
-
     // Whole percent rounded down, so 99.6% never reads 100%.
     const finished = $derived(day.succeeded + day.failed);
     const successPct = $derived(finished > 0 ? Math.floor((100 * day.succeeded) / finished) : null);
@@ -64,7 +57,6 @@
     // Services always run and have their own card. active also counts
     // dispatched and stopping runs, so clamp rather than show a negative.
     const inProgress = $derived(Math.max(0, summary.active - serviceTotal));
-    const blocked = $derived(summary.pending > 0 && offlineCount > 0);
 
     // A count opens the runs list filtered to it. The list's date filter is
     // whole UTC days, so the window reaches back to the start of its first day.
@@ -87,10 +79,6 @@
     const LEGEND = [SUCCEEDED, FAILED, OTHER];
     // Top to bottom: failures last, so they sit on the baseline.
     const STACK = [OTHER, SUCCEEDED, FAILED];
-
-    function hourRange(start: Date): string {
-        return `${formatTimeHM(start)}–${formatTimeHM(new Date(start.getTime() + 3_600_000))}`;
-    }
 
     // Ring geometry in viewBox units: slices are dashes on one circle from
     // 12 o'clock, each as long as its share.
@@ -116,19 +104,19 @@
     <Card padding="none">
         <div class="grid gap-6 p-5 md:grid-cols-[minmax(0,1fr)_auto] md:p-6">
             <div class="min-w-0">
-                <!-- Headline: the day's count, or the hovered hour's. -->
+                <!-- Headline: the day's count. -->
                 <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
                     <div>
                         <p class="font-mono text-xs text-on-surface-muted tabular-nums">
-                            {focus ? hourRange(focus.start) : "Last 24 hours"}
+                            Last 24 hours
                         </p>
                         <p class="mt-1 flex items-baseline gap-1.5">
                             <span
                                 class="font-mono text-3xl leading-none font-semibold tracking-tight text-on-surface tabular-nums"
-                                >{total(shown)}</span
+                                >{total(day)}</span
                             >
                             <span class="font-mono text-sm text-on-surface-muted"
-                                >{total(shown) === 1 ? "run" : "runs"}</span
+                                >{total(day) === 1 ? "run" : "runs"}</span
                             >
                         </p>
                     </div>
@@ -136,21 +124,19 @@
                         class="flex flex-wrap items-center gap-x-4 gap-y-1 pb-0.5 font-mono text-xs text-on-surface-muted tabular-nums"
                     >
                         {#each LEGEND as part (part.key)}
-                            <!-- The day's counts link to their runs; an hour's don't. -->
+                            <!-- A count links to its runs. -->
                             <li>
                                 <svelte:element
-                                    this={part.status && !focus ? "a" : "span"}
-                                    href={part.status && !focus
-                                        ? runsHref(part.status, true)
-                                        : undefined}
-                                    class="flex items-center gap-1.5 {part.status && !focus
+                                    this={part.status ? "a" : "span"}
+                                    href={part.status ? runsHref(part.status, true) : undefined}
+                                    class="flex items-center gap-1.5 {part.status
                                         ? 'hover:text-on-surface hover:underline'
                                         : ''}"
                                 >
                                     <span class="size-2 rounded-full bg-current {part.color}"
                                     ></span>
                                     <span class="font-semibold text-on-surface"
-                                        >{shown[part.key]}</span
+                                        >{day[part.key]}</span
                                     >
                                     {part.label}
                                 </svelte:element>
@@ -175,16 +161,10 @@
                             class="relative grid h-24 grid-cols-[repeat(24,minmax(0,1fr))] border-b border-outline-hover"
                             role="img"
                             aria-label="Runs per hour over the last 24 hours: {day.succeeded} succeeded, {day.failed} failed, {day.other} other"
-                            onpointerleave={() => (hovered = null)}
                         >
-                            {#each hours as h, i (h.start.getTime())}
-                                <!-- The whole column is the hover target, not just the bar. -->
+                            {#each hours as h (h.start.getTime())}
                                 <div
-                                    class="flex h-full flex-col justify-end px-[17%] {hovered !=
-                                        null && hovered !== i
-                                        ? 'opacity-35'
-                                        : ''}"
-                                    onpointerenter={() => (hovered = i)}
+                                    class="flex h-full flex-col justify-end px-[17%]"
                                     aria-hidden="true"
                                 >
                                     {#if total(h) > 0}
@@ -288,10 +268,8 @@
                         >{inProgress} running</a
                     >
                     <span aria-hidden="true">·</span>
-                    <a
-                        href={runsHref("pending", false)}
-                        class="hover:underline {blocked ? 'text-danger-soft-text' : ''}"
-                        title={blocked ? "Waiting for an offline runner" : undefined}
+                    <!-- Queued runs blocked on an offline runner are in Needs attention. -->
+                    <a href={runsHref("pending", false)} class="hover:underline"
                         >{summary.pending} queued</a
                     >
                 </p>

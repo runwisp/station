@@ -44,7 +44,6 @@
         [
             "Machines",
             `${license.connectedNow} connected now · ${of(license.machines, license.limit)} counted`,
-            "95th percentile of hourly samples over 30 days",
         ],
         ...(license.online && license.leaseUntil
             ? [["Renewed", `${date(license.renewedAt)}, valid until ${date(license.leaseUntil)}`]]
@@ -113,13 +112,9 @@
 <Card padding="lg">
     <h2 class="mb-4 text-sm font-semibold text-on-surface">License</h2>
     <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
-        {#each rows as [label, value, hint] (label)}
+        {#each rows as [label, value] (label)}
             <dt class="text-on-surface-muted">{label}</dt>
-            <dd class="text-on-surface">
-                <span class={hint && "cursor-help underline decoration-dotted"} title={hint}
-                    >{value}</span
-                >
-            </dd>
+            <dd class="text-on-surface">{value}</dd>
         {/each}
     </dl>
     {#if license.kind !== "community" && license.over}
