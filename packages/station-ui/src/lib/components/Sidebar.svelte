@@ -89,9 +89,15 @@
             <div
                 class="frost frost-sidebar md:shadow-card flex h-[52px] items-center gap-[9px] border-b px-5 md:rounded-[3px] md:border-0 md:px-3"
             >
-                <a href="/" class="flex flex-1 items-center gap-[9px]">
-                    <Logo size="md" />
-                    <Wordmark class="text-[18px]" />
+                <a href="/" class="flex flex-1 items-center gap-2">
+                    <!-- 28px mark, matching the website nav. Logo's md is 24px
+                         in the pinned @runwisp/ui; the child selector out-ranks
+                         its w-6/h-6 regardless of class order. Drop the wrapper
+                         once the pin has md = 28px. -->
+                    <span class="inline-flex size-7 [&>span]:size-full">
+                        <Logo size="md" />
+                    </span>
+                    <Wordmark class="text-[20px]" />
                 </a>
                 <button
                     type="button"
