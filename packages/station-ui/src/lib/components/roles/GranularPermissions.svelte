@@ -196,7 +196,7 @@
                     )}
                     <div class="flex-1">
                         <Select
-                            label={preset?.resourceName + " Name"}
+                            label="{preset?.resourceName} name"
                             placeholder={`Select a ${preset?.resourceName?.toLowerCase()}…`}
                             bind:value={newResourceValue}
                             searchable
@@ -223,7 +223,7 @@
             {#each granularPresets as preset (preset.id)}
                 {@const blocks = granularBlocks.get(preset.id)}
                 {#if blocks && blocks.size > 0}
-                    <Eyebrow class="mt-4">{preset.name} Permissions</Eyebrow>
+                    <Eyebrow class="mt-4">{preset.name} permissions</Eyebrow>
 
                     {#each blocks.entries() as [resourceId, actions] (resourceId)}
                         <div class="group relative flex items-center justify-between py-2">
