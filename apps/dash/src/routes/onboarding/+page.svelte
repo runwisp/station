@@ -1,6 +1,6 @@
 <script lang="ts">
     import { apiClient } from "#lib/api/client.js";
-    import { ApiError, errorMessage, unwrap, unwrapVoid } from "#lib/api/errors.js";
+    import { errorMessage, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { page } from "$app/state";
     import { logout, setActiveOrg } from "#lib/auth/session.js";
     import { Onboarding } from "@runwisp/station-ui";
@@ -39,7 +39,7 @@
             );
             window.location.href = "/";
         } catch (e: unknown) {
-            error = e instanceof ApiError ? e.detail : "An error occurred";
+            error = errorMessage(e, "Couldn't accept the invitation.");
             busy = false;
         }
     }
@@ -55,7 +55,7 @@
             );
             invites = invites.filter((i) => i.id !== inviteId);
         } catch (e: unknown) {
-            error = e instanceof ApiError ? e.detail : "An error occurred";
+            error = errorMessage(e, "Couldn't decline the invitation.");
         } finally {
             busy = false;
         }
@@ -68,7 +68,7 @@
             await setActiveOrg(orgId);
             window.location.href = "/";
         } catch (e: unknown) {
-            error = e instanceof ApiError ? e.detail : "An error occurred";
+            error = errorMessage(e, "Couldn't open the organization.");
         } finally {
             busy = false;
         }
@@ -81,7 +81,7 @@
             unwrap(await apiClient.POST("/api/v1/orgs", { body: { name: input.name } }));
             window.location.href = "/";
         } catch (e: unknown) {
-            error = e instanceof ApiError ? e.detail : "An error occurred";
+            error = errorMessage(e, "Couldn't create the organization.");
         } finally {
             busy = false;
         }

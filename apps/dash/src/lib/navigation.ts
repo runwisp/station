@@ -49,7 +49,7 @@ export function makeNavigation(
                     requiredPermission: "runners.read",
                 },
                 {
-                    label: "Tasks & Services",
+                    label: "Tasks & services",
                     href: "/tasks",
                     icon: ListTodo,
                     active: pathname.startsWith("/tasks") && !runFromRuns,

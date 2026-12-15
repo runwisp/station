@@ -45,7 +45,7 @@
     }
 </script>
 
-<RequireOrg {user} message="Loading...">
+<RequireOrg {user}>
     <MemberInvitePage
         availableRoles={data.availableRoles}
         userPermissions={user!.permissions}
