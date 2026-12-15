@@ -230,8 +230,8 @@
 
 {#snippet loadMoreFooter()}
     <div class="flex justify-center">
-        <Button variant="secondary" size="sm" disabled={loadingMore} onclick={loadMore}>
-            {loadingMore ? "Loading…" : "Load more"}
+        <Button variant="secondary" size="sm" loading={loadingMore} onclick={loadMore}>
+            Load more
         </Button>
     </div>
 {/snippet}

@@ -6,7 +6,6 @@
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { SSO_RECENT_SIGNIN } from "#lib/auth/oidc.js";
     import { can } from "#lib/auth/permissions.js";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { AlertDialog, Button, Card, Dropdown, Input, PageContainer, Select } from "@runwisp/ui";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import { untrack } from "svelte";
@@ -106,7 +105,6 @@
                     }),
                 ),
             );
-            toast.success("Changes saved");
         } catch (err) {
             toastError(err, "Couldn't save the retention settings.");
         } finally {
@@ -148,7 +146,6 @@
                 );
                 await refreshAll();
             }
-            toast.success("Changes saved");
         } catch (err) {
             toastError(err, "Couldn't save the settings.");
         } finally {

@@ -55,11 +55,10 @@
     let key = $state("");
     let removeOpen = $state(false);
 
-    async function change(run: () => Promise<License>, done: string) {
+    async function change(run: () => Promise<License>) {
         busy = true;
         try {
             license = await run();
-            toast.success(done);
             return true;
         } catch (err) {
             toastError(err, "Couldn't change the license key.");
@@ -70,9 +69,8 @@
     }
 
     const setKey = (k: string) =>
-        change(
-            async () => unwrap(await apiClient.PUT("/api/v1/license/key", { body: { key: k } })),
-            k ? "License key set" : "License key removed",
+        change(async () =>
+            unwrap(await apiClient.PUT("/api/v1/license/key", { body: { key: k } })),
         );
 
     async function submitKey(e: SubmitEvent) {
@@ -80,11 +78,7 @@
         if (await setKey(key.trim())) key = "";
     }
 
-    const move = () =>
-        change(
-            async () => unwrap(await apiClient.POST("/api/v1/license/move")),
-            "License moved to this station",
-        );
+    const move = () => change(async () => unwrap(await apiClient.POST("/api/v1/license/move")));
 
     // The free Early Access key comes from the license server's own page (it has the
     // email check and the captcha), opened as a popup. It posts the key back

@@ -2,7 +2,6 @@
     import { goto } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { unwrapVoid } from "#lib/api/errors.js";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { EmptyState, LinkButton } from "@runwisp/ui";
     import { Lock } from "@lucide/svelte";
     import { RoleCreatePage, type Role } from "@runwisp/station-ui";
@@ -28,7 +27,6 @@
                 },
             }),
         );
-        toast.success("Role created");
         goto("/roles");
     }
 

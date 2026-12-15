@@ -10,7 +10,6 @@
         Spinner,
         Toggle,
     } from "@runwisp/ui";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { MailCheck, Pencil, Plus, Trash } from "@lucide/svelte";
     import { errorMessage, toastError } from "#lib/api/errors.js";
     import RouteForm from "#lib/notifications/RouteForm.svelte";
@@ -123,7 +122,6 @@
         try {
             await deleteRoute(orgId, deletingRoute.id);
             await loadRoutes();
-            toast.success("Rule deleted.");
         } catch (err) {
             toastError(err, "Couldn't delete the rule.");
         }

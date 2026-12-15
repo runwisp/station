@@ -116,11 +116,8 @@
                     },
                 }),
             );
-            toast.success(
-                emailChanged && data.authConfig?.requireEmailVerification
-                    ? "Profile saved. Check your inbox to verify the new email."
-                    : "Profile saved",
-            );
+            if (emailChanged && data.authConfig?.requireEmailVerification)
+                toast.success("Check your inbox to verify the new email.");
             await refreshAll();
         } catch (err) {
             toastError(err, "Couldn't save your profile.");

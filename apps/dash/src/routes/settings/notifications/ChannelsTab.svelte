@@ -116,7 +116,6 @@
         try {
             await deleteNotifier(orgId, n.id);
             await loadNotifiers();
-            toast.success("Channel deleted.");
         } catch (err) {
             toastError(err, `Couldn't delete ${n.displayName}.`);
         }

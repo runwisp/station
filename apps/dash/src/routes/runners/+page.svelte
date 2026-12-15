@@ -4,7 +4,6 @@
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { liveRefresh } from "#lib/live-refresh.js";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { ErrorState } from "@runwisp/ui";
     import { untrack } from "svelte";
     import { RunnersListPage, type Runner } from "@runwisp/station-ui";
@@ -85,7 +84,6 @@
                     ),
                 ),
             );
-            toast.success(ids.length === 1 ? `Runner ${ids[0]} deleted.` : "Runners deleted.");
         } catch (err) {
             toastError(
                 err,
@@ -113,9 +111,7 @@
             ),
         );
         const failed = results.filter((r) => r.status === "rejected");
-        if (failed.length === 0) {
-            toast.success(ids.length === 1 ? `Runner ${ids[0]} ${verb}d.` : `Runners ${verb}d.`);
-        } else {
+        if (failed.length > 0) {
             toastError(
                 failed[0].reason,
                 `Couldn't ${verb} ${failed.length} of ${ids.length} runners.`,
@@ -162,7 +158,6 @@
                     body: { enabled: !runner.enabled },
                 }),
             );
-            toast.success(`Runner ${runner.id} ${verb}d.`);
         } catch (err) {
             toastError(err, `Couldn't ${verb} runner ${runner.id}.`);
             return;

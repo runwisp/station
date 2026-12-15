@@ -11,7 +11,6 @@
         Select,
     } from "@runwisp/ui";
     import { apiClient } from "#lib/api/client.js";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { toastError } from "#lib/api/errors.js";
     import { listTaskRunners } from "#lib/api/runners.js";
     import {
@@ -52,6 +51,14 @@
     let taskGlob = $state("");
     let notifierIds = $state<string[]>([]);
     let saving = $state(false);
+    // Set by a submit; the errors show from then on and clear once fixed.
+    let tried = $state(false);
+    const channelError = $derived(
+        tried && notifierIds.length === 0 ? "Pick at least one channel." : undefined,
+    );
+    const eventError = $derived(
+        tried && about === "events" && kinds.length === 0 ? "Pick at least one event." : undefined,
+    );
 
     // ponytail: the first 20 runners and 200 tasks; a search picker when
     // orgs outgrow that.
@@ -73,6 +80,7 @@
     $effect(() => {
         if (!open) return;
         untrack(() => {
+            tried = false;
             listTaskRunners(orgId)
                 .then((rs) => (runners = rs.map((r) => r.id)))
                 .catch(() => {});
@@ -108,14 +116,8 @@
 
     async function save(e: SubmitEvent) {
         e.preventDefault();
-        if (notifierIds.length === 0) {
-            toast.warning("Pick at least one channel.");
-            return;
-        }
-        if (about === "events" && kinds.length === 0) {
-            toast.warning("Pick at least one event.");
-            return;
-        }
+        tried = true;
+        if (channelError || eventError) return;
         const input: RouteInput = {
             enabled: route?.enabled ?? true,
             kinds: about === "failures" ? FAILURE_KINDS : about === "everything" ? [] : kinds,
@@ -128,7 +130,6 @@
         try {
             if (route) await updateRoute(orgId, route.id, input);
             else await createRoute(orgId, input);
-            toast.success(route ? "Rule updated." : "Rule created.");
             open = false;
             onSaved();
         } catch (err) {
@@ -158,20 +159,22 @@
 
         {#if about === "events"}
             <div class="space-y-4 border-l-2 border-outline-faint pl-4">
-                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {#each NOTIFICATION_KINDS as k (k.value)}
-                        <Checkbox
-                            checked={kinds.includes(k.value)}
-                            label={k.label}
-                            onchange={(e) =>
-                                (kinds = toggle(
-                                    kinds,
-                                    k.value,
-                                    (e.target as HTMLInputElement).checked,
-                                ))}
-                        />
-                    {/each}
-                </div>
+                <FormField error={eventError}>
+                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {#each NOTIFICATION_KINDS as k (k.value)}
+                            <Checkbox
+                                checked={kinds.includes(k.value)}
+                                label={k.label}
+                                onchange={(e) =>
+                                    (kinds = toggle(
+                                        kinds,
+                                        k.value,
+                                        (e.target as HTMLInputElement).checked,
+                                    ))}
+                            />
+                        {/each}
+                    </div>
+                </FormField>
                 <FormField label="Severity">
                     <Select
                         value={minSeverity}
@@ -211,7 +214,7 @@
             </datalist>
         </FormField>
 
-        <FormField label="Send to" required>
+        <FormField label="Send to" required error={channelError}>
             {#if notifiers.length === 0}
                 <p class="text-sm text-on-surface-muted">
                     No channels yet. <a
@@ -251,10 +254,11 @@
                 type="submit"
                 form="route-form"
                 variant="primary"
-                disabled={saving || notifiers.length === 0}
+                loading={saving}
+                disabled={notifiers.length === 0}
                 title={notifiers.length === 0 ? "Add a channel first" : undefined}
             >
-                {saving ? "Saving…" : isEdit ? "Save changes" : "Create rule"}
+                {isEdit ? "Save changes" : "Create rule"}
             </Button>
         </div>
     {/snippet}

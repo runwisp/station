@@ -162,13 +162,12 @@
         try {
             if (notifier) {
                 await updateNotifier(orgId, notifier.id, input);
-                toast.success("Channel updated.");
             } else {
                 const created = await createNotifier(orgId, input);
-                toast.success(
-                    "Channel created. Add a rule on the Rules tab to send events to it.",
-                    { action: { label: "Send test", onClick: () => void sendTest(created) } },
-                );
+                // For its Send test action; the list shows the channel itself.
+                toast.success("Channel created", {
+                    action: { label: "Send test", onClick: () => void sendTest(created) },
+                });
             }
             open = false;
             onSaved();
@@ -292,7 +291,8 @@
                     class="mr-auto"
                     title="Sends with the saved settings"
                     onclick={() => notifier && sendTest(notifier)}
-                    disabled={testing || saving}>{testing ? "Sending…" : "Send test"}</Button
+                    loading={testing}
+                    disabled={saving}>Send test</Button
                 >
             {/if}
             <Button
@@ -301,8 +301,8 @@
                 onclick={() => (open = false)}
                 disabled={saving}>Cancel</Button
             >
-            <Button type="submit" form="notifier-form" variant="primary" disabled={saving}>
-                {saving ? "Saving…" : isEdit ? "Save changes" : "Create channel"}
+            <Button type="submit" form="notifier-form" variant="primary" loading={saving}>
+                {isEdit ? "Save changes" : "Create channel"}
             </Button>
         </div>
     {/snippet}

@@ -250,7 +250,6 @@
             toastError(err, "Couldn't save the runner variables.");
             return;
         }
-        toast.success("Runner variables saved");
         await loadData();
     }
 
@@ -302,14 +301,14 @@
                 }),
             );
             if (res.delivered) {
-                toast.success("Restart command sent to the daemon");
+                toast.success("Restart command sent");
             } else if (res.reason) {
                 toast.warning(`Couldn't restart: ${res.reason}.`);
             } else {
-                toast.warning("The runner is offline, so there is no daemon to restart");
+                toast.warning("The runner is offline");
             }
         } catch (err) {
-            toastError(err, "Couldn't restart the daemons.");
+            toastError(err, "Couldn't send the restart command.");
         }
     }
 
@@ -324,7 +323,6 @@
                     body: { enabled },
                 }),
             );
-            toast.success(`Runner ${verb}d.`);
         } catch (err) {
             toastError(err, `Couldn't ${verb} the runner.`);
             return;
@@ -346,7 +344,6 @@
             toastError(err, `Couldn't delete runner ${id}.`);
             return;
         }
-        toast.success(`Runner ${id} deleted.`);
         goto("/runners");
     }
 
