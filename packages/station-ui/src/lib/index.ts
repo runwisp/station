@@ -7,6 +7,8 @@ export { default as PageTitle } from "./components/PageTitle.svelte";
 export { default as Sidebar } from "./components/Sidebar.svelte";
 export { default as OrganizationSelect } from "./components/OrganizationSelect.svelte";
 export { default as Wordmark } from "./components/Wordmark.svelte";
+export { default as SectionHeading } from "./components/SectionHeading.svelte";
+export { default as Eyebrow } from "./components/Eyebrow.svelte";
 
 // Auth
 export { default as Login } from "./components/Login.svelte";
