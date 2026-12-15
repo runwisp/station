@@ -8,7 +8,6 @@
     import { toastFailure } from "../../utils/toast-failure.js";
     import PageTitle from "../PageTitle.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { Check, Copy, Key, Plus, Trash, TriangleAlert } from "@lucide/svelte";
     import {
         Alert,
@@ -28,7 +27,13 @@
         Select,
     } from "@runwisp/ui";
     import { formatDateTime } from "@runwisp/ui/utils/format.js";
-    import { can, permissionLabel, SYSTEM_PERMISSIONS, taskRef } from "@runwisp/station-common";
+    import {
+        alreadyReported,
+        can,
+        permissionLabel,
+        SYSTEM_PERMISSIONS,
+        taskRef,
+    } from "@runwisp/station-common";
     import type { ApiToken, ApiTokenInput } from "./types.js";
     import { requiresPermission } from "../members/utils.js";
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
@@ -133,7 +138,9 @@
             });
             view = "result";
         } catch (err) {
-            formError = err instanceof Error ? err.message : "Failed to create token.";
+            // The API client may have toasted it already; then say nothing twice.
+            if (!alreadyReported(err))
+                formError = err instanceof Error ? err.message : "Failed to create token.";
         } finally {
             creating = false;
         }
@@ -153,16 +160,16 @@
         ].join("\n"),
     );
 
+    // Awaited inside the dialog's onConfirm so it shows busy; a throw keeps it open.
     async function confirmRevoke() {
         if (!revokeTarget) return;
-        const target = revokeTarget;
-        revokeTarget = null;
         try {
-            await onRevoke(target.id);
-            toast.success(`Revoked ${target.name}`);
+            await onRevoke(revokeTarget.id);
         } catch (err) {
             toastFailure(err, "Failed to revoke the token");
+            throw err;
         }
+        revokeTarget = null;
     }
 </script>
 

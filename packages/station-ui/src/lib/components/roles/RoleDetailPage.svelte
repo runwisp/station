@@ -7,6 +7,7 @@
         type GranularPreset,
         LICENSE_ROLES_REASON,
         MANAGE_ROLES_REASON,
+        OWN_ROLE_REASON,
     } from "./utils.js";
 
     let {
@@ -40,7 +41,7 @@
 
     const readOnlyReason = $derived.by(() => {
         if (!effectiveEditPermission) return MANAGE_ROLES_REASON;
-        if (isMyRole) return "You cannot edit your own role to prevent accidental lockout.";
+        if (isMyRole) return OWN_ROLE_REASON;
         if (!licensed) return LICENSE_ROLES_REASON;
         return undefined;
     });

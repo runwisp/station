@@ -149,11 +149,13 @@
             : undefined,
     );
 
+    // The last owner and you can't be removed here; the server would reject
+    // them after removing the rest.
+    const removable = $derived(selectedRows.filter((row) => !row.lastOwner && !isSelf(row)));
+
+    const SELF_REASON = "To leave this organization, use Settings.";
+
     function listPromptDelete(ids: string[]) {
-        if (ids.length === 0) {
-            toast.info(LAST_OWNER_REASON);
-            return;
-        }
         listToDeleteIds = ids;
         listConfirmOpen = true;
     }
@@ -162,7 +164,7 @@
         try {
             const url = await onCopyInviteLink!(row);
             if (await copyText(url)) {
-                toast.success("Invite link copied. Links shared earlier no longer work.");
+                toast.success("Invite link copied");
             } else {
                 // No clipboard access (the copy ran too long after the click): let them copy it.
                 window.prompt("Copy the invite link:", url);
@@ -178,7 +180,6 @@
         try {
             await onDelete(listToDeleteIds);
             selectedRows = [];
-            toast.success("Members removed");
         } catch (err) {
             toastFailure(err, "Failed to remove members");
         } finally {
@@ -264,7 +265,7 @@
                     : row.lastOwner
                       ? LAST_OWNER_REASON
                       : isSelf(row)
-                        ? "To leave this organization, use Settings."
+                        ? SELF_REASON
                         : undefined,
                 onClick: () => listPromptDelete([row.id]),
             },
@@ -300,16 +301,15 @@
                 <Button
                     variant="secondary"
                     size="sm"
-                    disabled={!canRemove}
-                    title={!canRemove ? removeReason : undefined}
-                    onclick={() =>
-                        listPromptDelete(
-                            // The last owner and you can't be removed here; the server
-                            // would reject them after removing the rest.
-                            selectedRows
-                                .filter((row) => !row.lastOwner && !isSelf(row))
-                                .map((row) => row.id),
-                        )}
+                    disabled={!canRemove || removable.length === 0}
+                    title={!canRemove
+                        ? removeReason
+                        : removable.length > 0
+                          ? undefined
+                          : selectedRows.some((row) => row.lastOwner)
+                            ? LAST_OWNER_REASON
+                            : SELF_REASON}
+                    onclick={() => listPromptDelete(removable.map((row) => row.id))}
                 >
                     {#snippet icon()}<Trash size={14} />{/snippet} Remove {count}
                 </Button>

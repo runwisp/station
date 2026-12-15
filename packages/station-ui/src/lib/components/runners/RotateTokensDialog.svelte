@@ -1,6 +1,7 @@
 <script lang="ts">
     import { AlertDialog, Button, Checkbox, Modal } from "@runwisp/ui";
     import TokenField from "./TokenField.svelte";
+    import { toastFailure } from "../../utils/toast-failure.js";
 
     // Rotating the tokens of several runners: confirm, then show each new
     // token once. Open it with prompt(ids).
@@ -26,9 +27,14 @@
         confirmOpen = true;
     }
 
+    // The dialog stays open, busy, until the tokens are minted; a throw keeps it open.
     async function confirm() {
-        confirmOpen = false;
-        rotated = await onRotate(ids, revokeOld);
+        try {
+            rotated = await onRotate(ids, revokeOld);
+        } catch (err) {
+            toastFailure(err, "Couldn't rotate the tokens");
+            throw err;
+        }
         rotatedOpen = rotated.length > 0;
     }
 </script>

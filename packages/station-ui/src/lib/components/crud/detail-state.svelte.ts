@@ -179,7 +179,6 @@ export class DetailPageState<
                     removeDraft(`${this.config.draftKeyPrefix}:${this.entityId}`);
                 }
 
-                toast.success("Changes saved");
                 onSuccess?.();
                 return true;
             } else {

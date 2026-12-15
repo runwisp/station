@@ -4,6 +4,7 @@
     import { slide } from "svelte/transition";
     import { formatCalendarDate } from "@runwisp/ui/utils/format.js";
     import RunnerDeployInstructions from "./RunnerDeployInstructions.svelte";
+    import { alreadyReported } from "@runwisp/station-common";
 
     export interface RunnerCreationData {
         id: string;
@@ -103,7 +104,9 @@
             result = await onSubmit(formData);
             step = 2;
         } catch (e) {
-            error = e instanceof Error ? e.message : "Failed to create runner";
+            // The API client may have toasted it already; then say nothing twice.
+            if (!alreadyReported(e))
+                error = e instanceof Error ? e.message : "Failed to create runner";
             if ((e as { status?: number }).status === 409) existingId = formData.id;
         } finally {
             isSubmitting = false;

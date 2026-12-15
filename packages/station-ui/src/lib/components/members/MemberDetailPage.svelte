@@ -124,7 +124,7 @@
         try {
             const url = await onCopyInviteLink!();
             if (await copyText(url)) {
-                toast.success("Invite link copied. Links shared earlier no longer work.");
+                toast.success("Invite link copied");
             } else {
                 // No clipboard access (the copy ran too long after the click): let them copy it.
                 window.prompt("Copy the invite link:", url);

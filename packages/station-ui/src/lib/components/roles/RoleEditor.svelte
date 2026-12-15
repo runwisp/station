@@ -1,5 +1,6 @@
 <script lang="ts">
     import Eyebrow from "../Eyebrow.svelte";
+    import { toastFailure } from "../../utils/toast-failure.js";
     import { onMount } from "svelte";
     import { slide } from "svelte/transition";
     import { Alert, AlertDialog, Input, Textarea, Heading, PageContainer } from "@runwisp/ui";
@@ -133,7 +134,7 @@
                           await onDelete(initialRole.id);
                           onBack();
                       } catch (e: unknown) {
-                          error = e instanceof Error ? e.message : "Failed to delete role";
+                          toastFailure(e, "Couldn't delete the role.");
                           loading = false;
                       }
                   },
