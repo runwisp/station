@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Eyebrow from "../Eyebrow.svelte";
     import { Server, Clock, Plus, Activity } from "@lucide/svelte";
     import { Card, Badge, Button, Separator } from "@runwisp/ui";
     import ConnectDaemonModal from "./ConnectDaemonModal.svelte";
@@ -139,21 +140,13 @@
                         <Separator class="mt-auto mb-4" />
                         <div class="grid grid-cols-2 gap-x-2 gap-y-4">
                             <div>
-                                <div
-                                    class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                >
-                                    Daemon
-                                </div>
+                                <Eyebrow class="mb-1">Daemon</Eyebrow>
                                 <Badge variant="default" size="sm" class="font-mono"
                                     >v{formatAgentVersion(conn.agentVersion)}</Badge
                                 >
                             </div>
                             <div>
-                                <div
-                                    class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                >
-                                    Connected for
-                                </div>
+                                <Eyebrow class="mb-1">Connected for</Eyebrow>
                                 <div class="text-on-surface-muted flex items-center gap-1 text-xs">
                                     <Clock size={12} />
                                     {formatRelativeCompact(conn.connectedAt, clock.now)}
@@ -161,11 +154,7 @@
                             </div>
                             {#if stats}
                                 <div>
-                                    <div
-                                        class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                    >
-                                        CPU
-                                    </div>
+                                    <Eyebrow class="mb-1">CPU</Eyebrow>
                                     <div
                                         class="text-on-surface-muted text-xs"
                                         title="{stats.cpuCores} cores"
@@ -174,22 +163,14 @@
                                     </div>
                                 </div>
                                 <div>
-                                    <div
-                                        class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                    >
-                                        Memory
-                                    </div>
+                                    <Eyebrow class="mb-1">Memory</Eyebrow>
                                     <div class="text-on-surface-muted text-xs">
                                         {Math.round(stats.memUsage)}%
                                     </div>
                                 </div>
                             {/if}
                             <div class="col-span-2">
-                                <div
-                                    class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                >
-                                    Running now
-                                </div>
+                                <Eyebrow class="mb-1">Running now</Eyebrow>
                                 <div class="text-on-surface-muted flex items-center gap-1 text-xs">
                                     <Activity size={12} class="text-primary" />
                                     {conn.activeRuns ?? 0} run{(conn.activeRuns ?? 0) === 1
@@ -198,11 +179,7 @@
                                 </div>
                             </div>
                             <div class="col-span-2">
-                                <div
-                                    class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                >
-                                    Fingerprint
-                                </div>
+                                <Eyebrow class="mb-1">Fingerprint</Eyebrow>
                                 <div
                                     class="bg-surface text-on-surface-muted truncate rounded-[3px] px-1.5 py-1 font-mono text-xs"
                                     title={conn.fingerprint}
@@ -212,11 +189,7 @@
                             </div>
                             {#if conn.capabilities}
                                 <div class="col-span-2">
-                                    <div
-                                        class="text-on-surface-faint mb-1 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                                    >
-                                        Capabilities
-                                    </div>
+                                    <Eyebrow class="mb-1">Capabilities</Eyebrow>
                                     <div class="flex flex-wrap gap-1">
                                         {#each CAPABILITY_LABELS as { key, label } (key)}
                                             {@const cap = conn.capabilities[key]}

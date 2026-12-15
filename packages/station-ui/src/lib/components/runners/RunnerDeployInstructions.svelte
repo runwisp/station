@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Eyebrow from "../Eyebrow.svelte";
     import DeployCommandTabs from "./DeployCommandTabs.svelte";
     import TokenField from "./TokenField.svelte";
 
@@ -15,11 +16,7 @@
 <div class="space-y-5">
     <!-- Token field with copy -->
     <div>
-        <p
-            class="text-on-surface-faint mb-1.5 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-        >
-            Runner token
-        </p>
+        <Eyebrow class="mb-1.5">Runner token</Eyebrow>
         <TokenField {token} />
     </div>
 

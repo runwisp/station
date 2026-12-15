@@ -17,7 +17,6 @@
         Bell,
         History,
         Zap,
-        Server,
         Pause,
         Play,
         Plus,
@@ -237,7 +236,6 @@
     <EntityDetailHeader
         title={currentRunner.id}
         breadcrumbItems={[{ label: "Runners", href: "/runners" }, { label: currentRunner.id }]}
-        icon={Server}
         meta={headerMeta}
         secondaryAction={onNewTask && { label: "New task", icon: Plus, onClick: onNewTask }}
         dropdownActions={[

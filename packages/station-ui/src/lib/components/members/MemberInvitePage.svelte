@@ -2,7 +2,7 @@
     import { toastFailure } from "../../utils/toast-failure.js";
     import { Button, CopyFeedback, Input, LinkButton, PageContainer } from "@runwisp/ui";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
-    import { Check, Copy, UserPlus } from "@lucide/svelte";
+    import { Check, Copy } from "@lucide/svelte";
     import { requiresPermission } from "./utils.js";
     import type { RoleId, MemberStatus, Role } from "./utils.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
@@ -89,7 +89,6 @@
     <EntityDetailHeader
         title="Invite member"
         breadcrumbItems={[{ label: "Members", href: "/members" }, { label: "Invite member" }]}
-        icon={UserPlus}
         meta={[{ type: "text", label: "Add a new user to your organization." }]}
         primaryAction={{
             label: "Send invitation",

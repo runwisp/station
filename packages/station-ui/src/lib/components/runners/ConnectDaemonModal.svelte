@@ -6,6 +6,7 @@
 -->
 
 <script lang="ts">
+    import Eyebrow from "../Eyebrow.svelte";
     import { Calendar, RotateCw, TriangleAlert as AlertTriangle } from "@lucide/svelte";
     import { Button, Modal, Select } from "@runwisp/ui";
     import DeployCommandTabs from "./DeployCommandTabs.svelte";
@@ -67,11 +68,7 @@
         <!-- Runner token: generate inline (optional: the command is copyable
              with the placeholder either way). -->
         <div>
-            <p
-                class="text-on-surface-faint mb-1.5 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-            >
-                Runner token
-            </p>
+            <Eyebrow class="mb-1.5">Runner token</Eyebrow>
             {#if generatedToken}
                 <TokenField token={generatedToken} />
                 <div

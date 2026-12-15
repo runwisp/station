@@ -6,6 +6,7 @@
 -->
 
 <script lang="ts">
+    import Eyebrow from "../Eyebrow.svelte";
     import { Container, Layers, Terminal } from "@lucide/svelte";
     import { CodeBlock, Input, Tabs } from "@runwisp/ui";
 
@@ -134,12 +135,9 @@ volumes:
 
 <div class="space-y-3">
     <div>
-        <label
-            for="deploy-station-url"
-            class="text-on-surface-faint mb-1.5 block font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
+        <Eyebrow as="label" for="deploy-station-url" class="mb-1.5 block"
+            >Station URL the runner connects to</Eyebrow
         >
-            Station URL the runner connects to
-        </label>
         <Input id="deploy-station-url" bind:value={urlInput} size="sm" spellcheck={false} />
     </div>
 

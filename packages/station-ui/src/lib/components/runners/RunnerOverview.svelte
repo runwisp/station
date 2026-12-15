@@ -8,6 +8,7 @@
 -->
 
 <script lang="ts">
+    import Eyebrow from "../Eyebrow.svelte";
     import type { Snippet } from "svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import { Card, Progress, Separator } from "@runwisp/ui";
@@ -106,11 +107,7 @@
             <!-- Offline nothing is in flight; the task counts are the table below. -->
             {#if connected}
                 <div>
-                    <div
-                        class="text-on-surface-faint font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                    >
-                        In flight / total slots
-                    </div>
+                    <Eyebrow>In flight / total slots</Eyebrow>
                     <div class="text-on-surface mt-0.5 text-xl font-semibold">
                         {runningNow}
                         <span class="text-on-surface-faint text-sm font-normal"

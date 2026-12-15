@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Eyebrow from "../Eyebrow.svelte";
     import { Plus, X, Server, Trash } from "@lucide/svelte";
     import { Input, Select, Checkbox, Button, Separator } from "@runwisp/ui";
     import type { Permission } from "@runwisp/station-common";
@@ -225,11 +226,7 @@
             {#each granularPresets as preset (preset.id)}
                 {@const blocks = granularBlocks.get(preset.id)}
                 {#if blocks && blocks.size > 0}
-                    <div
-                        class="text-on-surface-muted mt-4 flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-                    >
-                        {preset.name} Permissions
-                    </div>
+                    <Eyebrow class="mt-4">{preset.name} Permissions</Eyebrow>
 
                     {#each blocks.entries() as [resourceId, actions] (resourceId)}
                         <div
@@ -295,11 +292,7 @@
     <!-- -mb-4 collapses with the parent's space-y-8 to leave 16px under the rule. -->
     <Separator class="-mb-4" />
     <div class="space-y-4">
-        <h4
-            class="text-on-surface-muted font-mono text-[11px] font-medium tracking-[0.14em] uppercase"
-        >
-            Advanced / raw permissions
-        </h4>
+        <Eyebrow as="h4">Advanced / raw permissions</Eyebrow>
 
         {#if !readOnly}
             <div class="flex gap-2">

@@ -58,8 +58,8 @@
 
     export interface DeleteAction {
         label?: string;
-        modalTitle?: string;
-        modalDescription?: string;
+        modalTitle: string;
+        modalDescription: string;
         onDelete: () => void | Promise<void>;
         /** When set, the delete item is shown disabled (with `disabledReason` as its tooltip) and never opens the confirm modal. */
         disabled?: boolean;
@@ -138,6 +138,7 @@
             onClick: openDeleteModal,
             danger: true,
             disabled: deleteAction.disabled,
+            // TODO(disabledReason): pass it through the Dropdown's disabledReason.
             title: deleteAction.disabled ? deleteAction.disabledReason : undefined,
         });
 
@@ -280,9 +281,8 @@
 {#if deleteAction}
     <AlertDialog
         bind:open={deleteModalOpen}
-        title={deleteAction.modalTitle || "Delete entity?"}
-        description={deleteAction.modalDescription ||
-            "Are you sure you want to delete this? This action cannot be undone."}
+        title={deleteAction.modalTitle}
+        description={deleteAction.modalDescription}
         confirmLabel={deleteAction.label || "Delete"}
         onConfirm={deleteAction.onDelete}
     />

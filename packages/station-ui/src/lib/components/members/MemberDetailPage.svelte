@@ -3,7 +3,7 @@
     import { onMount, type Snippet } from "svelte";
     import { Avatar, StatusIndicator, PageContainer, AlertDialog, copyText } from "@runwisp/ui";
     import EntityDetailHeader, { type HeaderMetaItem } from "../EntityDetailHeader.svelte";
-    import { Link, Mail, User } from "@lucide/svelte";
+    import { Link, Mail } from "@lucide/svelte";
     import { LAST_OWNER_REASON, requiresPermission } from "./utils.js";
     import type { RoleId, MemberStatus, Role, Member } from "./utils.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
@@ -154,7 +154,6 @@
             { label: "Members", href: "/members" },
             { label: pageState.form.name || "Member details" },
         ]}
-        icon={User}
         meta={headerMeta}
         deleteAction={canRemove
             ? {
