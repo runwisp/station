@@ -11,7 +11,6 @@
     import type { Snippet } from "svelte";
     import { Pin, RotateCcw } from "@lucide/svelte";
     import { FormField } from "@runwisp/ui";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { formatTomlValue, getTaskOverrides, overrideLabel } from "./overrides.js";
     import { FIELD_KEYS, type FieldKey } from "./runner-edits.js";
 
@@ -50,7 +49,6 @@
         busy = true;
         try {
             await overrides.reset(pinned);
-            toast.success("Reset to the runwisp.toml value.");
         } catch (err) {
             toastFailure(err, "Failed to reset");
         } finally {

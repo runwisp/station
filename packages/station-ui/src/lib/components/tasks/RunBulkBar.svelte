@@ -103,7 +103,7 @@
         </Button>
     {/if}
     {#if allowed("delete")}
-        <Button size="sm" variant="danger" loading={bulkBusy} onclick={() => runBulk("delete")}>
+        <Button size="sm" variant="secondary" loading={bulkBusy} onclick={() => runBulk("delete")}>
             <Trash size={14} />
             Delete
         </Button>

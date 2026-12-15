@@ -2,7 +2,6 @@
     import { toastFailure } from "../../utils/toast-failure.js";
     import { Server, Pin, RotateCcw } from "@lucide/svelte";
     import { Button, Card, Checkbox, Input, SearchInput, Textarea } from "@runwisp/ui";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { getTaskOverrides } from "./overrides.js";
     import { untrack } from "svelte";
     import TaskScriptEditor from "./TaskScriptEditor.svelte";
@@ -81,7 +80,6 @@
         reverting = true;
         try {
             await overrides.reset(["script"]);
-            toast.success("Back to the runwisp.toml command.");
         } catch (err) {
             toastFailure(err, "Failed to reset");
         } finally {

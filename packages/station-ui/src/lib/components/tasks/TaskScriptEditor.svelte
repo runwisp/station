@@ -267,7 +267,7 @@
                 </div>
             </div>
             {#snippet actions()}
-                <Button variant="primary" size="sm" onclick={resetToDefault} disabled={readonly}>
+                <Button variant="secondary" size="sm" onclick={resetToDefault} disabled={readonly}>
                     Start fresh
                 </Button>
             {/snippet}

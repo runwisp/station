@@ -2,7 +2,6 @@
     import { toastFailure } from "../../utils/toast-failure.js";
     import { Button } from "@runwisp/ui";
     import { Pin, X, RotateCcw } from "@lucide/svelte";
-    import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { overrideLabel } from "./overrides.js";
 
     interface Props {
@@ -31,9 +30,6 @@
         busy = marker;
         try {
             await onClear(keys);
-            toast.success(
-                keys.length === 0 ? "Reset all fields to runwisp.toml." : "Reset to runwisp.toml.",
-            );
         } catch (err) {
             toastFailure(err, "Failed to reset");
         } finally {

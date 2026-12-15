@@ -195,8 +195,8 @@
                         bind:value={editValue}
                     />
                     <div class="flex items-center justify-end gap-2">
-                        <Button variant="secondary" size="sm" onclick={cancelEdit}>Cancel</Button>
-                        <Button variant="primary" size="sm" onclick={commitEdit}>Apply</Button>
+                        <Button variant="ghost" size="sm" onclick={cancelEdit}>Cancel</Button>
+                        <Button variant="secondary" size="sm" onclick={commitEdit}>Apply</Button>
                     </div>
                 </div>
             {:else}

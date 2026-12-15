@@ -244,11 +244,11 @@
                     bind:value={newCustomDockerfile}
                 />
                 <div class="flex justify-end gap-2">
-                    <Button variant="secondary" size="sm" onclick={() => (showAddCustom = false)}>
+                    <Button variant="ghost" size="sm" onclick={() => (showAddCustom = false)}>
                         Cancel
                     </Button>
                     <Button
-                        variant="primary"
+                        variant="secondary"
                         size="sm"
                         onclick={addCustomBlock}
                         disabled={!newCustomDockerfile.trim()}

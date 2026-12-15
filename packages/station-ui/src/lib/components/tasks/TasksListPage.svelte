@@ -153,6 +153,8 @@
     const filtering = $derived(
         !!runnerFilter || Object.values(filterValues).some((v) => !isBlank(v) && v !== "all"),
     );
+    // The empty state offers New task itself, so the header hides its own.
+    const empty = $derived(tasks.length === 0 && pages.index === 0 && !showRemoved && !filtering);
     const deletable = (t: TaskRow) => copiesOf(t).some(deletableCopy);
     const deletableSelected = $derived(selectedRows.filter(deletable));
     // Rows with a copy that can start, and those copies.
@@ -196,9 +198,6 @@
         try {
             await onDelete?.(deletableCopies(listToDelete).map((t: TaskRow) => t.id));
             selectedRows = [];
-            toast.success(
-                `Deleted ${listToDelete.length} task${listToDelete.length === 1 ? "" : "s"}`,
-            );
         } catch {
             // onDelete reported it; keep the selection for a retry.
         } finally {
@@ -280,7 +279,7 @@
 <PageContainer>
     <PageTitle title="Tasks & services">
         {#snippet actions()}
-            {#if onCreate}
+            {#if onCreate && !empty}
                 <Button
                     size="sm"
                     variant="primary"
@@ -309,8 +308,9 @@
                 <FilterBar fields={filterFields} bind:values={filterValues} />
                 {#if removedCount > 0}
                     <Button
-                        variant={showRemoved ? "primary" : "ghost"}
+                        variant={showRemoved ? "secondary" : "ghost"}
                         size="sm"
+                        aria-pressed={showRemoved}
                         onclick={() => {
                             showRemoved = !showRemoved;
                             selectedRows = [];
@@ -379,9 +379,7 @@
             stickyHeader
             class="[&_th]:whitespace-nowrap"
             loading={isListLoading || loading}
-            emptyState={tasks.length === 0 && pages.index === 0 && !showRemoved && !filtering
-                ? tasksEmpty
-                : undefined}
+            emptyState={empty ? tasksEmpty : undefined}
             emptyMessage="No tasks match your filters."
         >
             {#snippet rowAction(row)}
