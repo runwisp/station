@@ -3,7 +3,7 @@
     import { Menu, Settings, User, LogOut } from "@lucide/svelte";
     import { Breadcrumb, ThemeToggle } from "@runwisp/ui";
     import UserMenu, { type UserMenuItem } from "./UserMenu.svelte";
-    import { pageActions, pageStrip, pageTrail } from "../page-trail.svelte.js";
+    import { pageStrip, pageTrail } from "../page-trail.svelte.js";
 
     interface Props {
         user?: {
@@ -82,15 +82,8 @@
             </div>
         {/if}
 
-        <!-- Right: page actions, theme, user -->
+        <!-- Right: theme, user -->
         <div class="flex shrink-0 items-center gap-2 sm:gap-3">
-            <!-- Phones get a page's buttons as icons (labels stay as their
-                 accessible names): the title needs the width. -->
-            <div
-                class="contents max-sm:[&_a:has(svg)]:gap-0 max-sm:[&_a:has(svg)]:text-[0px] max-sm:[&_button:has(svg)]:gap-0 max-sm:[&_button:has(svg)]:text-[0px]"
-            >
-                {@render pageActions.actions?.()}
-            </div>
             {#if actions}
                 {@render actions()}
             {:else if children}

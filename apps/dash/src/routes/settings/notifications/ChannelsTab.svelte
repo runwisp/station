@@ -70,6 +70,11 @@
         }
     }
 
+    // The page's top bar carries the Add button once there is a row; while
+    // empty, the empty state carries it instead.
+    export const isEmpty = () => notifiers.length === 0;
+    export const add = () => addNotifier();
+
     function addNotifier() {
         editingNotifier = null;
         notifierFormOpen = true;
@@ -215,11 +220,6 @@
         Add channel
     </Button>
 {/snippet}
-
-<!-- While empty, the empty state carries the Add button instead. -->
-{#if canManage && notifiers.length > 0}
-    <div class="mb-4 flex items-center justify-end">{@render addButton()}</div>
-{/if}
 
 {#if loadError}
     <ErrorState title="Couldn't load channels" message={loadError} onRetry={loadNotifiers} />

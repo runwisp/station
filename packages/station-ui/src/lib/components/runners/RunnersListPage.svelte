@@ -327,23 +327,22 @@
 {/snippet}
 
 <PageContainer>
-    <PageTitle title="Runners">
-        {#snippet actions()}
-            <!-- With no runners the empty state offers this instead. -->
-            {#if onCreate && (loading || !noRunners)}
-                <Button size="sm" variant="primary" onclick={onCreate}>
-                    {#snippet icon()}<Plus size={16} />{/snippet}
-                    Connect runner
-                </Button>
-            {/if}
-        {/snippet}
-    </PageTitle>
+    <PageTitle title="Runners" />
 
     <div class="flex flex-col space-y-4" bind:clientWidth={listWidth}>
         <CrudToolbar
             selectedCount={selectedRows.length}
             onClearSelection={() => (selectedRows = [])}
         >
+            {#snippet actions()}
+                <!-- With no runners the empty state offers this instead. -->
+                {#if onCreate && (loading || !noRunners)}
+                    <Button size="sm" variant="primary" onclick={onCreate}>
+                        {#snippet icon()}<Plus size={16} />{/snippet}
+                        Connect runner
+                    </Button>
+                {/if}
+            {/snippet}
             {#snippet filters()}
                 <FilterBar fields={filterFields} bind:values={filterValues} />
             {/snippet}

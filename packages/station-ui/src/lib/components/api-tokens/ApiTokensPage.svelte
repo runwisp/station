@@ -7,6 +7,7 @@
 <script lang="ts">
     import { toastFailure } from "../../utils/toast-failure.js";
     import PageTitle from "../PageTitle.svelte";
+    import CrudToolbar from "../crud/CrudToolbar.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
     import { Check, Copy, Key, Plus, Trash } from "@lucide/svelte";
     import {
@@ -254,11 +255,7 @@
 {/snippet}
 
 <PageContainer>
-    <PageTitle title="API tokens" parents={[{ label: "Settings", href: "/settings" }]}>
-        {#snippet actions()}
-            {#if !empty}{@render createButton("sm")}{/if}
-        {/snippet}
-    </PageTitle>
+    <PageTitle title="API tokens" parents={[{ label: "Settings", href: "/settings" }]} />
 
     {#if empty}
         <EmptyState title="No API tokens yet">
@@ -267,6 +264,9 @@
             {/snippet}
         </EmptyState>
     {:else}
+        <CrudToolbar class="mb-4">
+            {#snippet actions()}{@render createButton("sm")}{/snippet}
+        </CrudToolbar>
         <DataGrid
             footer={pagerVisible(pages, tokens.length) ? pager : undefined}
             columns={[

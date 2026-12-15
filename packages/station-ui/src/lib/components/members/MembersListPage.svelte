@@ -274,26 +274,25 @@
 {/snippet}
 
 <PageContainer>
-    <PageTitle title="Members">
-        {#snippet actions()}
-            <Button
-                size="sm"
-                variant="primary"
-                onclick={onCreate}
-                disabled={!canInvite}
-                title={!canInvite ? inviteReason : undefined}
-            >
-                {#snippet icon()}<Plus size={16} />{/snippet}
-                Invite member
-            </Button>
-        {/snippet}
-    </PageTitle>
+    <PageTitle title="Members" />
 
     <div class="flex flex-col space-y-4">
         <CrudToolbar
             selectedCount={selectedRows.length}
             onClearSelection={() => (selectedRows = [])}
         >
+            {#snippet actions()}
+                <Button
+                    size="sm"
+                    variant="primary"
+                    onclick={onCreate}
+                    disabled={!canInvite}
+                    title={!canInvite ? inviteReason : undefined}
+                >
+                    {#snippet icon()}<Plus size={16} />{/snippet}
+                    Invite member
+                </Button>
+            {/snippet}
             {#snippet filters()}
                 <FilterBar fields={filterFields} bind:values={filterValues} />
             {/snippet}

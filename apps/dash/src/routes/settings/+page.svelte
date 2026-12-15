@@ -192,46 +192,45 @@
          form column is narrowed inside it. -->
     <PageContainer>
         <div class="max-w-2xl space-y-5">
-            <PageTitle title="Settings">
-                {#snippet actions()}
-                    <Dropdown
-                        triggerLabel="More actions"
-                        items={[
-                            {
-                                label: "Leave organization",
-                                icon: LogOut,
-                                danger: true,
-                                disabled: lastOwner,
-                                disabledReason: lastOwner
-                                    ? "You're its only owner. Make someone else an owner first."
-                                    : undefined,
-                                onClick: () => (leaveOpen = true),
-                            },
-                            ...(isOwner
-                                ? [
-                                      {
-                                          label: "Delete organization",
-                                          icon: Trash,
-                                          danger: true,
-                                          onClick: () => {
-                                              deleteTyped = "";
-                                              deletePassword = "";
-                                              deleteOpen = true;
-                                          },
-                                      },
-                                  ]
-                                : []),
-                        ]}
-                    >
-                        {#snippet trigger()}<Ellipsis size={18} strokeWidth={2} />{/snippet}
-                    </Dropdown>
-                {/snippet}
-            </PageTitle>
+            <PageTitle title="Settings" />
 
             <form onsubmit={handleSaveGeneral}>
                 <Card padding="lg">
                     <div class="space-y-5">
-                        <h2 class="text-sm font-semibold text-on-surface">General</h2>
+                        <div class="flex items-center justify-between gap-4">
+                            <h2 class="text-sm font-semibold text-on-surface">General</h2>
+                            <Dropdown
+                                triggerLabel="More actions"
+                                items={[
+                                    {
+                                        label: "Leave organization",
+                                        icon: LogOut,
+                                        danger: true,
+                                        disabled: lastOwner,
+                                        disabledReason: lastOwner
+                                            ? "You're its only owner. Make someone else an owner first."
+                                            : undefined,
+                                        onClick: () => (leaveOpen = true),
+                                    },
+                                    ...(isOwner
+                                        ? [
+                                              {
+                                                  label: "Delete organization",
+                                                  icon: Trash,
+                                                  danger: true,
+                                                  onClick: () => {
+                                                      deleteTyped = "";
+                                                      deletePassword = "";
+                                                      deleteOpen = true;
+                                                  },
+                                              },
+                                          ]
+                                        : []),
+                                ]}
+                            >
+                                {#snippet trigger()}<Ellipsis size={18} strokeWidth={2} />{/snippet}
+                            </Dropdown>
+                        </div>
                         <Input
                             label="Name"
                             bind:value={name}

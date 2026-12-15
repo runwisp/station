@@ -230,15 +230,12 @@
 
 {#if user && user.activeOrgId}
     <PageContainer class="space-y-5">
-        <PageTitle title="Overview">
-            {#snippet actions()}
-                {#if stale && loadedAt}
-                    <span class="hidden font-mono text-xs text-on-surface-faint sm:inline"
-                        >updated {relShort(new Date(loadedAt))}</span
-                    >
-                {/if}
-            {/snippet}
-        </PageTitle>
+        <PageTitle title="Overview" />
+        {#if stale && loadedAt}
+            <p class="text-right font-mono text-xs text-on-surface-faint">
+                Updated {relShort(new Date(loadedAt))}
+            </p>
+        {/if}
 
         {#if loadError}
             <ErrorState

@@ -130,31 +130,7 @@
 {#if user}
     <PageContainer>
         <div class="max-w-2xl space-y-5">
-            <PageTitle title="Profile">
-                {#snippet actions()}
-                    <Dropdown
-                        triggerLabel="More actions"
-                        items={[
-                            {
-                                label: "Delete account",
-                                icon: Trash,
-                                danger: true,
-                                disabled: data.deleteBlockers.length > 0,
-                                disabledReason: data.deleteBlockers.length
-                                    ? `You're the last owner of ${data.deleteBlockers.map((o) => o.name).join(", ")}. Make someone else an owner first.`
-                                    : undefined,
-                                onClick: () => {
-                                    deletePassword = "";
-                                    deleteTyped = "";
-                                    deleteOpen = true;
-                                },
-                            },
-                        ]}
-                    >
-                        {#snippet trigger()}<Ellipsis size={18} strokeWidth={2} />{/snippet}
-                    </Dropdown>
-                {/snippet}
-            </PageTitle>
+            <PageTitle title="Profile" />
 
             <form onsubmit={handleSave}>
                 <Card padding="lg">
@@ -163,6 +139,32 @@
                             <!-- The saved avatar: a toggled Gravatar shows up after saving. -->
                             <Avatar name={name || user.email} src={user.image} size="lg" />
                             <Toggle bind:checked={gravatar} label="Use Gravatar" />
+                            <div class="ml-auto">
+                                <Dropdown
+                                    triggerLabel="More actions"
+                                    items={[
+                                        {
+                                            label: "Delete account",
+                                            icon: Trash,
+                                            danger: true,
+                                            disabled: data.deleteBlockers.length > 0,
+                                            disabledReason: data.deleteBlockers.length
+                                                ? `You're the last owner of ${data.deleteBlockers.map((o) => o.name).join(", ")}. Make someone else an owner first.`
+                                                : undefined,
+                                            onClick: () => {
+                                                deletePassword = "";
+                                                deleteTyped = "";
+                                                deleteOpen = true;
+                                            },
+                                        },
+                                    ]}
+                                >
+                                    {#snippet trigger()}<Ellipsis
+                                            size={18}
+                                            strokeWidth={2}
+                                        />{/snippet}
+                                </Dropdown>
+                            </div>
                         </div>
                         <Input label="Name" bind:value={name} required autocomplete="name" />
                         <Input

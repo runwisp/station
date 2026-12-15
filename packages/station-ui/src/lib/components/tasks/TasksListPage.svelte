@@ -277,26 +277,25 @@
 {/snippet}
 
 <PageContainer>
-    <PageTitle title="Tasks & services">
-        {#snippet actions()}
-            {#if onCreate && !empty}
-                <Button
-                    size="sm"
-                    variant="primary"
-                    onclick={() => onCreate(runnerFilter || undefined)}
-                >
-                    {#snippet icon()}<Plus size={16} />{/snippet}
-                    New task
-                </Button>
-            {/if}
-        {/snippet}
-    </PageTitle>
+    <PageTitle title="Tasks & services" />
 
     <div class="flex flex-col space-y-4" bind:clientWidth={listWidth}>
         <CrudToolbar
             selectedCount={selectedRows.length}
             onClearSelection={() => (selectedRows = [])}
         >
+            {#snippet actions()}
+                {#if onCreate && !empty}
+                    <Button
+                        size="sm"
+                        variant="primary"
+                        onclick={() => onCreate(runnerFilter || undefined)}
+                    >
+                        {#snippet icon()}<Plus size={16} />{/snippet}
+                        New task
+                    </Button>
+                {/if}
+            {/snippet}
             {#snippet filters()}
                 <div class="w-44">
                     <SearchSelect

@@ -21,6 +21,8 @@
         activeTab?: string;
         onChange?: (tabId: string) => void;
         children?: Snippet<[string]>;
+        /** The view's buttons, at the bar's right end. */
+        actions?: Snippet;
         class?: string;
     }
 
@@ -29,6 +31,7 @@
         activeTab = $bindable(),
         onChange,
         children,
+        actions,
         class: className = "",
     }: Props = $props();
 
@@ -56,57 +59,62 @@
 </script>
 
 <div class={className}>
-    <div
-        bind:this={bar}
-        class="frost frost-raised shadow-card-edge [scrollbar-width:none] overflow-x-auto rounded-[3px] max-sm:[mask-image:linear-gradient(to_right,black_calc(100%_-_2rem),transparent)]"
-    >
-        <div class="flex w-max min-w-full gap-1 p-1 max-sm:pr-8" role="tablist">
-            {#each tabs as tab (tab.id)}
-                {@const active = current === tab.id}
-                <button
-                    type="button"
-                    id="tab-{tab.id}"
-                    data-tab={tab.id}
-                    role="tab"
-                    aria-selected={active}
-                    aria-controls="tabpanel-{tab.id}"
-                    disabled={tab.disabled}
-                    class="group inline-flex cursor-pointer items-center gap-2 rounded-[3px] px-3.5 py-2 font-mono text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 max-sm:px-3 {active
-                        ? 'well text-on-surface'
-                        : 'text-on-surface-muted hover:text-on-surface glass-hover'}"
-                    onclick={() => select(tab)}
-                >
-                    {#if tab.icon}
-                        {@const Icon = tab.icon}
-                        <Icon
-                            size={16}
-                            class="max-sm:hidden {active
-                                ? 'text-primary'
-                                : 'text-on-surface-faint group-hover:text-on-surface-muted'}"
-                        />
-                    {/if}
-                    <span>{tab.label}</span>
-                    {#if tab.dirty}
-                        <span
-                            class="h-1.5 w-1.5 rounded-full {active
-                                ? 'bg-warning-surface'
-                                : 'bg-on-surface-faint'}"
-                            aria-hidden="true"
-                        ></span>
-                        <span class="sr-only">Unsaved changes</span>
-                    {/if}
-                    {#if tab.badge || tab.badge === 0}
-                        <span
-                            class="rounded-[3px] px-1.5 py-0.5 font-mono text-xs {active
-                                ? 'bg-primary-soft text-primary-soft-text'
-                                : 'bg-surface-sunken text-on-surface-muted'}"
-                        >
-                            {tab.badge}
-                        </span>
-                    {/if}
-                </button>
-            {/each}
+    <div class="frost frost-raised shadow-card-edge flex items-center rounded-[3px]">
+        <div
+            bind:this={bar}
+            class="min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,black_calc(100%_-_2rem),transparent)]"
+        >
+            <div class="flex w-max min-w-full gap-1 p-1 max-sm:pr-8" role="tablist">
+                {#each tabs as tab (tab.id)}
+                    {@const active = current === tab.id}
+                    <button
+                        type="button"
+                        id="tab-{tab.id}"
+                        data-tab={tab.id}
+                        role="tab"
+                        aria-selected={active}
+                        aria-controls="tabpanel-{tab.id}"
+                        disabled={tab.disabled}
+                        class="group inline-flex cursor-pointer items-center gap-2 rounded-[3px] px-3.5 py-2 font-mono text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 max-sm:px-3 {active
+                            ? 'well text-on-surface'
+                            : 'text-on-surface-muted hover:text-on-surface glass-hover'}"
+                        onclick={() => select(tab)}
+                    >
+                        {#if tab.icon}
+                            {@const Icon = tab.icon}
+                            <Icon
+                                size={16}
+                                class="max-sm:hidden {active
+                                    ? 'text-primary'
+                                    : 'text-on-surface-faint group-hover:text-on-surface-muted'}"
+                            />
+                        {/if}
+                        <span>{tab.label}</span>
+                        {#if tab.dirty}
+                            <span
+                                class="h-1.5 w-1.5 rounded-full {active
+                                    ? 'bg-warning-surface'
+                                    : 'bg-on-surface-faint'}"
+                                aria-hidden="true"
+                            ></span>
+                            <span class="sr-only">Unsaved changes</span>
+                        {/if}
+                        {#if tab.badge || tab.badge === 0}
+                            <span
+                                class="rounded-[3px] px-1.5 py-0.5 font-mono text-xs {active
+                                    ? 'bg-primary-soft text-primary-soft-text'
+                                    : 'bg-surface-sunken text-on-surface-muted'}"
+                            >
+                                {tab.badge}
+                            </span>
+                        {/if}
+                    </button>
+                {/each}
+            </div>
         </div>
+        {#if actions}
+            <div class="flex shrink-0 items-center gap-2 p-1">{@render actions()}</div>
+        {/if}
     </div>
 
     {#if children && current}

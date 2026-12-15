@@ -200,26 +200,25 @@
 {/snippet}
 
 <PageContainer>
-    <PageTitle title="Roles">
-        {#snippet actions()}
-            <Button
-                size="sm"
-                variant="primary"
-                onclick={onCreate}
-                disabled={!canManage || !licensed}
-                title={!canManage ? manageReason : !licensed ? LICENSE_ROLES_REASON : undefined}
-            >
-                {#snippet icon()}<Plus size={16} />{/snippet}
-                Create role
-            </Button>
-        {/snippet}
-    </PageTitle>
+    <PageTitle title="Roles" />
 
     <div class="flex flex-col space-y-4">
         <CrudToolbar
             selectedCount={selectedRows.length}
             onClearSelection={() => (selectedRows = [])}
         >
+            {#snippet actions()}
+                <Button
+                    size="sm"
+                    variant="primary"
+                    onclick={onCreate}
+                    disabled={!canManage || !licensed}
+                    title={!canManage ? manageReason : !licensed ? LICENSE_ROLES_REASON : undefined}
+                >
+                    {#snippet icon()}<Plus size={16} />{/snippet}
+                    Create role
+                </Button>
+            {/snippet}
             {#snippet filters()}
                 <FilterBar fields={filterFields} bind:values={filterValues} />
             {/snippet}
