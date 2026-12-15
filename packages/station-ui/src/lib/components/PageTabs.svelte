@@ -91,9 +91,9 @@
                             class="h-1.5 w-1.5 rounded-full {active
                                 ? 'bg-warning-surface'
                                 : 'bg-on-surface-faint'}"
-                            aria-label="Unsaved changes"
-                            title="Unsaved changes"
+                            aria-hidden="true"
                         ></span>
+                        <span class="sr-only">Unsaved changes</span>
                     {/if}
                     {#if tab.badge || tab.badge === 0}
                         <span

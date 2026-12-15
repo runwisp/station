@@ -115,6 +115,7 @@
                         {@const isSelected = explicit || implied}
                         <button
                             onclick={() => togglePermission(perm.id)}
+                            aria-pressed={isSelected}
                             disabled={implied}
                             title={implied ? "Included by a wildcard permission" : undefined}
                             class="group relative flex items-start gap-3 rounded-[3px] border p-3 text-left
