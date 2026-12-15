@@ -169,9 +169,6 @@
     <!-- Base image selection -->
     <div class="border-outline bg-surface-raised rounded-[3px] border p-4">
         <div class="text-on-surface text-sm font-semibold">Base image</div>
-        <div class="text-on-surface-muted mt-0.5 text-sm">
-            The foundation for your container environment.
-        </div>
 
         <div class="mt-3">
             <Select
@@ -199,12 +196,7 @@
     <!-- Package blocks -->
     <div class="space-y-3">
         <div class="flex items-center justify-between">
-            <div>
-                <div class="text-on-surface text-sm font-semibold">Packages &amp; Setup</div>
-                <div class="text-on-surface-muted mt-0.5 text-sm">
-                    Auto-detected from your script. Toggle, edit, or add your own.
-                </div>
-            </div>
+            <div class="text-on-surface text-sm font-semibold">Packages &amp; Setup</div>
             <div class="flex items-center gap-2">
                 <Button
                     variant="secondary"
@@ -271,8 +263,7 @@
             <div
                 class="border-outline-hover bg-surface text-on-surface-muted rounded-[3px] border border-dashed px-4 py-6 text-center text-sm"
             >
-                No packages detected yet. Start writing your script; tools you use will appear here
-                automatically.
+                No packages
             </div>
         {:else}
             <div class="space-y-2">

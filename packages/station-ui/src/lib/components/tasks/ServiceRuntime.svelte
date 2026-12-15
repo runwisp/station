@@ -45,7 +45,8 @@
                     label="Instances"
                     bind:value={instances}
                     placeholder="1"
-                    hint="How many copies to keep running (1–64)."
+                    min={1}
+                    max={64}
                 />
             </Overridable>
             <Overridable field="autostart">
@@ -77,7 +78,6 @@
                     units={durationUnits}
                     defaultUnit={1000}
                     placeholder="Default"
-                    hint="Base wait before restarting a crashed instance."
                 />
             </Overridable>
             <Overridable field="restartBackoff">
@@ -102,7 +102,6 @@
                             description: "Delay doubles after each restart.",
                         },
                     ]}
-                    hint="How the restart delay grows on repeated crashes."
                 />
             </Overridable>
             <Overridable field="backoffResetAfter">
@@ -112,16 +111,11 @@
                     units={durationUnits}
                     defaultUnit={1000}
                     placeholder="Default"
-                    hint="Healthy uptime after which the restart counter resets."
                 />
             </Overridable>
         </div>
         <div class="border-outline-faint border-t p-6">
-            <TaskFailures
-                bind:failures
-                {kind}
-                purpose="Decides which instance exits alert as failures."
-            />
+            <TaskFailures bind:failures {kind} />
         </div>
     </Card>
 </section>

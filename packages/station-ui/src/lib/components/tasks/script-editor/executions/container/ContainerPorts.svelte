@@ -31,10 +31,7 @@
 </script>
 
 <div class="space-y-3">
-    <div class="flex items-center justify-between">
-        <div class="text-on-surface-muted text-sm">
-            Expose container ports on the host. Most cron tasks don't need this.
-        </div>
+    <div class="flex items-center justify-end">
         <Button variant="secondary" size="sm" onclick={addPort} disabled={readonly}>
             {#snippet icon()}<Plus size={14} />{/snippet}
             Add port

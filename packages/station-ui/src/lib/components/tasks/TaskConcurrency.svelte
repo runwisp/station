@@ -24,15 +24,6 @@
         { value: "skip", label: "Skip" },
         { value: "terminate", label: "Terminate" },
     ] as const;
-
-    const behaviorHint: Record<ConcurrencyBehavior, string> = {
-        queue: "New runs wait in a pending state until a slot frees up.",
-        skip: "New runs are immediately rejected with a 'skipped' status.",
-        terminate: "The oldest queued (or running) run is cancelled to make room for the new one.",
-    };
-    // Resolve the hint in script scope: reading the bindable directly as a Record
-    // index in the template widens it to `any` (a svelte-check quirk).
-    const currentBehaviorHint = $derived(behaviorHint[concurrencyBehavior as ConcurrencyBehavior]);
 </script>
 
 <section class="space-y-4">
@@ -46,29 +37,20 @@
                         label="Max concurrent runs"
                         bind:value={concurrencyLimit}
                         placeholder="Unlimited"
-                        hint="Across all daemons; with fan-out each daemon's run takes a slot. Empty for unlimited."
                     />
                 </Overridable>
                 <Overridable field="timeout">
-                    <DurationInput
-                        label="Timeout"
-                        bind:value={timeout}
-                        placeholder="None"
-                        hint="Force kill after this duration."
-                    />
+                    <DurationInput label="Timeout" bind:value={timeout} placeholder="None" />
                 </Overridable>
             </div>
 
-            <Overridable field="concurrencyBehavior" class="space-y-3">
+            <Overridable field="concurrencyBehavior">
                 <OptionCards
                     label="When the limit is reached"
                     showLabel
                     options={behaviors}
                     bind:value={concurrencyBehavior}
                 />
-                <p class="text-on-surface-muted px-1 text-xs">
-                    {currentBehaviorHint}
-                </p>
             </Overridable>
 
             <Overridable field="maxQueueSize">
@@ -78,7 +60,6 @@
                     bind:value={maxQueueSize}
                     placeholder="1"
                     min={0}
-                    hint="Cap on waiting runs of this task. Empty means 1, 0 means unlimited. When the backlog is full, the behavior above decides what gives."
                 />
             </Overridable>
         </div>

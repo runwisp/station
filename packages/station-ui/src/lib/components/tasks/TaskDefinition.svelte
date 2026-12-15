@@ -100,8 +100,7 @@
     // copies off; on all of them it renames the task.
     const copyScope = $derived(overrides?.scope);
     const renameHint = $derived.by(() => {
-        if (!copyScope || name === copyScope.name)
-            return "Required. A short, unique name used in lists, logs and the API.";
+        if (!copyScope || name === copyScope.name) return undefined;
         const { selected, copies } = copyScope;
         if (selected.length === copies.length) return "Renames it on every runner.";
         return `Renames it on ${selected.join(", ")} only; ${selected.length === 1 ? "it becomes" : "they become"} a separate task.`;
@@ -153,7 +152,7 @@
                 description: takenRunners.includes(r.id)
                     ? "Already has this task"
                     : r.stationDispatch === false
-                      ? "Station dispatch is off: only runs tasks from its runwisp.toml"
+                      ? "Station dispatch is off: restart its daemon with RUNWISP_ALLOW=station-defaults"
                       : [
                             r.online === true ? "Online" : r.online === false ? "Offline" : "",
                             r.taskNames
@@ -165,7 +164,6 @@
                 disabled: r.stationDispatch === false || takenRunners.includes(r.id),
             })),
     );
-    const hasBlockedRunner = $derived(runners.some((r: TaskRunner) => r.stationDispatch === false));
     let runnerQuery = $state("");
     // SearchInput debounces; the host answers by replacing runners.
     let searchedQuery = "";
@@ -226,29 +224,17 @@
                                   : renameHint}
                         />
                         <Overridable field="group">
-                            <Input
-                                label="Group"
-                                bind:value={group}
-                                placeholder="(none)"
-                                hint="Optional label for grouping tasks in lists."
-                            />
+                            <Input label="Group" bind:value={group} placeholder="(none)" />
                         </Overridable>
                     </div>
                     <Overridable field="description">
-                        <Textarea
-                            label="Description"
-                            bind:value={description}
-                            placeholder="What does this task do?"
-                            rows={2}
-                            hint="Shown under the name in lists and on the task page."
-                        />
+                        <Textarea label="Description" bind:value={description} rows={2} />
                     </Overridable>
 
                     <!-- Where it runs: which runner, and whether a run goes to one
                          or all its daemons. Part of the same card, not one of its own. -->
                     {#if editableRunner && runnerOptions.length === 0 && !runnerQuery}
                         <p class="text-on-surface-muted text-sm">
-                            No runners yet. A task needs a runner to execute on.
                             <a
                                 href="/runners/connect"
                                 class="text-primary font-medium hover:underline">Connect a runner</a
@@ -293,19 +279,7 @@
                                     />
                                 {/each}
                             </div>
-                            {#if !hasBlockedRunner}
-                                <p class="text-on-surface-muted mt-1.5 text-xs">
-                                    The task is created on each runner you pick.
-                                </p>
-                            {/if}
                         </fieldset>
-                        {#if hasBlockedRunner}
-                            <p class="text-on-surface-muted mt-1.5 text-xs">
-                                Greyed-out runners don't accept tasks from Station. To allow it,
-                                restart the runner's daemon with
-                                <code class="font-mono">RUNWISP_ALLOW=station-defaults</code>.
-                            </p>
-                        {/if}
                     {:else}
                         <p class="text-on-surface-muted flex items-center gap-2 text-sm">
                             <Server size={15} class="text-on-surface-faint" />

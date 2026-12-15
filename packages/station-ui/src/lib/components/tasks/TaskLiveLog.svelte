@@ -66,9 +66,6 @@
             >
                 <Radio size={32} class="opacity-40" />
                 <p class="text-sm">No run currently running</p>
-                <p class="text-on-surface-faint text-xs">
-                    The task will restart automatically when triggered.
-                </p>
             </div>
         {/if}
     </div>

@@ -58,7 +58,6 @@
         bind:value={script}
         language="shell"
         label="Shell script"
-        hint="Your script runs inside the container. Tools you use are auto-installed."
         {readonly}
         rows={16}
         placeholder={shellScriptPlaceholder}

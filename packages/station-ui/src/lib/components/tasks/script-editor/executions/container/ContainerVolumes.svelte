@@ -25,13 +25,9 @@
 
 <div class="space-y-4">
     <div class="flex items-center justify-between">
-        <div>
-            <div class="text-on-surface text-sm font-semibold">Volume mounts</div>
-            <div class="text-on-surface-muted mt-0.5 text-sm">
-                Mount host directories into the container. The runner allows only paths under /tmp
-                or its working directory.
-            </div>
-        </div>
+        <p class="text-on-surface-muted text-sm">
+            The runner allows only paths under /tmp or its working directory.
+        </p>
         <Button variant="secondary" size="sm" onclick={addVolume} disabled={readonly}>
             {#snippet icon()}<Plus size={14} />{/snippet}
             Add volume
@@ -42,7 +38,7 @@
         <div
             class="border-outline-hover bg-surface text-on-surface-muted rounded-[3px] border border-dashed px-4 py-3 text-sm"
         >
-            No volumes configured. Most tasks don't need volume mounts.
+            No volumes
         </div>
     {:else}
         <div class="space-y-2">

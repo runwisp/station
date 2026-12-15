@@ -43,13 +43,7 @@
             <span class="h-1.5 w-1.5 shrink-0 rounded-full {live.dot}"></span>
             {live.label}
             {#if row.desiredState === "stopped"}
-                <Badge
-                    variant="default"
-                    size="sm"
-                    tooltip="Stopped with Stop; stays down until started again."
-                >
-                    Stopped by hand
-                </Badge>
+                <Badge variant="default" size="sm">Stopped by hand</Badge>
             {/if}
         </span>
     {:else if row.scheduleSummary}

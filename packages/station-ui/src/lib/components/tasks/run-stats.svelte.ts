@@ -74,11 +74,9 @@ export function taskRunStats(o: {
     });
 
     const emptyHint = $derived(
-        isService
-            ? "Each start of an instance shows up here as a run."
-            : nextRunText && !o.runnerOffline()
-              ? `The next run is ${nextRunText} (${nextRunClock}), or press Run now above.`
-              : "Press Run now above to start one.",
+        !isService && nextRunText && !o.runnerOffline()
+            ? `The next run is ${nextRunText} (${nextRunClock}).`
+            : undefined,
     );
 
     return {

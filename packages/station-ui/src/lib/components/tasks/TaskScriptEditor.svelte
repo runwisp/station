@@ -232,12 +232,7 @@
 </script>
 
 <div class="space-y-4 {className}">
-    <div class="flex items-center justify-between gap-3">
-        <div class="text-on-surface-muted text-sm">
-            Define how this task runs.{recommendContainer
-                ? " Running scripts in a container is recommended."
-                : ""}
-        </div>
+    <div class="flex items-center justify-end gap-3">
         <!-- The JSON is for the API and the TOML, not everyday editing, so it
              lives in the overflow menu with Reset. -->
         <Dropdown

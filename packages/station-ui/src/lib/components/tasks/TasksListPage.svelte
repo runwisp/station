@@ -315,7 +315,6 @@
                             showRemoved = !showRemoved;
                             selectedRows = [];
                         }}
-                        title="Tasks their runner's runwisp.toml no longer declares"
                     >
                         {#snippet icon()}<Trash2 size={14} />{/snippet}
                         {showRemoved ? "Back to tasks" : `Removed (${removedCount})`}
@@ -331,9 +330,7 @@
                         title={runnableRows.length < selectedRows.length ||
                         needParamsSelected.length > 0
                             ? "Services, disabled and removed tasks, and tasks that need parameter values, are skipped"
-                            : runnableSelected.length > runnableRows.length
-                              ? `Starts ${runnableSelected.length} runs, one per runner`
-                              : undefined}
+                            : undefined}
                         onclick={handleRunMany}
                     >
                         {#snippet icon()}<Play size={14} />{/snippet} Run {runnableRows.length}

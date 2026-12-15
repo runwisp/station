@@ -15,13 +15,10 @@
     let {
         failures = $bindable(),
         kind,
-        purpose,
     }: {
         /** null: the built-in default (or the runwisp.toml's); []: nothing fails. */
         failures?: string[] | null;
         kind?: TaskKind;
-        /** What the classification drives for this kind, e.g. retries. */
-        purpose: string;
     } = $props();
 
     const overrides = getTaskOverrides();
@@ -68,9 +65,6 @@
             ? `"${invalidCode(rules.codes)}" isn't an exit code or range between 1 and 255.`
             : undefined,
     );
-    const builtIn = $derived(
-        `exits with a non-zero code, times out, crashes, can't start, hits its log limit, or ${isService ? "fails its health check" : "misses its schedule"}`,
-    );
 </script>
 
 <AccordionItem variant="framed" bind:open>
@@ -87,23 +81,13 @@
             <RadioGroup
                 name="failures-mode"
                 orientation="horizontal"
-                hint={purpose}
                 bind:value={() => (custom ? "custom" : "default"), setMode}
             >
                 <Radio value="default" label={fromToml ? "Use runwisp.toml" : "Built-in rules"} />
                 <Radio value="custom" label="Custom rules" />
             </RadioGroup>
 
-            {#if !custom}
-                <p class="text-on-surface-muted text-sm">
-                    {#if fromToml}
-                        The task's <code>failures</code> list in runwisp.toml decides. Without one,
-                        a run fails when it {builtIn}.
-                    {:else}
-                        A run fails when it {builtIn}.
-                    {/if}
-                </p>
-            {:else}
+            {#if custom}
                 <RadioGroup
                     name="failures-exit"
                     label="When the command exits with an error code"
@@ -131,22 +115,12 @@
                                 }
                             />
                             <!-- Not Input's error prop: Input clears that on every keystroke. -->
-                            <p
-                                class={[
-                                    "text-xs",
-                                    codesError ? "text-danger-soft-text" : "text-on-surface-muted",
-                                ]}
-                            >
-                                {codesError ??
-                                    "Exit codes or ranges, separated by commas. Other codes count as success."}
-                            </p>
+                            {#if codesError}
+                                <p class="text-danger-soft-text text-xs">{codesError}</p>
+                            {/if}
                         </div>
                     {/if}
-                    <Radio
-                        value="ignore"
-                        label="Exit codes don't matter"
-                        description="Only the rules below decide."
-                    />
+                    <Radio value="ignore" label="Exit codes don't matter" />
                 </RadioGroup>
 
                 <div class="space-y-2">
@@ -187,9 +161,6 @@
                         {#snippet icon()}<Plus size={16} />{/snippet}
                         Add pattern
                     </Button>
-                    <p class="text-on-surface-muted text-xs">
-                        A regular expression (RE2). A match fails the run even if it exits with 0.
-                    </p>
                 </div>
 
                 <div class="space-y-3">

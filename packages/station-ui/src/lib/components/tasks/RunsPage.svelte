@@ -53,6 +53,5 @@
         {bulkOps}
         scope={{ searchTasks, searchRunners }}
         from="runs"
-        emptyHint="Runs show up here when a task runs, on its schedule or via Run now."
     />
 </PageContainer>

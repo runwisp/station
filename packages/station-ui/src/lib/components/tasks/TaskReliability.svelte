@@ -42,26 +42,17 @@
                 />
             </Overridable>
 
-            <TaskFailures bind:failures {kind} purpose="Decides retries and alert severity." />
+            <TaskFailures bind:failures {kind} />
 
             {#if restartPolicy !== "never"}
                 <div
                     class="border-outline-faint grid grid-cols-1 gap-4 border-t pt-4 sm:grid-cols-3"
                 >
                     <Overridable field="maxRetries">
-                        <Input
-                            type="number"
-                            label="Max retries"
-                            bind:value={maxRetries}
-                            hint="Give up after N attempts"
-                        />
+                        <Input type="number" label="Max retries" bind:value={maxRetries} />
                     </Overridable>
                     <Overridable field="retryDelay">
-                        <DurationInput
-                            label="Retry delay"
-                            bind:value={retryDelay}
-                            hint="Wait before retrying"
-                        />
+                        <DurationInput label="Retry delay" bind:value={retryDelay} />
                     </Overridable>
                     <Overridable field="retryBackoff">
                         <Select
@@ -79,7 +70,6 @@
                                     description: "Delay doubles after each attempt",
                                 },
                             ]}
-                            hint="Increase delay over time"
                         />
                     </Overridable>
                 </div>

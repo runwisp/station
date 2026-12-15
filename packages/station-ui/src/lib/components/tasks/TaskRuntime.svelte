@@ -124,29 +124,6 @@
             envRows = toEnvRows(env, secrets, secretPatch);
         }
     });
-
-    // Mirrors the scheduler's retention rule: a task's own limits win, an
-    // age alone lifts the count limit, and the org default covers a task
-    // that set neither.
-    const retentionSummary = $derived.by(() => {
-        const age = retentionInterval && retentionInterval > 0 ? retentionInterval : null;
-        const runs = retentionRuns ?? null;
-        let ageText = "";
-        if (age) {
-            const u = ageUnits.findLast((x) => age % x.value === 0) ?? ageUnits[0]!;
-            const n = age / u.value;
-            const name = u.label.toLowerCase();
-            ageText = `${n} ${n === 1 ? name.slice(0, -1) : name}`;
-        }
-        const runsText = runs ? `${runs.toLocaleString()} ${runs === 1 ? "run" : "runs"}` : "";
-        if (age && runs)
-            return `Runs older than ${ageText} are deleted, and only the newest ${runsText} are kept.`;
-        if (age)
-            return `Runs older than ${ageText} are deleted. There is no limit on how many are kept.`;
-        if (runs) return `Only the newest ${runsText} are kept; older ones are deleted.`;
-        if (runs === 0) return "Every run is kept forever.";
-        return "No limits are set, so the organization's default applies (see Organization settings).";
-    });
 </script>
 
 <div class="max-w-4xl space-y-8">
@@ -210,7 +187,6 @@
                         units={byteUnits}
                         defaultUnit={KiB ** 2}
                         placeholder="Default (100 MB)"
-                        hint="Max log size per run."
                     />
                 </Overridable>
                 <Overridable field="logOnFull">
@@ -219,23 +195,10 @@
                         bind:value={logOnFull}
                         placeholder="Drop old (default)"
                         options={[
-                            {
-                                value: "drop_new",
-                                label: "Drop new",
-                                description: "Discard new log lines once the cap is hit.",
-                            },
-                            {
-                                value: "drop_old",
-                                label: "Drop old",
-                                description: "Evict oldest lines to make room.",
-                            },
-                            {
-                                value: "kill",
-                                label: "Kill task",
-                                description: "Terminate the run when the cap is hit.",
-                            },
+                            { value: "drop_new", label: "Drop new" },
+                            { value: "drop_old", label: "Drop old" },
+                            { value: "kill", label: "Kill task" },
                         ]}
-                        hint="What to do when the log cap is reached."
                     />
                 </Overridable>
                 <Overridable field="logStorage">
@@ -243,30 +206,11 @@
                         label="Log storage"
                         bind:value={logStorage}
                         options={[
-                            {
-                                value: "inherit",
-                                label: "Organization default",
-                                description: "Follow the organization's log storage setting.",
-                            },
-                            {
-                                value: "archive",
-                                label: "Upload when finished",
-                                description: "The runner uploads the log once the run ends.",
-                            },
-                            {
-                                value: "stream",
-                                label: "Upload while running",
-                                description:
-                                    "The runner also uploads new output every few seconds, so the log survives losing the runner.",
-                            },
-                            {
-                                value: "runner",
-                                label: "Keep on runner",
-                                description:
-                                    "Nothing is uploaded; logs are read from the runner while it is online.",
-                            },
+                            { value: "inherit", label: "Organization default" },
+                            { value: "archive", label: "Upload when finished" },
+                            { value: "stream", label: "Upload while running" },
+                            { value: "runner", label: "Keep on runner" },
                         ]}
-                        hint="Where this task's logs are kept."
                     />
                 </Overridable>
                 <Overridable field="gracefulStop">
@@ -274,7 +218,6 @@
                         label="Graceful stop"
                         bind:value={gracefulStop}
                         placeholder="Default (5s)"
-                        hint="Time a stopping run gets after SIGTERM before SIGKILL."
                     />
                 </Overridable>
             </div>
@@ -305,7 +248,6 @@
                         placeholder={retentionInterval ? "No count limit" : "Organization default"}
                     />
                 </Overridable>
-                <p class="text-on-surface-muted text-sm">{retentionSummary}</p>
             </div>
         </Card>
     </section>

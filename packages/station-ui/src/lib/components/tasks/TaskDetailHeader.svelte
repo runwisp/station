@@ -235,9 +235,6 @@
               // On a runwisp.toml task every saved edit pins the field over the
               // file; the fields then say so, with a reset.
               label: fromToml ? "Save override" : "Save changes",
-              title: fromToml
-                  ? "Keeps your values over runwisp.toml until you reset them"
-                  : undefined,
               onClick: onSave,
               loading: saving,
               shortcut: true,

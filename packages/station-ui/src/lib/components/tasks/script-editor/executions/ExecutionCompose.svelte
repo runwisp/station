@@ -1,6 +1,5 @@
 <script lang="ts">
     import { Input, Select, Checkbox } from "@runwisp/ui";
-    import { Layers } from "@lucide/svelte";
     import type { TaskComposeExecution } from "../../task-script-schema.js";
 
     interface Props {
@@ -28,16 +27,6 @@
 </script>
 
 <div class="space-y-6">
-    <div
-        class="text-info-soft-text bevel-info-soft-text flex items-center gap-2 rounded-[3px] border border-transparent px-3 py-2 text-sm"
-    >
-        <Layers size={16} class="shrink-0" />
-        <span>
-            Runs a service (or the whole project) from a docker compose file already present on the
-            runner host. The runner shells out to <code>docker compose</code>.
-        </span>
-    </div>
-
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Input
             label="Compose file"
@@ -45,7 +34,6 @@
             bind:value={execution.file}
             disabled={readonly}
             class="font-mono"
-            hint="Path to the compose file on the runner host."
         />
         <Input
             label="Project name"
@@ -75,7 +63,6 @@
                 value={execution.service ?? ""}
                 disabled={readonly}
                 class="font-mono"
-                hint="The compose service to run."
                 oninput={(e) => (execution.service = e.currentTarget.value || undefined)}
             />
         {/if}
@@ -88,7 +75,6 @@
             value={execution.command ?? ""}
             disabled={readonly}
             class="font-mono"
-            hint="Runs with the service container's shell (docker compose exec)."
             oninput={(e) => (execution.command = e.currentTarget.value || undefined)}
         />
     {/if}
@@ -100,7 +86,6 @@
             value={profilesText}
             disabled={readonly}
             class="font-mono"
-            hint="Comma-separated compose profiles to enable."
             oninput={(e) => {
                 profilesText = e.currentTarget.value;
                 execution.profiles = toList(profilesText);
@@ -112,7 +97,6 @@
             value={envFileText}
             disabled={readonly}
             class="font-mono"
-            hint="Comma-separated --env-file paths."
             oninput={(e) => {
                 envFileText = e.currentTarget.value;
                 execution.envFile = toList(envFileText);
@@ -127,7 +111,6 @@
             value={execution.workingDir ?? ""}
             disabled={readonly}
             class="font-mono"
-            hint="Directory to run docker compose from."
             oninput={(e) => (execution.workingDir = e.currentTarget.value || undefined)}
         />
         <Select

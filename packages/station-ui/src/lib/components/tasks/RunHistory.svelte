@@ -132,7 +132,7 @@
     const filterFields = $derived<FilterField[]>([
         { type: "select", key: "status", label: "Status", options: statusOptions, primary: true },
         { type: "select", key: "trigger", label: "Trigger", options: triggerOptions },
-        { type: "number", key: "exitCode", label: "Exit code", placeholder: "Exit code" },
+        { type: "number", key: "exitCode", label: "Exit code" },
         { type: "daterange", key: "startedAt", label: "Date" },
         ...(bulkEnabled && allowed("restore")
             ? [

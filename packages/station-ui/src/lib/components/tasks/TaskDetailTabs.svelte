@@ -96,7 +96,7 @@
         onRunsQueryChange?: (query: RunQuery) => void;
         onRunsBulk?: (op: RunBulkOp, ids: string[]) => Promise<void>;
         runsBulkOps?: RunBulkOp[];
-        runsEmptyHint: string;
+        runsEmptyHint?: string;
         /** How the runs go: last, next, lately. Over the runs list. */
         runStats?: { label: string; icon: Component; title?: string }[];
         /** The form has loaded; the editors bind to its fields. */

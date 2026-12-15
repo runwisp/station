@@ -123,10 +123,7 @@
                     <CronInput bind:value={schedule.cron} timezone={schedule.timezone || "UTC"} />
                 </div>
                 <div class="col-span-1 md:col-span-1">
-                    <TimezoneSelect
-                        bind:value={schedule.timezone}
-                        hint="Schedule follows this timezone."
-                    />
+                    <TimezoneSelect bind:value={schedule.timezone} />
                 </div>
             </div>
 

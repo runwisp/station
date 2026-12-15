@@ -13,7 +13,6 @@
     import { ArrowRight, TriangleAlert } from "@lucide/svelte";
     import { slide } from "svelte/transition";
     import { serviceCrashLoop } from "./status-display.js";
-    import InfoTip from "../InfoTip.svelte";
     import type { ServiceStatus, ServiceInstanceState } from "./types.js";
 
     interface Props {
@@ -107,17 +106,6 @@
                         ? ` · exit ${crashing.exit}`
                         : ""}</span
                 >
-                <InfoTip
-                    text={[
-                        crashing.exitText && `${crashing.exitText}.`,
-                        crashing.exit === 0
-                            ? "It exits before healthy_after, which counts as a failed start: a service must stay in the foreground."
-                            : "It stops before healthy_after, which counts as a failed start.",
-                        "The runner keeps restarting it until restart_attempts failed starts in a row.",
-                    ]
-                        .filter(Boolean)
-                        .join(" ")}
-                />
                 {#if runHref && crashingRunId}
                     <a
                         href={runHref(crashingRunId)}
@@ -194,7 +182,5 @@
         </div>
     </section>
 {:else if !runnerOffline}
-    <p class="text-on-surface-faint text-sm">
-        No status from the runner yet. Its instances show here once the service reports.
-    </p>
+    <p class="text-on-surface-faint text-sm">No status from the runner yet.</p>
 {/if}

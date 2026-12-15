@@ -88,9 +88,6 @@
     <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
             <SectionHeading>Schedules</SectionHeading>
-            <p class="text-on-surface-muted mt-1 text-sm">
-                Define when this task should run automatically.
-            </p>
 
             {#if pausedCount > 0 || nextUpcoming}
                 <div class="mt-3 flex flex-wrap items-center gap-2">
@@ -142,9 +139,7 @@
             <div
                 class="border-outline-hover flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-dashed px-4 py-3"
             >
-                <p class="text-on-surface-muted text-sm">
-                    No schedule: runs only when started by hand, through the API or by another task.
-                </p>
+                <p class="text-on-surface-muted text-sm">No schedules</p>
                 <Button variant="secondary" size="sm" onclick={addSchedule}>Add schedule</Button>
             </div>
         {/if}

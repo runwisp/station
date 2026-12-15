@@ -13,11 +13,7 @@
 </script>
 
 {#if !hasRunners}
-    <EmptyState
-        icon={Server}
-        title="Connect a runner first"
-        description="Tasks run on a runner: the RunWisp daemon on one of your machines. Connect one, then create your first task."
-    >
+    <EmptyState icon={Server} title="Connect a runner first">
         {#snippet actions()}
             {#if canConnectRunner}
                 <LinkButton variant="primary" href="/runners/connect">Connect runner</LinkButton>
@@ -25,11 +21,7 @@
         {/snippet}
     </EmptyState>
 {:else}
-    <EmptyState
-        icon={Zap}
-        title="No tasks yet"
-        description="A task is a script your runner executes, on demand or on a schedule."
-    >
+    <EmptyState icon={Zap} title="No tasks yet">
         {#snippet actions()}
             {#if onCreate}
                 <Button variant="primary" onclick={onCreate}>

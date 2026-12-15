@@ -63,8 +63,7 @@
                     bind:value={env}
                     keyPlaceholder="VARIABLE_NAME"
                     valuePlaceholder="value"
-                    emptyText="No environment variables. Add variables your script needs at runtime."
-                    hint="Available inside the container as standard environment variables."
+                    emptyText="No environment variables"
                     {readonly}
                 />
             </div>
@@ -94,7 +93,6 @@
                     </span>
                 {/if}
             </div>
-            <span class="text-on-surface-faint text-xs">optional</span>
         </button>
         {#if volumesExpanded}
             <div class="border-outline-faint border-t px-4 py-3">
@@ -126,7 +124,6 @@
                     </span>
                 {/if}
             </div>
-            <span class="text-on-surface-faint text-xs">optional</span>
         </button>
         {#if portsExpanded}
             <div class="border-outline-faint border-t px-4 py-3">

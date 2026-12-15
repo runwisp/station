@@ -42,16 +42,9 @@
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex items-start gap-3">
             <FileCode size={18} class="text-on-surface-faint mt-0.5 shrink-0" />
-            <div>
-                <div class="text-on-surface text-sm font-semibold">
-                    Defined in <code class="font-mono">runwisp.toml</code> on
-                    <span class="font-mono">{runnerId}</span>
-                </div>
-                <div class="text-on-surface-muted mt-0.5 max-w-prose text-sm">
-                    The runner runs the command its runwisp.toml defines, and picks up changes to
-                    it. Override it to run something else from Station; you can reset it to the TOML
-                    later.
-                </div>
+            <div class="text-on-surface text-sm font-semibold">
+                Defined in <code class="font-mono">runwisp.toml</code> on
+                <span class="font-mono">{runnerId}</span>
             </div>
         </div>
         {#if !readonly}

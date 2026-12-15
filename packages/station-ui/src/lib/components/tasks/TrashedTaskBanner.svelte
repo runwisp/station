@@ -14,9 +14,7 @@
         <span class="text-on-surface font-semibold"
             >Removed from the runner's runwisp.toml {formatRelativeTime(deletedAt)}.</span
         >
-        <span
-            class="text-on-surface-muted"
-            title="If the runwisp.toml declares it again, under this name or a new one with the same command, it comes back with its runs."
+        <span class="text-on-surface-muted"
             >It won't run or take edits, and it's deleted with its runs a week after removal unless
             the file declares it again.</span
         >
