@@ -177,7 +177,7 @@
 
     <!-- Logging: output limits and the shutdown window. -->
     <section class="space-y-4">
-        <SectionHeading>Logging &amp; Shutdown</SectionHeading>
+        <SectionHeading>Logging and shutdown</SectionHeading>
         <Card padding="none">
             <div class="grid grid-cols-1 gap-6 p-6 sm:grid-cols-2">
                 <Overridable field="logMaxSize">
@@ -197,7 +197,7 @@
                         options={[
                             { value: "drop_new", label: "Drop new" },
                             { value: "drop_old", label: "Drop old" },
-                            { value: "kill", label: "Kill task" },
+                            { value: "kill", label: "Stop the run" },
                         ]}
                     />
                 </Overridable>

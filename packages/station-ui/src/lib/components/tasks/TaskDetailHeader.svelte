@@ -150,7 +150,7 @@
     titlePrefixHref="/runners/{task.runnerId}"
     lead={multi ? picker : undefined}
     breadcrumbItems={[
-        { label: "Tasks & Services", href: "/tasks" },
+        { label: "Tasks & services", href: "/tasks" },
         // The strip under the trail links the runner, so the trail names the task alone.
         { label: task.displayName },
     ]}

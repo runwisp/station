@@ -52,7 +52,7 @@
     const imageSuggestionLabel = $derived.by(() => {
         if (!suggestedImage || suggestedImage === baseImage) return null;
         const img = BASE_IMAGES[suggestedImage];
-        return `${img.label} ${img.tag} detected in your script`;
+        return `${img.label} ${img.tag}`;
     });
 
     const installedPackageKeys = $derived(
@@ -181,22 +181,22 @@
         </div>
 
         {#if imageSuggestionLabel}
-            <button
-                type="button"
-                class="text-warning-soft-text bevel-warning-soft-text hover:bevel-stronger mt-2 flex w-full items-center gap-2 rounded-[3px] border border-transparent px-3 py-2 text-left text-sm"
+            <Button
+                variant="secondary"
+                size="sm"
+                class="mt-2"
                 onclick={acceptSuggestedImage}
                 disabled={readonly}
             >
-                <span class="text-warning">&#9889;</span>
-                <span>{imageSuggestionLabel}: <b>click to switch</b></span>
-            </button>
+                Use {imageSuggestionLabel}
+            </Button>
         {/if}
     </div>
 
     <!-- Package blocks -->
     <div class="space-y-3">
         <div class="flex items-center justify-between">
-            <div class="text-on-surface text-sm font-semibold">Packages &amp; Setup</div>
+            <div class="text-on-surface text-sm font-semibold">Packages and setup</div>
             <div class="flex items-center gap-2">
                 <Button
                     variant="secondary"
@@ -205,7 +205,7 @@
                     disabled={readonly}
                 >
                     {#snippet icon()}<Plus size={14} />{/snippet}
-                    Package
+                    Add package
                 </Button>
                 <Button
                     variant="secondary"
@@ -214,7 +214,7 @@
                     disabled={readonly}
                 >
                     {#snippet icon()}<Plus size={14} />{/snippet}
-                    Custom
+                    Add block
                 </Button>
             </div>
         </div>

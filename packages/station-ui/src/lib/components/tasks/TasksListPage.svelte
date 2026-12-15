@@ -278,7 +278,7 @@
 {/snippet}
 
 <PageContainer>
-    <PageTitle title="Tasks & Services">
+    <PageTitle title="Tasks & services">
         {#snippet actions()}
             {#if onCreate}
                 <Button

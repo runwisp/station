@@ -27,7 +27,7 @@
 </script>
 
 <section class="space-y-4">
-    <SectionHeading>Concurrency &amp; Limits</SectionHeading>
+    <SectionHeading>Concurrency and limits</SectionHeading>
     <Card padding="none">
         <div class="space-y-8 p-6">
             <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">

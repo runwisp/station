@@ -93,7 +93,7 @@
                     options={[
                         { value: "none", label: "None" },
                         { value: "json", label: "JSON" },
-                        { value: "formData", label: "FormData" },
+                        { value: "formData", label: "Form fields" },
                     ]}
                     onchange={(v) => setBodyKind(v as TaskHttpBody["kind"])}
                 />

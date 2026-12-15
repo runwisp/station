@@ -328,13 +328,7 @@
                 </div>
             {/snippet}
 
-            {@render choices(
-                "Execution type",
-                KINDS,
-                kind,
-                (id) => kindReason(id as Kind),
-                setKind,
-            )}
+            {@render choices("Type", KINDS, kind, (id) => kindReason(id as Kind), setKind)}
 
             {#if kind === "script"}
                 <div class="mt-3 flex flex-wrap items-center gap-3">
@@ -425,6 +419,6 @@
         {/if}
     </div>
     {#snippet footer()}
-        <Button variant="primary" onclick={() => (explained = null)}>OK</Button>
+        <Button variant="primary" onclick={() => (explained = null)}>Close</Button>
     {/snippet}
 </Modal>

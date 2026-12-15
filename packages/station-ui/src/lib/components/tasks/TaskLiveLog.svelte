@@ -65,7 +65,7 @@
                 class="text-on-surface-faint flex flex-1 flex-col items-center justify-center gap-3 py-16"
             >
                 <Radio size={32} class="opacity-40" />
-                <p class="text-sm">No run currently running</p>
+                <p class="text-sm">Not running</p>
             </div>
         {/if}
     </div>

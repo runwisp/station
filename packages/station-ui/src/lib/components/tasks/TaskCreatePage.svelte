@@ -276,7 +276,7 @@
     <EntityDetailHeader
         title={takenRunners.length > 0 ? `Add ${name} to runners` : "New task"}
         breadcrumbItems={[
-            { label: "Tasks & Services", href: "/tasks" },
+            { label: "Tasks & services", href: "/tasks" },
             { label: takenRunners.length > 0 ? "Add to runners" : "New task" },
         ]}
         icon={ListTodo}

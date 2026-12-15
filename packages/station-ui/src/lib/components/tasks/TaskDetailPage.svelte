@@ -295,7 +295,7 @@
             );
             toast.success(`Saved ${what.join("; ")}.`, {
                 action: changes
-                    ? { label: "See Changes", onClick: () => (activeEditTab = "changes") }
+                    ? { label: "See changes", onClick: () => (activeEditTab = "changes") }
                     : undefined,
             });
             return true;

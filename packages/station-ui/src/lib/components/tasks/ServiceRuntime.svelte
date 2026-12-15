@@ -68,7 +68,7 @@
 
 <!-- Restart backoff: how a crashed instance is brought back. -->
 <section class="space-y-4">
-    <SectionHeading>Restart Backoff</SectionHeading>
+    <SectionHeading>Restart backoff</SectionHeading>
     <Card padding="none">
         <div class="grid grid-cols-1 gap-6 p-6 sm:grid-cols-3">
             <Overridable field="restartDelay">

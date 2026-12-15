@@ -98,7 +98,7 @@
                         class="text-warning-soft-text bevel-warning-soft-text inline-flex items-center gap-1 rounded-[3px] border border-transparent px-1.5 py-0.5 text-[10px] font-medium"
                     >
                         <Zap size={10} />
-                        auto
+                        Auto
                     </span>
                 {/if}
 
@@ -107,7 +107,7 @@
                         class="border-outline bg-surface-sunken text-on-surface-muted inline-flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[10px] font-medium"
                     >
                         <Pin size={10} />
-                        pinned
+                        Pinned
                     </span>
                 {/if}
 
@@ -115,7 +115,7 @@
                     <span
                         class="text-info-soft-text bevel-info-soft-text rounded-[3px] border border-transparent px-1.5 py-0.5 text-[10px] font-medium"
                     >
-                        edited
+                        Edited
                     </span>
                 {/if}
 
@@ -123,7 +123,7 @@
                     <span
                         class="text-warning-soft-text bevel-warning-soft-text rounded-[3px] border border-transparent px-1.5 py-0.5 text-[10px] font-medium"
                     >
-                        stale
+                        Stale
                     </span>
                 {/if}
             </div>
