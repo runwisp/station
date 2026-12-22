@@ -1,6 +1,7 @@
 package sse
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -101,10 +102,7 @@ type HandlerDeps struct {
 
 // NewHandler builds a Handler.
 func NewHandler(d HandlerDeps) *Handler {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
 	return &Handler{
 		broker:    d.Broker,
 		publisher: d.Publisher,

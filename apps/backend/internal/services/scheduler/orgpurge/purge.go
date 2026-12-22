@@ -9,6 +9,7 @@
 package orgpurge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -65,9 +66,7 @@ type Purger struct {
 
 // New builds a Purger.
 func New(d Deps) *Purger {
-	if d.Logger == nil {
-		d.Logger = slog.Default()
-	}
+	d.Logger = cmp.Or(d.Logger, slog.Default())
 	return &Purger{d: d, pending: map[string]struct{}{}}
 }
 

@@ -1,6 +1,7 @@
 package logobject
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"slices"
@@ -93,9 +94,6 @@ func (a Archives) Delete(ctx context.Context, orgID string, paths []string) erro
 	if a.Deleter == nil || len(paths) == 0 {
 		return nil
 	}
-	logger := a.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(a.Logger, slog.Default())
 	return DeleteArchives(ctx, a.Deleter, a.Lister, orgID, paths, logger)
 }

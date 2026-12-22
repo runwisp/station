@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -57,9 +58,7 @@ func (w *Worker) nextWake(ctx context.Context, bundle OrgRepos, now, reconcileAt
 // the seeder's add-if-missing won't pull an over-parked org back). Park short
 // instead so the org is reclaimed in seconds and re-evaluated.
 func EarliestWake(ctx context.Context, bundle OrgRepos, now, reconcileAfter time.Time, logger *slog.Logger) (time.Time, error) {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	c, err := bundle.Executions.WakeCandidates(ctx)
 	if err != nil {
 		logger.Warn("worker: next-wake candidate query", "err", err)

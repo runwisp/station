@@ -6,6 +6,7 @@
 package logreplay
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -76,10 +77,7 @@ type Deps struct {
 
 // New builds a replay Service.
 func New(d Deps) *Service {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
 	return &Service{
 		publisher: d.Publisher,
 		bus:       d.Bus,

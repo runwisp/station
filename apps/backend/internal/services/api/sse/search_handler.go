@@ -1,6 +1,7 @@
 package sse
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -38,9 +39,7 @@ type SearchHandler struct {
 
 // NewSearchHandler builds a SearchHandler over the search's sources.
 func NewSearchHandler(logger *slog.Logger, sources ...logsearch.Source) *SearchHandler {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	return &SearchHandler{sources: sources, clock: timex.System(), logger: logger}
 }
 

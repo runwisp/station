@@ -141,14 +141,8 @@ type Deps struct {
 
 // New builds a Consumer, filling defaults for the optional knobs.
 func New(d Deps) *Consumer {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	clock := d.Clock
-	if clock == nil {
-		clock = timex.System()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
+	clock := cmp.Or(d.Clock, timex.System())
 	box := d.Box
 	if box == nil {
 		box, _ = secretbox.New(nil)

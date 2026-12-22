@@ -10,6 +10,7 @@
 package wsserver
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -145,14 +146,8 @@ type Server struct {
 
 // New builds a Server.
 func New(cfg Config) *Server {
-	logger := cfg.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	clock := cfg.Clock
-	if clock == nil {
-		clock = timex.System()
-	}
+	logger := cmp.Or(cfg.Logger, slog.Default())
+	clock := cmp.Or(cfg.Clock, timex.System())
 	session := cfg.Session
 	session.HeartbeatInterval = orDefault(session.HeartbeatInterval, DefaultHeartbeatInterval)
 	session.HeartbeatTimeout = orDefault(session.HeartbeatTimeout, DefaultHeartbeatTimeout)

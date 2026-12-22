@@ -4,6 +4,7 @@
 package orgrepos
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 
@@ -46,14 +47,8 @@ type Factory struct {
 // New wires a Factory around a per-org DB opener and the cross-cutting deps.
 // Logger and Clock fall back to slog.Default + timex.System if zero.
 func New(d Deps) *Factory {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	clock := d.Clock
-	if clock == nil {
-		clock = timex.System()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
+	clock := cmp.Or(d.Clock, timex.System())
 	return &Factory{
 		opener:        d.Opener,
 		clock:         clock,

@@ -173,10 +173,7 @@ type Deps struct {
 
 // New builds a Dispatcher.
 func New(d Deps) *Dispatcher {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
 	if d.AckTimeout <= 0 {
 		d.AckTimeout = timeouts.AckTimeout
 	}

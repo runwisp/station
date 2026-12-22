@@ -1,6 +1,7 @@
 package sse
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -26,9 +27,7 @@ type EventBroker[T any] struct {
 // the constructor does not subscribe so callers can register the
 // dependency before the bus is reachable.
 func newEventBroker[T any](bus core.Subscriber, logger *slog.Logger, name string, bufSize int, topic string, keyOf func(T) string) *EventBroker[T] {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	return &EventBroker[T]{
 		bus:    bus,
 		logger: logger,

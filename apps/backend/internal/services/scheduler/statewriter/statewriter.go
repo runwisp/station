@@ -127,10 +127,7 @@ type Deps struct {
 // is configured on the shared Terminalizer, not here: every terminal path
 // publishes through the same notification queue publisher.
 func New(d Deps) *Writer {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
 	term := d.Terminalizer
 	if term == nil {
 		term = terminalize.New(terminalize.Deps{

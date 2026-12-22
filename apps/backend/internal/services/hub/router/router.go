@@ -28,6 +28,7 @@
 package router
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -68,9 +69,7 @@ type Router struct {
 // and diagnostics). ackWait is the consumers' AckWait, which is also the
 // delay between redeliveries of a failed command.
 func New(consumers core.QueueConsumerFactory, sender wsserver.Sender, publisher core.EventPublisher, ackWait time.Duration, logger *slog.Logger, mx *metrics.Registry) *Router {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	return &Router{consumers: consumers, sender: sender, publisher: publisher, ackWait: ackWait, stopRetryBase: time.Second, clock: timex.System(), logger: logger, metrics: mx}
 }
 

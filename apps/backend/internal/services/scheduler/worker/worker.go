@@ -8,6 +8,7 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -111,10 +112,7 @@ type Worker struct {
 
 // New builds a Worker.
 func New(d Deps) *Worker {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
 	if d.SleepIdle <= 0 {
 		d.SleepIdle = 5 * time.Second
 	}

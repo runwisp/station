@@ -8,6 +8,7 @@
 package terminalize
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"time"
@@ -99,14 +100,8 @@ type Deps struct {
 
 // New builds a Terminalizer.
 func New(d Deps) *Terminalizer {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	clock := d.Clock
-	if clock == nil {
-		clock = timex.System()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
+	clock := cmp.Or(d.Clock, timex.System())
 	notifier := d.Notifier
 	if notifier == nil {
 		notifier = d.Publisher
@@ -232,9 +227,7 @@ func (t *Terminalizer) recordEvent(ctx context.Context, repo EventRepo, executio
 // returning them: a missing timeline row must never fail a state
 // transition. Shared by every timeline writer in the scheduler.
 func RecordEvent(ctx context.Context, logger *slog.Logger, repo EventRepo, executionID string, ts time.Time, kind domain.ExecutionEventKind, detail string) {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	if err := repo.InsertExecutionEvent(ctx, domain.ExecutionEvent{
 		ID:          ulid.Make().String(),
 		ExecutionID: executionID,

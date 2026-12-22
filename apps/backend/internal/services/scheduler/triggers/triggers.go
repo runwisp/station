@@ -3,6 +3,7 @@
 package triggers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -74,9 +75,7 @@ type expander struct {
 
 // New wires the expander.
 func newExpander(triggers TaskTriggerRepo, tasks TaskRepo, execs ExecutionRepo, inserter RetentionInserter, clock timex.Clock, logger *slog.Logger) *expander {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	return &expander{
 		triggers: triggers,
 		tasks:    tasks,

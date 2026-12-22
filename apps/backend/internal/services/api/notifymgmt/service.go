@@ -13,6 +13,7 @@
 package notifymgmt
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -111,9 +112,7 @@ func (s *Service) SetAllowPrivate(allow bool) { s.allowPrivate = allow }
 // deliverer sends test messages (nil: TestNotifier is unavailable). A nil
 // clock defaults to the system clock.
 func New(repos RepoFor, box *secretbox.Box, deliverer Deliverer, clock timex.Clock) *Service {
-	if clock == nil {
-		clock = timex.System()
-	}
+	clock = cmp.Or(clock, timex.System())
 	if box == nil {
 		box, _ = secretbox.New(nil)
 	}

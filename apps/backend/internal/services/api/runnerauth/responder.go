@@ -8,6 +8,7 @@
 package runnerauth
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"errors"
@@ -80,10 +81,7 @@ type Deps struct {
 
 // New builds a Responder.
 func New(d Deps) *Responder {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
 	return &Responder{repo: d.Repo, keys: d.TokenKeys, cache: d.Cache, pub: d.Publisher, clock: d.Clock, logger: logger}
 }
 

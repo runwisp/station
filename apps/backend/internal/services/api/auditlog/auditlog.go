@@ -4,6 +4,7 @@
 package auditlog
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -54,9 +55,7 @@ type Service struct {
 // older than that. The audit log is a licensed feature: without a license in
 // force (license nil or Community) nothing is recorded and List refuses.
 func New(repos RepoFor, license core.License, retention time.Duration, clock timex.Clock, logger *slog.Logger) *Service {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	return &Service{repos: repos, license: license, retention: retention, clock: clock, logger: logger}
 }
 

@@ -11,6 +11,7 @@
 package logsearch
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -109,14 +110,8 @@ type Deps struct {
 
 // New builds a search Service.
 func New(d Deps) *Service {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	clock := d.Clock
-	if clock == nil {
-		clock = timex.System()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
+	clock := cmp.Or(d.Clock, timex.System())
 	return &Service{
 		publisher: d.Publisher,
 		bus:       d.Bus,

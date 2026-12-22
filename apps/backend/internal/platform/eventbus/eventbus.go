@@ -21,6 +21,7 @@
 package eventbus
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -46,9 +47,7 @@ type Bus struct {
 // Open builds the bus. It takes no external resources: everything is
 // in process memory.
 func Open(logger *slog.Logger) *Bus {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	b := &Bus{
 		core:   newCoreBus(),
 		logger: logger,

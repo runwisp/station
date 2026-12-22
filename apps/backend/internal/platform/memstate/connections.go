@@ -1,6 +1,7 @@
 package memstate
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -88,10 +89,7 @@ type ConnRegistryDeps struct {
 
 // NewConnectionRegistry builds the shared registry.
 func NewConnectionRegistry(d ConnRegistryDeps) *ConnectionRegistry {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
 	ttl := d.TTL
 	if ttl <= 0 {
 		ttl = connDefaultTTL

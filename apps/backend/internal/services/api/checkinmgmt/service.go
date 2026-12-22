@@ -5,6 +5,7 @@
 package checkinmgmt
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -94,12 +95,8 @@ type Service struct {
 
 // New wires the service. notify and wake may be nil (tests, gen-openapi).
 func New(repos RepoFor, notify core.EventPublisher, wake *memstate.WakeIndex, clock timex.Clock, logger *slog.Logger) *Service {
-	if clock == nil {
-		clock = timex.System()
-	}
-	if logger == nil {
-		logger = slog.Default()
-	}
+	clock = cmp.Or(clock, timex.System())
+	logger = cmp.Or(logger, slog.Default())
 	return &Service{repos: repos, notify: notify, wake: wake, clock: clock, logger: logger}
 }
 

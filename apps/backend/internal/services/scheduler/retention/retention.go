@@ -21,6 +21,7 @@
 package retention
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"sync"
@@ -59,9 +60,7 @@ type Inserter struct {
 // the org doesn't override it; 0 keeps them all. queueFull (nil-safe) raises run.queue_full when
 // InsertCapped drops a row.
 func New(repo Repo, orgID string, defaultRuns int, queueFull *QueueFullAlert, clock timex.Clock, logger *slog.Logger) *Inserter {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	return &Inserter{
 		repo:        repo,
 		orgID:       orgID,

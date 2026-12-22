@@ -1,6 +1,7 @@
 package sse
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -41,9 +42,7 @@ type InboxHandler struct {
 
 // NewInboxHandler builds an InboxHandler.
 func NewInboxHandler(broker InboxSubscriber, unread UnreadCounter, logger *slog.Logger) *InboxHandler {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	return &InboxHandler{broker: broker, unread: unread, logger: logger, keepalive: keepaliveInterval}
 }
 

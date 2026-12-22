@@ -4,6 +4,7 @@
 package rebuild
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"time"
@@ -49,10 +50,7 @@ func (s *Seeder) Run(ctx context.Context) error {
 	if interval <= 0 {
 		interval = SeedInterval
 	}
-	logger := s.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(s.Logger, slog.Default())
 	s.seed(ctx, logger)
 	for {
 		select {
