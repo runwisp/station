@@ -123,12 +123,11 @@ func TestConcurrencyFirstSyncRaises(t *testing.T) {
 // A lookup that read the token row before a revoke can't put the revoked
 // token back in the cache after Del.
 func TestRunnerAuthCacheDelBlocksSet(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	c := NewRunnerAuthCache(clk.now)
-	_ = c.Del(ctx, "hash")
-	_ = c.Set(ctx, "hash", RunnerAuthEntry{OrgID: "o"}, time.Minute)
-	if _, ok, _ := c.Get(ctx, "hash"); ok {
+	c.Del("hash")
+	c.Set("hash", RunnerAuthEntry{OrgID: "o"}, time.Minute)
+	if _, ok := c.Get("hash"); ok {
 		t.Fatal("deleted token cached again")
 	}
 	if !c.Dropped("hash") || c.Dropped("other") {
@@ -138,28 +137,27 @@ func TestRunnerAuthCacheDelBlocksSet(t *testing.T) {
 	if c.Dropped("hash") {
 		t.Fatal("Dropped outlived delHold")
 	}
-	_ = c.Set(ctx, "hash", RunnerAuthEntry{OrgID: "o"}, time.Minute)
-	if _, ok, _ := c.Get(ctx, "hash"); !ok {
+	c.Set("hash", RunnerAuthEntry{OrgID: "o"}, time.Minute)
+	if _, ok := c.Get("hash"); !ok {
 		t.Fatal("token still uncacheable after delHold")
 	}
 }
 
 func TestRunnerAuthCacheTTL(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	c := NewRunnerAuthCache(clk.now)
 	ent := RunnerAuthEntry{OrgID: "o", RunnerID: "r"}
-	_ = c.Set(ctx, "hash", ent, time.Minute)
-	if got, ok, _ := c.Get(ctx, "hash"); !ok || got.OrgID != "o" {
+	c.Set("hash", ent, time.Minute)
+	if got, ok := c.Get("hash"); !ok || got.OrgID != "o" {
 		t.Fatalf("get after set = %+v %v", got, ok)
 	}
 	clk.advance(2 * time.Minute)
-	if _, ok, _ := c.Get(ctx, "hash"); ok {
+	if _, ok := c.Get("hash"); ok {
 		t.Fatal("entry should have expired")
 	}
 	// Zero TTL is a no-op.
-	_ = c.Set(ctx, "h2", ent, 0)
-	if _, ok, _ := c.Get(ctx, "h2"); ok {
+	c.Set("h2", ent, 0)
+	if _, ok := c.Get("h2"); ok {
 		t.Fatal("zero-ttl set should store nothing")
 	}
 }

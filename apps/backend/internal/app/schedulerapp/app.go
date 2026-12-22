@@ -126,7 +126,6 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.SchedulerConfig, i
 	rn := &runnerNotifier{
 		raise: term.Raise,
 		flags: in.Stores.NotifyDedup,
-		clock: clock,
 	}
 	unseen := &unseenConnections{
 		repos: repoFactory, reg: registry, term: term, rn: rn,

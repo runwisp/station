@@ -326,7 +326,7 @@ func (s *Service) DeleteRunner(ctx context.Context, orgID, runnerID string) erro
 		}
 		return fmt.Errorf("runnermgmt: delete runner: %w", err)
 	}
-	s.invalidateAuthCache(ctx, tokenHashes...)
+	s.invalidateAuthCache(tokenHashes...)
 	s.disconnect(ctx, orgID, runnerID, "", msg.DisconnectReasonRunnerDeleted)
 	// Per token too: the hub then also refuses a socket of this runner that
 	// is still mid-handshake (wsserver.Server.add).

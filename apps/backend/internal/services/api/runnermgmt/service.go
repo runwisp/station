@@ -110,11 +110,11 @@ func New(repo RepoFor, publisher core.EventPublisher, live core.LiveConnectionLi
 	return &Service{repo: repo, publisher: publisher, live: live, systemStats: systemStats, authCache: authCache, wake: wake, clock: clock}
 }
 
-// invalidateAuthCache best-effort purges the positive-auth cache entries for
+// invalidateAuthCache purges the positive-auth cache entries for
 // the given token hashes so a revocation / deletion takes effect immediately
-// rather than waiting for the TTL. A nil cache or an error is non-fatal: the
-// DB is already the source of truth and entries expire on their own.
-func (s *Service) invalidateAuthCache(ctx context.Context, hashes ...string) {
+// rather than waiting for the TTL. A nil cache
+// is fine: the DB is the source of truth.
+func (s *Service) invalidateAuthCache(hashes ...string) {
 	if s.authCache == nil {
 		return
 	}
@@ -122,7 +122,7 @@ func (s *Service) invalidateAuthCache(ctx context.Context, hashes ...string) {
 		if h == "" {
 			continue
 		}
-		_ = s.authCache.Del(ctx, h)
+		s.authCache.Del(h)
 	}
 }
 

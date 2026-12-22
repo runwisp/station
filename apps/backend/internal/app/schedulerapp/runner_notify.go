@@ -8,7 +8,6 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
-	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/notifydelivery"
 	"github.com/runwisp/station-backend/internal/services/scheduler/worker"
 )
@@ -29,7 +28,6 @@ type runnerNotifier struct {
 	// several handlers racing on the same outage exactly one claims (raises
 	// offline) and exactly one clears (online).
 	flags *memstate.NotifyDedup
-	clock timex.Clock
 }
 
 // offline raises runner.offline for a disconnect the caller has already

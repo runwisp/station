@@ -21,7 +21,6 @@ func newTestRunnerNotifier(raised *[]msg.NotificationRaisedEvent) *runnerNotifie
 	return &runnerNotifier{
 		raise: func(_ context.Context, ev msg.NotificationRaisedEvent) { *raised = append(*raised, ev) },
 		flags: memstate.NewNotifyDedup(nil),
-		clock: timex.NewFakeAt(time.Unix(1700000100, 0)),
 	}
 }
 

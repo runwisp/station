@@ -156,11 +156,11 @@ func TestRevokeTokenPurgesAuthCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = cache.Set(ctx, minted.Hash, memstate.RunnerAuthEntry{OrgID: "org-1", RunnerID: "r"}, time.Hour)
+	cache.Set(minted.Hash, memstate.RunnerAuthEntry{OrgID: "org-1", RunnerID: "r"}, time.Hour)
 	if err := svc.RevokeToken(ctx, "org-1", "r", minted.Hash); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := cache.Get(ctx, minted.Hash); ok {
+	if _, ok := cache.Get(minted.Hash); ok {
 		t.Fatal("revoke should purge the token hash from the auth cache")
 	}
 }
@@ -180,14 +180,14 @@ func TestDeleteRunnerPurgesAuthCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, h := range []string{t1.Hash, t2.Hash} {
-		_ = cache.Set(ctx, h, memstate.RunnerAuthEntry{OrgID: "org-1", RunnerID: "r"}, time.Hour)
+		cache.Set(h, memstate.RunnerAuthEntry{OrgID: "org-1", RunnerID: "r"}, time.Hour)
 	}
 	if err := svc.DeleteRunner(ctx, "org-1", "r"); err != nil {
 		t.Fatal(err)
 	}
 	// Both of the runner's token hashes must be purged.
 	for _, h := range []string{t1.Hash, t2.Hash} {
-		if _, ok, _ := cache.Get(ctx, h); ok {
+		if _, ok := cache.Get(h); ok {
 			t.Fatalf("delete should purge runner token hash %s", h)
 		}
 	}

@@ -100,7 +100,7 @@ func (s *Service) MintToken(ctx context.Context, orgID, runnerID, createdBy stri
 	}
 	s.recordRunner(ctx, orgID, "runner.token_create", runnerID, map[string]any{"hint": hint})
 	for _, h := range revoked {
-		s.invalidateAuthCache(ctx, h)
+		s.invalidateAuthCache(h)
 		s.disconnect(ctx, orgID, runnerID, h, msg.DisconnectReasonTokenRevoked)
 	}
 	if len(revoked) > 0 {
@@ -150,7 +150,7 @@ func (s *Service) RevokeToken(ctx context.Context, orgID, runnerID, hash string)
 		}
 		return fmt.Errorf("runnermgmt: revoke token: %w", err)
 	}
-	s.invalidateAuthCache(ctx, hash)
+	s.invalidateAuthCache(hash)
 	s.disconnect(ctx, orgID, runnerID, hash, msg.DisconnectReasonTokenRevoked)
 	s.recordRunner(ctx, orgID, "runner.token_revoke", runnerID, nil)
 	return nil
