@@ -82,35 +82,34 @@ func TestWakeRemove(t *testing.T) {
 }
 
 func TestIdempotencyBeginReplayInflight(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	s := NewIdempotencyStore(clk.now)
 
-	_, st, _ := s.Begin(ctx, "u", "k")
+	_, st := s.Begin("u", "k")
 	if st != BeginProceed {
 		t.Fatalf("first begin = %v want proceed", st)
 	}
-	if _, st, _ := s.Begin(ctx, "u", "k"); st != BeginInFlight {
+	if _, st := s.Begin("u", "k"); st != BeginInFlight {
 		t.Fatalf("concurrent begin = %v want inflight", st)
 	}
 
-	_ = s.Finish(ctx, "u", "k", IdempotencyResponse{StatusCode: 201}, true)
-	resp, st, _ := s.Begin(ctx, "u", "k")
+	s.Finish("u", "k", IdempotencyResponse{StatusCode: 201}, true)
+	resp, st := s.Begin("u", "k")
 	if st != BeginReplay || resp.StatusCode != 201 {
 		t.Fatalf("begin after finish = %v %d want replay 201", st, resp.StatusCode)
 	}
 
 	// Release path: a non-cached finish lets a retry re-proceed.
-	_, _, _ = s.Begin(ctx, "u", "k2")
-	_ = s.Finish(ctx, "u", "k2", IdempotencyResponse{}, false)
-	if _, st, _ := s.Begin(ctx, "u", "k2"); st != BeginProceed {
+	s.Begin("u", "k2")
+	s.Finish("u", "k2", IdempotencyResponse{}, false)
+	if _, st := s.Begin("u", "k2"); st != BeginProceed {
 		t.Fatalf("begin after release = %v want proceed", st)
 	}
 
 	// Inflight reservation expires after its TTL.
-	_, _, _ = s.Begin(ctx, "u", "k3")
+	s.Begin("u", "k3")
 	clk.advance(idemInflightTTL + time.Second)
-	if _, st, _ := s.Begin(ctx, "u", "k3"); st != BeginProceed {
+	if _, st := s.Begin("u", "k3"); st != BeginProceed {
 		t.Fatalf("begin after inflight TTL = %v want proceed", st)
 	}
 }

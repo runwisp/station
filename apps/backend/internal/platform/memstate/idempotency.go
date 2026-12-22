@@ -1,7 +1,6 @@
 package memstate
 
 import (
-	"context"
 	"sync"
 	"time"
 )
@@ -97,7 +96,7 @@ func NewIdempotencyStore(now clock) *IdempotencyStore {
 // Begin reserves the key (BeginProceed), replays a finished response
 // (BeginReplay), or reports a live reservation (BeginInFlight): an atomic
 // reserve-then-inspect under the lock.
-func (s *IdempotencyStore) Begin(_ context.Context, userID, key string) (IdempotencyResponse, BeginState, error) {
+func (s *IdempotencyStore) Begin(userID, key string) (IdempotencyResponse, BeginState) {
 	k := userID + "|" + key
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -112,26 +111,26 @@ func (s *IdempotencyStore) Begin(_ context.Context, userID, key string) (Idempot
 
 	if e, ok := s.entries[k]; ok && !now.After(e.expiresAt) {
 		if e.inflight {
-			return IdempotencyResponse{}, BeginInFlight, nil
+			return IdempotencyResponse{}, BeginInFlight
 		}
-		return e.resp, BeginReplay, nil
+		return e.resp, BeginReplay
 	}
 	// Absent or expired → reserve, unless the cache or the caller's share
 	// is full: then the request runs undeduplicated (Finish finds no
 	// reservation to fill). The key is the caller's, so it counts too.
 	s.drop(k)
 	if len(s.entries) >= idemMaxEntries || s.scopes[userID] >= idemMaxPerScope || s.bytes+len(k) > idemMaxBytes {
-		return IdempotencyResponse{}, BeginProceed, nil
+		return IdempotencyResponse{}, BeginProceed
 	}
 	s.entries[k] = &idemEntry{scope: userID, inflight: true, expiresAt: now.Add(idemInflightTTL), size: len(k)}
 	s.bytes += len(k)
 	s.scopes[userID]++
-	return IdempotencyResponse{}, BeginProceed, nil
+	return IdempotencyResponse{}, BeginProceed
 }
 
 // Finish caches resp for replay (cache=true) or releases the reservation so a
 // retry re-executes (cache=false).
-func (s *IdempotencyStore) Finish(_ context.Context, userID, key string, resp IdempotencyResponse, cache bool) error {
+func (s *IdempotencyStore) Finish(userID, key string, resp IdempotencyResponse, cache bool) {
 	k := userID + "|" + key
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -139,9 +138,8 @@ func (s *IdempotencyStore) Finish(_ context.Context, userID, key string, resp Id
 	size := len(k) + respSize(resp)
 	if !cache || !reserved || !e.inflight || s.bytes-e.size+size > idemMaxBytes {
 		s.drop(k)
-		return nil
+		return
 	}
 	s.bytes += size - e.size
 	e.inflight, e.resp, e.expiresAt, e.size = false, resp, s.now().Add(idemResponseTTL), size
-	return nil
 }

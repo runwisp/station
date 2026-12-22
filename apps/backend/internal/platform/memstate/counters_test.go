@@ -237,22 +237,21 @@ func TestRateLimiterFixedWindow(t *testing.T) {
 // TestIdempotencySweepsExpired: one-shot keys are never read again, so only
 // the amortized sweep on Begin reclaims them.
 func TestIdempotencySweepsExpired(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	s := NewIdempotencyStore(clk.now)
 	for i := range 50 {
 		k := fmt.Sprint("done-", i)
-		_, _, _ = s.Begin(ctx, "u", k)
-		_ = s.Finish(ctx, "u", k, IdempotencyResponse{StatusCode: 200}, true)
-		_, _, _ = s.Begin(ctx, "u", fmt.Sprint("orphan-", i)) // crashed handler
+		s.Begin("u", k)
+		s.Finish("u", k, IdempotencyResponse{StatusCode: 200}, true)
+		s.Begin("u", fmt.Sprint("orphan-", i)) // crashed handler
 	}
 	clk.advance(idemInflightTTL + time.Second)
-	_, _, _ = s.Begin(ctx, "u", "new")
+	s.Begin("u", "new")
 	if n := len(s.entries); n != 51 { // 50 cached responses (24h) + "new"
 		t.Fatalf("after inflight TTL: %d entries, want 51 (orphaned reservations swept)", n)
 	}
 	clk.advance(idemResponseTTL)
-	_, _, _ = s.Begin(ctx, "u", "newer")
+	s.Begin("u", "newer")
 	if n := len(s.entries); n != 1 {
 		t.Fatalf("after response TTL: %d entries, want 1", n)
 	}
