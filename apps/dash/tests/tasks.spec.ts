@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { test, expect } from "./fixtures";
+import { seedRunner } from "./test-utils";
 
 /**
  * Cover task CRUD against a real runner.
@@ -17,18 +18,7 @@ test.describe("Tasks", () => {
         const runnerId = `tr-${randomUUID().slice(0, 8)}`;
         const taskName = `task-${randomUUID().slice(0, 8)}`;
 
-        await test.step("Seed a runner via the API", async () => {
-            const me = await page.request
-                .get("/api/v1/me")
-                .then((r) => r.json() as Promise<{ activeOrgId: string }>);
-
-            const res = await page.request.post(`/api/v1/orgs/${me.activeOrgId}/runners`, {
-                data: {
-                    id: runnerId,
-                },
-            });
-            expect(res.ok(), `runner seed failed: ${res.status()}`).toBeTruthy();
-        });
+        await test.step("Seed a runner via the API", () => seedRunner(page, runnerId));
 
         await test.step("Open the create-task form", async () => {
             await page.goto("/tasks");
@@ -86,16 +76,7 @@ test.describe("Tasks", () => {
         let orgId = "";
 
         await test.step("Seed two runners via the API", async () => {
-            const me = await page.request
-                .get("/api/v1/me")
-                .then((r) => r.json() as Promise<{ activeOrgId: string }>);
-            orgId = me.activeOrgId;
-            for (const id of runnerIds) {
-                const res = await page.request.post(`/api/v1/orgs/${orgId}/runners`, {
-                    data: { id },
-                });
-                expect(res.ok(), `runner seed failed: ${res.status()}`).toBeTruthy();
-            }
+            for (const id of runnerIds) orgId = await seedRunner(page, id);
         });
 
         await test.step("Create the task on both runners: one page", async () => {

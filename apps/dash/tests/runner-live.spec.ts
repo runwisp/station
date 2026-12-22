@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { RUNNER_BINARY, startRunner, type RunnerHandle } from "./helpers/runner-process";
+import { seedRunner } from "./test-utils";
 
 interface RunRow {
     id: string;
@@ -30,15 +31,8 @@ test.describe("Real runner: live tail and schedules", () => {
 
     /** Seed a runner, connect the daemon to it, and wait until it is online. */
     async function connectRunner(page: Page, baseURL: string) {
-        const me = (await page.request.get("/api/v1/me").then((r) => r.json())) as {
-            activeOrgId: string;
-        };
-        const orgId = me.activeOrgId;
         const runnerId = `e2e-${randomUUID().slice(0, 6)}`;
-        const seeded = await page.request.post(`/api/v1/orgs/${orgId}/runners`, {
-            data: { id: runnerId },
-        });
-        expect(seeded.ok(), `runner seed failed: ${seeded.status()}`).toBeTruthy();
+        const orgId = await seedRunner(page, runnerId);
         const minted = await page.request.post(`/api/v1/orgs/${orgId}/runners/${runnerId}/tokens`, {
             data: {},
         });
