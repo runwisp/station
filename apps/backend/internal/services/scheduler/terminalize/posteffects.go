@@ -77,13 +77,16 @@ func (t *Terminalizer) RunPostEffects(ctx context.Context, deps PostEffectsDeps,
 		return
 	}
 
-	expandDeps := triggers.ExpandTerminalDeps{
+	expander := triggers.Expander{
 		Triggers: deps.Triggers,
 		Tasks:    deps.Tasks,
 		Execs:    deps.Execs,
 		Inserter: deps.Inserter,
+		Clock:    t.clock,
+		Logger:   t.logger,
 	}
-	if _, err := triggers.ExpandTerminal(ctx, expandDeps, t.clock, t.logger, parent, term.Status); err != nil {
+	parent.Status = term.Status
+	if _, err := expander.Expand(ctx, parent); err != nil {
 		t.logger.Warn("terminalize: trigger expand", "orgId", orgID, "executionId", parent.ID, "err", err)
 	}
 }
