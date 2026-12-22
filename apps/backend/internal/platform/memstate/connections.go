@@ -213,13 +213,13 @@ func (r *ConnectionRegistry) Unregister(ctx context.Context, orgID, runnerID, co
 }
 
 // Get returns one connection by id, ok=false when absent or TTL'd out.
-func (r *ConnectionRegistry) Get(_ context.Context, orgID, runnerID, connectionID string) (domain.RunnerConnection, bool, error) {
+func (r *ConnectionRegistry) Get(orgID, runnerID, connectionID string) (domain.RunnerConnection, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if rec := r.record(orgID, runnerID, connectionID); rec != nil {
-		return rec.conn, true, nil
+		return rec.conn, true
 	}
-	return domain.RunnerConnection{}, false, nil
+	return domain.RunnerConnection{}, false
 }
 
 // ListForOrg returns every live connection for a runner, skipping TTL'd-out
@@ -261,7 +261,7 @@ func (r *ConnectionRegistry) SetSystemStats(orgID, runnerID string, stats domain
 
 // ListSystemStats returns the latest snapshot of each live connection of the
 // runner that reported one within the TTL, newest connection first.
-func (r *ConnectionRegistry) ListSystemStats(_ context.Context, orgID, runnerID string) ([]domain.SystemStats, error) {
+func (r *ConnectionRegistry) ListSystemStats(orgID, runnerID string) []domain.SystemStats {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := r.now()
@@ -282,7 +282,7 @@ func (r *ConnectionRegistry) ListSystemStats(_ context.Context, orgID, runnerID 
 		}
 		out = append(out, st)
 	}
-	return out, nil
+	return out
 }
 
 // record returns the (non-expired) record for one connection, pruning it if

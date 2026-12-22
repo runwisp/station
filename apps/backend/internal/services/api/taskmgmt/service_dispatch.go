@@ -84,25 +84,25 @@ func (s *Service) GetServiceStatus(ctx context.Context, orgID, taskID string) (d
 	if !t.Kind.IsService() {
 		return domain.ServiceStatus{}, false, fmt.Errorf("%w: task %q is not a service", ErrInvalidService, taskID)
 	}
-	return s.ServiceStatusOf(ctx, orgID, t)
+	st, ok := s.ServiceStatusOf(orgID, t)
+	return st, ok, nil
 }
 
 // ServiceStatusOf reads a loaded service task's live snapshot from the
 // in-memory registry (no database read), for callers that already hold the
 // task, like the tasks list.
-func (s *Service) ServiceStatusOf(ctx context.Context, orgID string, t domain.Task) (domain.ServiceStatus, bool, error) {
+func (s *Service) ServiceStatusOf(orgID string, t domain.Task) (domain.ServiceStatus, bool) {
 	if !t.Kind.IsService() {
-		return domain.ServiceStatus{}, false, nil
+		return domain.ServiceStatus{}, false
 	}
 	// The snapshot is kept under the service's ServiceRef.Key: read it there,
 	// then restamp the station task ULID so the dashboard always sees a stable
 	// task identity.
-	status, ok, err := s.status.GetServiceStatus(ctx, orgID, t.RunnerID, t.ServiceRef().Key())
-	if err != nil || !ok {
-		return status, ok, err
+	status, ok := s.status.GetServiceStatus(orgID, t.RunnerID, t.ServiceRef().Key())
+	if ok {
+		status.TaskID = t.ID
 	}
-	status.TaskID = t.ID
-	return status, true, nil
+	return status, ok
 }
 
 // ServiceTaskKey resolves a station task ULID to the ServiceRef.Key its

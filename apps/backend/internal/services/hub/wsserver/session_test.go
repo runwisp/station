@@ -1,7 +1,6 @@
 package wsserver
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -239,7 +238,7 @@ func TestServer_PingStatsAndAgentUpdate(t *testing.T) {
 	})})
 	var stats []domain.SystemStats
 	waitFor(t, time.Second, func() bool {
-		stats, _ = h.reg.ListSystemStats(context.Background(), "org-1", "rnr-1")
+		stats = h.reg.ListSystemStats("org-1", "rnr-1")
 		return len(stats) == 1
 	})
 	if st := stats[0]; st.Uptime != "1d 2h" || st.CPUCores != 8 || st.CPUUsage != 25 || st.Version != "1.13.0" || st.Host != "box" {

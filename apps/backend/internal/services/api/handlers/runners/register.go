@@ -65,10 +65,7 @@ func registerList(api huma.API, deps Deps) {
 		for i, r := range runners {
 			ids[i] = r.ID
 		}
-		stats, err := deps.Service.NewestSystemStats(ctx, in.OrgID, ids)
-		if err != nil {
-			return nil, mapErr(err)
-		}
+		stats := deps.Service.NewestSystemStats(in.OrgID, ids)
 		out := &ListRunnersOutput{}
 		out.Body.Runners = make([]RunnerListItemDTO, len(runners))
 		for i, r := range runners {

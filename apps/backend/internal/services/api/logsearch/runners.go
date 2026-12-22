@@ -144,10 +144,7 @@ func (rs *runnerSearch) plan(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("logsearch: tasks: %w", err)
 	}
-	online, err := rs.s.fleet.OnlineRunners(ctx, org)
-	if err != nil {
-		return fmt.Errorf("logsearch: online runners: %w", err)
-	}
+	online := rs.s.fleet.OnlineRunners(org)
 	for _, id := range ids {
 		tasks, scoped := keys[id]
 		if len(rs.req.Runners) > 0 && !slices.Contains(rs.req.Runners, id) || keys != nil && !scoped {

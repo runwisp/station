@@ -1,13 +1,10 @@
 package memstate
 
-import (
-	"context"
-	"strings"
-)
+import "strings"
 
 // OnlineRunners lists the org's runners holding a live connection right now.
 // It walks every runner key in the registry: memory only, no database.
-func (r *ConnectionRegistry) OnlineRunners(_ context.Context, orgID string) ([]string, error) {
+func (r *ConnectionRegistry) OnlineRunners(orgID string) []string {
 	prefix := runnerKey(orgID, "")
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -24,12 +21,12 @@ func (r *ConnectionRegistry) OnlineRunners(_ context.Context, orgID string) ([]s
 			}
 		}
 	}
-	return out, nil
+	return out
 }
 
 // RunningServices counts the runner's services with an instance up, from the
 // live snapshots its daemons report.
-func (r *ConnectionRegistry) RunningServices(_ context.Context, orgID, runnerID string) (int, error) {
+func (r *ConnectionRegistry) RunningServices(orgID, runnerID string) int {
 	prefix := svcKey(orgID, runnerID, "")
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -43,5 +40,5 @@ func (r *ConnectionRegistry) RunningServices(_ context.Context, orgID, runnerID 
 			n++
 		}
 	}
-	return n, nil
+	return n
 }

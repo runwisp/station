@@ -37,11 +37,10 @@ func (r *ConnectionRegistry) SetServiceStatus(ctx context.Context, orgID, runner
 
 // GetServiceStatus returns a service's latest status combined over the
 // daemons reporting it, ok=false when none has a live snapshot.
-func (r *ConnectionRegistry) GetServiceStatus(_ context.Context, orgID, runnerID, taskID string) (domain.ServiceStatus, bool, error) {
+func (r *ConnectionRegistry) GetServiceStatus(orgID, runnerID, taskID string) (domain.ServiceStatus, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	st, ok := r.serviceStatus(orgID, runnerID, taskID)
-	return st, ok, nil
+	return r.serviceStatus(orgID, runnerID, taskID)
 }
 
 // serviceStatus prunes the snapshots of connections that are gone and

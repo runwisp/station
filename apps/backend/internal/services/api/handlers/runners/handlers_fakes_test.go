@@ -57,10 +57,10 @@ func (r *fakeLiveRegistry) putStats(orgID, runnerID string, s ...domain.SystemSt
 	r.stats[orgID+"/"+runnerID] = s
 }
 
-func (r *fakeLiveRegistry) ListSystemStats(_ context.Context, orgID, runnerID string) ([]domain.SystemStats, error) {
+func (r *fakeLiveRegistry) ListSystemStats(orgID, runnerID string) []domain.SystemStats {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.stats[orgID+"/"+runnerID], nil
+	return r.stats[orgID+"/"+runnerID]
 }
 
 func (r *fakeLiveRegistry) put(orgID, runnerID string, c domain.RunnerConnection) {

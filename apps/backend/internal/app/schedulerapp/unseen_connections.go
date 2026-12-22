@@ -49,11 +49,7 @@ func (u *unseenConnections) sweep(ctx context.Context, orgID string, firstCycle 
 		return fmt.Errorf("list connections: %w", err)
 	}
 	for _, c := range conns {
-		_, live, err := u.reg.Get(ctx, orgID, c.RunnerID, c.ID)
-		if err != nil {
-			return fmt.Errorf("registry get: %w", err)
-		}
-		if live {
+		if _, live := u.reg.Get(orgID, c.RunnerID, c.ID); live {
 			continue
 		}
 		ev := msg.RunnerDisconnectedEvent{

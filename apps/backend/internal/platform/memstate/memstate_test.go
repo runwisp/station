@@ -128,7 +128,7 @@ func TestConnectionRegistryRoundTrip(t *testing.T) {
 	if len(list) != 1 || list[0].ID != "c1" {
 		t.Fatalf("list = %v", list)
 	}
-	if _, ok, _ := reg.Get(ctx, "o", "r", "c1"); !ok {
+	if _, ok := reg.Get("o", "r", "c1"); !ok {
 		t.Fatal("get should find the connection")
 	}
 
@@ -143,7 +143,7 @@ func TestConnectionRegistryRoundTrip(t *testing.T) {
 	reg.SetSystemStats("o", "r", domain.SystemStats{ConnectionID: "c1", CPUCores: 8, Host: "web-1"})
 	reg.SetSystemStats("o", "r", domain.SystemStats{ConnectionID: "c2", CPUCores: 4, Host: "web-2"})
 	reg.SetSystemStats("o", "r", domain.SystemStats{ConnectionID: "gone", CPUCores: 2})
-	stats, _ := reg.ListSystemStats(ctx, "o", "r")
+	stats := reg.ListSystemStats("o", "r")
 	if len(stats) != 2 || stats[0].ConnectionID != "c2" || stats[0].Fingerprint != "fp-2" || stats[0].CPUCores != 4 ||
 		stats[1].ConnectionID != "c1" || stats[1].Host != "web-1" {
 		t.Fatalf("sysstats = %+v", stats)

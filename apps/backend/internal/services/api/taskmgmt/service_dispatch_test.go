@@ -40,9 +40,9 @@ type fakeStatusReader struct {
 	statuses map[string]domain.ServiceStatus // key: orgID|runnerID|taskID
 }
 
-func (f *fakeStatusReader) GetServiceStatus(_ context.Context, orgID, runnerID, taskID string) (domain.ServiceStatus, bool, error) {
+func (f *fakeStatusReader) GetServiceStatus(orgID, runnerID, taskID string) (domain.ServiceStatus, bool) {
 	st, ok := f.statuses[orgID+"|"+runnerID+"|"+taskID]
-	return st, ok, nil
+	return st, ok
 }
 
 func newServiceWithCapture() (*Service, *fakeRepoFor, *pubrec.Publisher, *fakeStatusReader) {

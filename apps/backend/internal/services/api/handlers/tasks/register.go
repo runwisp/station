@@ -116,8 +116,7 @@ func registerList(api huma.API, deps Deps) {
 			}
 			out.Body.Tasks[i] = toTaskListItemDTO(t, nr, lr)
 			out.Body.Tasks[i].RunnerOnline = liveness.Online(t.RunnerID)
-			// In-memory read; a failure only leaves the live state out.
-			if st, ok, err := deps.Service.ServiceStatusOf(ctx, in.OrgID, t); err == nil && ok {
+			if st, ok := deps.Service.ServiceStatusOf(in.OrgID, t); ok {
 				dto := toServiceStatusDTO(st)
 				out.Body.Tasks[i].ServiceStatus = &dto
 			}

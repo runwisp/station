@@ -20,8 +20,8 @@ type LiveConnectionLister interface {
 // FleetReader is what the live registry knows of an org's runners beyond one
 // runner's connections: which are online, and their services that are up.
 type FleetReader interface {
-	OnlineRunners(ctx context.Context, orgID string) ([]string, error)
-	RunningServices(ctx context.Context, orgID, runnerID string) (int, error)
+	OnlineRunners(orgID string) []string
+	RunningServices(orgID, runnerID string) int
 }
 
 // RunDaemonReader returns the daemon an execution's row records as having run
@@ -36,12 +36,12 @@ type RunDaemonReader interface {
 // (offline, or a daemon that sends none). The API read path consumes this: the live
 // registry only, never the org DB.
 type SystemStatsReader interface {
-	ListSystemStats(ctx context.Context, orgID, runnerID string) ([]domain.SystemStats, error)
+	ListSystemStats(orgID, runnerID string) []domain.SystemStats
 }
 
 // ServiceStatusReader returns a service's latest snapshot, or ok=false when none
 // is present (never reported, or TTL'd out after the runner went quiet). The API
 // read path consumes this: the live registry only, never the org DB.
 type ServiceStatusReader interface {
-	GetServiceStatus(ctx context.Context, orgID, runnerID, taskID string) (st domain.ServiceStatus, ok bool, err error)
+	GetServiceStatus(orgID, runnerID, taskID string) (st domain.ServiceStatus, ok bool)
 }

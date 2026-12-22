@@ -33,7 +33,7 @@ func TestServiceStatusPerDaemon(t *testing.T) {
 	clk.advance(30 * time.Second)
 	report("b", domain.ServiceStateFatal, 0)
 
-	st, ok, _ := reg.GetServiceStatus(ctx, "o", "r", "svc")
+	st, ok := reg.GetServiceStatus("o", "r", "svc")
 	if !ok || st.State != domain.ServiceStateFatal || st.DesiredInstances != 2 || st.RunningInstances != 1 || len(st.Daemons) != 2 {
 		t.Fatalf("combined = %+v", st)
 	}
@@ -42,7 +42,7 @@ func TestServiceStatusPerDaemon(t *testing.T) {
 	}
 
 	report("b", domain.ServiceStateRunning, 1)
-	if st, _, _ = reg.GetServiceStatus(ctx, "o", "r", "svc"); st.State != domain.ServiceStateRunning {
+	if st, _ = reg.GetServiceStatus("o", "r", "svc"); st.State != domain.ServiceStateRunning {
 		t.Fatalf("agreeing daemons = %s, want running", st.State)
 	}
 
@@ -50,19 +50,19 @@ func TestServiceStatusPerDaemon(t *testing.T) {
 		reg.Heartbeat(domain.RunnerConnection{ID: c, OrgID: "o", RunnerID: "r"})
 	}
 	clk.advance(45 * time.Second) // an old report of a live connection stays
-	if st, _, _ = reg.GetServiceStatus(ctx, "o", "r", "svc"); len(st.Daemons) != 2 {
+	if st, _ = reg.GetServiceStatus("o", "r", "svc"); len(st.Daemons) != 2 {
 		t.Fatalf("after 75s = %+v, want both daemons", st)
 	}
 
 	reg.Unregister(ctx, "o", "r", "c-a", "closed")
-	st, ok, _ = reg.GetServiceStatus(ctx, "o", "r", "svc")
+	st, ok = reg.GetServiceStatus("o", "r", "svc")
 	if !ok || len(st.Daemons) != 1 || st.DesiredInstances != 1 || st.Instances[0].Daemon != "" {
 		t.Fatalf("after a's disconnect = %+v", st)
 	}
 
 	// The last daemon saying removed leaves no status at all.
 	report("b", domain.ServiceStateRemoved, 0)
-	if st, ok, _ = reg.GetServiceStatus(ctx, "o", "r", "svc"); ok {
+	if st, ok = reg.GetServiceStatus("o", "r", "svc"); ok {
 		t.Fatalf("after removed = %+v, want none", st)
 	}
 }
@@ -83,7 +83,7 @@ func TestServiceStatusDaemonLabels(t *testing.T) {
 		st := domain.ServiceStatus{TaskID: "svc", Instances: []domain.ServiceInstanceStatus{{Index: 0}}}
 		reg.SetServiceStatus(ctx, "o", "r", domain.ServiceReporter{Key: fp, ConnectionID: fmt.Sprintf("c-%d", i+1)}, st)
 	}
-	st, _, _ := reg.GetServiceStatus(ctx, "o", "r", "svc")
+	st, _ := reg.GetServiceStatus("o", "r", "svc")
 	var got []string
 	for _, in := range st.Instances {
 		got = append(got, in.Daemon)
