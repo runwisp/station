@@ -16,6 +16,7 @@
 
     import { ListTodo, ChevronRight, Info } from "@lucide/svelte";
     import type {
+        NewTask,
         Task,
         TaskRunner,
         TaskSchedule,
@@ -56,26 +57,7 @@
          */
         takenRunners?: string[];
         /** Reports its own failure (and rejects); the page reports success. */
-        onCreate: (
-            task: Omit<
-                Task,
-                | "id"
-                | "runnerId"
-                | "enabled"
-                | "lastRunAt"
-                | "lastRunStatus"
-                | "nextRunAt"
-                | "scheduleSummary"
-            > & {
-                /** One task is created on each. */
-                runnerIds: string[];
-                taskSchedules: TaskSchedule[];
-                /** Duplicate: the task whose station secrets the new one copies. */
-                copySecretsFrom?: string;
-                /** Changes over the copied secrets (or the new task's own). */
-                secretPatch: SecretPatch;
-            },
-        ) => Promise<string[] | void>;
+        onCreate: (task: NewTask) => Promise<string[] | void>;
     }>();
 
     let isSaving = $state(false);

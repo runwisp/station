@@ -5,39 +5,7 @@ import type { SecretPatch, Task, TaskSchedule } from "./types.js";
 /** What a task's editor tabs edit; secretPatch is the unsaved changes to its secrets. */
 export type TaskEditFields = TaskFields & { secretPatch?: SecretPatch };
 
-type TaskFields = Pick<
-    Task,
-    | "name"
-    | "group"
-    | "description"
-    | "script"
-    | "kind"
-    | "distribution"
-    | "catchUp"
-    | "maxCatchUpRuns"
-    | "jitter"
-    | "concurrencyLimit"
-    | "timeout"
-    | "concurrencyBehavior"
-    | "maxQueueSize"
-    | "restartPolicy"
-    | "maxRetries"
-    | "retryDelay"
-    | "retryBackoff"
-    | "env"
-    | "gracefulStop"
-    | "logMaxSize"
-    | "logOnFull"
-    | "logStorage"
-    | "failures"
-    | "instances"
-    | "autostart"
-    | "restartDelay"
-    | "restartBackoff"
-    | "backoffResetAfter"
-    | "retentionInterval"
-    | "retentionRuns"
->;
+type TaskFields = Pick<Task, Exclude<(typeof EDIT_FIELD_KEYS)[number], "secretPatch">>;
 
 // Grouped by the editor's three tabs so the dirty indicators light the right
 // tab. Definition = identity + what/where; Scheduling = the catch-up recovery
@@ -50,13 +18,11 @@ export const DEFINITION_KEYS = [
     "script",
     "kind",
     "distribution",
-] as const satisfies readonly (keyof TaskEditFields)[];
+] as const satisfies readonly (keyof Task | "secretPatch")[];
 
-export const SCHEDULING_KEYS = [
-    "catchUp",
-    "maxCatchUpRuns",
-    "jitter",
-] as const satisfies readonly (keyof TaskEditFields)[];
+export const SCHEDULING_KEYS = ["catchUp", "maxCatchUpRuns", "jitter"] as const satisfies readonly (
+    keyof Task | "secretPatch"
+)[];
 
 export const RUNTIME_KEYS = [
     "concurrencyLimit",
@@ -81,13 +47,13 @@ export const RUNTIME_KEYS = [
     "backoffResetAfter",
     "retentionInterval",
     "retentionRuns",
-] as const satisfies readonly (keyof TaskEditFields)[];
+] as const satisfies readonly (keyof Task | "secretPatch")[];
 
 export const EDIT_FIELD_KEYS = [
     ...DEFINITION_KEYS,
     ...SCHEDULING_KEYS,
     ...RUNTIME_KEYS,
-] as const satisfies readonly (keyof TaskEditFields)[];
+] as const satisfies readonly (keyof Task | "secretPatch")[];
 
 /** The form a saved task loads as; nothing changed in its secrets yet. */
 export const pickTaskEditFields = (task: Task): TaskEditFields => ({

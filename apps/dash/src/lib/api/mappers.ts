@@ -6,6 +6,7 @@ import type {
     RunnerTask,
     RunnerToken,
     Task,
+    TaskEditFields,
     TaskRow,
     TaskRun,
     TaskRunner,
@@ -336,39 +337,7 @@ export const serializeSecretPatch = (patch: SecretPatch | undefined) =>
 // edit (PATCH). Callers add the request-specific fields on top: runnerId +
 // enabled on create, enabled on edit.
 export function serializeTaskPayload(
-    task: Pick<
-        Task,
-        | "name"
-        | "group"
-        | "description"
-        | "distribution"
-        | "concurrencyLimit"
-        | "concurrencyBehavior"
-        | "maxQueueSize"
-        | "restartPolicy"
-        | "retryDelay"
-        | "retryBackoff"
-        | "maxRetries"
-        | "timeout"
-        | "env"
-        | "gracefulStop"
-        | "logMaxSize"
-        | "logOnFull"
-        | "logStorage"
-        | "failures"
-        | "catchUp"
-        | "maxCatchUpRuns"
-        | "jitter"
-        | "kind"
-        | "instances"
-        | "autostart"
-        | "restartDelay"
-        | "restartBackoff"
-        | "backoffResetAfter"
-        | "retentionInterval"
-        | "retentionRuns"
-        | "priority"
-    >,
+    task: TaskEditFields & Pick<Task, "priority">,
     /** undefined leaves the script as it is (a runwisp.toml task's command). */
     script: Record<string, unknown> | undefined,
     inputValues: Record<string, string>,

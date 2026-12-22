@@ -14,10 +14,9 @@
     import { parseJsonRecord, parseJsonStringRecord } from "#lib/utils.js";
     import {
         TaskCreatePage,
-        type Task,
+        type NewTask,
         type TaskRunner,
         type TaskSchedule,
-        type SecretPatch,
     } from "@runwisp/station-ui";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
@@ -50,23 +49,7 @@
         }
     }
 
-    async function handleCreate(
-        task: Omit<
-            Task,
-            | "id"
-            | "runnerId"
-            | "enabled"
-            | "lastRunAt"
-            | "lastRunStatus"
-            | "nextRunAt"
-            | "scheduleSummary"
-        > & {
-            runnerIds: string[];
-            taskSchedules: TaskSchedule[];
-            copySecretsFrom?: string;
-            secretPatch: SecretPatch;
-        },
-    ) {
+    async function handleCreate(task: NewTask) {
         if (!user?.activeOrgId) return;
         const orgId = user.activeOrgId;
 

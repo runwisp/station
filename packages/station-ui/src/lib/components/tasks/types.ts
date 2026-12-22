@@ -290,6 +290,20 @@ export interface Task {
     retentionRuns: number | null;
 }
 
+/** The create form as its page submits it. */
+export type NewTask = Omit<
+    Task,
+    "id" | "runnerId" | "enabled" | "lastRunAt" | "lastRunStatus" | "nextRunAt" | "scheduleSummary"
+> & {
+    /** One task is created on each. */
+    runnerIds: string[];
+    taskSchedules: TaskSchedule[];
+    /** Duplicate: the task whose station secrets the new one copies. */
+    copySecretsFrom?: string;
+    /** Changes over the copied secrets (or the new task's own). */
+    secretPatch: SecretPatch;
+};
+
 /** One declared task parameter; a run passes it a value or takes the default. */
 export interface TaskParam {
     /** env, arg, option or flag (a flag is "true" or "false"). */
