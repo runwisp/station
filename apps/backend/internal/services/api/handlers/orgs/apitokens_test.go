@@ -1,81 +1,13 @@
 package orgshandlers_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/runwisp/station-backend/internal/testutil"
-
-	"github.com/runwisp/station-backend/internal/domain"
 )
-
-func (r *fullRepo) InsertAPIToken(_ context.Context, t domain.APIToken) (domain.APIToken, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.apiTokens = append(r.apiTokens, t)
-	return t, nil
-}
-func (r *fullRepo) ListAPITokensByOrg(_ context.Context, orgID string) ([]domain.APIToken, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var out []domain.APIToken
-	for _, t := range r.apiTokens {
-		if t.OrgID == orgID {
-			out = append(out, t)
-		}
-	}
-	return out, nil
-}
-func (r *fullRepo) UserOIDCStanding(context.Context, string) (bool, *time.Time, error) {
-	return false, nil, nil
-}
-
-func (r *fullRepo) GetAPITokenByHash(_ context.Context, hash string) (domain.APIToken, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, t := range r.apiTokens {
-		if t.Hash == hash {
-			return t, nil
-		}
-	}
-	return domain.APIToken{}, errNotFound
-}
-func (r *fullRepo) GetAPIToken(_ context.Context, orgID, id string) (domain.APIToken, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, t := range r.apiTokens {
-		if t.ID == id && t.OrgID == orgID {
-			return t, nil
-		}
-	}
-	return domain.APIToken{}, errNotFound
-}
-func (r *fullRepo) TouchAPITokenLastUsed(context.Context, string, time.Time) error { return nil }
-func (r *fullRepo) DeleteAPIToken(_ context.Context, orgID, id string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for i, t := range r.apiTokens {
-		if t.ID == id && t.OrgID == orgID {
-			r.apiTokens = append(r.apiTokens[:i], r.apiTokens[i+1:]...)
-			return nil
-		}
-	}
-	return errNotFound
-}
-func (r *fullRepo) DeleteAPITokensByCreator(context.Context, string, string) error { return nil }
-func (r *fullRepo) ClearSessionPermissionsForOrg(context.Context, string, string) error {
-	return nil
-}
-func (r *fullRepo) RefreshSessionPermissionsForOrg(context.Context, string, string, []string) error {
-	return nil
-}
-func (r *fullRepo) DeleteAPITokensByOrg(context.Context, string) error { return nil }
-func (r *fullRepo) DeleteUser(context.Context, string) error           { return nil }
 
 func createOrg(t *testing.T, h *harness, c *http.Client, name string) string {
 	t.Helper()
@@ -225,48 +157,4 @@ func TestAPITokenPermissions(t *testing.T) {
 	if status, _ := call(t, h, http.DefaultClient, "GET", base, nil); status != http.StatusUnauthorized {
 		t.Errorf("anonymous list status = %d, want 401", status)
 	}
-}
-
-func (r *fullRepo) ListAPITokenPage(ctx context.Context, orgID, after string, limit int) ([]domain.APIToken, error) {
-	all, _ := r.ListAPITokensByOrg(ctx, orgID)
-	slices.SortFunc(all, func(a, b domain.APIToken) int { return strings.Compare(b.ID, a.ID) })
-	var out []domain.APIToken
-	for _, t := range all {
-		if (after == "" || t.ID < after) && len(out) < limit {
-			out = append(out, t)
-		}
-	}
-	return out, nil
-}
-func (r *fullRepo) CountAPITokens(ctx context.Context, orgID string, limit int) (int, error) {
-	rows, err := r.ListAPITokenPage(ctx, orgID, "", limit)
-	return len(rows), err
-}
-func (r *fullRepo) CountLiveAPITokens(ctx context.Context, orgID string, now time.Time, limit int) (int, error) {
-	all, _ := r.ListAPITokensByOrg(ctx, orgID)
-	n := 0
-	for _, t := range all {
-		if (t.ExpiresAt == nil || t.ExpiresAt.After(now)) && n < limit {
-			n++
-		}
-	}
-	return n, nil
-}
-func (r *fullRepo) ListAPITokensByCreator(ctx context.Context, orgID, userID string) ([]domain.APIToken, error) {
-	all, _ := r.ListAPITokensByOrg(ctx, orgID)
-	var out []domain.APIToken
-	for _, t := range all {
-		if t.CreatedBy == userID {
-			out = append(out, t)
-		}
-	}
-	return out, nil
-}
-func (r *fullRepo) DeleteExpiredAPITokens(_ context.Context, orgID string, now time.Time) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.apiTokens = slices.DeleteFunc(r.apiTokens, func(t domain.APIToken) bool {
-		return t.OrgID == orgID && t.ExpiresAt != nil && !t.ExpiresAt.After(now)
-	})
-	return nil
 }

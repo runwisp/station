@@ -58,7 +58,7 @@ func TestInviteWithoutSMTPReturnsInviteURL(t *testing.T) {
 		t.Fatalf("inviteUrl = %v, want %q", body["inviteUrl"], want)
 	}
 	// The store keeps only the token's hash: a leaked row is not a usable link.
-	for _, v := range h.repo.verifications {
+	for _, v := range h.repo.Verifications {
 		if strings.HasPrefix(v.Identifier, "invite:") && v.Value != magiclink.TokenHash(token) {
 			t.Errorf("stored value = %q, want the token's SHA-256", v.Value)
 		}
@@ -310,7 +310,8 @@ func TestMemberInviteLinkRotatesToken(t *testing.T) {
 		t.Errorf("new token lookup = %d, want 200", got)
 	}
 
-	self, err := h.repo.GetMemberByOrgUser(context.Background(), orgID, h.repo.usersByEmail["a@x.com"])
+	aliceUser, _ := h.repo.GetUserByEmail(context.Background(), "a@x.com")
+	self, err := h.repo.GetMemberByOrgUser(context.Background(), orgID, aliceUser.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

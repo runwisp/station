@@ -18,13 +18,14 @@ import (
 	"github.com/runwisp/station-backend/internal/services/api/orgmgmt"
 	"github.com/runwisp/station-backend/internal/services/api/router"
 	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/platformfake"
 )
 
 // ---------- harness ----------
 
 type harness struct {
 	srv         *httptest.Server
-	repo        *fullRepo
+	repo        fullRepo
 	sessions    *testutil.Sessions
 	provisioner *stubProvisioner
 	sender      *magiclink.Sender
@@ -39,7 +40,7 @@ func newHarness(t *testing.T) *harness {
 // orgmgmt uses (nil = the real magiclink sender with SMTP unconfigured).
 func newHarnessWithInviter(t *testing.T, inviter orgmgmt.Sender, dashURL string) *harness {
 	t.Helper()
-	repo := newFullRepo()
+	repo := fullRepo{platformfake.New()}
 	sessions := testutil.NewSessions(nil)
 	provisioner := &stubProvisioner{}
 	clock := timex.System()
