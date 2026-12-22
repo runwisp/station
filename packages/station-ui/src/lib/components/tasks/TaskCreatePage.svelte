@@ -223,27 +223,17 @@
     <!-- One page, in the order a task is thought about: what and where
          (Definition), when (Schedule), then the rarely touched knobs folded away. -->
     <TaskDefinition
-        bind:name={form.name}
-        bind:group={form.group}
-        bind:description={form.description}
+        bind:form
         bind:runnerIds
-        bind:kind={form.kind}
-        bind:distribution={form.distribution}
         editableRunner
         runners={shownRunners}
         {onSearchRunners}
         {takenRunners}
-        bind:script={form.script}
         variableNames={variableNames(form.env, copiedSecrets, form.secretPatch)}
     />
 
     {#if !isService}
-        <TaskScheduling
-            bind:schedules
-            bind:catchUp={form.catchUp}
-            bind:maxCatchUpRuns={form.maxCatchUpRuns}
-            bind:jitter={form.jitter}
-        />
+        <TaskScheduling bind:form bind:schedules />
     {/if}
 
     <details class="group max-w-4xl">

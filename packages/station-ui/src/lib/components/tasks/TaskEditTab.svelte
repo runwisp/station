@@ -52,16 +52,11 @@
 
 {#if tabId === "definition"}
     <TaskDefinition
-        bind:name={form.name}
-        bind:group={form.group}
-        bind:description={form.description}
-        bind:kind={form.kind}
-        bind:distribution={form.distribution}
+        bind:form
         runnerId={task.runnerId}
         {runners}
         fromToml={task.source === "toml"}
         resolvedScript={task.resolvedScript}
-        bind:script={form.script}
         {readonly}
         variableNames={variableNames(form.env, secrets, form.secretPatch)}
     />
@@ -70,12 +65,7 @@
     <!-- A disabled fieldset locks every control inside for a read-only viewer
          (collapsed sections stay collapsed). -->
     <fieldset disabled={readonly} class="min-w-0">
-        <TaskScheduling
-            bind:schedules
-            bind:catchUp={form.catchUp}
-            bind:maxCatchUpRuns={form.maxCatchUpRuns}
-            bind:jitter={form.jitter}
-        />
+        <TaskScheduling bind:form bind:schedules />
     </fieldset>
     {#if onTriggersChange}
         <Overridable field="triggers">
