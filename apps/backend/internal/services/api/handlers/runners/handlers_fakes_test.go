@@ -70,10 +70,10 @@ func (r *fakeLiveRegistry) put(orgID, runnerID string, c domain.RunnerConnection
 	r.conns[key] = append(r.conns[key], c)
 }
 
-func (r *fakeLiveRegistry) ListForOrg(_ context.Context, orgID, runnerID string) ([]domain.RunnerConnection, error) {
+func (r *fakeLiveRegistry) ListForOrg(orgID, runnerID string) []domain.RunnerConnection {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]domain.RunnerConnection(nil), r.conns[orgID+"/"+runnerID]...), nil
+	return append([]domain.RunnerConnection(nil), r.conns[orgID+"/"+runnerID]...)
 }
 
 // fakeDaemons stands in for Hub on req.runner.agent: it records each request

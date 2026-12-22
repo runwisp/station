@@ -153,7 +153,7 @@ func (b *rerunBatch) plan(ctx context.Context, res *BulkItemResult) (*msg.Execut
 		res.Reason = "its runner is disabled"
 		return nil, nil
 	}
-	if why := b.s.cantRun(ctx, b.orgID, task.RunnerID, task.Script); why != "" {
+	if why := b.s.cantRun(b.orgID, task.RunnerID, task.Script); why != "" {
 		res.Reason = "its runner " + why
 		return nil, nil
 	}

@@ -28,7 +28,7 @@ func registerListRuns(api huma.API, deps Deps) {
 		Tags:        []string{"tasks"},
 		Metadata:    middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *ListTaskRunsInput) (*ListTaskRunsOutput, error) {
-		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID, deps.Logger)
+		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID)
 		out := &ListTaskRunsOutput{}
 		if in.Around != "" {
 			return out, runsAround(ctx, deps, in, liveness, out)
@@ -41,7 +41,7 @@ func registerListRuns(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, mapErr(err)
 		}
-		out.Body.RunListPage = runshandlers.ToRunListPage(ctx, in.RunListParams, execs, more, total, liveness)
+		out.Body.RunListPage = runshandlers.ToRunListPage(in.RunListParams, execs, more, total, liveness)
 		return out, nil
 	})
 }
@@ -70,7 +70,7 @@ func runsAround(ctx context.Context, deps Deps, in *ListTaskRunsInput, liveness 
 	window := append(append(newer, run), older...)
 	out.Body.Executions = make([]runshandlers.RunDTO, len(window))
 	for i, e := range window {
-		out.Body.Executions[i] = runshandlers.ToRunDTO(e, liveness.Resolve(ctx, e))
+		out.Body.Executions[i] = runshandlers.ToRunDTO(e, liveness.Resolve(e))
 	}
 	out.Body.ReachesFirst = !moreOlder
 	return nil
@@ -90,8 +90,8 @@ func registerGetRun(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &GetTaskRunOutput{}
-		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID, deps.Logger)
-		out.Body.Execution = runshandlers.ToRunDTO(exec, liveness.Resolve(ctx, exec))
+		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID)
+		out.Body.Execution = runshandlers.ToRunDTO(exec, liveness.Resolve(exec))
 		runshandlers.NameActors(ctx, deps.Users, &out.Body.Execution)
 		return out, nil
 	})

@@ -15,15 +15,11 @@ import (
 // dashboard ("Connected" / "last seen Xs ago"): a stale audit row in the DB
 // never lies about liveness here. Returns empty when no live registry is
 // wired or the runner has no open sockets.
-func (s *Service) ListLiveConnections(ctx context.Context, orgID, runnerID string) ([]domain.RunnerConnection, error) {
+func (s *Service) ListLiveConnections(orgID, runnerID string) []domain.RunnerConnection {
 	if s.live == nil {
-		return nil, nil
+		return nil
 	}
-	conns, err := s.live.ListForOrg(ctx, orgID, runnerID)
-	if err != nil {
-		return nil, fmt.Errorf("runnermgmt: list live connections: %w", err)
-	}
-	return conns, nil
+	return s.live.ListForOrg(orgID, runnerID)
 }
 
 // ListSystemStats returns the latest heartbeat-reported system snapshot
@@ -137,10 +133,7 @@ func (s *Service) reconcileOrphans(ctx context.Context, repo Repo, orgID, runner
 		return conns
 	}
 
-	liveConns, err := s.live.ListForOrg(ctx, orgID, runnerID)
-	if err != nil {
-		return conns
-	}
+	liveConns := s.live.ListForOrg(orgID, runnerID)
 	liveIDs := make(map[string]struct{}, len(liveConns))
 	for _, c := range liveConns {
 		liveIDs[c.ID] = struct{}{}

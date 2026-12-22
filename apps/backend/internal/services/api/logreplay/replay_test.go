@@ -129,8 +129,8 @@ func TestReplay_PublishErrorSurfaces(t *testing.T) {
 
 type noConns struct{}
 
-func (noConns) ListForOrg(context.Context, string, string) ([]domain.RunnerConnection, error) {
-	return nil, nil
+func (noConns) ListForOrg(string, string) []domain.RunnerConnection {
+	return nil
 }
 
 // An offline runner fails fast instead of waiting out the reply timeout.
@@ -145,8 +145,8 @@ func TestReplay_OfflineRunnerFailsFast(t *testing.T) {
 
 type liveConns []domain.RunnerConnection
 
-func (l liveConns) ListForOrg(context.Context, string, string) ([]domain.RunnerConnection, error) {
-	return l, nil
+func (l liveConns) ListForOrg(string, string) []domain.RunnerConnection {
+	return l
 }
 
 type ranBy struct{ connID, fingerprint string }

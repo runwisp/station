@@ -63,7 +63,7 @@ func (r *recordingRegistry) read(fn func()) {
 
 // live lists rnr-1's live connections in org-1.
 func (r *recordingRegistry) live() []domain.RunnerConnection {
-	conns, _ := r.ListForOrg(context.Background(), "org-1", "rnr-1")
+	conns := r.ListForOrg("org-1", "rnr-1")
 	return conns
 }
 

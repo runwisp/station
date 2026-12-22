@@ -201,7 +201,7 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) (string, error
 	}); err != nil {
 		return "", err
 	}
-	if why := s.cantRun(ctx, in.OrgID, in.RunnerID, task.Script); why != "" {
+	if why := s.cantRun(in.OrgID, in.RunnerID, task.Script); why != "" {
 		return "", fmt.Errorf("%w: runner %s %s", ErrRunnerCantRun, in.RunnerID, why)
 	}
 
@@ -251,19 +251,14 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) (string, error
 // cantRun is why no live daemon of the runner can run script ("" when one
 // can): each lacks its type's backend, so the hub would refuse the dispatch
 // and the run end rejected. An offline runner is left to queue, as it may
-// come back able to; so is a registry read that fails, which the hub's own
-// check still covers.
-func (s *Service) cantRun(ctx context.Context, orgID, runnerID string, script json.RawMessage) string {
+// come back able to.
+func (s *Service) cantRun(orgID, runnerID string, script json.RawMessage) string {
 	typ := domain.ScriptType(script)
 	if s.live == nil || typ == "" {
 		return ""
 	}
-	conns, err := s.live.ListForOrg(ctx, orgID, runnerID)
-	if err != nil {
-		return ""
-	}
 	why := ""
-	for _, c := range conns {
+	for _, c := range s.live.ListForOrg(orgID, runnerID) {
 		ok, reason := c.Feature(domain.FeatureExecPrefix + typ)
 		if ok {
 			return ""

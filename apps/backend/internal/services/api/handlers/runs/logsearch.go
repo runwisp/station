@@ -28,6 +28,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/services/api/dispatchmgmt"
 	"github.com/runwisp/station-backend/internal/services/api/logsearch"
 )
@@ -132,7 +133,7 @@ func runTaskLogSearch(ctx context.Context, deps Deps, in *TaskLogSearchInput) (*
 		return nil, mapErr(err)
 	}
 
-	online := newOnlineRunnerCache(deps, in.OrgID)
+	liveness := NewRunnerLivenessResolver(deps.Registry, in.OrgID)
 	out := &TaskLogSearchOutput{}
 	out.Body.Hits = make([]TaskLogSearchHitDTO, 0, budget)
 
@@ -179,11 +180,7 @@ func runTaskLogSearch(ctx context.Context, deps Deps, in *TaskLogSearchInput) (*
 			return nil, mapErr(serr)
 		}
 		if !stored {
-			ok, oerr := online.isOnline(ctx, e.RunnerID)
-			if oerr != nil {
-				return nil, mapErr(oerr)
-			}
-			if !ok {
+			if !ptr.Deref(liveness.Online(e.RunnerID)) {
 				continue // offline runner: its log is unreachable, skip.
 			}
 			res, serr = deps.Search.Search(ctx, q)
@@ -263,35 +260,6 @@ func appendTaskHits(out *TaskLogSearchOutput, e domain.Execution, hits []msg.Log
 			Truncated:   ln.Truncated,
 		})
 	}
-}
-
-// onlineRunnerCache resolves runner liveness once per runner per request. The
-// shared RunnerLivenessResolver only answers for pending rows (its banner use
-// case), so task search keeps its own simple cache.
-type onlineRunnerCache struct {
-	deps  Deps
-	orgID string
-	cache map[string]bool
-}
-
-func newOnlineRunnerCache(deps Deps, orgID string) *onlineRunnerCache {
-	return &onlineRunnerCache{deps: deps, orgID: orgID, cache: map[string]bool{}}
-}
-
-func (c *onlineRunnerCache) isOnline(ctx context.Context, runnerID string) (bool, error) {
-	if c.deps.Registry == nil {
-		return false, nil
-	}
-	if v, ok := c.cache[runnerID]; ok {
-		return v, nil
-	}
-	conns, err := c.deps.Registry.ListForOrg(ctx, c.orgID, runnerID)
-	if err != nil {
-		return false, err
-	}
-	online := len(conns) > 0
-	c.cache[runnerID] = online
-	return online, nil
 }
 
 // searchCursor is the opaque task-search continuation token: the execution to

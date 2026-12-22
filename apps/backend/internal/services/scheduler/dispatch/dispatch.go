@@ -215,10 +215,7 @@ func (d *Dispatcher) Decide(ctx context.Context, repo ExecutionRepo, inserter Re
 	}
 
 	// 1. Offline runner: no live connection.
-	conns, err := d.liveConns(ctx, orgID, runner.ID)
-	if err != nil {
-		return DecisionDeferOffline, fmt.Errorf("dispatch: registry list: %w", err)
-	}
+	conns := d.liveConns(orgID, runner.ID)
 	if len(conns) == 0 {
 		// Reap only while the runner is still offline: attempts count offline
 		// deferrals, so a row whose runner is back dispatches however many it
@@ -392,25 +389,24 @@ func (d *Dispatcher) reap(ctx context.Context, repo ExecutionRepo, inserter Rete
 	return DecisionReap, nil
 }
 
-// ConnsFor returns the runner's live connections straight from the registry.
-// The worker calls it once per runner per cycle to classify a pending row's
-// runner as online/offline, so it can bulk-defer an entire offline backlog in
+// Online reports whether the runner has a live connection. The worker calls it
+// once per runner per cycle, so it can bulk-defer an entire offline backlog in
 // one UPDATE instead of paying per-row Decide cost. Registry ownership stays
 // in the Dispatcher: the worker takes no direct dependency on it.
-func (d *Dispatcher) ConnsFor(ctx context.Context, orgID, runnerID string) ([]domain.RunnerConnection, error) {
-	return d.registry.ListForOrg(ctx, orgID, runnerID)
+func (d *Dispatcher) Online(orgID, runnerID string) bool {
+	return len(d.registry.ListForOrg(orgID, runnerID)) > 0
 }
 
 // liveConns returns the runner's live connections newest first
 // (domain.NewestConnectionFirst), the order the hub routes in: a dispatch
 // goes to the connection the hub would pick for the runner, and fan-out
 // walks the rest in the same order.
-func (d *Dispatcher) liveConns(ctx context.Context, orgID, runnerID string) ([]domain.RunnerConnection, error) {
-	conns, err := d.registry.ListForOrg(ctx, orgID, runnerID)
+func (d *Dispatcher) liveConns(orgID, runnerID string) []domain.RunnerConnection {
+	conns := d.registry.ListForOrg(orgID, runnerID)
 	slices.SortFunc(conns, func(a, b domain.RunnerConnection) int {
 		return domain.NewestConnectionFirst(a.ConnectedAt, a.ID, b.ConnectedAt, b.ID)
 	})
-	return conns, err
+	return conns
 }
 
 // RedispatchUnacked re-targets an unacked dispatched execution at the newest
@@ -432,10 +428,7 @@ func (d *Dispatcher) liveConns(ctx context.Context, orgID, runnerID string) ([]d
 // (false, nil) when the install has no live connection; the caller decides
 // the terminal fallout.
 func (d *Dispatcher) RedispatchUnacked(ctx context.Context, repo ExecutionRepo, orgID string, exec domain.Execution, task domain.Task, runner domain.Runner) (bool, error) {
-	conns, err := d.liveConns(ctx, orgID, runner.ID)
-	if err != nil {
-		return false, fmt.Errorf("dispatch: registry list: %w", err)
-	}
+	conns := d.liveConns(orgID, runner.ID)
 	if fp := exec.RunnerConnectionFingerprint; fp != nil && *fp != "" {
 		conns = slices.DeleteFunc(conns, func(c domain.RunnerConnection) bool {
 			return c.Fingerprint == nil || *c.Fingerprint != *fp

@@ -124,7 +124,7 @@ func TestConnectionRegistryRoundTrip(t *testing.T) {
 	if err := reg.Register(ctx, conn); err != nil {
 		t.Fatal(err)
 	}
-	list, _ := reg.ListForOrg(ctx, "o", "r")
+	list := reg.ListForOrg("o", "r")
 	if len(list) != 1 || list[0].ID != "c1" {
 		t.Fatalf("list = %v", list)
 	}
@@ -152,7 +152,7 @@ func TestConnectionRegistryRoundTrip(t *testing.T) {
 
 	// TTL expiry without heartbeat drops the live record.
 	clk.advance(2 * time.Minute)
-	if got, _ := reg.ListForOrg(ctx, "o", "r"); len(got) != 0 {
+	if got := reg.ListForOrg("o", "r"); len(got) != 0 {
 		t.Fatalf("expected expiry, got %v", got)
 	}
 
@@ -163,7 +163,7 @@ func TestConnectionRegistryRoundTrip(t *testing.T) {
 	clk2.advance(40 * time.Second)
 	reg2.Heartbeat(domain.RunnerConnection{OrgID: "o", RunnerID: "r", ID: "c1"})
 	clk2.advance(40 * time.Second) // 80s total, but <60s since heartbeat
-	if got, _ := reg2.ListForOrg(ctx, "o", "r"); len(got) != 1 {
+	if got := reg2.ListForOrg("o", "r"); len(got) != 1 {
 		t.Fatalf("heartbeat should keep record alive, got %v", got)
 	}
 

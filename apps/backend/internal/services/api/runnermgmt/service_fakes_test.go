@@ -34,8 +34,8 @@ func (f *fakeRepoFor) Open(_ context.Context, orgID string) (Repo, func(), error
 // fakeLive is a LiveRegistry stub returning a fixed set of live connections.
 type fakeLive struct{ conns []domain.RunnerConnection }
 
-func (f *fakeLive) ListForOrg(_ context.Context, _, _ string) ([]domain.RunnerConnection, error) {
-	return f.conns, nil
+func (f *fakeLive) ListForOrg(_, _ string) []domain.RunnerConnection {
+	return f.conns
 }
 
 type failingArchives struct{}

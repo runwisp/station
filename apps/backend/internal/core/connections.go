@@ -14,7 +14,7 @@ import (
 // accidentally gain write access to the registry.
 type LiveConnectionLister interface {
 	// ListForOrg returns every live connection for an org's runner.
-	ListForOrg(ctx context.Context, orgID, runnerID string) ([]domain.RunnerConnection, error)
+	ListForOrg(orgID, runnerID string) []domain.RunnerConnection
 }
 
 // FleetReader is what the live registry knows of an org's runners beyond one

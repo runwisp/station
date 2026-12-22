@@ -230,10 +230,10 @@ func (r *fakeRegistry) put(c domain.RunnerConnection) {
 	r.conns[c.RunnerID] = append(r.conns[c.RunnerID], c)
 }
 
-func (r *fakeRegistry) ListForOrg(_ context.Context, _, runnerID string) ([]domain.RunnerConnection, error) {
+func (r *fakeRegistry) ListForOrg(_, runnerID string) []domain.RunnerConnection {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]domain.RunnerConnection(nil), r.conns[runnerID]...), nil
+	return append([]domain.RunnerConnection(nil), r.conns[runnerID]...)
 }
 
 // fakePublisher captures every publish call.

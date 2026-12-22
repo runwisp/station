@@ -224,13 +224,13 @@ func (r *ConnectionRegistry) Get(_ context.Context, orgID, runnerID, connectionI
 
 // ListForOrg returns every live connection for a runner, skipping TTL'd-out
 // records.
-func (r *ConnectionRegistry) ListForOrg(_ context.Context, orgID, runnerID string) ([]domain.RunnerConnection, error) {
+func (r *ConnectionRegistry) ListForOrg(orgID, runnerID string) []domain.RunnerConnection {
 	rk := runnerKey(orgID, runnerID)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	m := r.conns[rk]
 	if len(m) == 0 {
-		return nil, nil
+		return nil
 	}
 	now := r.now()
 	out := make([]domain.RunnerConnection, 0, len(m))
@@ -244,7 +244,7 @@ func (r *ConnectionRegistry) ListForOrg(_ context.Context, orgID, runnerID strin
 	if len(m) == 0 {
 		delete(r.conns, rk)
 	}
-	return out, nil
+	return out
 }
 
 // SetSystemStats records the latest snapshot of the connection it names

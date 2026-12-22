@@ -369,9 +369,9 @@ func RegisterRoutes(api huma.API, deps Deps, cfg config.APIConfig) {
 	inviteshandlers.Register(api, inviteshandlers.Deps{Service: deps.OrgMgmt})
 	roleshandlers.Register(api, roleshandlers.Deps{Service: deps.OrgMgmt})
 	apitokenshandlers.Register(api, apitokenshandlers.Deps{Service: deps.OrgMgmt})
-	runnershandlers.Register(api, runnershandlers.Deps{Service: deps.RunnerMgmt, Registry: deps.Registry, Requester: deps.Requester, Logger: deps.Logger})
+	runnershandlers.Register(api, runnershandlers.Deps{Service: deps.RunnerMgmt, Registry: deps.Registry, Requester: deps.Requester})
 	runnertokenshandlers.Register(api, runnertokenshandlers.Deps{Service: deps.RunnerMgmt, Users: users})
-	taskshandlers.Register(api, taskshandlers.Deps{Service: deps.TaskMgmt, Registry: deps.Registry, Requester: deps.Requester, Logger: deps.Logger, LogStorageDefault: cfg.LogStorage.Default, RetentionRunsDefault: cfg.RetentionRuns, AuditRetentionDefault: cfg.AuditRetention, Users: users})
+	taskshandlers.Register(api, taskshandlers.Deps{Service: deps.TaskMgmt, Registry: deps.Registry, Requester: deps.Requester, LogStorageDefault: cfg.LogStorage.Default, RetentionRunsDefault: cfg.RetentionRuns, AuditRetentionDefault: cfg.AuditRetention, Users: users})
 	audithandlers.Register(api, audithandlers.Deps{Service: deps.Audit, Users: users})
 	notificationshandlers.Register(api, notificationshandlers.Deps{Service: deps.NotifyMgmt})
 	checkinshandlers.Register(api, checkinshandlers.Deps{Service: deps.CheckIns})
@@ -380,6 +380,5 @@ func RegisterRoutes(api huma.API, deps Deps, cfg config.APIConfig) {
 		Replay:   deps.LogReplay,
 		Search:   deps.LogSearch,
 		Registry: deps.Registry,
-		Logger:   deps.Logger,
 	})
 }

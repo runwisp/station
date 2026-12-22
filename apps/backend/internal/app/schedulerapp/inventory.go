@@ -31,11 +31,7 @@ func handleRunnerInventory(ctx context.Context, repos *orgrepos.Factory, reg cor
 	if ev.OrgID == "" || ev.RunnerID == "" || ev.ConnectionID == "" {
 		return false
 	}
-	conns, err := reg.ListForOrg(ctx, ev.OrgID, ev.RunnerID)
-	if err != nil {
-		logger.Warn("inventory: list connections", "orgId", ev.OrgID, "runnerId", ev.RunnerID, "err", err)
-		return false
-	}
+	conns := reg.ListForOrg(ev.OrgID, ev.RunnerID)
 	i := slices.IndexFunc(conns, func(c domain.RunnerConnection) bool { return c.ID == ev.ConnectionID })
 	if i < 0 {
 		return false // already gone: the disconnect reconcile owns its rows

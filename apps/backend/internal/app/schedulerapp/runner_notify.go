@@ -87,11 +87,7 @@ func endsOutage(ctx context.Context, history worker.RunnerConnectionRepo, reg co
 	if grace <= 0 {
 		return false, nil
 	}
-	live, err := reg.ListForOrg(ctx, ev.OrgID, ev.RunnerID)
-	if err != nil {
-		return false, err
-	}
-	for _, c := range live {
+	for _, c := range reg.ListForOrg(ev.OrgID, ev.RunnerID) {
 		if c.ID != ev.ConnectionID {
 			return false, nil
 		}

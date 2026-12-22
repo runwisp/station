@@ -124,8 +124,8 @@ func (f fakeFleet) OnlineRunners(context.Context, string) ([]string, error) {
 
 func (f fakeFleet) RunningServices(context.Context, string, string) (int, error) { return 0, nil }
 
-func (f fakeFleet) ListForOrg(_ context.Context, _, runnerID string) ([]domain.RunnerConnection, error) {
-	return f.conns[runnerID], nil
+func (f fakeFleet) ListForOrg(_, runnerID string) []domain.RunnerConnection {
+	return f.conns[runnerID]
 }
 
 func conn(id string) domain.RunnerConnection {

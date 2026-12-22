@@ -155,9 +155,7 @@ func (rs *runnerSearch) plan(ctx context.Context) error {
 		}
 		var conns []domain.RunnerConnection
 		if slices.Contains(online, id) {
-			if conns, err = rs.s.live.ListForOrg(ctx, org, id); err != nil {
-				return fmt.Errorf("logsearch: connections: %w", err)
-			}
+			conns = rs.s.live.ListForOrg(org, id)
 		}
 		if len(conns) == 0 {
 			rs.m.Source(SourceEvent{Source: SourceRunner, RunnerID: id, Name: id, State: StateNotSearched, Reason: ReasonOffline})

@@ -3,7 +3,6 @@ package runnershandlers
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"slices"
 
@@ -28,7 +27,6 @@ type Deps struct {
 	// Requester asks Hub to send agent:restart / agent:upgrade to the runner's
 	// daemons and waits for their results. nil answers 503 (gen-openapi).
 	Requester core.Requester
-	Logger    *slog.Logger
 }
 
 // Register mounts every /api/v1/orgs/{orgId}/runners operation on api.
@@ -79,11 +77,7 @@ func registerList(api huma.API, deps Deps) {
 				dto := toSystemStatsDTO(st)
 				item.System = &dto
 			}
-			conns, err := deps.Service.ListLiveConnections(ctx, in.OrgID, r.ID)
-			if err != nil {
-				return nil, mapErr(err)
-			}
-			item.setLive(conns)
+			item.setLive(deps.Service.ListLiveConnections(in.OrgID, r.ID))
 			out.Body.Runners[i] = item
 		}
 		if more {
@@ -245,12 +239,8 @@ func registerListLiveConnections(api huma.API, deps Deps) {
 		Tags:        []string{"runners"},
 		Metadata:    middleware.Needs("runners.read"),
 	}, func(ctx context.Context, in *RunnerPathInput) (*ListLiveConnectionsOutput, error) {
-		conns, err := deps.Service.ListLiveConnections(ctx, in.OrgID, in.RunnerID)
-		if err != nil {
-			return nil, mapErr(err)
-		}
 		out := &ListLiveConnectionsOutput{}
-		out.Body.Connections = httpx.MapSlice(conns, toLiveConnectionDTO)
+		out.Body.Connections = httpx.MapSlice(deps.Service.ListLiveConnections(in.OrgID, in.RunnerID), toLiveConnectionDTO)
 		return out, nil
 	})
 }
@@ -292,8 +282,8 @@ func registerListRuns(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, mapErr(err)
 		}
-		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID, deps.Logger)
-		out := &ListRunsOutput{Body: runshandlers.ToRunListPage(ctx, in.RunListParams, execs, more, total, liveness)}
+		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID)
+		out := &ListRunsOutput{Body: runshandlers.ToRunListPage(in.RunListParams, execs, more, total, liveness)}
 		return out, nil
 	})
 }

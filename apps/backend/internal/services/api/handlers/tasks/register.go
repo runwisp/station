@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -30,7 +29,6 @@ type Deps struct {
 	// Requester asks Hub to send service:control to the runner's daemons and
 	// waits for their results. nil reports the action as not delivered.
 	Requester core.Requester
-	Logger    *slog.Logger
 	// LogStorageDefault is the deployment's log storage mode, reported next
 	// to the org setting that falls back to it.
 	LogStorageDefault domain.LogStorage
@@ -106,7 +104,7 @@ func registerList(api huma.API, deps Deps) {
 		}
 		out := &ListTasksOutput{}
 		out.Body.Tasks = make([]TaskListItemDTO, len(page.Tasks))
-		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID, deps.Logger)
+		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID)
 		for i, t := range page.Tasks {
 			var nr *domain.TaskNextRun
 			var lr *domain.TaskLatestRun
@@ -117,7 +115,7 @@ func registerList(api huma.API, deps Deps) {
 				lr = &v
 			}
 			out.Body.Tasks[i] = toTaskListItemDTO(t, nr, lr)
-			out.Body.Tasks[i].RunnerOnline = liveness.Online(ctx, t.RunnerID)
+			out.Body.Tasks[i].RunnerOnline = liveness.Online(t.RunnerID)
 			// In-memory read; a failure only leaves the live state out.
 			if st, ok, err := deps.Service.ServiceStatusOf(ctx, in.OrgID, t); err == nil && ok {
 				dto := toServiceStatusDTO(st)

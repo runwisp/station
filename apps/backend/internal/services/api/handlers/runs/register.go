@@ -3,7 +3,6 @@ package runshandlers
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -41,7 +40,6 @@ type Deps struct {
 	// Registry resolves runnerOnline for pending rows in the org-wide list.
 	// Read-only live-registry lookup, cached per runner per response; nil is safe.
 	Registry core.LiveConnectionLister
-	Logger   *slog.Logger
 }
 
 // Register mounts the dispatch + stop + log + timeline + org-wide list
@@ -80,8 +78,8 @@ func registerList(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, mapErr(err)
 		}
-		liveness := NewRunnerLivenessResolver(deps.Registry, in.OrgID, deps.Logger)
-		out := &ListRunsOutput{Body: ToRunListPage(ctx, in.RunListParams, execs, more, total, liveness)}
+		liveness := NewRunnerLivenessResolver(deps.Registry, in.OrgID)
+		out := &ListRunsOutput{Body: ToRunListPage(in.RunListParams, execs, more, total, liveness)}
 		return out, nil
 	})
 }
