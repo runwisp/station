@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -69,11 +68,8 @@ func TestMeInstanceDefaultsAndNoPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jar, _ := cookiejar.New(nil)
-	u, _ := url.Parse(srv.URL)
-	jar.SetCookies(u, []*http.Cookie{{Name: "runwisp_session", Value: sid, Path: "/"}})
 
-	if got := getInstance(t, &http.Client{Jar: jar}, srv.URL); got != (instanceBlock{}) {
+	if got := getInstance(t, testutil.SessionClient(t, srv.URL, sid), srv.URL); got != (instanceBlock{}) {
 		t.Errorf("instance = %+v, want everything off", got)
 	}
 }

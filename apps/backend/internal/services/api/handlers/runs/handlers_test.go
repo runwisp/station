@@ -5,12 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/runwisp/station-backend/internal/testutil"
 
@@ -69,18 +66,7 @@ func newHarness(t *testing.T) *harness {
 
 func (h *harness) authedClient(t *testing.T, orgID string, perms ...string) *http.Client {
 	t.Helper()
-	sessID := "test-session-" + orgID + "-" + strings.Join(perms, ",")
-	h.sessions.Put(core.Session{
-		ID:          sessID,
-		UserID:      "user-1",
-		ActiveOrgID: orgID,
-		Permissions: perms,
-		ExpiresAt:   time.Now().Add(time.Hour),
-	})
-	jar, _ := cookiejar.New(nil)
-	u, _ := url.Parse(h.srv.URL)
-	jar.SetCookies(u, []*http.Cookie{{Name: "runwisp_session", Value: sessID, Path: "/"}})
-	return &http.Client{Jar: jar}
+	return testutil.AuthedClient(t, h.srv.URL, h.sessions, orgID, perms...)
 }
 
 func (h *harness) seedRunner(orgID, runnerID string) {
@@ -129,32 +115,7 @@ func (tokenAuth) AuthenticateAPIToken(_ context.Context, tok string) (core.Sessi
 
 // ---------- helpers ----------
 
-func do(t *testing.T, c *http.Client, method, urlStr, body string, headers map[string]string) *http.Response {
-	t.Helper()
-	var rdr *strings.Reader
-	if body != "" {
-		rdr = strings.NewReader(body)
-	}
-	var req *http.Request
-	var err error
-	if rdr != nil {
-		req, err = http.NewRequest(method, urlStr, rdr)
-		req.Header.Set("Content-Type", "application/json")
-	} else {
-		req, err = http.NewRequest(method, urlStr, nil)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	res, err := c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res
-}
+var do = testutil.Do
 
 // ---------- dispatch tests ----------
 

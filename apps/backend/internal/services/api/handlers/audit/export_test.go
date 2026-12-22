@@ -38,7 +38,7 @@ func TestExportAuditEventsCSV(t *testing.T) {
 		})
 	}
 	cfg := config.APIConfig{}
-	cfg.Auth = config.AuthConfig{CookieName: "s"}
+	cfg.Auth = config.AuthConfig{CookieName: testutil.SessionCookie}
 	mux, _ := router.New(router.Deps{
 		Sessions: testutil.NewSessions(map[string]core.Session{
 			"owner":  {ID: "owner", UserID: "u1", ActiveOrgID: "org-1", Permissions: []string{"org.manage"}},
@@ -52,7 +52,7 @@ func TestExportAuditEventsCSV(t *testing.T) {
 	get := func(sess, query string) (*http.Response, [][]string) {
 		t.Helper()
 		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/orgs/org-1/audit-events/export"+query, nil)
-		req.AddCookie(&http.Cookie{Name: "s", Value: sess})
+		req.AddCookie(&http.Cookie{Name: testutil.SessionCookie, Value: sess})
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)

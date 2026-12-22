@@ -2,18 +2,13 @@ package runnershandlers_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/testutil"
 
-	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/platform/secretbox"
@@ -61,54 +56,15 @@ func newHarness(t *testing.T) *harness {
 // authedClient seeds a session and returns a cookie-bearing client.
 func (h *harness) authedClient(t *testing.T, orgID string, perms ...string) *http.Client {
 	t.Helper()
-	sessID := "test-session-" + orgID + "-" + strings.Join(perms, ",")
-	h.sessions.Put(core.Session{
-		ID:          sessID,
-		UserID:      "user-1",
-		ActiveOrgID: orgID,
-		Permissions: perms,
-		ExpiresAt:   time.Now().Add(time.Hour),
-	})
-
-	jar, _ := cookiejar.New(nil)
-	u, _ := url.Parse(h.srv.URL)
-	jar.SetCookies(u, []*http.Cookie{{Name: "runwisp_session", Value: sessID, Path: "/"}})
-	return &http.Client{Jar: jar}
+	return testutil.AuthedClient(t, h.srv.URL, h.sessions, orgID, perms...)
 }
 
 // ---------- helpers ----------
 
-func decode(t *testing.T, res *http.Response, v any) {
-	t.Helper()
-	defer res.Body.Close()
-	if err := json.NewDecoder(res.Body).Decode(v); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-}
-
-func do(t *testing.T, c *http.Client, method, url, body string) *http.Response {
-	t.Helper()
-	var rdr *strings.Reader
-	if body != "" {
-		rdr = strings.NewReader(body)
-	}
-	var req *http.Request
-	var err error
-	if rdr != nil {
-		req, err = http.NewRequest(method, url, rdr)
-		req.Header.Set("Content-Type", "application/json")
-	} else {
-		req, err = http.NewRequest(method, url, nil)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res
-}
+var (
+	do     = testutil.Do
+	decode = testutil.Decode
+)
 
 // ---------- tests ----------
 

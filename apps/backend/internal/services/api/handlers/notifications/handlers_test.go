@@ -2,12 +2,9 @@ package notificationshandlers_test
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -175,47 +172,21 @@ func newHarness(t *testing.T, boxKey []byte) *harness {
 
 func (h *harness) authedClient(t *testing.T, orgID string, perms ...string) *http.Client {
 	t.Helper()
-	sessID := "test-session-" + orgID + "-" + strings.Join(perms, ",")
-	h.sessions.Put(core.Session{
-		ID:          sessID,
-		UserID:      "user-1",
-		ActiveOrgID: orgID,
-		Permissions: perms,
-		ExpiresAt:   time.Now().Add(time.Hour),
-	})
-	jar, _ := cookiejar.New(nil)
-	u, _ := url.Parse(h.srv.URL)
-	jar.SetCookies(u, []*http.Cookie{{Name: "runwisp_session", Value: sessID, Path: "/"}})
-	return &http.Client{Jar: jar}
+	return testutil.AuthedClient(t, h.srv.URL, h.sessions, orgID, perms...)
 }
 
 // do sends body (nil = none) as JSON and decodes the response into out when
 // out is non-nil. Returns the status code.
 func do(t *testing.T, c *http.Client, method, u string, body, out any) int {
 	t.Helper()
-	var req *http.Request
-	var err error
+	payload := ""
 	if body != nil {
-		b, _ := json.Marshal(body)
-		req, err = http.NewRequest(method, u, strings.NewReader(string(b)))
-		if req != nil {
-			req.Header.Set("Content-Type", "application/json")
-		}
-	} else {
-		req, err = http.NewRequest(method, u, nil)
+		payload = testutil.MustJSON(t, body)
 	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := testutil.Do(t, c, method, u, payload)
 	defer res.Body.Close()
 	if out != nil && res.StatusCode < 300 {
-		if err := json.NewDecoder(res.Body).Decode(out); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
+		testutil.Decode(t, res, out)
 	}
 	return res.StatusCode
 }

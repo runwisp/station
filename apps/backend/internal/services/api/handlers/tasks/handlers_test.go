@@ -4,16 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/testutil"
 
-	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/config"
@@ -60,29 +56,15 @@ func (h *harness) seedRunner(orgID, runnerID string) {
 
 func (h *harness) authedClient(t *testing.T, orgID string, perms ...string) *http.Client {
 	t.Helper()
-	sessID := "test-session-" + orgID + "-" + strings.Join(perms, ",")
-	h.sessions.Put(core.Session{
-		ID:          sessID,
-		UserID:      "user-1",
-		ActiveOrgID: orgID,
-		Permissions: perms,
-		ExpiresAt:   time.Now().Add(time.Hour),
-	})
-	jar, _ := cookiejar.New(nil)
-	u, _ := url.Parse(h.srv.URL)
-	jar.SetCookies(u, []*http.Cookie{{Name: "runwisp_session", Value: sessID, Path: "/"}})
-	return &http.Client{Jar: jar}
+	return testutil.AuthedClient(t, h.srv.URL, h.sessions, orgID, perms...)
 }
 
 // ---------- helpers ----------
 
-func decode(t *testing.T, res *http.Response, v any) {
-	t.Helper()
-	defer res.Body.Close()
-	if err := json.NewDecoder(res.Body).Decode(v); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-}
+var (
+	do     = testutil.Do
+	decode = testutil.Decode
+)
 
 // decodeCreated decodes a create response's one copy as {"task": copy}.
 func decodeCreated(t *testing.T, res *http.Response, v any) {
@@ -95,26 +77,6 @@ func decodeCreated(t *testing.T, res *http.Response, v any) {
 	if err := json.Unmarshal([]byte(`{"task":`+string(out.Tasks[0])+`}`), v); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-}
-
-func do(t *testing.T, c *http.Client, method, url, body string) *http.Response {
-	t.Helper()
-	var req *http.Request
-	var err error
-	if body != "" {
-		req, err = http.NewRequest(method, url, strings.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-	} else {
-		req, err = http.NewRequest(method, url, nil)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res
 }
 
 // ---------- tests ----------
