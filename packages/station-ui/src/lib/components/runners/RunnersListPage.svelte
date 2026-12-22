@@ -124,50 +124,41 @@
         listConfirmOpen = true;
     }
 
-    async function handleConfirmDelete() {
-        listConfirmOpen = false;
+    async function whileLoading<T>(action: () => Promise<T>): Promise<T> {
         isListLoading = true;
         try {
-            await onDelete?.(listToDeleteIds);
-            selectedRows = [];
+            return await action();
         } finally {
             isListLoading = false;
         }
     }
 
-    async function handleSetEnabled(enabled: boolean) {
-        isListLoading = true;
-        try {
+    const handleConfirmDelete = () => {
+        listConfirmOpen = false;
+        return whileLoading(async () => {
+            await onDelete?.(listToDeleteIds);
+            selectedRows = [];
+        });
+    };
+
+    const handleSetEnabled = (enabled: boolean) =>
+        whileLoading(async () => {
             await onSetEnabled?.(
                 selectedRows.map((r: Runner) => r.id),
                 enabled,
             );
             selectedRows = [];
-        } finally {
-            isListLoading = false;
-        }
-    }
+        });
 
     let rotateDialog = $state<RotateTokensDialog>();
-    async function rotateTokens(ids: string[], revokeOld: boolean) {
-        isListLoading = true;
-        try {
+    const rotateTokens = (ids: string[], revokeOld: boolean) =>
+        whileLoading(async () => {
             const rotated = (await onRotateTokens?.(ids, revokeOld)) ?? [];
             selectedRows = [];
             return rotated;
-        } finally {
-            isListLoading = false;
-        }
-    }
+        });
 
-    async function handleToggle(runner: Runner) {
-        isListLoading = true;
-        try {
-            await onToggle?.(runner);
-        } finally {
-            isListLoading = false;
-        }
-    }
+    const handleToggle = (runner: Runner) => whileLoading(async () => onToggle?.(runner));
 
     // Ticks the Last seen column without a refetch.
     const clock = new TickingNow(1000);
