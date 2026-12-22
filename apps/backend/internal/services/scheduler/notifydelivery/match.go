@@ -49,18 +49,15 @@ func matchTaskGlobs(globs, taskName string) bool {
 // matchingNotifierIDs returns the de-duplicated notifier ids targeted by every
 // route that fires for the event, preserving first-seen order.
 func matchingNotifierIDs(routes []domain.NotificationRoute, kind domain.NotificationKind, sev domain.Severity, taskName, runnerID string) []string {
-	seen := map[string]struct{}{}
 	var out []string
 	for _, r := range routes {
 		if !matchRoute(r, kind, sev, taskName, runnerID) {
 			continue
 		}
 		for _, id := range r.NotifierIDs {
-			if _, dup := seen[id]; dup {
-				continue
+			if !slices.Contains(out, id) {
+				out = append(out, id)
 			}
-			seen[id] = struct{}{}
-			out = append(out, id)
 		}
 	}
 	return out

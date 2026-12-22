@@ -84,6 +84,20 @@ func subscribeWakeEvents(ctx context.Context, bus core.Subscriber, repos *orgrep
 	return nil
 }
 
+// consume runs handler on the queue consumer cfg describes, until ctx ends.
+func consume(ctx context.Context, consumers core.QueueConsumerFactory, name string, cfg core.QueueConsumerConfig, logger *slog.Logger, handler func(context.Context, core.InboundMessage) error) error {
+	consumer, err := consumers.NewQueueConsumer(ctx, cfg)
+	if err != nil {
+		return fmt.Errorf("create %s consumer: %w", name, err)
+	}
+	go func() {
+		if err := consumer.Run(ctx, handler); err != nil && !errors.Is(err, context.Canceled) {
+			logger.Error(name+" consumer exited", "err", err)
+		}
+	}()
+	return nil
+}
+
 // subscribeReports drains the queued terminal-report copy on
 // cmd.execution.report.> (the Hub's dual-publish twin of the best-effort
 // events.execution.*.update) with one consumer. Each message reuses
@@ -91,39 +105,30 @@ func subscribeWakeEvents(ctx context.Context, bus core.Subscriber, repos *orgrep
 // event and this copy converges.
 func subscribeReports(ctx context.Context, consumers core.QueueConsumerFactory, sw *statewriter.Writer, publisher core.EventPublisher, logger *slog.Logger) error {
 	const maxDeliver = 5
-	consumer, err := consumers.NewQueueConsumer(ctx, core.QueueConsumerConfig{
+	return consume(ctx, consumers, "report", core.QueueConsumerConfig{
 		Consumer:    msg.ConsumerSchedulerReport,
 		FilterTopic: msg.TopicFilterCmdExecutionReport,
 		Batch:       8,
 		MaxDeliver:  maxDeliver,
 		AckWait:     30 * time.Second,
-	})
-	if err != nil {
-		return fmt.Errorf("create report consumer: %w", err)
-	}
-	go func() {
-		if err := consumer.Run(ctx, func(c context.Context, m core.InboundMessage) error {
-			// A report that panics on its last delivery is dropped by the
-			// queue: announce it failed first, or Hub waits on it for good
-			// and the connection's acks stall. The bus logs the panic.
-			defer func() {
-				if r := recover(); r != nil {
-					if m.NumDelivered >= maxDeliver {
-						reportDone(c, publisher, m.Data, true, logger)
-					}
-					panic(r)
+	}, logger, func(c context.Context, m core.InboundMessage) error {
+		// A report that panics on its last delivery is dropped by the
+		// queue: announce it failed first, or Hub waits on it for good
+		// and the connection's acks stall. The bus logs the panic.
+		defer func() {
+			if r := recover(); r != nil {
+				if m.NumDelivered >= maxDeliver {
+					reportDone(c, publisher, m.Data, true, logger)
 				}
-			}()
-			err := sw.HandleReport(c, m.Data)
-			if err == nil || m.NumDelivered >= maxDeliver {
-				reportDone(c, publisher, m.Data, err != nil, logger)
+				panic(r)
 			}
-			return err
-		}); err != nil && !errors.Is(err, context.Canceled) {
-			logger.Error("report consumer exited", "err", err)
+		}()
+		err := sw.HandleReport(c, m.Data)
+		if err == nil || m.NumDelivered >= maxDeliver {
+			reportDone(c, publisher, m.Data, err != nil, logger)
 		}
-	}()
-	return nil
+		return err
+	})
 }
 
 // reportDone tells Hub a daemon's queued report is done with, so it can ack
@@ -151,7 +156,7 @@ const notifyWorkers = 8
 // already-served sinks so a redelivery only re-attempts what failed.
 func subscribeNotifications(ctx context.Context, consumers core.QueueConsumerFactory, nc *notifydelivery.Consumer, logger *slog.Logger) error {
 	for range notifyWorkers {
-		consumer, err := consumers.NewQueueConsumer(ctx, core.QueueConsumerConfig{
+		if err := consume(ctx, consumers, "notify", core.QueueConsumerConfig{
 			Consumer:    msg.ConsumerNotifyDelivery,
 			FilterTopic: msg.TopicNotificationRaisedAll,
 			// One at a time: a claimed batch would wait out a slow channel
@@ -161,15 +166,9 @@ func subscribeNotifications(ctx context.Context, consumers core.QueueConsumerFac
 			// must agree, so both read notifydelivery.MaxDeliver.
 			MaxDeliver: notifydelivery.MaxDeliver,
 			AckWait:    30 * time.Second,
-		})
-		if err != nil {
-			return fmt.Errorf("create notify consumer: %w", err)
+		}, logger, nc.Handle); err != nil {
+			return err
 		}
-		go func() {
-			if err := consumer.Run(ctx, nc.Handle); err != nil && !errors.Is(err, context.Canceled) {
-				logger.Error("notify consumer exited", "err", err)
-			}
-		}()
 	}
 	return nil
 }

@@ -3,8 +3,6 @@ package wsserver
 import (
 	"context"
 	"encoding/json"
-	"net"
-	"net/http"
 	"strings"
 
 	"github.com/runwisp/station-backend/internal/platform/ptr"
@@ -50,15 +48,6 @@ func writeSealed(ctx context.Context, ch *channel, frame []byte) error {
 	writeCtx, cancel := context.WithTimeout(ctx, DefaultWriteTimeout)
 	defer cancel()
 	return ch.write(writeCtx, frame)
-}
-
-// peerIP is the TCP peer's address; forwarding headers are not believed.
-func peerIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
 }
 
 // nilIfBlank is the trimmed s, or nil when nothing is left.

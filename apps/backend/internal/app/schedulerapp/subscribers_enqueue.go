@@ -26,24 +26,15 @@ import (
 // queue, inserts a pending row in the org DB, and bumps the wake. nudge
 // (nil-safe) wakes the worker so the fresh pending dispatches immediately.
 func subscribeEnqueue(ctx context.Context, consumers core.QueueConsumerFactory, repos *orgrepos.Factory, wake *memstate.WakeIndex, nudge func(), clock timex.Clock, logger *slog.Logger) error {
-	consumer, err := consumers.NewQueueConsumer(ctx, core.QueueConsumerConfig{
+	return consume(ctx, consumers, "enqueue", core.QueueConsumerConfig{
 		Consumer:    msg.ConsumerScheduler,
 		FilterTopic: msg.TopicFilterCmdExecutionEnqueue,
 		Batch:       8,
 		MaxDeliver:  5,
 		AckWait:     30 * time.Second,
+	}, logger, func(c context.Context, m core.InboundMessage) error {
+		return handleEnqueue(c, m.Data, repos, wake, nudge, clock, logger)
 	})
-	if err != nil {
-		return fmt.Errorf("create enqueue consumer: %w", err)
-	}
-	go func() {
-		if err := consumer.Run(ctx, func(c context.Context, m core.InboundMessage) error {
-			return handleEnqueue(c, m.Data, repos, wake, nudge, clock, logger)
-		}); err != nil && !errors.Is(err, context.Canceled) {
-			logger.Error("enqueue consumer exited", "err", err)
-		}
-	}()
-	return nil
 }
 
 // handleEnqueue takes the raw payload + the worker.RepoFactory interface

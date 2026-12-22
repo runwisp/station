@@ -3,6 +3,7 @@ package eventbus
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -200,7 +201,7 @@ func (q *workQueue) ack(seq int64) {
 	for i, m := range q.msgs {
 		if m.seq == seq {
 			q.forgetLocked(m)
-			q.msgs = append(q.msgs[:i], q.msgs[i+1:]...)
+			q.msgs = slices.Delete(q.msgs, i, i+1)
 			return
 		}
 	}
@@ -229,15 +230,13 @@ func (q *workQueue) reapOlderThan(maxAge time.Duration) {
 	cutoff := q.now().Add(-maxAge)
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	kept := q.msgs[:0]
-	for _, m := range q.msgs {
-		if m.createdAt.Before(cutoff) {
+	q.msgs = slices.DeleteFunc(q.msgs, func(m *qMessage) bool {
+		old := m.createdAt.Before(cutoff)
+		if old {
 			q.forgetLocked(m)
-			continue
 		}
-		kept = append(kept, m)
-	}
-	q.msgs = kept
+		return old
+	})
 }
 
 // queueMaxAge is the 24h max age applied to every queued topic set.

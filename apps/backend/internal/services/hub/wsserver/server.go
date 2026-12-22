@@ -155,7 +155,7 @@ func New(cfg Config) *Server {
 	session.StatsInterval = max(session.StatsInterval, 0)
 	clientIP := cfg.ClientIP
 	if clientIP == nil {
-		clientIP = peerIP
+		clientIP = httpx.ClientIPResolver(nil, nil)
 	}
 	origin := cfg.Origin
 	if origin == nil {

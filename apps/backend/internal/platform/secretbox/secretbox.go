@@ -19,6 +19,7 @@ package secretbox
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -27,8 +28,6 @@ import (
 	"io"
 	"slices"
 	"strings"
-
-	"golang.org/x/crypto/hkdf"
 )
 
 const wirePrefix = "v1:"
@@ -72,9 +71,8 @@ func DeriveKey(secret []byte, info string) ([]byte, error) {
 	if len(secret) == 0 {
 		return nil, ErrDisabled
 	}
-	r := hkdf.New(sha256.New, secret, nil, []byte(info))
-	key := make([]byte, 32)
-	if _, err := io.ReadFull(r, key); err != nil {
+	key, err := hkdf.Key(sha256.New, secret, nil, info, 32)
+	if err != nil {
 		return nil, fmt.Errorf("secretbox: derive key: %w", err)
 	}
 	return key, nil
