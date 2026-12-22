@@ -205,10 +205,7 @@
     $effect(() => writeRunQuery(runList.query, runList.pages.trail));
 
     function handleRunClick(run: TaskRun) {
-        const taskId = (run as { taskId?: string }).taskId;
-        if (taskId) {
-            goto(`/tasks/${taskId}/runs/${run.id}?from=runner`);
-        }
+        if (run.taskId) goto(`/tasks/${run.taskId}/runs/${run.id}?from=runner`);
     }
 
     async function handleSave(updatedRunner: Runner) {

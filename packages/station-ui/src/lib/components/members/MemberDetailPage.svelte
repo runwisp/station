@@ -84,13 +84,7 @@
         await pageState.handleSave(() => onSave(pageState.form));
     }
 
-    const statusVariant = $derived(
-        pageState.form.status === "active"
-            ? "success"
-            : pageState.form.status === "invited"
-              ? "pending"
-              : "paused",
-    );
+    const statusVariant = $derived(pageState.form.status === "active" ? "success" : "pending");
 
     // Identity (name, email, status) is read-only on this page (the members
     // endpoint only persists roles + permissions), so it lives in the header +
