@@ -40,8 +40,7 @@ func TestSyncRunnerTasksAddsNewTasks(t *testing.T) {
 		t.Fatalf("summary = %+v", got)
 	}
 
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	tasks, _ := repo.Get("org-1").ListTasksByRunnerID(context.Background(), "runner-a")
 	if len(tasks) != 2 {
 		t.Fatalf("tasks = %d, want 2", len(tasks))
 	}
@@ -91,15 +90,15 @@ func TestSyncRunnerTasksUpdatesExisting(t *testing.T) {
 		t.Fatalf("summary = %+v", got)
 	}
 
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	store := repo.Get("org-1")
+	tasks, _ := store.ListTasksByRunnerID(context.Background(), "runner-a")
 	if len(tasks) != 1 {
 		t.Fatalf("tasks = %d, want 1", len(tasks))
 	}
 	if tasks[0].Sync == nil {
 		t.Fatal("sync marker cleared")
 	}
-	scheds, _ := store.(*fakeRepo).ListSchedulesByTaskID(context.Background(), tasks[0].ID)
+	scheds, _ := store.ListSchedulesByTaskID(context.Background(), tasks[0].ID)
 	if len(scheds) != 1 || scheds[0].Cron != "*/30 * * * *" {
 		t.Fatalf("schedules = %+v, want one with cron */30 * * * *", scheds)
 	}
@@ -127,8 +126,7 @@ func TestSyncRunnerTasksTrashesMissing(t *testing.T) {
 		t.Fatalf("summary = %+v", got)
 	}
 
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	tasks, _ := repo.Get("org-1").ListTasksByRunnerID(context.Background(), "runner-a")
 	if len(tasks) != 2 {
 		t.Fatalf("tasks = %d, want 2 (drop is kept, in the trash)", len(tasks))
 	}
@@ -173,8 +171,7 @@ func TestSyncRunnerTasksLeavesStationAuthoredTasks(t *testing.T) {
 		t.Fatalf("MarkedOutOfSync = %d, want 0 (station-authored task must not count)", got.MarkedOutOfSync)
 	}
 
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	tasks, _ := repo.Get("org-1").ListTasksByRunnerID(context.Background(), "runner-a")
 	for _, ta := range tasks {
 		if ta.Name == "station-task" {
 			if ta.Sync != nil {
@@ -217,12 +214,12 @@ func TestSyncRunnerTasksConfirmsStationService(t *testing.T) {
 		t.Fatalf("Added = %d, want 2 (only the TOML tasks are new)", got.Added)
 	}
 
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	store := repo.Get("org-1")
+	tasks, _ := store.ListTasksByRunnerID(context.Background(), "runner-a")
 	if len(tasks) != 3 {
 		t.Fatalf("tasks = %d, want 3 (no duplicate created for the station service)", len(tasks))
 	}
-	conf, err := store.(*fakeRepo).GetTaskByID(context.Background(), svcID)
+	conf, err := store.GetTaskByID(context.Background(), svcID)
 	if err != nil {
 		t.Fatalf("GetTaskByID: %v", err)
 	}
@@ -240,7 +237,7 @@ func TestSyncRunnerTasksConfirmsStationService(t *testing.T) {
 		t.Fatalf("confirmation clobbered the service: kind=%q name=%q", conf.Kind, conf.Name)
 	}
 
-	runner, _ := store.(*fakeRepo).GetRunnerByID(context.Background(), "runner-a")
+	runner, _ := store.GetRunnerByID(context.Background(), "runner-a")
 	want := []string{"toml-task", "station-web"}
 	if !reflect.DeepEqual(runner.TaskNames, want) {
 		t.Fatalf("runner.TaskNames = %v, want %v", runner.TaskNames, want)
@@ -282,8 +279,7 @@ func TestSyncRunnerTasksDroppedStationServiceStaysPresent(t *testing.T) {
 		t.Fatalf("dropping sync: %v", err)
 	}
 
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	conf, _ := store.(*fakeRepo).GetTaskByID(context.Background(), svcID)
+	conf, _ := repo.Get("org-1").GetTaskByID(context.Background(), svcID)
 	if conf.Trashed() {
 		t.Fatalf("station-authored service must never be marked out_of_sync")
 	}
@@ -308,8 +304,8 @@ func TestSyncRunnerTasksStoresConfigReference(t *testing.T) {
 		t.Fatalf("first sync: %v", err)
 	}
 
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	store := repo.Get("org-1")
+	tasks, _ := store.ListTasksByRunnerID(context.Background(), "runner-a")
 	if len(tasks) != 1 {
 		t.Fatalf("tasks = %d, want 1", len(tasks))
 	}
@@ -332,7 +328,7 @@ func TestSyncRunnerTasksStoresConfigReference(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("second sync: %v", err)
 	}
-	tasks, _ = store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	tasks, _ = store.ListTasksByRunnerID(context.Background(), "runner-a")
 	got = tasks[0]
 	if string(got.Script) != wantScript {
 		t.Fatalf("Script after re-sync = %s, want %s (config ref must be re-asserted)", got.Script, wantScript)
@@ -356,8 +352,8 @@ func TestSyncRunnerTasksUpdatesRunnerTaskNames(t *testing.T) {
 		t.Fatalf("sync: %v", err)
 	}
 
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	runner, err := store.(*fakeRepo).GetRunnerByID(context.Background(), "runner-a")
+	store := repo.Get("org-1")
+	runner, err := store.GetRunnerByID(context.Background(), "runner-a")
 	if err != nil {
 		t.Fatalf("GetRunnerByID: %v", err)
 	}
@@ -373,7 +369,7 @@ func TestSyncRunnerTasksUpdatesRunnerTaskNames(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("re-sync: %v", err)
 	}
-	runner, _ = store.(*fakeRepo).GetRunnerByID(context.Background(), "runner-a")
+	runner, _ = store.GetRunnerByID(context.Background(), "runner-a")
 	want = []string{"report", "backup"}
 	if !reflect.DeepEqual(runner.TaskNames, want) {
 		t.Fatalf("runner.TaskNames after re-sync = %v, want %v", runner.TaskNames, want)
@@ -428,8 +424,7 @@ func TestSyncRunnerTasksLeavesOutUnusableTasks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sync: %v", err)
 	}
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	tasks, _ := repo.Get("org-1").ListTasksByRunnerID(context.Background(), "runner-a")
 	if len(tasks) != 1 || tasks[0].Name != "ok" || sum.Added != 1 || sum.Total != 1 {
 		t.Fatalf("tasks = %+v, summary = %+v", tasks, sum)
 	}
@@ -453,8 +448,7 @@ func TestSyncRunnerTasksLeftOutKeepsExistingRow(t *testing.T) {
 	if err != nil || sum.MarkedOutOfSync != 0 {
 		t.Fatalf("sync = %+v, %v; want nothing trashed", sum, err)
 	}
-	store, _, _ := repo.Open(ctx, "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(ctx, "runner-a")
+	tasks, _ := repo.Get("org-1").ListTasksByRunnerID(ctx, "runner-a")
 	for _, task := range tasks {
 		if task.Trashed() {
 			t.Errorf("task %q trashed", task.Name)
@@ -490,8 +484,7 @@ func TestSyncRunnerTasksServiceBackToTask(t *testing.T) {
 			t.Fatalf("sync %s: %v", kind, err)
 		}
 	}
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	tasks, _ := repo.Get("org-1").ListTasksByRunnerID(context.Background(), "runner-a")
 	if len(tasks) != 1 || tasks[0].Kind != domain.KindTask {
 		t.Fatalf("tasks = %+v, want one plain task", tasks)
 	}

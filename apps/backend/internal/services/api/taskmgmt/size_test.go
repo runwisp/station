@@ -40,8 +40,7 @@ func TestTaskSizeAndCountBounded(t *testing.T) {
 		t.Errorf("sync with oversized description: err = %v, want ErrInvalid", err)
 	}
 
-	r, _, _ := repo.Open(ctx, "org-1")
-	store := r.(*fakeRepo)
+	store := repo.Get("org-1")
 	for i := len(store.Tasks); i < maxOrgTasks; i++ {
 		id := fmt.Sprint("seed", i)
 		store.Tasks[id] = domain.Task{ID: id, RunnerID: "other", Name: id}

@@ -23,8 +23,7 @@ func TestUpdateRunnerConcurrencyRewindsQueue(t *testing.T) {
 	if _, err := svc.CreateRunner(ctx, "org-1", CreateRunnerInput{ID: "r"}); err != nil {
 		t.Fatal(err)
 	}
-	r, _, _ := repo.Open(ctx, "org-1")
-	store := r.(*fakeRepo)
+	store := repo.Get("org-1")
 
 	disabled := false
 	if _, err := svc.UpdateRunner(ctx, "org-1", "r", UpdateRunnerInput{Enabled: &disabled}); err != nil {

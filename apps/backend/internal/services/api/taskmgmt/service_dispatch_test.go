@@ -230,8 +230,7 @@ func TestDeleteServiceGatedBySync(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("syncing service: %v", err)
 	}
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	synced, err := store.(*fakeRepo).GetTaskByRunnerName(context.Background(), "runner-a", "svc")
+	synced, err := repo.Get("org-1").GetTaskByRunnerName(context.Background(), "runner-a", "svc")
 	if err != nil {
 		t.Fatalf("GetTaskByRunnerName: %v", err)
 	}
@@ -339,8 +338,7 @@ func TestServiceApplyRestartPolicy(t *testing.T) {
 // create and on a reapply.
 func TestServiceApplyCarriesRunnerEnv(t *testing.T) {
 	svc, repo, pub, _ := newServiceWithCapture()
-	r, _, _ := repo.Open(context.Background(), "org-1")
-	r.(*fakeRepo).Runners["runner-a"] = domain.Runner{ID: "runner-a", Enabled: true, Env: map[string]string{"DOMAIN": "a.example", "A": "runner"}}
+	repo.Get("org-1").Runners["runner-a"] = domain.Runner{ID: "runner-a", Enabled: true, Env: map[string]string{"DOMAIN": "a.example", "A": "runner"}}
 	if _, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
 		RunnerIDs: []string{"runner-a"}, Name: "svc", Kind: domain.KindService, Autostart: true,
 		Script: serviceScript(), Env: map[string]string{"A": "task"},

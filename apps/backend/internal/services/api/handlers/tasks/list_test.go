@@ -1,7 +1,6 @@
 package taskshandlers_test
 
 import (
-	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -28,8 +27,7 @@ func TestListTasksExposesNextRun(t *testing.T) {
 
 	// Seed a schedule with a known next-run so the list DTO can surface it.
 	next := time.Now().Add(time.Hour).UTC().Truncate(time.Millisecond)
-	repo, _, _ := h.repo.Open(context.Background(), "org-1")
-	store := repo.(*fakeRepo)
+	store := h.repo.Get("org-1")
 	store.Lock()
 	store.Schedules[taskID] = map[string]domain.Schedule{
 		"s1": {ID: "s1", TaskID: taskID, Cron: "*/5 * * * *", Enabled: true, NextRunAt: &next},
@@ -77,8 +75,7 @@ func TestListTasksExposesLastRun(t *testing.T) {
 	// Seed two executions; the newer id (later ULID) is the "latest run".
 	started := time.Now().Add(-2 * time.Minute).UTC().Truncate(time.Millisecond)
 	finished := started.Add(4 * time.Second)
-	repo, _, _ := h.repo.Open(context.Background(), "org-1")
-	store := repo.(*fakeRepo)
+	store := h.repo.Get("org-1")
 	store.Lock()
 	store.Executions[taskID] = []domain.Execution{
 		{ID: "01AAA", TaskID: taskID, Status: "ok"},
@@ -132,8 +129,7 @@ func TestListTasksDatesUnstartedRunByCreation(t *testing.T) {
 	taskID := created.Task.Task.ID
 
 	at := time.Now().Add(-20 * time.Minute).UTC().Truncate(time.Millisecond)
-	repo, _, _ := h.repo.Open(context.Background(), "org-1")
-	store := repo.(*fakeRepo)
+	store := h.repo.Get("org-1")
 	store.Lock()
 	store.Executions[taskID] = []domain.Execution{{ID: "01ZZZ", TaskID: taskID, Status: "crashed", CreatedAt: at}}
 	store.Unlock()
@@ -242,8 +238,7 @@ func TestListExecutionsByTask(t *testing.T) {
 	decodeCreated(t, createRes, &created)
 	id := created.Task.Task.ID
 
-	repo, _, _ := h.repo.Open(context.Background(), "org-1")
-	store := repo.(*fakeRepo)
+	store := h.repo.Get("org-1")
 	store.Lock()
 	store.Executions[id] = []domain.Execution{
 		{ID: "e2", TaskID: id, RunnerID: "r", Status: domain.ExecutionStatusOK, UpdatedAt: time.Unix(2, 0)},

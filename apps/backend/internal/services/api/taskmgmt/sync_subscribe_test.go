@@ -66,8 +66,7 @@ func TestSubscribeRunnerSync(t *testing.T) {
 		t.Fatal("stored hash not reported as known (or another one was)")
 	}
 
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	tasks, _ := repo.Get("org-1").ListTasksByRunnerID(context.Background(), "runner-a")
 	if len(tasks) != 1 || tasks[0].ConcurrencyBehavior != domain.ConcurrencyBehaviorTerminate ||
 		tasks[0].RestartPolicy != domain.RestartOnFailure {
 		t.Fatalf("tasks = %+v", tasks)

@@ -1,7 +1,6 @@
 package taskshandlers_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -49,8 +48,7 @@ func newHarness(t *testing.T) *harness {
 }
 
 func (h *harness) seedRunner(orgID, runnerID string) {
-	repo, _, _ := h.repo.Open(context.Background(), orgID)
-	store := repo.(*fakeRepo)
+	store := h.repo.Get(orgID)
 	store.Lock()
 	defer store.Unlock()
 	store.Runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true}
@@ -356,9 +354,8 @@ func TestCreateTaskOnSeveralRunnersNamesTheOneThatRefuses(t *testing.T) {
 func TestCreateTaskRefusesAScriptItCantRun(t *testing.T) {
 	h := newHarness(t)
 	h.seedRunner("org-1", "docker-box")
-	repo, _, _ := h.repo.Open(context.Background(), "org-1")
 	reason := "docker backend unavailable"
-	repo.(*fakeRepo).Runners["bare-metal"] = domain.Runner{ID: "bare-metal", Enabled: true, Capabilities: &domain.RunnerCapabilities{
+	h.repo.Get("org-1").Runners["bare-metal"] = domain.Runner{ID: "bare-metal", Enabled: true, Capabilities: &domain.RunnerCapabilities{
 		Container: domain.BackendCapability{Reason: &reason},
 	}}
 	c := h.authedClient(t, "org-1", "*")

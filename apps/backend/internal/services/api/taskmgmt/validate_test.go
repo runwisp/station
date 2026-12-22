@@ -141,8 +141,7 @@ func TestCreateTaskStationDispatchGate(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			svc, repo, _ := newService()
-			r, _, _ := repo.Open(context.Background(), "org-1")
-			r.(*fakeRepo).Runners["runner-a"] = domain.Runner{ID: "runner-a", Enabled: true, StationDispatch: c.dispatch}
+			repo.Get("org-1").Runners["runner-a"] = domain.Runner{ID: "runner-a", Enabled: true, StationDispatch: c.dispatch}
 			_, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
 				RunnerIDs: []string{"runner-a"}, Name: "x", Kind: domain.KindTask, Script: c.script,
 			})

@@ -38,8 +38,7 @@ func TestScheduleChangesBumpWake(t *testing.T) {
 	if _, err := svc.UpdateTask(ctx, "org-1", created.Task.ID, UpdateTaskInput{}); err != nil {
 		t.Fatal(err)
 	}
-	r, _, _ := repo.Open(ctx, "org-1")
-	store := r.(*fakeRepo)
+	store := repo.Get("org-1")
 	if testutil.Bumped(wake, "org-1") || len(store.Rewound) != 0 {
 		t.Fatalf("no-op edit bumped the wake or rewound %v", store.Rewound)
 	}

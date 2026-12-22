@@ -25,8 +25,7 @@ func TestSyncRunnerTasksDefaultsEnumFields(t *testing.T) {
 		t.Fatalf("sync: %v", err)
 	}
 
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	tasks, _ := repo.Get("org-1").ListTasksByRunnerID(context.Background(), "runner-a")
 	if len(tasks) != 1 {
 		t.Fatalf("tasks = %d", len(tasks))
 	}
@@ -56,8 +55,7 @@ func TestSyncRunnerTasksMapsKillToTerminate(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	tasks, _ := repo.Get("org-1").ListTasksByRunnerID(context.Background(), "runner-a")
 	if len(tasks) != 1 || tasks[0].ConcurrencyBehavior != domain.ConcurrencyBehaviorTerminate {
 		t.Fatalf("tasks = %+v, want one task with terminate", tasks)
 	}
@@ -78,8 +76,7 @@ func TestSyncRunnerTasksStoresInputDefinitionAndValues(t *testing.T) {
 		t.Fatalf("sync: %v", err)
 	}
 
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	tasks, _ := repo.Get("org-1").ListTasksByRunnerID(context.Background(), "runner-a")
 	if len(tasks) != 1 {
 		t.Fatalf("tasks = %d, want 1", len(tasks))
 	}
@@ -156,8 +153,8 @@ func TestSyncRunnerTasksAdoptionClearsFailures(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SyncRunnerTasks: %v", err)
 	}
-	store, _, _ := repo.Open(ctx, "org-1")
-	got, err := store.(*fakeRepo).GetTaskByID(ctx, created.Task.ID)
+	store := repo.Get("org-1")
+	got, err := store.GetTaskByID(ctx, created.Task.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +172,7 @@ func TestSyncRunnerTasksAdoptionClearsFailures(t *testing.T) {
 		t.Fatalf("OverriddenFields = %v, want failures pinned", updated.Task.OverriddenFields)
 	}
 	syncOne(t, svc, "org-1", "runner-a", "v2", SyncTaskInput{Name: "backup"})
-	if got, _ = store.(*fakeRepo).GetTaskByID(ctx, got.ID); !reflect.DeepEqual(got.Failures, []string{"failed"}) {
+	if got, _ = store.GetTaskByID(ctx, got.ID); !reflect.DeepEqual(got.Failures, []string{"failed"}) {
 		t.Fatalf("failures after re-sync = %v, want the override kept", got.Failures)
 	}
 }
@@ -192,9 +189,9 @@ func TestSyncRunnerTasksKeepsUnchangedSchedules(t *testing.T) {
 		Schedules: []ScheduleInput{{Cron: "0 * * * *", Timezone: "UTC"}, {Cron: "30 * * * *"}},
 	}}}
 	scheduleIDs := func() map[string]bool {
-		store, _, _ := repo.Open(ctx, "org-1")
-		tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(ctx, "runner-a")
-		scheds, _ := store.(*fakeRepo).ListSchedulesByTaskID(ctx, tasks[0].ID)
+		store := repo.Get("org-1")
+		tasks, _ := store.ListTasksByRunnerID(ctx, "runner-a")
+		scheds, _ := store.ListSchedulesByTaskID(ctx, tasks[0].ID)
 		ids := map[string]bool{}
 		for _, s := range scheds {
 			ids[s.ID] = true
@@ -219,9 +216,9 @@ func TestSyncRunnerTasksKeepsUnchangedSchedules(t *testing.T) {
 		t.Fatalf("schedule events = %v, want none", got)
 	}
 	// Synced schedules are marked as coming from the runner's config.
-	store, _, _ := repo.Open(ctx, "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(ctx, "runner-a")
-	scheds, _ := store.(*fakeRepo).ListSchedulesByTaskID(ctx, tasks[0].ID)
+	store := repo.Get("org-1")
+	tasks, _ := store.ListTasksByRunnerID(ctx, "runner-a")
+	scheds, _ := store.ListSchedulesByTaskID(ctx, tasks[0].ID)
 	for _, sc := range scheds {
 		if !sc.FromSDK {
 			t.Errorf("synced schedule %s FromSDK = false", sc.Cron)
@@ -267,8 +264,7 @@ func TestSyncRunnerTasksStoresComposeService(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		store, _, _ := repo.Open(context.Background(), "org-1")
-		got, err := store.(*fakeRepo).GetTaskByRunnerName(context.Background(), "runner-a", "orange.api")
+		got, err := repo.Get("org-1").GetTaskByRunnerName(context.Background(), "runner-a", "orange.api")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -381,8 +377,7 @@ func TestSyncRunnerTasksManualTrigger(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		store, _, _ := repo.Open(ctx, "org-1")
-		got, err := store.(*fakeRepo).GetTaskByRunnerName(ctx, "runner-a", "web")
+		got, err := repo.Get("org-1").GetTaskByRunnerName(ctx, "runner-a", "web")
 		if err != nil {
 			t.Fatal(err)
 		}

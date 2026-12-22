@@ -108,9 +108,8 @@ var containerScript = json.RawMessage(`{"type":"container","script":"echo hi","b
 // can run containers.
 func seedCapableRunner(t *testing.T, repo *fakeRepoFor, runnerID string, container bool) {
 	t.Helper()
-	r, _, _ := repo.Open(context.Background(), "org-1")
 	reason := "docker backend unavailable"
-	r.(*fakeRepo).Runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true, Capabilities: &domain.RunnerCapabilities{
+	repo.Get("org-1").Runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true, Capabilities: &domain.RunnerCapabilities{
 		Shell:     domain.BackendCapability{Available: true},
 		Container: domain.BackendCapability{Available: container, Reason: &reason},
 	}}
