@@ -8,7 +8,7 @@
     import { fetchMemberDetail } from "#lib/member-detail.js";
     import { canReadAudit } from "#lib/audit.js";
     import RecentChanges from "#lib/components/RecentChanges.svelte";
-    import { MemberDetailPage } from "@runwisp/station-ui";
+    import { MemberDetailPage, type MemberEditFields } from "@runwisp/station-ui";
 
     import type { PageData } from "./$types";
 
@@ -52,13 +52,7 @@
         }
     }
 
-    async function handleSave(formData: {
-        name: string;
-        email: string;
-        roles: string[];
-        customPermissions: string[];
-        status: "active" | "invited";
-    }) {
+    async function handleSave(formData: MemberEditFields) {
         if (!user?.activeOrgId || !memberId) return;
         const orgId = user.activeOrgId;
         unwrap(

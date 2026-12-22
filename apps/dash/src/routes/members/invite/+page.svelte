@@ -2,7 +2,7 @@
     import { goto } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap } from "#lib/api/errors.js";
-    import { MemberInvitePage } from "@runwisp/station-ui";
+    import { MemberInvitePage, type MemberEditFields } from "@runwisp/station-ui";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
 
     import type { PageData } from "./$types";
@@ -14,13 +14,7 @@
         if (data.rolesError) toastError(data.rolesError, "Couldn't load the roles.");
     });
 
-    async function handleSave(formData: {
-        name: string;
-        email: string;
-        roles: string[];
-        customPermissions: string[];
-        status: "active" | "invited";
-    }) {
+    async function handleSave(formData: MemberEditFields) {
         if (!user?.activeOrgId) return;
         const orgId = user.activeOrgId;
         const res = unwrap(

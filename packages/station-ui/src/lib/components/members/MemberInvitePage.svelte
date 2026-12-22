@@ -4,7 +4,8 @@
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
     import { Check, Copy } from "@lucide/svelte";
     import { requiresPermission } from "./utils.js";
-    import type { RoleId, MemberStatus, Role } from "./utils.js";
+    import type { Role } from "./utils.js";
+    import type { MemberEditFields } from "./member-detail-state.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { can } from "@runwisp/station-common";
     import MemberAccessEditor from "./MemberAccessEditor.svelte";
@@ -19,24 +20,18 @@
         userPermissions?: string[];
         /** A license is in force; without one a member gets no permissions of their own. */
         licensed?: boolean;
-        onSave: (data: {
-            name: string;
-            email: string;
-            roles: RoleId[];
-            customPermissions: string[];
-            status: MemberStatus;
-        }) => Promise<{ inviteUrl?: string } | void>;
+        onSave: (data: MemberEditFields) => Promise<{ inviteUrl?: string } | void>;
     }>();
 
     const canManage = $derived(can(userPermissions, "members.manage.invite"));
     const manageReason = requiresPermission("members.manage.invite");
 
-    let inviteForm = $state({
+    let inviteForm = $state<MemberEditFields>({
         name: "",
         email: "",
-        roles: [] as RoleId[],
-        customPermissions: [] as string[],
-        status: "invited" as MemberStatus,
+        roles: [],
+        customPermissions: [],
+        status: "invited",
     });
 
     // Role ids are server-generated, so the "Developer" default can only be

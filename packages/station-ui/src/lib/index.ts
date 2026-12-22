@@ -26,6 +26,7 @@ export { default as MemberDetailPage } from "./components/members/MemberDetailPa
 export { default as MemberInvitePage } from "./components/members/MemberInvitePage.svelte";
 export { default as MembersListPage } from "./components/members/MembersListPage.svelte";
 export type { Role as MemberRole, Member } from "./components/members/utils.js";
+export type { MemberEditFields } from "./components/members/member-detail-state.js";
 
 // Roles
 export { default as RoleEditor } from "./components/roles/RoleEditor.svelte";

@@ -5,15 +5,17 @@
     import EntityDetailHeader, { type HeaderMetaItem } from "../EntityDetailHeader.svelte";
     import { Link, Mail } from "@lucide/svelte";
     import { LAST_OWNER_REASON, requiresPermission } from "./utils.js";
-    import type { RoleId, MemberStatus, Role, Member } from "./utils.js";
+    import type { Role, Member } from "./utils.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { can } from "@runwisp/station-common";
     import MemberAccessEditor from "./MemberAccessEditor.svelte";
     import { DetailPageState } from "../crud/detail-state.svelte.js";
-    import { pickMemberEditFields, createMemberEditSnapshot } from "./member-detail-state.js";
+    import {
+        pickMemberEditFields,
+        createMemberEditSnapshot,
+        type MemberEditFields,
+    } from "./member-detail-state.js";
     import { isDraftPayload } from "../../utils/detail-state.js";
-
-    type MemberForm = ReturnType<typeof pickMemberEditFields>;
 
     let {
         member,
@@ -31,13 +33,7 @@
         userPermissions?: string[];
         /** A license is in force; without one a member gets no permissions of their own. */
         licensed?: boolean;
-        onSave: (data: {
-            name: string;
-            email: string;
-            roles: RoleId[];
-            customPermissions: string[];
-            status: MemberStatus;
-        }) => Promise<void>;
+        onSave: (data: MemberEditFields) => Promise<void>;
         onDelete: (id: string) => Promise<void>;
         /** Omit when invites can't be emailed; the button only shows for pending invites. */
         onResendInvite?: () => Promise<void>;
@@ -62,11 +58,11 @@
             : requiresPermission("members.manage.invite"),
     );
 
-    const pageState = new DetailPageState<Member, MemberForm>({
+    const pageState = new DetailPageState<Member, MemberEditFields>({
         draftKeyPrefix: "runwisp:member-detail-draft",
         pickFormFields: pickMemberEditFields,
         createSnapshot: createMemberEditSnapshot,
-        isDraftPayload: isDraftPayload<MemberForm>,
+        isDraftPayload: isDraftPayload<MemberEditFields>,
     });
     // Populate form before first render so reactive reads don't see an empty {}.
     $effect.pre(() => {
