@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/runwisp/station-backend/internal/checkin"
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
@@ -250,7 +251,7 @@ func (s *Service) Get(ctx context.Context, orgID, name, machine string) (Detail,
 	err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		c, err := repo.GetCheckIn(ctx, name)
 		if err != nil {
-			return notFound(err)
+			return core.NotFoundAs(err, ErrNotFound)
 		}
 		hosts, err := repo.CheckInHosts(ctx, []string{name})
 		if err != nil {
@@ -331,7 +332,7 @@ func (s *Service) Pings(ctx context.Context, orgID, name string, f domain.CheckI
 	var out []domain.CheckInPing
 	err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		if _, err := repo.GetCheckIn(ctx, name); err != nil {
-			return notFound(err)
+			return core.NotFoundAs(err, ErrNotFound)
 		}
 		var err error
 		out, err = repo.CheckInPingsPage(ctx, name, f, limit)

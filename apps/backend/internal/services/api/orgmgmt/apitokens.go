@@ -94,10 +94,8 @@ func (s *Service) CreateAPIToken(ctx context.Context, sess core.Session, orgID, 
 // the automation of those who out-rank them.
 func (s *Service) RevokeAPIToken(ctx context.Context, sess core.Session, orgID, tokenID string) error {
 	t, err := s.repo.GetAPIToken(ctx, orgID, tokenID)
-	if errors.Is(err, core.ErrNotFound) {
-		return ErrAPITokenNotFound
-	} else if err != nil {
-		return fmt.Errorf("orgmgmt: revoke api token: %w", err)
+	if err != nil {
+		return notFoundAs(err, ErrAPITokenNotFound, "revoke api token")
 	}
 	if t.CreatedBy != sess.UserID {
 		if err := requireHeld(sess, t.Permissions); err != nil {
@@ -105,10 +103,7 @@ func (s *Service) RevokeAPIToken(ctx context.Context, sess core.Session, orgID, 
 		}
 	}
 	if err := s.repo.DeleteAPIToken(ctx, orgID, tokenID); err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return ErrAPITokenNotFound
-		}
-		return fmt.Errorf("orgmgmt: revoke api token: %w", err)
+		return notFoundAs(err, ErrAPITokenNotFound, "revoke api token")
 	}
 	s.record(ctx, orgID, domain.AuditEntry{Action: "api_token.revoke", TargetKind: "api_token", TargetID: tokenID})
 	return nil

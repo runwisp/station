@@ -139,11 +139,3 @@ func (s *Service) withRepo(ctx context.Context, orgID string, fn func(Repo) erro
 	defer closeFn()
 	return fn(repo)
 }
-
-// mapRunnerNotFound translates core.ErrNotFound into the runnermgmt sentinel.
-func mapRunnerNotFound(err error) error {
-	if errors.Is(err, core.ErrNotFound) {
-		return ErrRunnerNotFound
-	}
-	return err
-}

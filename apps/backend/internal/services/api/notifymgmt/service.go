@@ -190,18 +190,3 @@ func (s *Service) secretKeys(enc string) []string {
 }
 
 func (s *Service) now() time.Time { return s.clock.Now().UTC() }
-
-// mapNotFound normalizes a repo not-found into the package sentinel.
-func mapNotifierNotFound(err error) error {
-	if errors.Is(err, core.ErrNotFound) {
-		return ErrNotifierNotFound
-	}
-	return err
-}
-
-func mapRouteNotFound(err error) error {
-	if errors.Is(err, core.ErrNotFound) {
-		return ErrRouteNotFound
-	}
-	return err
-}

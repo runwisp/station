@@ -9,6 +9,7 @@ package orgmgmt
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -141,4 +142,12 @@ func New(
 		dash:        dash,
 		logger:      logger,
 	}
+}
+
+// notFoundAs is sentinel when err is core.ErrNotFound, else err named by op.
+func notFoundAs(err, sentinel error, op string) error {
+	if errors.Is(err, core.ErrNotFound) {
+		return sentinel
+	}
+	return fmt.Errorf("orgmgmt: %s: %w", op, err)
 }

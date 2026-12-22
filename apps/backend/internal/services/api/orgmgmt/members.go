@@ -67,10 +67,7 @@ func (s *Service) ListMembers(ctx context.Context, orgID string, f domain.Member
 func (s *Service) MyMember(ctx context.Context, orgID, userID string) (MemberWithUser, error) {
 	m, err := s.repo.GetMemberByOrgUser(ctx, orgID, userID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return MemberWithUser{}, ErrMemberNotFound
-		}
-		return MemberWithUser{}, fmt.Errorf("orgmgmt: my member: %w", err)
+		return MemberWithUser{}, notFoundAs(err, ErrMemberNotFound, "my member")
 	}
 	return s.GetMember(ctx, orgID, m.ID)
 }
@@ -147,10 +144,7 @@ func (s *Service) InviteMember(ctx context.Context, sess core.Session, orgID, em
 
 	org, err := s.repo.GetOrganizationByID(ctx, orgID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return "", ErrOrgNotFound
-		}
-		return "", fmt.Errorf("orgmgmt: invite member: org: %w", err)
+		return "", notFoundAs(err, ErrOrgNotFound, "invite member: org")
 	}
 
 	now := s.clock.Now().UTC()

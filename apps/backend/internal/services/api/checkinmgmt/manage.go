@@ -251,7 +251,7 @@ func (s *Service) save(ctx context.Context, orgID, name string, upsert bool, edi
 			prev, err := tx.GetCheckIn(ctx, name)
 			missing := errors.Is(err, core.ErrNotFound)
 			if err != nil && (!missing || !upsert) {
-				return notFound(err)
+				return core.NotFoundAs(err, ErrNotFound)
 			}
 			set := edit(&Settings{Cron: prev.Cron, Timezone: prev.Timezone, Late: prev.Late, Disabled: prev.Disabled})
 			if err := set.validate(); err != nil {
@@ -353,11 +353,4 @@ func (s *Service) RemoveMachines(ctx context.Context, orgID, name string, hosts 
 		s.record(ctx, orgID, "check_in.remove_machine", strings.Join(hosts, ", "))
 	}
 	return nil
-}
-
-func notFound(err error) error {
-	if errors.Is(err, core.ErrNotFound) {
-		return ErrNotFound
-	}
-	return err
 }

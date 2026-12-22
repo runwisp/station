@@ -77,10 +77,7 @@ func checkNameFree(ctx context.Context, tx Repo, runnerID, name string) error {
 func requireTask(ctx context.Context, repo Repo, taskID string) (domain.Task, error) {
 	t, err := repo.GetTaskByID(ctx, taskID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return domain.Task{}, ErrTaskNotFound
-		}
-		return domain.Task{}, err
+		return domain.Task{}, core.NotFoundAs(err, ErrTaskNotFound)
 	}
 	return t, nil
 }

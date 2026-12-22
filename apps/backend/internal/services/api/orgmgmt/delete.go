@@ -2,7 +2,6 @@ package orgmgmt
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -19,10 +18,8 @@ import (
 // scheduler purge its data.
 func (s *Service) DeleteOrg(ctx context.Context, sess core.Session, orgID, pw string) error {
 	m, err := s.repo.GetMemberByOrgUser(ctx, orgID, sess.UserID)
-	if errors.Is(err, core.ErrNotFound) {
-		return ErrMemberNotFound
-	} else if err != nil {
-		return fmt.Errorf("orgmgmt: delete org: %w", err)
+	if err != nil {
+		return notFoundAs(err, ErrMemberNotFound, "delete org")
 	}
 	roles, err := s.repo.GetRolesByOrgID(ctx, orgID)
 	if err != nil {

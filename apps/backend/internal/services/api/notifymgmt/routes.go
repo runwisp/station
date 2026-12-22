@@ -3,6 +3,7 @@ package notifymgmt
 import (
 	"context"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
 )
@@ -67,7 +68,7 @@ func (s *Service) UpdateRoute(ctx context.Context, in RouteInput) (domain.Notifi
 
 	existing, err := repo.GetNotificationRouteByID(ctx, in.ID)
 	if err != nil {
-		return domain.NotificationRoute{}, mapRouteNotFound(err)
+		return domain.NotificationRoute{}, core.NotFoundAs(err, ErrRouteNotFound)
 	}
 	existing.Enabled = in.Enabled
 	existing.Kinds = normalizeList(in.Kinds)
@@ -84,7 +85,7 @@ func (s *Service) UpdateRoute(ctx context.Context, in RouteInput) (domain.Notifi
 	}
 	saved, err := repo.UpdateNotificationRoute(ctx, existing)
 	if err != nil {
-		return domain.NotificationRoute{}, mapRouteNotFound(err)
+		return domain.NotificationRoute{}, core.NotFoundAs(err, ErrRouteNotFound)
 	}
 	s.record(ctx, in.OrgID, "notification_route.update", "notification_route", saved.ID, "")
 	return saved, nil
@@ -114,7 +115,7 @@ func (s *Service) DeleteRoute(ctx context.Context, orgID, id string) error {
 	}
 	defer closeFn()
 	if err := repo.DeleteNotificationRoute(ctx, id); err != nil {
-		return mapRouteNotFound(err)
+		return core.NotFoundAs(err, ErrRouteNotFound)
 	}
 	s.record(ctx, orgID, "notification_route.delete", "notification_route", id, "")
 	return nil

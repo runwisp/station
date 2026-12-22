@@ -2,7 +2,6 @@ package taskmgmt
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/runwisp/station-backend/internal/core"
@@ -106,10 +105,7 @@ func (s *Service) GetExecution(ctx context.Context, orgID, taskID, executionID s
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		exec, err := repo.GetExecutionByID(ctx, executionID)
 		if err != nil {
-			if errors.Is(err, core.ErrNotFound) {
-				return ErrExecutionNotFound
-			}
-			return err
+			return core.NotFoundAs(err, ErrExecutionNotFound)
 		}
 		if exec.TaskID != taskID {
 			return ErrExecutionNotFound

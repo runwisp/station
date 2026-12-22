@@ -104,10 +104,7 @@ func (s *Service) resolveInvite(ctx context.Context, fullToken string, now time.
 	}
 	row, err := s.repo.GetVerificationByValueHash(ctx, magiclink.TokenHash(fullToken), now)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return fail(ErrInvalidInviteToken)
-		}
-		return fail(fmt.Errorf("orgmgmt: resolve invite: lookup: %w", err))
+		return fail(notFoundAs(err, ErrInvalidInviteToken, "resolve invite: lookup"))
 	}
 	orgID, email, ok := parseInviteIdentifier(row.Identifier)
 	if !ok {
@@ -118,10 +115,7 @@ func (s *Service) resolveInvite(ctx context.Context, fullToken string, now time.
 	}
 	member, err := s.repo.GetMemberByOrgEmail(ctx, orgID, email)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return fail(ErrInvalidInviteToken)
-		}
-		return fail(fmt.Errorf("orgmgmt: resolve invite: member lookup: %w", err))
+		return fail(notFoundAs(err, ErrInvalidInviteToken, "resolve invite: member lookup"))
 	}
 	return row, member, email, nil
 }

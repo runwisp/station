@@ -101,7 +101,7 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 		envChanged, secrets = false, nil
 		existing, err := repo.GetRunnerByID(ctx, runnerID)
 		if err != nil {
-			return mapRunnerNotFound(err)
+			return core.NotFoundAs(err, ErrRunnerNotFound)
 		}
 		before := existing
 		if in.Enabled != nil {
@@ -131,7 +131,7 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 		existing.UpdatedAt = now
 		out, err := repo.UpdateRunner(ctx, existing)
 		if err != nil {
-			return mapRunnerNotFound(err)
+			return core.NotFoundAs(err, ErrRunnerNotFound)
 		}
 		updated = out
 		if concurrencyChanged(before, out) {
@@ -194,7 +194,7 @@ func (s *Service) GetRunner(ctx context.Context, orgID, runnerID string) (domain
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		out, err := repo.GetRunnerByID(ctx, runnerID)
 		if err != nil {
-			return mapRunnerNotFound(err)
+			return core.NotFoundAs(err, ErrRunnerNotFound)
 		}
 		runners := []domain.Runner{out}
 		if err := s.withTokenExpiry(ctx, repo, runners); err != nil {
@@ -307,7 +307,7 @@ func (s *Service) DeleteRunner(ctx context.Context, orgID, runnerID string) erro
 	var tokenHashes []string
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		if _, err := repo.GetRunnerByID(ctx, runnerID); err != nil {
-			return mapRunnerNotFound(err)
+			return core.NotFoundAs(err, ErrRunnerNotFound)
 		}
 		// Best-effort: a listing error doesn't block deletion: those cache
 		// entries then age out via TTL.
@@ -358,10 +358,7 @@ func (s *Service) disconnect(ctx context.Context, orgID, runnerID, tokenHash, re
 // connections, executions) so they 404 cleanly on a missing runner.
 func requireRunnerExists(ctx context.Context, repo Repo, runnerID string) error {
 	if _, err := repo.GetRunnerByID(ctx, runnerID); err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return ErrRunnerNotFound
-		}
-		return err
+		return core.NotFoundAs(err, ErrRunnerNotFound)
 	}
 	return nil
 }

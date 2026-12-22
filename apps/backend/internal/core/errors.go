@@ -66,3 +66,12 @@ func RequireRunDaemon(ctx context.Context, live LiveConnectionLister, runs RunDa
 	}
 	return "", "", ErrRunDaemonOffline
 }
+
+// NotFoundAs is err, or sentinel (a use-case package's own error) when err
+// is ErrNotFound.
+func NotFoundAs(err, sentinel error) error {
+	if errors.Is(err, ErrNotFound) {
+		return sentinel
+	}
+	return err
+}

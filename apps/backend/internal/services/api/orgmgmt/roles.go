@@ -42,10 +42,7 @@ func (s *Service) RoleMemberCounts(ctx context.Context, orgID string, roleIDs ..
 func (s *Service) GetRole(ctx context.Context, orgID, roleID string) (domain.Role, error) {
 	role, err := s.repo.GetRoleByID(ctx, roleID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return domain.Role{}, ErrRoleNotFound
-		}
-		return domain.Role{}, fmt.Errorf("orgmgmt: get role: %w", err)
+		return domain.Role{}, notFoundAs(err, ErrRoleNotFound, "get role")
 	}
 	if role.OrgID != orgID {
 		return domain.Role{}, ErrRoleNotFound

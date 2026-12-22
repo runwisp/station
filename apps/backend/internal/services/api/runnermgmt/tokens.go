@@ -141,10 +141,7 @@ func (s *Service) RevokeToken(ctx context.Context, orgID, runnerID, hash string)
 			return err
 		}
 		if err := repo.DeleteRunnerToken(ctx, runnerID, hash); err != nil {
-			if errors.Is(err, core.ErrNotFound) {
-				return ErrTokenNotFound
-			}
-			return err
+			return core.NotFoundAs(err, ErrTokenNotFound)
 		}
 		return nil
 	}); err != nil {

@@ -178,17 +178,11 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) (string, error
 	if err := s.withRepo(ctx, in.OrgID, func(repo Repo) error {
 		runner, err := repo.GetRunnerByID(ctx, in.RunnerID)
 		if err != nil {
-			if errors.Is(err, core.ErrNotFound) {
-				return ErrRunnerNotFound
-			}
-			return err
+			return core.NotFoundAs(err, ErrRunnerNotFound)
 		}
 		task, err = resolveTask(ctx, repo, in.RunnerID, in.TaskID)
 		if err != nil {
-			if errors.Is(err, core.ErrNotFound) {
-				return ErrTaskNotFound
-			}
-			return err
+			return core.NotFoundAs(err, ErrTaskNotFound)
 		}
 		if task.RunnerID != in.RunnerID {
 			return ErrTaskRunnerMismatch
@@ -431,10 +425,7 @@ func (s *Service) withRepo(ctx context.Context, orgID string, fn func(Repo) erro
 // errors pass through. Shared ownership gate for every runner-scoped use-case.
 func requireRunner(ctx context.Context, repo Repo, runnerID string) error {
 	if _, err := repo.GetRunnerByID(ctx, runnerID); err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return ErrRunnerNotFound
-		}
-		return err
+		return core.NotFoundAs(err, ErrRunnerNotFound)
 	}
 	return nil
 }
@@ -443,10 +434,7 @@ func requireRunner(ctx context.Context, repo Repo, runnerID string) error {
 func getExecution(ctx context.Context, repo Repo, executionID string) (domain.Execution, error) {
 	exec, err := repo.GetExecutionByID(ctx, executionID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return domain.Execution{}, ErrExecutionNotFound
-		}
-		return domain.Execution{}, err
+		return domain.Execution{}, core.NotFoundAs(err, ErrExecutionNotFound)
 	}
 	return exec, nil
 }

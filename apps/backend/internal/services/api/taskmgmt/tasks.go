@@ -255,10 +255,7 @@ func createOnRunner(ctx context.Context, tx Repo, task domain.Task, in CreateTas
 	var out TaskWithChildren
 	runner, err := tx.GetRunnerByID(ctx, task.RunnerID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return out, ErrUnknownRunner
-		}
-		return out, err
+		return out, core.NotFoundAs(err, ErrUnknownRunner)
 	}
 	// The daemon would reject every dispatch of it.
 	if runner.StationDispatch != nil && !*runner.StationDispatch {
