@@ -38,6 +38,7 @@
         type ServiceControlAction,
     } from "@runwisp/station-ui";
     import { runBulk, writeRunQuery } from "#lib/run-query.js";
+    import { setParam } from "#lib/table-state.js";
     import { RunList } from "#lib/run-list.svelte.js";
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
@@ -100,12 +101,6 @@
         showAll ? pickedCopies : task ? [{ id: task.id, runnerId: task.runnerId }] : [],
     );
 
-    // The open tab lives in ?tab= so back from a run, or a reload, returns to it.
-    function setTab(id: string) {
-        const url = new URL(page.url.href);
-        url.searchParams.set("tab", id);
-        void goto(url, { replace: true, reset: false });
-    }
     $effect(() => {
         pageTitle.detail = task
             ? showAll
@@ -426,7 +421,7 @@
     <TaskDetailPage
         bind:this={taskDetailPage}
         initialTab={page.url.searchParams.get("tab") ?? undefined}
-        onTabChange={setTab}
+        onTabChange={(id) => setParam("tab", id)}
         {task}
         {runners}
         runs={runList.runs}

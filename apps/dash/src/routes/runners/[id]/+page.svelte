@@ -29,6 +29,7 @@
     } from "@runwisp/station-ui";
     import { dispatchTask } from "#lib/api/client.js";
     import { runBulk, writeRunQuery } from "#lib/run-query.js";
+    import { setParam } from "#lib/table-state.js";
     import { RunList } from "#lib/run-list.svelte.js";
     import { goto } from "$app/navigation";
     import { untrack } from "svelte";
@@ -195,13 +196,6 @@
         if (!hasRunner) return;
         return liveRefresh(() => Promise.all([loadData(true), runList.load(true), loadHealth()]));
     });
-
-    // The open tab lives in ?tab= so back from a run, or a reload, returns to it.
-    function setTab(id: string) {
-        const url = new URL(page.url.href);
-        url.searchParams.set("tab", id);
-        void goto(url, { replace: true, reset: false });
-    }
 
     // Refetch the runs when the filter, sort or page changes. Not behind the
     // error page: Retry brings the runner, then its runs.
@@ -411,7 +405,7 @@
               ])
             : undefined}
         initialTab={page.url.searchParams.get("tab") ?? undefined}
-        onTabChange={setTab}
+        onTabChange={(id) => setParam("tab", id)}
         onRestartAgent={canRestart ? handleRestartAgent : undefined}
         onCreateToken={canManageTokens ? handleCreateToken : undefined}
         onRevokeToken={canManageTokens ? handleRevokeToken : undefined}

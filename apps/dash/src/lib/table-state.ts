@@ -88,3 +88,11 @@ export function writeTableQuery(
         void goto(`${page.url.pathname}${targetSearch}`, { replace: true, reset: false });
     }
 }
+
+/** Keeps a page's view, such as the open tab, in the URL so back, or a reload, returns to it. */
+export function setParam(key: string, value: string) {
+    const url = new URL(page.url.href);
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+    return goto(url, { replace: true, reset: false });
+}
