@@ -121,7 +121,6 @@
     title="Discard unsaved edits?"
     description="The unsaved edits on {runnerNames(drafts.edited, total)} are lost."
     confirmLabel="Discard"
-    confirmVariant="danger"
     cancelLabel="Keep editing"
     onConfirm={onDiscard}
 />

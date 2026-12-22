@@ -199,7 +199,6 @@
     title="Revoke token {revokeTarget?.hint}?"
     description="Daemons using it are disconnected immediately."
     confirmLabel="Revoke token"
-    confirmVariant="danger"
     onConfirm={handleRevokeConfirm}
     onCancel={() => (revokeTarget = null)}
 />

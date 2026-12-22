@@ -154,7 +154,6 @@
     description="The token is shown only once. If you haven't copied it, you'll need to generate a new one on the runner's page."
     confirmLabel="Leave"
     cancelLabel="Stay"
-    confirmVariant="danger"
     onConfirm={() => {
         if (leaveTo) leave(leaveTo);
     }}

@@ -243,7 +243,6 @@
     description="Your edits to this role haven't been saved."
     confirmLabel="Leave without saving"
     cancelLabel="Stay"
-    confirmVariant="danger"
     onConfirm={() => editController.confirmLeaveNavigation()}
     onCancel={() => editController.cancelLeaveNavigation()}
 />

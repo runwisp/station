@@ -402,7 +402,6 @@
     title="Revoke {revokeTarget?.name}?"
     description="Anything using rwapi_{revokeTarget?.hint} stops working immediately."
     confirmLabel="Revoke token"
-    confirmVariant="danger"
     onConfirm={confirmRevoke}
     onCancel={() => (revokeTarget = null)}
 />

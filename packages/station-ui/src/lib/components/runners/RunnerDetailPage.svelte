@@ -345,7 +345,6 @@
             : ""
     }`}
     confirmLabel="Restart daemons"
-    cancelLabel="Cancel"
     onConfirm={async () => {
         await onRestartAgent?.();
     }}
@@ -357,7 +356,6 @@
     description="You have unsaved runner edits. If you leave now, those changes will be lost."
     confirmLabel="Leave without saving"
     cancelLabel="Stay"
-    confirmVariant="danger"
     onConfirm={() => pageState.editController.confirmLeaveNavigation()}
     onCancel={() => pageState.editController.cancelLeaveNavigation()}
 />

@@ -442,7 +442,6 @@
     description="You have unsaved task edits. If you leave now, those changes will be lost."
     confirmLabel="Leave without saving"
     cancelLabel="Stay"
-    confirmVariant="danger"
     onConfirm={() => pageState.editController.confirmLeaveNavigation()}
     onCancel={() => pageState.editController.cancelLeaveNavigation()}
 />

@@ -352,7 +352,6 @@
     description="What you've entered so far will be lost."
     confirmLabel="Leave"
     cancelLabel="Stay"
-    confirmVariant="danger"
     onConfirm={() => editController.confirmLeaveNavigation()}
     onCancel={() => editController.cancelLeaveNavigation()}
 />
