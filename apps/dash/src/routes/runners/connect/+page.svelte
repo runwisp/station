@@ -1,9 +1,9 @@
 <script lang="ts">
     import { beforeNavigate, goto } from "$app/navigation";
-    import { AlertDialog } from "@runwisp/ui";
+    import { AlertDialog, PageContainer } from "@runwisp/ui";
     import { apiClient } from "#lib/api/client.js";
     import { unwrap } from "#lib/api/errors.js";
-    import { RunnerConnectPage } from "@runwisp/station-ui";
+    import { EntityDetailHeader, RunnerConnectWizard } from "@runwisp/station-ui";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import { page } from "$app/state";
 
@@ -129,16 +129,23 @@
 </script>
 
 <RequireOrg {user}>
-    <RunnerConnectPage
-        onSubmit={handleSubmit}
-        onFinish={handleFinish}
-        onCancel={handleCancel}
-        onReset={handleReset}
-        {connected}
-        {stationDispatch}
-        {tomlTaskCount}
-        stationUrl={user?.instance.publicUrl}
-    />
+    <PageContainer class="space-y-5">
+        <EntityDetailHeader
+            title="Connect a new runner"
+            id=""
+            breadcrumbItems={[{ label: "Runners", href: "/runners" }, { label: "Connect runner" }]}
+        />
+        <RunnerConnectWizard
+            onSubmit={handleSubmit}
+            onFinish={handleFinish}
+            onCancel={handleCancel}
+            onReset={handleReset}
+            {connected}
+            {stationDispatch}
+            {tomlTaskCount}
+            stationUrl={user?.instance.publicUrl}
+        />
+    </PageContainer>
 </RequireOrg>
 
 <AlertDialog

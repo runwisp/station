@@ -37,7 +37,7 @@ export { default as ApiTokensPage } from "./components/api-tokens/ApiTokensPage.
 export type { ApiToken, ApiTokenInput } from "./components/api-tokens/types.js";
 
 // Runners
-export { default as RunnerConnectPage } from "./components/runners/RunnerConnectPage.svelte";
+export { default as RunnerConnectWizard } from "./components/runners/RunnerConnectWizard.svelte";
 export { default as RunnerDetailPage } from "./components/runners/RunnerDetailPage.svelte";
 export { default as RunnersListPage } from "./components/runners/RunnersListPage.svelte";
 export { tokenExpiryDays, tokenExpiryLabel } from "./components/runners/presence.js";
