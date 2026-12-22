@@ -29,9 +29,7 @@ func subscribeWakeEvents(ctx context.Context, bus core.Subscriber, repos *orgrep
 		if orgID == "" {
 			return
 		}
-		if err := wake.Bump(ctx, orgID, clock.Now().UnixMilli()); err != nil {
-			logger.Warn("wake event: bump", "orgId", orgID, "err", err)
-		}
+		wake.Bump(orgID, clock.Now().UnixMilli())
 		if nudge != nil {
 			nudge()
 		}

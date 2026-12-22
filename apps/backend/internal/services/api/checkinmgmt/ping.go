@@ -131,7 +131,7 @@ func (s *Service) Ping(ctx context.Context, in PingInput) error {
 	}
 	// It is stored: the alert goes out even if curl hung up meanwhile.
 	ctx = context.WithoutCancel(ctx)
-	s.wakeAt(ctx, orgID, out.due)
+	s.wakeAt(orgID, out.due)
 	on := ""
 	if host != "" {
 		on = "Machine " + host

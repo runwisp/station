@@ -39,7 +39,7 @@ func TestTick_ProcessesClaimedOrgsConcurrently(t *testing.T) {
 	orgs := []string{"org1", "org2", "org3", "org4", "org5"}
 	wake := memstate.NewWakeIndex()
 	for _, o := range orgs {
-		_ = wake.Schedule(context.Background(), o, now.UnixMilli())
+		wake.Schedule(o, now.UnixMilli())
 	}
 	factory := &perOrgFactory{}
 	w := newTestWorker(clk, OrgRepos{}, func(d *Deps) {
@@ -79,7 +79,7 @@ func TestRun_DrainsDueBacklogWithoutSleeping(t *testing.T) {
 	orgs := []string{"org1", "org2", "org3", "org4", "org5"}
 	wake := memstate.NewWakeIndex()
 	for i, o := range orgs {
-		_ = wake.Schedule(context.Background(), o, now.UnixMilli()-int64(len(orgs)-i))
+		wake.Schedule(o, now.UnixMilli()-int64(len(orgs)-i))
 	}
 	factory := &perOrgFactory{}
 	w := newTestWorker(clk, OrgRepos{}, func(d *Deps) {
@@ -118,7 +118,7 @@ func TestRun_NudgeWakesIdleLoop(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
 	wake := memstate.NewWakeIndex()
-	_ = wake.Schedule(context.Background(), "org1", now.UnixMilli())
+	wake.Schedule("org1", now.UnixMilli())
 	factory := &perOrgFactory{}
 	w := newTestWorker(clk, OrgRepos{}, func(d *Deps) {
 		d.Wake = wake
@@ -140,7 +140,7 @@ func TestRun_NudgeWakesIdleLoop(t *testing.T) {
 	}
 	time.Sleep(50 * time.Millisecond) // let the loop reach its idle sleep
 
-	_ = wake.Schedule(context.Background(), "org2", now.UnixMilli())
+	wake.Schedule("org2", now.UnixMilli())
 	w.Nudge()
 	// Nudge woke the loop without any clock advance.
 	if !waitOpened(factory, 2) {
@@ -163,7 +163,7 @@ func TestTick_ParksWithClaimLease(t *testing.T) {
 	clk := timex.NewFakeAt(now)
 	execs := &memExecs{rows: map[string]domain.Execution{}}
 	wake := memstate.NewWakeIndex()
-	_ = wake.Schedule(context.Background(), "org1", now.UnixMilli())
+	wake.Schedule("org1", now.UnixMilli())
 	w := newTestWorker(clk, testBundle(&memSchedules{}, execs), func(d *Deps) { d.Wake = wake })
 	if n := w.tick(context.Background()); n != 1 {
 		t.Fatalf("tick claimed %d orgs, want 1", n)

@@ -301,7 +301,7 @@ func (s *Service) bulkSoftDeleteToggle(ctx context.Context, orgID string, ids []
 	// it so its next park includes the new deadline. Restore needs nothing; a
 	// stale earlier deadline just costs one empty pass. Best-effort.
 	if deleted && s.wake != nil {
-		_ = s.wake.Bump(ctx, orgID, now.UnixMilli())
+		s.wake.Bump(orgID, now.UnixMilli())
 	}
 	action := "run.bulk_restore"
 	if del {

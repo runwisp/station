@@ -115,13 +115,11 @@ func (s *Service) withRepo(ctx context.Context, orgID string, fn func(Repo) erro
 
 // wakeAt moves the org's scheduler pass up to at, so a new deadline is
 // watched from now on.
-func (s *Service) wakeAt(ctx context.Context, orgID string, at *time.Time) {
+func (s *Service) wakeAt(orgID string, at *time.Time) {
 	if s.wake == nil || at == nil {
 		return
 	}
-	if err := s.wake.Bump(ctx, orgID, at.UnixMilli()); err != nil {
-		s.logger.Warn("checkinmgmt: wake bump", "orgId", orgID, "err", err)
-	}
+	s.wake.Bump(orgID, at.UnixMilli())
 }
 
 // raise publishes a check-in notification. Delivery (rules, coalescing,

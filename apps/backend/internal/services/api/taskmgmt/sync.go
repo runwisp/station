@@ -165,7 +165,7 @@ func (s *Service) publishSyncResult(ctx context.Context, orgID, runnerID string,
 	// idle org may be parked indefinitely: wake it so its next park includes the
 	// new deadline.
 	if res.summary.MarkedOutOfSync > 0 {
-		s.bumpWake(ctx, orgID)
+		s.bumpWake(orgID)
 	}
 	for _, r := range res.renamed {
 		s.recordTask(ctx, orgID, "task.rename", r.task, map[string]any{"from": r.from, "source": "toml"})

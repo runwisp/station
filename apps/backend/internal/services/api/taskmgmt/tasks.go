@@ -309,7 +309,7 @@ func (s *Service) publishSchedule(ctx context.Context, orgID, taskID string, sch
 	if scheduled {
 		topic = msg.TopicScheduleUpsert(orgID)
 	}
-	s.bumpWake(ctx, orgID)
+	s.bumpWake(orgID)
 	if err := s.publisher.Publish(ctx, topic, msg.ScheduleEvent{OrgID: orgID, TaskID: taskID}); err != nil {
 		if s.logger != nil {
 			s.logger.Warn("taskmgmt: publish schedule event failed",
@@ -323,8 +323,6 @@ func (s *Service) publishSchedule(ctx context.Context, orgID, taskID string, sch
 // during startup) it is dropped, and an idle org stays parked indefinitely.
 // The wake index is not lossy, so the bump survives. The event stays too: its
 // subscriber nudges the scheduler's idle worker. Best-effort like the publish.
-func (s *Service) bumpWake(ctx context.Context, orgID string) {
-	if err := s.wake.Bump(ctx, orgID, s.clock.Now().UnixMilli()); err != nil && s.logger != nil {
-		s.logger.Warn("taskmgmt: wake bump failed", "err", err, "orgId", orgID)
-	}
+func (s *Service) bumpWake(orgID string) {
+	s.wake.Bump(orgID, s.clock.Now().UnixMilli())
 }

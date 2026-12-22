@@ -1,7 +1,6 @@
 package memstate
 
 import (
-	"context"
 	"sort"
 	"sync"
 	"time"
@@ -27,23 +26,21 @@ func NewWakeIndex() *WakeIndex {
 }
 
 // Schedule sets the org's wake at exactly atMs (overwrites any existing).
-func (w *WakeIndex) Schedule(_ context.Context, orgID string, atMs int64) error {
+func (w *WakeIndex) Schedule(orgID string, atMs int64) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.score[orgID] = atMs
-	return nil
 }
 
 // Bump is lower-only: insert a missing org, or lower an existing score, but
 // never push a score later. Event-driven wake-ups use it so an early trigger
 // never gets pushed back by a later one.
-func (w *WakeIndex) Bump(_ context.Context, orgID string, atMs int64) error {
+func (w *WakeIndex) Bump(orgID string, atMs int64) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if cur, ok := w.score[orgID]; !ok || atMs < cur {
 		w.score[orgID] = atMs
 	}
-	return nil
 }
 
 // Claim leases up to max orgs whose score is <= nowMs by parking them at
@@ -53,7 +50,7 @@ func (w *WakeIndex) Bump(_ context.Context, orgID string, atMs int64) error {
 // Bump may deliberately resurface a claimed org early, so two cycles can
 // process one org at once (one overran its lease); all processing behind a
 // claim must stay idempotent.
-func (w *WakeIndex) Claim(_ context.Context, nowMs int64, max int) ([]string, int64, error) {
+func (w *WakeIndex) Claim(nowMs int64, max int) (ids []string, leaseExpiryMs int64) {
 	if max <= 0 {
 		max = 1
 	}
@@ -80,25 +77,24 @@ func (w *WakeIndex) Claim(_ context.Context, nowMs int64, max int) ([]string, in
 	for _, id := range due {
 		w.score[id] = leaseExpiry
 	}
-	return due, leaseExpiry, nil
+	return due, leaseExpiry
 }
 
 // Park ends a claim: set the org's score to nextWakeMs iff it still equals
 // leaseExpiryMs. A score lowered by a concurrent Bump mid-cycle is left so the
 // fresh event re-surfaces promptly.
-func (w *WakeIndex) Park(_ context.Context, orgID string, leaseExpiryMs, nextWakeMs int64) error {
+func (w *WakeIndex) Park(orgID string, leaseExpiryMs, nextWakeMs int64) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.score[orgID] == leaseExpiryMs {
 		w.score[orgID] = nextWakeMs
 	}
-	return nil
 }
 
 // EnsureMembers adds any missing orgIds at atMs; present members keep their
 // score. The scheduler's wake seeder uses it to fill the index at boot and to
 // add orgs that are missing from it.
-func (w *WakeIndex) EnsureMembers(_ context.Context, orgIDs []string, atMs int64) error {
+func (w *WakeIndex) EnsureMembers(orgIDs []string, atMs int64) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, id := range orgIDs {
@@ -106,7 +102,6 @@ func (w *WakeIndex) EnsureMembers(_ context.Context, orgIDs []string, atMs int64
 			w.score[id] = atMs
 		}
 	}
-	return nil
 }
 
 // Score returns the org's next wake (ms) and whether the org is in the index.
@@ -119,9 +114,8 @@ func (w *WakeIndex) Score(orgID string) (int64, bool) {
 
 // Remove drops the org, for an org that no longer exists. A later Schedule,
 // Bump or EnsureMembers adds it back.
-func (w *WakeIndex) Remove(_ context.Context, orgID string) error {
+func (w *WakeIndex) Remove(orgID string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	delete(w.score, orgID)
-	return nil
 }

@@ -204,7 +204,7 @@ func (s *Service) Create(ctx context.Context, orgID string, in map[string]Settin
 	if err != nil {
 		return err
 	}
-	s.wakeAt(ctx, orgID, soonest)
+	s.wakeAt(orgID, soonest)
 	for _, name := range created {
 		s.record(ctx, orgID, "check_in.create", name)
 	}
@@ -270,7 +270,7 @@ func (s *Service) save(ctx context.Context, orgID, name string, upsert bool, edi
 	if err != nil {
 		return Row{}, err
 	}
-	s.wakeAt(ctx, orgID, soonest)
+	s.wakeAt(orgID, soonest)
 	s.record(ctx, orgID, action, name)
 	return out, nil
 }

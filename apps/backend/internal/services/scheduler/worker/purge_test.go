@@ -21,9 +21,7 @@ func TestPurgeRunsOnTheClaimedCycle(t *testing.T) {
 	ctx := t.Context()
 	clk := timex.NewFakeAt(time.Unix(1_000_000, 0))
 	wake := memstate.NewWakeIndex()
-	if err := wake.Bump(ctx, "gone", clk.Now().UnixMilli()); err != nil {
-		t.Fatal(err)
-	}
+	wake.Bump("gone", clk.Now().UnixMilli())
 	var calls int
 	purgeErr := errors.New("store down")
 	w := New(Deps{
@@ -47,7 +45,7 @@ func TestPurgeRunsOnTheClaimedCycle(t *testing.T) {
 	if n := w.tick(ctx); n != 1 || calls != 2 {
 		t.Fatalf("retry tick claimed %d, purged %d times; want 1, 2", n, calls)
 	}
-	if ids, _, _ := wake.Claim(ctx, math.MaxInt64, 10); len(ids) != 0 {
+	if ids, _ := wake.Claim(math.MaxInt64, 10); len(ids) != 0 {
 		t.Errorf("purged org still in the wake index: %v", ids)
 	}
 }
@@ -60,9 +58,7 @@ func TestPurgeYieldsAfterItsSlice(t *testing.T) {
 	purgeSlice = 10 * time.Millisecond
 	clk := timex.NewFakeAt(time.Unix(1_000_000, 0))
 	wake := memstate.NewWakeIndex()
-	if err := wake.Bump(ctx, "huge", clk.Now().UnixMilli()); err != nil {
-		t.Fatal(err)
-	}
+	wake.Bump("huge", clk.Now().UnixMilli())
 	var calls int
 	w := New(Deps{
 		Wake:  wake,

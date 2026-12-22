@@ -120,9 +120,7 @@ func handleEnqueue(ctx context.Context, data []byte, repos worker.RepoFactory, w
 		}
 		return nil
 	}
-	if err := wake.Bump(ctx, cmd.OrgID, now.UnixMilli()); err != nil {
-		logger.Warn("enqueue: wake bump", "orgId", cmd.OrgID, "err", err)
-	}
+	wake.Bump(cmd.OrgID, now.UnixMilli())
 	if nudge != nil {
 		nudge()
 	}

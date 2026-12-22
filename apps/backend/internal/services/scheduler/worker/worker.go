@@ -223,11 +223,7 @@ func (w *Worker) Run(ctx context.Context) error {
 // before.
 func (w *Worker) tick(ctx context.Context) int {
 	now := w.clock.Now()
-	ids, leaseExpiry, err := w.wake.Claim(ctx, now.UnixMilli(), w.claimMax)
-	if err != nil {
-		w.logger.Error("worker: claim", "err", err)
-		return 0
-	}
+	ids, leaseExpiry := w.wake.Claim(now.UnixMilli(), w.claimMax)
 	var g errgroup.Group
 	for _, orgID := range ids {
 		g.Go(func() error {
@@ -253,7 +249,7 @@ func (w *Worker) processAndPark(ctx context.Context, orgID string, leaseExpiry i
 		w.logger.Error("worker: processOrg", "orgId", orgID, "err", err)
 		nextWake = w.clock.Now().Add(WakeRetry)
 	}
-	w.park(ctx, orgID, leaseExpiry, nextWake)
+	w.park(orgID, leaseExpiry, nextWake)
 }
 
 // purgeSlice bounds one claim's share of an org's purge. A big org's purge
@@ -276,25 +272,21 @@ func (w *Worker) purgeAndPark(ctx context.Context, orgID string, leaseExpiry int
 	}
 	if err != nil && sliceOver {
 		w.logger.Info("worker: purge of deleted org continues next claim", "orgId", orgID)
-		w.park(ctx, orgID, leaseExpiry, w.clock.Now())
+		w.park(orgID, leaseExpiry, w.clock.Now())
 		return true
 	}
 	if err != nil {
 		w.logger.Error("worker: purge deleted org", "orgId", orgID, "err", err)
-		w.park(ctx, orgID, leaseExpiry, w.clock.Now().Add(WakeRetry))
+		w.park(orgID, leaseExpiry, w.clock.Now().Add(WakeRetry))
 		return true
 	}
-	if err := w.wake.Remove(ctx, orgID); err != nil {
-		w.logger.Warn("worker: remove deleted org", "orgId", orgID, "err", err)
-	}
+	w.wake.Remove(orgID)
 	w.firstCycles.Forget(orgID)
 	return true
 }
 
-func (w *Worker) park(ctx context.Context, orgID string, leaseExpiry int64, nextWake time.Time) {
-	if err := w.wake.Park(ctx, orgID, leaseExpiry, nextWake.UnixMilli()); err != nil {
-		w.logger.Warn("worker: park", "orgId", orgID, "err", err)
-	}
+func (w *Worker) park(orgID string, leaseExpiry int64, nextWake time.Time) {
+	w.wake.Park(orgID, leaseExpiry, nextWake.UnixMilli())
 }
 
 func (w *Worker) processOrg(ctx context.Context, orgID string) (time.Time, error) {

@@ -157,7 +157,7 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 	}
 	if wake && s.wake != nil {
 		// Best-effort: on failure the rows still dispatch on the fallback.
-		_ = s.wake.Bump(ctx, orgID, now.UnixMilli())
+		s.wake.Bump(orgID, now.UnixMilli())
 	}
 	var details map[string]any
 	if envChanged || secrets != nil {

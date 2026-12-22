@@ -292,7 +292,7 @@ func (s *Service) ClearTaskOverrides(ctx context.Context, orgID, taskID string, 
 	if schedulesChange {
 		s.publishSchedule(ctx, orgID, taskID, len(out.Schedules) > 0)
 	} else if concurrencyChange {
-		s.bumpWake(ctx, orgID)
+		s.bumpWake(orgID)
 	}
 	if out.Task.Kind.IsService() {
 		s.publishServiceApply(ctx, orgID, out.Task)

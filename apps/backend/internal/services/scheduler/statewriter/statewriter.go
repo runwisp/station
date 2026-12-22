@@ -87,7 +87,6 @@ type RepoFactory interface {
 type Writer struct {
 	archives     logobject.ArchiveDeleter
 	repos        RepoFactory
-	concurrency  *memstate.ConcurrencyChecker
 	wake         *memstate.WakeIndex
 	nudge        func()
 	terminalizer *terminalize.Terminalizer
@@ -143,7 +142,6 @@ func New(d Deps) *Writer {
 	return &Writer{
 		archives:     d.Archives,
 		repos:        d.Repos,
-		concurrency:  d.Concurrency,
 		wake:         d.Wake,
 		nudge:        d.Nudge,
 		terminalizer: term,
@@ -421,9 +419,7 @@ func (w *Writer) applyStopping(ctx context.Context, ev msg.ExecutionUpdateEvent,
 			"orgId", ev.OrgID, "executionId", ev.ExecutionID, "status", exec.Status)
 		return nil
 	}
-	if err := w.wake.Bump(ctx, ev.OrgID, deadline.UnixMilli()); err != nil {
-		w.logger.Warn("statewriter: wake bump for stop deadline", "err", err)
-	}
+	w.wake.Bump(ev.OrgID, deadline.UnixMilli())
 	return nil
 }
 

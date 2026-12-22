@@ -23,54 +23,41 @@ func (c *testClock) advance(d time.Duration) { c.t = c.t.Add(d) }
 func newClock() *testClock { return &testClock{t: time.Unix(1_700_000_000, 0).UTC()} }
 
 func TestWakeBumpClaimPark(t *testing.T) {
-	ctx := context.Background()
 	w := NewWakeIndex()
 
 	// Bump inserts; a later Bump never raises the score.
-	if err := w.Bump(ctx, "org1", 100); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Bump(ctx, "org1", 500); err != nil {
-		t.Fatal(err)
-	}
+	w.Bump("org1", 100)
+	w.Bump("org1", 500)
 	// org2 due later than org1.
-	_ = w.Bump(ctx, "org2", 200)
+	w.Bump("org2", 200)
 
-	ids, lease, err := w.Claim(ctx, 1000, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ids, lease := w.Claim(1000, 10)
 	if len(ids) != 2 || ids[0] != "org1" || ids[1] != "org2" {
 		t.Fatalf("claim order = %v want [org1 org2]", ids)
 	}
 
 	// A second claim before park finds nothing (both leased into the future).
-	if got, _, _ := w.Claim(ctx, 1000, 10); len(got) != 0 {
+	if got, _ := w.Claim(1000, 10); len(got) != 0 {
 		t.Fatalf("expected leased orgs invisible, got %v", got)
 	}
 
 	// Park CAS: org1 parks to its next wake; a concurrent Bump on org2 below the
 	// lease must survive Park.
-	_ = w.Bump(ctx, "org2", 1500) // below lease → resurfaces
-	if err := w.Park(ctx, "org1", lease, 9000); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Park(ctx, "org2", lease, 9000); err != nil {
-		t.Fatal(err)
-	}
+	w.Bump("org2", 1500) // below lease → resurfaces
+	w.Park("org1", lease, 9000)
+	w.Park("org2", lease, 9000)
 
-	due, _, _ := w.Claim(ctx, 2000, 10)
+	due, _ := w.Claim(2000, 10)
 	if len(due) != 1 || due[0] != "org2" {
 		t.Fatalf("expected only org2 resurfaced by Bump, got %v", due)
 	}
 }
 
 func TestWakeBumpLowers(t *testing.T) {
-	ctx := context.Background()
 	w := NewWakeIndex()
-	_ = w.Schedule(ctx, "org1", 500)
-	_ = w.Bump(ctx, "org1", 100) // lower → applies
-	ids, _, _ := w.Claim(ctx, 200, 10)
+	w.Schedule("org1", 500)
+	w.Bump("org1", 100) // lower → applies
+	ids, _ := w.Claim(200, 10)
 	if len(ids) != 1 {
 		t.Fatalf("expected org1 due after lowering bump, got %v", ids)
 	}
@@ -79,18 +66,17 @@ func TestWakeBumpLowers(t *testing.T) {
 // A removed org is never claimed again, and parking its old lease does not
 // bring it back.
 func TestWakeRemove(t *testing.T) {
-	ctx := context.Background()
 	w := NewWakeIndex()
-	_ = w.Schedule(ctx, "org1", 100)
-	_ = w.Schedule(ctx, "org2", 100)
-	ids, lease, _ := w.Claim(ctx, 200, 10)
+	w.Schedule("org1", 100)
+	w.Schedule("org2", 100)
+	ids, lease := w.Claim(200, 10)
 	if len(ids) != 2 {
 		t.Fatalf("expected both orgs due, got %v", ids)
 	}
-	_ = w.Remove(ctx, "org1")
-	_ = w.Park(ctx, "org1", lease, 300)
-	_ = w.Park(ctx, "org2", lease, 300)
-	if ids, _, _ := w.Claim(ctx, 400, 10); len(ids) != 1 || ids[0] != "org2" {
+	w.Remove("org1")
+	w.Park("org1", lease, 300)
+	w.Park("org2", lease, 300)
+	if ids, _ := w.Claim(400, 10); len(ids) != 1 || ids[0] != "org2" {
 		t.Fatalf("expected only org2 after removing org1, got %v", ids)
 	}
 }

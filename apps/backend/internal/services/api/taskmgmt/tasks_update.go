@@ -200,7 +200,7 @@ func (s *Service) afterUpdate(ctx context.Context, orgID string, res updateResul
 	if res.schedulesChange {
 		s.publishSchedule(ctx, orgID, out.Task.ID, res.afterHasSched)
 	} else if res.concurrencyChange {
-		s.bumpWake(ctx, orgID)
+		s.bumpWake(orgID)
 	}
 	// Re-declare the updated service so a config edit (instances, env, backoff)
 	// reaches the daemon's supervisor. Disabling it stops it; enabling it again

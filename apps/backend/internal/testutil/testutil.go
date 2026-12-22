@@ -2,7 +2,6 @@
 package testutil
 
 import (
-	"context"
 	"encoding/json"
 	"math"
 	"testing"
@@ -53,6 +52,6 @@ func MustJSON(t testing.TB, v any) string {
 // then parks it out of reach so the next call starts clean.
 func Bumped(w *memstate.WakeIndex, org string) bool {
 	at, ok := w.Score(org)
-	_ = w.Schedule(context.Background(), org, math.MaxInt64)
+	w.Schedule(org, math.MaxInt64)
 	return ok && at != math.MaxInt64
 }
