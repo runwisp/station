@@ -3,16 +3,12 @@ package worker
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/platform/cron"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
-	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
-	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 func TestProcessOrg_OfflineRunnerEscalates(t *testing.T) {
@@ -27,30 +23,7 @@ func TestProcessOrg_OfflineRunnerEscalates(t *testing.T) {
 			DispatchAttempts: 0,
 		}},
 	}
-	bundle := OrgRepos{
-		Schedules:  &memSchedules{},
-		Tasks:      &memTasks{tasks: map[string]domain.Task{"task1": {ID: "task1", RunnerID: "r1", Enabled: true}}},
-		Runners:    &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1", Enabled: true}}},
-		Executions: execs,
-		Triggers:   &memTriggers{},
-	}
-	disp := dispatch.New(dispatch.Deps{
-		Registry:    testutil.LiveRegistry(), // empty
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
-	w := New(Deps{
-		Wake:        memstate.NewWakeIndex(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       &memFactory{bundle: bundle},
-		Dispatcher:  disp,
-		Cron:        cron.NewEvaluator(),
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
+	w := newTestWorker(clk, testBundle(&memSchedules{}, execs, domain.Task{ID: "task1", RunnerID: "r1", Enabled: true}))
 	if _, err := w.processOrg(context.Background(), "org1"); err != nil {
 		t.Fatalf("ProcessOrg: %v", err)
 	}
@@ -84,39 +57,15 @@ func TestDispatchPendings_TerminateTaskDoesNotStarveOthers(t *testing.T) {
 			{ID: "b1", TaskID: "taskB", RunnerID: "r2", Status: domain.ExecutionStatusPending},
 		},
 	}
-	bundle := OrgRepos{
-		Schedules: &memSchedules{},
-		Tasks: &memTasks{tasks: map[string]domain.Task{
-			"taskA": {ID: "taskA", RunnerID: "r1", Enabled: true, ConcurrencyLimit: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorTerminate},
-			"taskB": {ID: "taskB", RunnerID: "r2", Enabled: true, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue},
-		}},
-		Runners: &memRunners{runners: map[string]domain.Runner{
-			"r1": {ID: "r1", Enabled: true},
-			"r2": {ID: "r2", Enabled: true},
-		}},
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: execs},
-	}
+	bundle := testBundle(&memSchedules{}, execs,
+		domain.Task{ID: "taskA", RunnerID: "r1", Enabled: true, ConcurrencyLimit: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorTerminate},
+		domain.Task{ID: "taskB", RunnerID: "r2", Enabled: true, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue},
+	)
 	// taskA is at its limit: its one slot is taken.
 	conc := memstate.NewConcurrencyChecker(nil)
 	_, _ = conc.TryClaim(context.Background(), "org1", "r1", "taskA", 0, 1)
-	disp := dispatch.New(dispatch.Deps{
-		Registry:    testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}, domain.RunnerConnection{ID: "c2", RunnerID: "r2"}),
-		Concurrency: conc,
-		Publisher:   fakePublisher{},
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
-	w := New(Deps{
-		Wake:        memstate.NewWakeIndex(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       &memFactory{bundle: bundle},
-		Dispatcher:  disp,
-		Cron:        cron.NewEvaluator(),
-		Clock:       clk,
-		Logger:      slog.Default(),
+	w := newTestWorker(clk, bundle, func(d *Deps) {
+		d.Dispatcher = testDispatcher(clk, conc, domain.RunnerConnection{ID: "c1"}, domain.RunnerConnection{ID: "c2", RunnerID: "r2"})
 	})
 	if err := w.dispatchPendings(context.Background(), "org1", bundle, now); err != nil {
 		t.Fatalf("dispatchPendings: %v", err)
@@ -149,33 +98,8 @@ func TestDispatchPendings_OfflineBacklogBulkDefersWithoutPerRowWork(t *testing.T
 		}
 	}
 	execs := &memExecs{pendingDue: pendings}
-	tasks := &memTasks{tasks: map[string]domain.Task{"task1": {ID: "task1", RunnerID: "r1", Enabled: true}}}
-	runners := &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1", Enabled: true}}}
-	bundle := OrgRepos{
-		Schedules:  &memSchedules{},
-		Tasks:      tasks,
-		Runners:    runners,
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: execs},
-	}
-	disp := dispatch.New(dispatch.Deps{
-		Registry:    testutil.LiveRegistry(), // runner offline
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
-	w := New(Deps{
-		Wake:        memstate.NewWakeIndex(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       &memFactory{bundle: bundle},
-		Dispatcher:  disp,
-		Cron:        cron.NewEvaluator(),
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
+	bundle := testBundle(&memSchedules{}, execs, domain.Task{ID: "task1", RunnerID: "r1", Enabled: true})
+	w := newTestWorker(clk, bundle)
 	if err := w.dispatchPendings(context.Background(), "org1", bundle, now); err != nil {
 		t.Fatalf("dispatchPendings: %v", err)
 	}
@@ -190,10 +114,10 @@ func TestDispatchPendings_OfflineBacklogBulkDefersWithoutPerRowWork(t *testing.T
 	}
 	// One cached join per task: a disabled task's backlog is skipped even
 	// while its runner is offline.
-	if tasks.fetches != 1 {
+	if tasks := bundle.Tasks.(*memTasks); tasks.fetches != 1 {
 		t.Errorf("offline backlog must join its task once, got %d fetches", tasks.fetches)
 	}
-	if runners.fetches != 0 {
+	if runners := bundle.Runners.(*memRunners); runners.fetches != 0 {
 		t.Errorf("offline backlog must skip the runner join entirely, got %d fetches", runners.fetches)
 	}
 }
@@ -211,36 +135,8 @@ func TestProcessOrg_QueueCapStopsBacklogGrowth(t *testing.T) {
 			{ID: "s1", TaskID: "task1", Cron: "*/5 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: &now},
 		},
 	}
-	tasks := &memTasks{tasks: map[string]domain.Task{
-		"task1": {ID: "task1", RunnerID: "r1", Enabled: true, MaxQueueSize: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue},
-	}}
-	runners := &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1", Enabled: true}}}
 	execs := &memExecs{pendingCount: 1} // queue already at capacity
-	bundle := OrgRepos{
-		Schedules:  scheds,
-		Tasks:      tasks,
-		Runners:    runners,
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: execs},
-	}
-	disp := dispatch.New(dispatch.Deps{
-		Registry:    testutil.LiveRegistry(), // runner offline
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
-	w := New(Deps{
-		Wake:        memstate.NewWakeIndex(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       &memFactory{bundle: bundle},
-		Dispatcher:  disp,
-		Cron:        cron.NewEvaluator(),
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
+	w := newTestWorker(clk, testBundle(scheds, execs, domain.Task{ID: "task1", RunnerID: "r1", Enabled: true, MaxQueueSize: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue}))
 	if _, err := w.processOrg(context.Background(), "org1"); err != nil {
 		t.Fatalf("ProcessOrg: %v", err)
 	}

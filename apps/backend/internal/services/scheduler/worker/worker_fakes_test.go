@@ -16,10 +16,6 @@ import (
 	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
-type fakePublisher struct{}
-
-func (fakePublisher) Publish(context.Context, string, any) error { return nil }
-
 type memSchedules struct {
 	due      []domain.Schedule
 	needInit []domain.Schedule
@@ -161,18 +157,6 @@ type errEarliestExecs struct {
 
 func (e *errEarliestExecs) WakeCandidates(context.Context) (domain.WakeCandidates, error) {
 	return domain.WakeCandidates{}, fmt.Errorf("transient db error")
-}
-
-type capturePublisher struct {
-	topics   []string
-	payloads []any
-	err      error
-}
-
-func (c *capturePublisher) Publish(_ context.Context, topic string, payload any) error {
-	c.topics = append(c.topics, topic)
-	c.payloads = append(c.payloads, payload)
-	return c.err
 }
 
 // waitOpened reports whether f opened at least n org DBs within 5s.
