@@ -152,9 +152,9 @@ func (r *ConnectionRegistry) Register(ctx context.Context, conn domain.RunnerCon
 // Heartbeat stores conn (the hub's current view, which carries what an
 // agent:update changed) as the live record, refreshes its TTL and bumps
 // lastHeartbeat. A record that expired is re-created. No DB write.
-func (r *ConnectionRegistry) Heartbeat(_ context.Context, conn domain.RunnerConnection) error {
+func (r *ConnectionRegistry) Heartbeat(conn domain.RunnerConnection) {
 	if conn.OrgID == "" || conn.RunnerID == "" {
-		return nil
+		return
 	}
 	now := r.now()
 	conn.LastHeartbeat = now.UTC()
@@ -172,12 +172,11 @@ func (r *ConnectionRegistry) Heartbeat(_ context.Context, conn domain.RunnerConn
 		m[conn.ID] = rec
 	}
 	rec.conn, rec.expiresAt = conn, now.Add(r.ttl)
-	return nil
 }
 
 // Unregister removes the live record, stamps the audit row, and publishes
 // events.runner.*.disconnected.
-func (r *ConnectionRegistry) Unregister(ctx context.Context, orgID, runnerID, connectionID, reason string) error {
+func (r *ConnectionRegistry) Unregister(ctx context.Context, orgID, runnerID, connectionID, reason string) {
 	rk := runnerKey(orgID, runnerID)
 	r.mu.Lock()
 	if m := r.conns[rk]; m != nil {
@@ -211,7 +210,6 @@ func (r *ConnectionRegistry) Unregister(ctx context.Context, orgID, runnerID, co
 			Reason:         reason,
 		})
 	}
-	return nil
 }
 
 // Get returns one connection by id, ok=false when absent or TTL'd out.
@@ -252,14 +250,13 @@ func (r *ConnectionRegistry) ListForOrg(_ context.Context, orgID, runnerID strin
 // SetSystemStats records the latest snapshot of the connection it names
 // (stats.ConnectionID), dropped when that connection isn't live. ReportedAt is
 // stamped from the registry clock.
-func (r *ConnectionRegistry) SetSystemStats(_ context.Context, orgID, runnerID string, stats domain.SystemStats) error {
+func (r *ConnectionRegistry) SetSystemStats(orgID, runnerID string, stats domain.SystemStats) {
 	stats.ReportedAt = r.now().UTC()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if rec := r.record(orgID, runnerID, stats.ConnectionID); rec != nil {
 		rec.stats = &stats
 	}
-	return nil
 }
 
 // ListSystemStats returns the latest snapshot of each live connection of the

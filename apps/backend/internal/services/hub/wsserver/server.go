@@ -271,7 +271,7 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		reason := conn.reason()
 		conn.failPending()
-		_ = s.registry.Unregister(context.Background(), conn.OrgID, conn.RunnerID, conn.ID, reason)
+		s.registry.Unregister(context.Background(), conn.OrgID, conn.RunnerID, conn.ID, reason)
 		// A clean close (the hub draining, the daemon leaving) logs at Info;
 		// Warn is for disconnects that might signal a fault.
 		logClosed := s.logger.Warn

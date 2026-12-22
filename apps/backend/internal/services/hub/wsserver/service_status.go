@@ -123,11 +123,7 @@ func (s *Server) recordServiceStatus(ctx context.Context, conn *WSConn, data []b
 }
 
 func (s *Server) writeServiceStatus(ctx context.Context, conn *WSConn, from domain.ServiceReporter, st domain.ServiceStatus) {
-	if err := s.boundedRegistryWrite(ctx, func(c context.Context) error {
-		return s.registry.SetServiceStatus(c, conn.OrgID, conn.RunnerID, from, st)
-	}); err != nil {
-		s.logger.Warn("wsserver: record service status", "connId", conn.ID, "err", err)
-	}
+	s.registry.SetServiceStatus(ctx, conn.OrgID, conn.RunnerID, from, st)
 }
 
 // maxServicesPerConn bounds the services one connection may report,

@@ -29,9 +29,7 @@ func TestFleetReads(t *testing.T) {
 
 	report := func(conn, task string, running int) {
 		st := domain.ServiceStatus{TaskID: task, RunningInstances: running}
-		if err := r.SetServiceStatus(ctx, "o1", "a", domain.ServiceReporter{Key: conn, ConnectionID: conn}, st); err != nil {
-			t.Fatal(err)
-		}
+		r.SetServiceStatus(ctx, "o1", "a", domain.ServiceReporter{Key: conn, ConnectionID: conn}, st)
 	}
 	report("c1", "web", 1)
 	report("c2", "web", 0) // the same service on the second daemon still counts once

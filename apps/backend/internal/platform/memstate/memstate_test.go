@@ -140,17 +140,15 @@ func TestConnectionRegistryRoundTrip(t *testing.T) {
 	if err := reg.Register(ctx, domain.RunnerConnection{ID: "c2", OrgID: "o", RunnerID: "r", Fingerprint: &fp, ConnectedAt: clk.now()}); err != nil {
 		t.Fatal(err)
 	}
-	_ = reg.SetSystemStats(ctx, "o", "r", domain.SystemStats{ConnectionID: "c1", CPUCores: 8, Host: "web-1"})
-	_ = reg.SetSystemStats(ctx, "o", "r", domain.SystemStats{ConnectionID: "c2", CPUCores: 4, Host: "web-2"})
-	_ = reg.SetSystemStats(ctx, "o", "r", domain.SystemStats{ConnectionID: "gone", CPUCores: 2})
+	reg.SetSystemStats("o", "r", domain.SystemStats{ConnectionID: "c1", CPUCores: 8, Host: "web-1"})
+	reg.SetSystemStats("o", "r", domain.SystemStats{ConnectionID: "c2", CPUCores: 4, Host: "web-2"})
+	reg.SetSystemStats("o", "r", domain.SystemStats{ConnectionID: "gone", CPUCores: 2})
 	stats, _ := reg.ListSystemStats(ctx, "o", "r")
 	if len(stats) != 2 || stats[0].ConnectionID != "c2" || stats[0].Fingerprint != "fp-2" || stats[0].CPUCores != 4 ||
 		stats[1].ConnectionID != "c1" || stats[1].Host != "web-1" {
 		t.Fatalf("sysstats = %+v", stats)
 	}
-	if err := reg.Unregister(ctx, "o", "r", "c2", ""); err != nil {
-		t.Fatal(err)
-	}
+	reg.Unregister(ctx, "o", "r", "c2", "")
 
 	// TTL expiry without heartbeat drops the live record.
 	clk.advance(2 * time.Minute)
@@ -163,14 +161,14 @@ func TestConnectionRegistryRoundTrip(t *testing.T) {
 	reg2 := NewConnectionRegistry(ConnRegistryDeps{TTL: time.Minute, Now: clk2.now})
 	_ = reg2.Register(ctx, conn)
 	clk2.advance(40 * time.Second)
-	_ = reg2.Heartbeat(ctx, domain.RunnerConnection{OrgID: "o", RunnerID: "r", ID: "c1"})
+	reg2.Heartbeat(domain.RunnerConnection{OrgID: "o", RunnerID: "r", ID: "c1"})
 	clk2.advance(40 * time.Second) // 80s total, but <60s since heartbeat
 	if got, _ := reg2.ListForOrg(ctx, "o", "r"); len(got) != 1 {
 		t.Fatalf("heartbeat should keep record alive, got %v", got)
 	}
 
 	// Unregister publishes a disconnected event and removes the record.
-	_ = reg.Unregister(ctx, "o", "r", "c1", "token-revoked")
+	reg.Unregister(ctx, "o", "r", "c1", "token-revoked")
 	if !slices.ContainsFunc(pub.Events(), func(e pubrec.Event) bool { return strings.HasPrefix(e.Topic, "events.runner.") }) {
 		t.Fatal("expected runner events published")
 	}

@@ -21,15 +21,13 @@ func TestServiceStatusPerDaemon(t *testing.T) {
 		if err := reg.Register(ctx, domain.RunnerConnection{ID: "c-" + c, OrgID: "o", RunnerID: "r", ConnectedAt: clk.now()}); err != nil {
 			t.Fatal(err)
 		}
-		_ = reg.SetSystemStats(ctx, "o", "r", domain.SystemStats{ConnectionID: "c-" + c, Host: c + "-host"})
+		reg.SetSystemStats("o", "r", domain.SystemStats{ConnectionID: "c-" + c, Host: c + "-host"})
 	}
 	report := func(key string, state domain.ServiceState, running int) {
 		t.Helper()
 		st := domain.ServiceStatus{TaskID: "svc", State: state, DesiredInstances: 1, RunningInstances: running,
 			Instances: []domain.ServiceInstanceStatus{{Index: 0}}}
-		if err := reg.SetServiceStatus(ctx, "o", "r", domain.ServiceReporter{Key: key, ConnectionID: "c-" + key}, st); err != nil {
-			t.Fatal(err)
-		}
+		reg.SetServiceStatus(ctx, "o", "r", domain.ServiceReporter{Key: key, ConnectionID: "c-" + key}, st)
 	}
 	report("a", domain.ServiceStateRunning, 1)
 	clk.advance(30 * time.Second)
@@ -49,14 +47,14 @@ func TestServiceStatusPerDaemon(t *testing.T) {
 	}
 
 	for _, c := range []string{"c-a", "c-b"} {
-		_ = reg.Heartbeat(ctx, domain.RunnerConnection{ID: c, OrgID: "o", RunnerID: "r"})
+		reg.Heartbeat(domain.RunnerConnection{ID: c, OrgID: "o", RunnerID: "r"})
 	}
 	clk.advance(45 * time.Second) // an old report of a live connection stays
 	if st, _, _ = reg.GetServiceStatus(ctx, "o", "r", "svc"); len(st.Daemons) != 2 {
 		t.Fatalf("after 75s = %+v, want both daemons", st)
 	}
 
-	_ = reg.Unregister(ctx, "o", "r", "c-a", "closed")
+	reg.Unregister(ctx, "o", "r", "c-a", "closed")
 	st, ok, _ = reg.GetServiceStatus(ctx, "o", "r", "svc")
 	if !ok || len(st.Daemons) != 1 || st.DesiredInstances != 1 || st.Instances[0].Daemon != "" {
 		t.Fatalf("after a's disconnect = %+v", st)
@@ -79,13 +77,11 @@ func TestServiceStatusDaemonLabels(t *testing.T) {
 		if err := reg.Register(ctx, domain.RunnerConnection{ID: c.id, OrgID: "o", RunnerID: "r"}); err != nil {
 			t.Fatal(err)
 		}
-		_ = reg.SetSystemStats(ctx, "o", "r", domain.SystemStats{ConnectionID: c.id, Host: c.host})
+		reg.SetSystemStats("o", "r", domain.SystemStats{ConnectionID: c.id, Host: c.host})
 	}
 	for i, fp := range []string{"fp-aaaa111111", "fp-bbbb222222", "fp-cccc333333"} {
 		st := domain.ServiceStatus{TaskID: "svc", Instances: []domain.ServiceInstanceStatus{{Index: 0}}}
-		if err := reg.SetServiceStatus(ctx, "o", "r", domain.ServiceReporter{Key: fp, ConnectionID: fmt.Sprintf("c-%d", i+1)}, st); err != nil {
-			t.Fatal(err)
-		}
+		reg.SetServiceStatus(ctx, "o", "r", domain.ServiceReporter{Key: fp, ConnectionID: fmt.Sprintf("c-%d", i+1)}, st)
 	}
 	st, _, _ := reg.GetServiceStatus(ctx, "o", "r", "svc")
 	var got []string
@@ -108,14 +104,10 @@ func TestServiceStatusDroppedOnUnregister(t *testing.T) {
 		}
 		for i := range 3 {
 			st := domain.ServiceStatus{TaskID: fmt.Sprintf("%s-ghost-%d", c, i), State: domain.ServiceStateRunning}
-			if err := reg.SetServiceStatus(ctx, "o", "r", domain.ServiceReporter{Key: c, ConnectionID: c}, st); err != nil {
-				t.Fatal(err)
-			}
+			reg.SetServiceStatus(ctx, "o", "r", domain.ServiceReporter{Key: c, ConnectionID: c}, st)
 		}
 	}
-	if err := reg.Unregister(ctx, "o", "r", "c-a", "closed"); err != nil {
-		t.Fatal(err)
-	}
+	reg.Unregister(ctx, "o", "r", "c-a", "closed")
 	reg.mu.Lock()
 	n := len(reg.svcStatus)
 	reg.mu.Unlock()
