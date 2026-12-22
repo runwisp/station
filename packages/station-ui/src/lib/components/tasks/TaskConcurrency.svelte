@@ -1,23 +1,13 @@
 <!-- Concurrency section of the Runtime tab: how many runs at once and what
      happens at the limit. -->
 <script lang="ts">
-    import type { ConcurrencyBehavior } from "./types.js";
+    import type { TaskEditFields } from "./task-detail-state.js";
     import Overridable from "./Overridable.svelte";
     import OptionCards from "./OptionCards.svelte";
     import SectionHeading from "../SectionHeading.svelte";
     import { Card, Input, DurationInput } from "@runwisp/ui";
 
-    let {
-        concurrencyLimit = $bindable(),
-        timeout = $bindable(),
-        concurrencyBehavior = $bindable(),
-        maxQueueSize = $bindable(),
-    } = $props<{
-        concurrencyLimit: number | null;
-        timeout: number | null;
-        concurrencyBehavior: ConcurrencyBehavior;
-        maxQueueSize: number | null;
-    }>();
+    let { form = $bindable() }: { form: TaskEditFields } = $props();
 
     const behaviors = [
         { value: "queue", label: "Queue" },
@@ -35,12 +25,12 @@
                     <Input
                         type="number"
                         label="Max concurrent runs"
-                        bind:value={concurrencyLimit}
+                        bind:value={form.concurrencyLimit}
                         placeholder="Unlimited"
                     />
                 </Overridable>
                 <Overridable field="timeout">
-                    <DurationInput label="Timeout" bind:value={timeout} placeholder="None" />
+                    <DurationInput label="Timeout" bind:value={form.timeout} placeholder="None" />
                 </Overridable>
             </div>
 
@@ -49,7 +39,7 @@
                     label="When the limit is reached"
                     showLabel
                     options={behaviors}
-                    bind:value={concurrencyBehavior}
+                    bind:value={form.concurrencyBehavior}
                 />
             </Overridable>
 
@@ -57,7 +47,7 @@
                 <Input
                     type="number"
                     label="Max queue size"
-                    bind:value={maxQueueSize}
+                    bind:value={form.maxQueueSize}
                     placeholder="1"
                     min={0}
                 />

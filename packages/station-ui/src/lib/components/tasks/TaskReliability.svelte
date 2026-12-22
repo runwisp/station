@@ -4,24 +4,10 @@
     import TaskFailures from "./TaskFailures.svelte";
     import OptionCards from "./OptionCards.svelte";
     import SectionHeading from "../SectionHeading.svelte";
-    import type { RestartPolicy, TaskKind } from "./types.js";
+    import type { TaskEditFields } from "./task-detail-state.js";
 
     // A task's automatic retry of failed runs.
-    let {
-        restartPolicy = $bindable(),
-        maxRetries = $bindable(),
-        retryDelay = $bindable(),
-        retryBackoff = $bindable(),
-        failures = $bindable(),
-        kind,
-    }: {
-        restartPolicy: RestartPolicy;
-        maxRetries: number | null;
-        retryDelay: number | null;
-        retryBackoff: "linear" | "exponential" | null;
-        failures?: string[] | null;
-        kind?: TaskKind;
-    } = $props();
+    let { form = $bindable() }: { form: TaskEditFields } = $props();
 
     const restartPolicies = [
         { value: "never", label: "Never retry" },
@@ -38,26 +24,26 @@
                 <OptionCards
                     label="Restart policy"
                     options={restartPolicies}
-                    bind:value={restartPolicy}
+                    bind:value={form.restartPolicy}
                 />
             </Overridable>
 
-            <TaskFailures bind:failures {kind} />
+            <TaskFailures bind:form />
 
-            {#if restartPolicy !== "never"}
+            {#if form.restartPolicy !== "never"}
                 <div
                     class="border-outline-faint grid grid-cols-1 gap-4 border-t pt-4 sm:grid-cols-3"
                 >
                     <Overridable field="maxRetries">
-                        <Input type="number" label="Max retries" bind:value={maxRetries} />
+                        <Input type="number" label="Max retries" bind:value={form.maxRetries} />
                     </Overridable>
                     <Overridable field="retryDelay">
-                        <DurationInput label="Retry delay" bind:value={retryDelay} />
+                        <DurationInput label="Retry delay" bind:value={form.retryDelay} />
                     </Overridable>
                     <Overridable field="retryBackoff">
                         <Select
                             label="Backoff"
-                            bind:value={retryBackoff}
+                            bind:value={form.retryBackoff}
                             options={[
                                 {
                                     value: "linear",

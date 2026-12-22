@@ -258,32 +258,7 @@
             </span>
         </summary>
         <div class="mt-6">
-            <TaskRuntime
-                kind={form.kind}
-                bind:concurrencyLimit={form.concurrencyLimit}
-                bind:timeout={form.timeout}
-                bind:concurrencyBehavior={form.concurrencyBehavior}
-                bind:maxQueueSize={form.maxQueueSize}
-                bind:restartPolicy={form.restartPolicy}
-                bind:maxRetries={form.maxRetries}
-                bind:retryDelay={form.retryDelay}
-                bind:retryBackoff={form.retryBackoff}
-                bind:env={form.env}
-                secrets={copiedSecrets}
-                bind:secretPatch={form.secretPatch}
-                bind:gracefulStop={form.gracefulStop}
-                bind:logMaxSize={form.logMaxSize}
-                bind:logOnFull={form.logOnFull}
-                bind:logStorage={form.logStorage}
-                bind:failures={form.failures}
-                bind:instances={form.instances}
-                bind:autostart={form.autostart}
-                bind:restartDelay={form.restartDelay}
-                bind:restartBackoff={form.restartBackoff}
-                bind:backoffResetAfter={form.backoffResetAfter}
-                bind:retentionInterval={form.retentionInterval}
-                bind:retentionRuns={form.retentionRuns}
-            />
+            <TaskRuntime bind:form secrets={copiedSecrets} />
         </div>
     </details>
 
