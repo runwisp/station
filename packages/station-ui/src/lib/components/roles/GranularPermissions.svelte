@@ -2,17 +2,15 @@
     import Eyebrow from "../Eyebrow.svelte";
     import { X, Trash } from "@lucide/svelte";
     import { Input, Select, Checkbox, Button, EmptyState, Separator } from "@runwisp/ui";
-    import type { Permission } from "@runwisp/station-common";
+    import { SYSTEM_PERMISSIONS } from "@runwisp/station-common";
     import { SvelteMap, SvelteSet } from "svelte/reactivity";
     import type { GranularPreset } from "./utils.js";
 
     let {
-        systemPermissions,
         selectedPermissions = $bindable([]),
         readOnly = false,
         granularPresets = [],
     } = $props<{
-        systemPermissions: Permission[];
         selectedPermissions: string[];
         readOnly?: boolean;
         granularPresets?: GranularPreset[];
@@ -24,7 +22,7 @@
     let newResourceOptions = $state<{ label: string; value: string }[]>([]);
     let resourceLabels = $state<Record<string, string>>({});
 
-    const isSystem = (id: string) => systemPermissions.some((sp: Permission) => sp.id === id);
+    const isSystem = (id: string) => SYSTEM_PERMISSIONS.some((sp) => sp.id === id);
 
     function getOrCreatePresetMap(
         blocks: SvelteMap<string, SvelteMap<string, SvelteSet<string>>>,

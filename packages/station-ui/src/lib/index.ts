@@ -28,8 +28,7 @@ export { default as MembersListPage } from "./components/members/MembersListPage
 export type { Role as MemberRole, Member } from "./components/members/utils.js";
 
 // Roles
-export { default as RoleCreatePage } from "./components/roles/RoleCreatePage.svelte";
-export { default as RoleDetailPage } from "./components/roles/RoleDetailPage.svelte";
+export { default as RoleEditor } from "./components/roles/RoleEditor.svelte";
 export { default as RolesListPage } from "./components/roles/RolesListPage.svelte";
 export type { GranularPreset, Role } from "./components/roles/utils.js";
 

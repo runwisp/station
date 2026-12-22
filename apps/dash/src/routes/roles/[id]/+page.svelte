@@ -5,7 +5,7 @@
     import { apiClient } from "#lib/api/client.js";
     import { errorMessage, toastError, unwrapVoid } from "#lib/api/errors.js";
     import { ErrorState, LinkButton } from "@runwisp/ui";
-    import { RoleDetailPage, type Role } from "@runwisp/station-ui";
+    import { RoleEditor, type Role } from "@runwisp/station-ui";
     import { buildGranularPresets } from "#lib/permissions/granular-presets.js";
     import { fetchRoleDetail } from "#lib/role-detail.js";
     import type { PageData } from "./$types";
@@ -75,7 +75,7 @@
 </script>
 
 {#if user && user.activeOrgId && role}
-    <RoleDetailPage
+    <RoleEditor
         {role}
         {userRoleIds}
         userPermissions={user.permissions}
