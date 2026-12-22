@@ -93,7 +93,7 @@ func (h *InboxHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 				ev.UnreadCount = n
 			}
-			if !writeDataFrame(w, flusher, ev) {
+			if !writeSSE(w, flusher, "", ev) {
 				return
 			}
 		case <-ticker.C:

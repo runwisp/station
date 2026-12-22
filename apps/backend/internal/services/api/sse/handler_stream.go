@@ -82,7 +82,7 @@ func (h *Handler) runReplay(r *http.Request, w http.ResponseWriter, flusher http
 		}
 		if !writeFrame(w, flusher, sseFrame{
 			ExecutionID: p.executionID,
-			Lines:       toSSELines(page.Lines),
+			Lines:       page.Lines,
 			Final:       page.Final,
 		}) {
 			return highestN, replayFailed, true
@@ -170,20 +170,13 @@ func (t *liveTail) listen() {
 // forward writes one coalesced batch, dropping lines that overlap the
 // replay page the client already has. False means the client is gone.
 func (t *liveTail) forward(ev msg.ExecutionLogEvent) bool {
-	lines := make([]sseLine, 0, len(ev.Lines))
+	lines := make([]msg.LogLine, 0, len(ev.Lines))
 	for _, l := range ev.Lines {
 		if l.N <= t.highestN {
 			continue // overlap with the replay page; client has it
 		}
 		t.highestN = l.N
-		lines = append(lines, sseLine{
-			N:         l.N,
-			Ts:        l.Ts,
-			Stream:    l.Stream,
-			Text:      l.Text,
-			Continued: l.Continued,
-			Truncated: l.Truncated,
-		})
+		lines = append(lines, l)
 	}
 	if len(lines) == 0 {
 		return true

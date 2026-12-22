@@ -128,7 +128,7 @@ func (h *ServiceStatusHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			// Restamp the station ULID so the dashboard sees the same task identity it
 			// seeded from the snapshot GET, regardless of the daemon-side key.
 			ev.TaskID = taskID
-			if !writeDataFrame(w, flusher, ev) {
+			if !writeSSE(w, flusher, "", ev) {
 				return
 			}
 		case <-ticker.C:

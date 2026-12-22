@@ -326,7 +326,7 @@ func TestStatusFrame_NamedEventShape(t *testing.T) {
 func TestSSEFrame_KeepaliveShape(t *testing.T) {
 	// The dash drops frames with an empty lines array and final=false: make
 	// sure the keepalive marshals that exact shape (lines always an array).
-	body, err := json.Marshal(sseFrame{ExecutionID: "exe-1", Lines: []sseLine{}})
+	body, err := json.Marshal(sseFrame{ExecutionID: "exe-1", Lines: []msg.LogLine{}})
 	if err != nil {
 		t.Fatal(err)
 	}
