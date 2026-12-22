@@ -3,7 +3,6 @@ package retention_test
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"runtime"
 	"sync"
@@ -84,10 +83,6 @@ func (r *fakeRepo) SoftDeleteByRetention(ctx context.Context, taskID string, kee
 	return r.softDeleteErr
 }
 
-func quietLogger() *slog.Logger {
-	return slog.New(slog.NewTextHandler(io.Discard, nil))
-}
-
 // newInserter builds an Inserter with the station default off, so each test
 // pins a task's own retention; newDefaultInserter sets the default.
 func newInserter(repo retention.Repo, now time.Time) *retention.Inserter {
@@ -95,7 +90,7 @@ func newInserter(repo retention.Repo, now time.Time) *retention.Inserter {
 }
 
 func newDefaultInserter(repo retention.Repo, now time.Time, defaultRuns int) *retention.Inserter {
-	return retention.New(repo, "org-test", defaultRuns, nil, timex.NewFakeAt(now), quietLogger())
+	return retention.New(repo, "org-test", defaultRuns, nil, timex.NewFakeAt(now), slog.New(slog.DiscardHandler))
 }
 
 func TestInsert_NoRetention_NoSoftDelete(t *testing.T) {
@@ -324,7 +319,7 @@ func TestInsertCapped(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &fakeRepo{pendingCount: tc.pendingCount, oldestPending: tc.oldest}
 			var raised []msg.NotificationRaisedEvent
-			ins := retention.New(repo, "org1", 0, memQueueFullAlert(&raised), timex.NewFakeAt(now), quietLogger())
+			ins := retention.New(repo, "org1", 0, memQueueFullAlert(&raised), timex.NewFakeAt(now), slog.New(slog.DiscardHandler))
 			_, inserted, err := ins.InsertCapped(context.Background(), domain.Execution{ID: "new"}, tc.task)
 			if err != nil {
 				t.Fatalf("InsertCapped: %v", err)
@@ -361,7 +356,7 @@ func TestInsertCapped_QueueFullOncePerEpisode(t *testing.T) {
 	alert := memQueueFullAlert(&raised)
 	tick := func(pending int) {
 		t.Helper()
-		ins := retention.New(&fakeRepo{pendingCount: pending}, "org1", 0, alert, timex.NewFakeAt(now), quietLogger())
+		ins := retention.New(&fakeRepo{pendingCount: pending}, "org1", 0, alert, timex.NewFakeAt(now), slog.New(slog.DiscardHandler))
 		if _, _, err := ins.InsertCapped(ctx, domain.Execution{ID: "new"}, task); err != nil {
 			t.Fatal(err)
 		}
@@ -413,7 +408,7 @@ func TestInsertCapped_ConcurrentCallersRespectCap(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ins := retention.New(repo, "org1", 0, nil, timex.NewFakeAt(now), quietLogger())
+			ins := retention.New(repo, "org1", 0, nil, timex.NewFakeAt(now), slog.New(slog.DiscardHandler))
 			if _, _, err := ins.InsertCapped(context.Background(), domain.Execution{ID: "new"}, task); err != nil {
 				t.Error(err)
 			}

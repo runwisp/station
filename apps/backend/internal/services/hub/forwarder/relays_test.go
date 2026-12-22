@@ -3,6 +3,7 @@ package forwarder
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +27,7 @@ func (a fakeAPI) Request(_ context.Context, topic string, data []byte, _ time.Du
 }
 
 func relayForwarder(sender *fakeSender, api fakeAPI) *Forwarder {
-	return New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Requester: api, Logger: discardLogger()})
+	return New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Requester: api, Logger: slog.New(slog.DiscardHandler)})
 }
 
 // decodeResult decodes a reply's data into into and returns its refusal.
@@ -159,7 +160,7 @@ func TestTasksSync_RefusedAndUnavailable(t *testing.T) {
 	}
 
 	// No API to ask: unavailable, try again later.
-	f = New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: discardLogger()})
+	f = New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: slog.New(slog.DiscardHandler)})
 	_ = f.OnInbound(frame(daemon.TypeTasksSync, "c-1", daemon.TasksSync{Hash: "h"}))
 	if res := decodeResult(t, sender.waitReply(t), nil); res == nil || res.Code != daemon.ErrorCodeUnavailable || !res.Retryable {
 		t.Fatalf("result = %+v", res)

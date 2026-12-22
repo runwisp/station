@@ -3,7 +3,6 @@ package forwarder
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"log/slog"
 	"strconv"
 	"sync"
@@ -217,12 +216,8 @@ func (s *fakeSender) waitReply(t *testing.T) reply {
 	return reply{}
 }
 
-func discardLogger() *slog.Logger {
-	return slog.New(slog.NewTextHandler(io.Discard, nil))
-}
-
 func newForwarder(sender wsserver.Sender, pub *recPublisher) *Forwarder {
-	return New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: pub, Logger: discardLogger(), Clock: timex.NewFake()})
+	return New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: pub, Logger: slog.New(slog.DiscardHandler), Clock: timex.NewFake()})
 }
 
 func frame(typ, connID string, data any) wsserver.InboundFrame {

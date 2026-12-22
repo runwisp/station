@@ -2,6 +2,7 @@ package forwarder
 
 import (
 	"encoding/json"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -118,7 +119,7 @@ func TestRunSearch_PlainQueryIsOneTerm(t *testing.T) {
 func TestLiveLogBudgetPerOrg(t *testing.T) {
 	pub := &recPublisher{}
 	clk := timex.NewFake()
-	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: newSender(nil), Publisher: pub, Logger: discardLogger(), Clock: clk})
+	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: newSender(nil), Publisher: pub, Logger: slog.New(slog.DiscardHandler), Clock: clk})
 	batch, _ := json.Marshal(daemon.LogLines{Lines: []daemon.LogLine{{Text: strings.Repeat("x", 1<<20)}}})
 	for range 3 {
 		f.publishLines("org-1", "exe-1", batch)

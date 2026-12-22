@@ -1,6 +1,7 @@
 package forwarder
 
 import (
+	"log/slog"
 	"slices"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ func stop(viewer string) msg.LogStopCmd {
 func viewerForwarder(sender *fakeSender) (*Forwarder, *timex.FakeClock, *recPublisher) {
 	clk := timex.NewFake()
 	pub := &recPublisher{}
-	return New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: pub, Logger: discardLogger(), Clock: clk}), clk, pub
+	return New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: pub, Logger: slog.New(slog.DiscardHandler), Clock: clk}), clk, pub
 }
 
 // The first viewer opens one following subscription from its position; a

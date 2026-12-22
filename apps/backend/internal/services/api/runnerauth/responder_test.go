@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"testing"
 	"time"
@@ -59,10 +58,6 @@ func (f *fakeRepoFor) Open(_ context.Context, orgID string) (TokenRepo, func(), 
 	return repo, func() {}, nil
 }
 
-func discardLogger() *slog.Logger {
-	return slog.New(slog.NewTextHandler(io.Discard, nil))
-}
-
 // testKeys is the responder's token-key box in these tests.
 var testKeys = func() *secretbox.Box {
 	b, err := secretbox.New(bytes.Repeat([]byte{7}, 32))
@@ -73,11 +68,11 @@ var testKeys = func() *secretbox.Box {
 }()
 
 func newResponder(adapter RepoFor, clk timex.Clock) *Responder {
-	return New(Deps{Repo: adapter, TokenKeys: testKeys, Clock: clk, Logger: discardLogger()})
+	return New(Deps{Repo: adapter, TokenKeys: testKeys, Clock: clk, Logger: slog.New(slog.DiscardHandler)})
 }
 
 func newResponderWithCache(adapter RepoFor, cache *memstate.RunnerAuthCache, clk timex.Clock) *Responder {
-	return New(Deps{Repo: adapter, TokenKeys: testKeys, Cache: cache, Clock: clk, Logger: discardLogger()})
+	return New(Deps{Repo: adapter, TokenKeys: testKeys, Cache: cache, Clock: clk, Logger: slog.New(slog.DiscardHandler)})
 }
 
 // minted is a token as the station stores it.

@@ -8,7 +8,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -29,10 +28,6 @@ import (
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 )
 
-func discardLogger() *slog.Logger {
-	return slog.New(slog.NewTextHandler(io.Discard, nil))
-}
-
 // recordingRegistry is a real registry that records the events it publishes,
 // so tests see the disconnect reasons and service statuses the hub reported.
 type recordingRegistry struct {
@@ -44,7 +39,7 @@ type recordingRegistry struct {
 
 func newRecordingRegistry() *recordingRegistry {
 	r := &recordingRegistry{}
-	r.ConnectionRegistry = memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{Publisher: r, Logger: discardLogger()})
+	r.ConnectionRegistry = memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{Publisher: r, Logger: slog.New(slog.DiscardHandler)})
 	return r
 }
 
@@ -149,7 +144,7 @@ func newHarness(t *testing.T, api *fakeAPI, tweak func(*Config)) *harness {
 	cfg := Config{
 		AuthRequester:      api,
 		Registry:           h.reg.ConnectionRegistry,
-		Logger:             discardLogger(),
+		Logger:             slog.New(slog.DiscardHandler),
 		Clock:              timex.System(),
 		AuthRequestTimeout: 2 * time.Second,
 		HelloTimeout:       time.Second,

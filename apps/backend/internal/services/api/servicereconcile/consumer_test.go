@@ -3,7 +3,6 @@ package servicereconcile
 import (
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"slices"
 	"sync"
@@ -102,12 +101,12 @@ func TestHandle_InventoryRemovesDroppedServices(t *testing.T) {
 // A fleet reconnecting at once loses no .connected event, however far the
 // consumer falls behind: they wait in the queue, past any mailbox.
 func TestRun_FleetReconnectReappliesEveryRunner(t *testing.T) {
-	bus := eventbus.Open(discardLogger())
+	bus := eventbus.Open(slog.New(slog.DiscardHandler))
 	defer bus.Close()
 	re := &recReapplier{delay: 100 * time.Microsecond}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	go func() { _ = New(bus, re, discardLogger()).Run(ctx) }()
+	go func() { _ = New(bus, re, slog.New(slog.DiscardHandler)).Run(ctx) }()
 	time.Sleep(20 * time.Millisecond) // consuming before the burst
 	const runners = 1000
 	for i := range runners {
@@ -130,8 +129,6 @@ func TestRun_FleetReconnectReappliesEveryRunner(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
-
-func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
 // An .env_changed event re-applies the runner's services on all its daemons.
 func TestHandle_EnvChangedReappliesOnEveryDaemon(t *testing.T) {

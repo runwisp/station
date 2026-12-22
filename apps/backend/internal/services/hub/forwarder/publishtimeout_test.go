@@ -2,6 +2,7 @@ package forwarder
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -25,7 +26,7 @@ func TestPublishTimeout_StalledBusDoesNotHangReadLoop(t *testing.T) {
 	f := New(Deps{QueuePublisher: &recPublisher{},
 		Sender:         newSender(nil),
 		Publisher:      blockingPublisher{},
-		Logger:         discardLogger(),
+		Logger:         slog.New(slog.DiscardHandler),
 		PublishTimeout: 50 * time.Millisecond,
 	})
 

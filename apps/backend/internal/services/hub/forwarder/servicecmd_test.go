@@ -3,6 +3,7 @@ package forwarder
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -142,7 +143,7 @@ func TestServiceApply_WaitsOutFullBuffer(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
 	sender.full = 2
 	clock := timex.NewFake()
-	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: discardLogger(), Clock: clock})
+	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: slog.New(slog.DiscardHandler), Clock: clock})
 	done := make(chan struct{})
 	go func() {
 		f.handleServiceApply(msg.ServiceApplyCmd{OrgID: "org-1", RunnerID: "rnr-1", Service: domain.ServiceRef{TaskName: "web"}, Instances: 1})
@@ -164,11 +165,11 @@ func TestServiceApply_WaitsOutFullBuffer(t *testing.T) {
 // A burst of service commands (a fleet's reconnect re-declaring everything)
 // all reach the daemon, in order, however slowly it takes them.
 func TestServiceCommands_QueuedInOrder(t *testing.T) {
-	bus := eventbus.Open(discardLogger())
+	bus := eventbus.Open(slog.New(slog.DiscardHandler))
 	defer bus.Close()
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
 	sender.onCommand = func() { time.Sleep(100 * time.Microsecond) }
-	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: discardLogger()})
+	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: slog.New(slog.DiscardHandler)})
 	if err := f.SubscribeServiceCommands(t.Context(), bus, bus); err != nil {
 		t.Fatal(err)
 	}
@@ -197,11 +198,11 @@ func TestServiceCommands_QueuedInOrder(t *testing.T) {
 // A stopped apply and the start after it reach the daemon in that order:
 // the other way round, the service would end up stopped.
 func TestServiceCommands_ApplyThenControlInOrder(t *testing.T) {
-	bus := eventbus.Open(discardLogger())
+	bus := eventbus.Open(slog.New(slog.DiscardHandler))
 	defer bus.Close()
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
 	sender.onCommand = func() { time.Sleep(100 * time.Microsecond) }
-	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: discardLogger()})
+	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: slog.New(slog.DiscardHandler)})
 	if err := f.SubscribeServiceCommands(t.Context(), bus, bus); err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,7 @@ package forwarder
 
 import (
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -101,7 +102,7 @@ func TestExecutionUpdate_EndReason(t *testing.T) {
 func TestExecutionUpdate_FinishedCarriesReport(t *testing.T) {
 	pub := &recPublisher{}
 	queue := &recPublisher{}
-	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: discardLogger()})
+	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: slog.New(slog.DiscardHandler)})
 	start, end := time.Unix(100, 0).UTC(), time.Unix(160, 0).UTC()
 	up := finished("failed", new(true))
 	up.StartedAt, up.FinishedAt, up.ExitCode = start.UnixMilli(), end.UnixMilli(), new(3)
@@ -132,7 +133,7 @@ func TestExecutionUpdate_FinishedCarriesReport(t *testing.T) {
 // neither path to the state writer every org shares.
 func TestExecutionUpdate_UnsequencedDropped(t *testing.T) {
 	pub, queue := &recPublisher{}, &recPublisher{}
-	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: discardLogger()})
+	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: slog.New(slog.DiscardHandler)})
 	up := finished("succeeded", new(false))
 	up.Seq = 0
 	if err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up)); err != nil {
@@ -149,7 +150,7 @@ func TestExecutionUpdate_UnsequencedDropped(t *testing.T) {
 func TestExecutionUpdate_BestEffortBudgetPerOrg(t *testing.T) {
 	pub, queue := &recPublisher{}, &recPublisher{}
 	clk := timex.NewFake()
-	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: discardLogger(), Clock: clk})
+	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: slog.New(slog.DiscardHandler), Clock: clk})
 	running := daemon.ExecutionUpdate{Seq: 1, ExecutionID: "exe-1", Status: daemon.ExecutionStatusRunning}
 	for range updatesPerSecond + 10 {
 		_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", running))
@@ -187,7 +188,7 @@ func TestExecutionUpdate_RejectsForeignLogKey(t *testing.T) {
 // hand-off, so the update is not acked and the daemon resends it.
 func TestExecutionUpdate_HandOffFailure(t *testing.T) {
 	queue := &recPublisher{err: errors.New("queue down")}
-	f := New(Deps{Sender: newSender(nil), Publisher: &recPublisher{}, QueuePublisher: queue, Logger: discardLogger()})
+	f := New(Deps{Sender: newSender(nil), Publisher: &recPublisher{}, QueuePublisher: queue, Logger: slog.New(slog.DiscardHandler)})
 	err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", daemon.ExecutionUpdate{
 		Seq: 2, ExecutionID: "exe-1", Status: daemon.ExecutionStatusRunning,
 	}))
@@ -269,7 +270,7 @@ func TestEveryEndReasonMapped(t *testing.T) {
 func TestExecutionUpdate_SignalKilledHasNoExitCode(t *testing.T) {
 	pub := &recPublisher{}
 	queue := &recPublisher{}
-	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: discardLogger()})
+	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: slog.New(slog.DiscardHandler)})
 	up := finished("stopped", new(true))
 	up.Signal = "SIGKILL"
 	if err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up)); !errors.Is(err, wsserver.ErrAwaitApply) {

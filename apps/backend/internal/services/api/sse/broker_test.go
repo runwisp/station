@@ -2,7 +2,6 @@ package sse
 
 import (
 	"context"
-	"io"
 	"log/slog"
 	"sync"
 	"testing"
@@ -51,8 +50,6 @@ func (f *fakeSub) deliverEncoded(topic string, payload any) {
 	h(core.InboundMessage{Topic: topic, Data: data})
 }
 
-func discard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
-
 func recvWithTimeout(t *testing.T, ch <-chan msg.ExecutionLogEvent, d time.Duration) (msg.ExecutionLogEvent, bool) {
 	t.Helper()
 	select {
@@ -65,7 +62,7 @@ func recvWithTimeout(t *testing.T, ch <-chan msg.ExecutionLogEvent, d time.Durat
 
 func TestBroker_StartSubscribesLogTopic(t *testing.T) {
 	sub := newFakeSub()
-	b := NewBroker(sub, discard())
+	b := NewBroker(sub, slog.New(slog.DiscardHandler))
 	if err := b.Start(context.Background()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -76,7 +73,7 @@ func TestBroker_StartSubscribesLogTopic(t *testing.T) {
 
 func TestBroker_FanoutByExecutionID(t *testing.T) {
 	sub := newFakeSub()
-	b := NewBroker(sub, discard())
+	b := NewBroker(sub, slog.New(slog.DiscardHandler))
 	if err := b.Start(context.Background()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -105,7 +102,7 @@ func TestBroker_FanoutByExecutionID(t *testing.T) {
 // viewers: the hub stamps events with the sending daemon's org.
 func TestBroker_IgnoresOtherOrgsEvent(t *testing.T) {
 	sub := newFakeSub()
-	b := NewBroker(sub, discard())
+	b := NewBroker(sub, slog.New(slog.DiscardHandler))
 	if err := b.Start(context.Background()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -122,7 +119,7 @@ func TestBroker_IgnoresOtherOrgsEvent(t *testing.T) {
 
 func TestBroker_UnsubscribeRemovesViewer(t *testing.T) {
 	sub := newFakeSub()
-	b := NewBroker(sub, discard())
+	b := NewBroker(sub, slog.New(slog.DiscardHandler))
 	if err := b.Start(context.Background()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -146,7 +143,7 @@ func TestBroker_UnsubscribeRemovesViewer(t *testing.T) {
 
 func TestBroker_NonBlockingSendOnFullBuffer(t *testing.T) {
 	sub := newFakeSub()
-	b := NewBroker(sub, discard())
+	b := NewBroker(sub, slog.New(slog.DiscardHandler))
 	if err := b.Start(context.Background()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -171,7 +168,7 @@ func TestBroker_NonBlockingSendOnFullBuffer(t *testing.T) {
 
 func TestBroker_IgnoresEventWithoutExecutionID(t *testing.T) {
 	sub := newFakeSub()
-	b := NewBroker(sub, discard())
+	b := NewBroker(sub, slog.New(slog.DiscardHandler))
 	if err := b.Start(context.Background()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
