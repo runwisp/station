@@ -77,10 +77,8 @@ type Repo interface {
 	GetOrgLogStorage(ctx context.Context) (domain.LogStorage, error)
 }
 
-// RepoFor opens a Repo bound to a single org. The closer must be invoked.
-type RepoFor interface {
-	Open(ctx context.Context, orgID string) (Repo, func(), error)
-}
+// RepoFor opens a Repo bound to a single org.
+type RepoFor = core.RepoFor[Repo]
 
 // Publisher publishes an at-least-once message onto the dispatch work queue.
 type Publisher interface {
@@ -320,13 +318,11 @@ const (
 //     ended crashed/connection-lost: its runner may still be running it.
 //   - otherwise → the "stopping" intent (StopOutcomeStopped); see convergeStop.
 func (s *Service) Stop(ctx context.Context, in StopInput) (StopOutcome, error) {
-	var exec domain.Execution
-	if e := s.withRepo(ctx, in.OrgID, func(repo Repo) error {
-		var err error
-		exec, err = requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
-		return err
-	}); e != nil {
-		return StopOutcomeNoOp, e
+	exec, err := core.Query(ctx, s.repo, in.OrgID, func(repo Repo) (domain.Execution, error) {
+		return requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
+	})
+	if err != nil {
+		return StopOutcomeNoOp, err
 	}
 
 	// A run ended on a disconnect may still be running on its runner, so
@@ -413,12 +409,7 @@ func stopReasonOrDefault(s string) string {
 
 // withRepo opens a per-org Repo, runs fn, then closes the underlying handle.
 func (s *Service) withRepo(ctx context.Context, orgID string, fn func(Repo) error) error {
-	repo, closeFn, err := s.repo.Open(ctx, orgID)
-	if err != nil {
-		return err
-	}
-	defer closeFn()
-	return fn(repo)
+	return core.WithRepo(ctx, s.repo, orgID, fn)
 }
 
 // requireRunner returns ErrRunnerNotFound if the runner row is absent; other

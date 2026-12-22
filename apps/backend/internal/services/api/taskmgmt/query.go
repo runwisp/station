@@ -17,33 +17,30 @@ import (
 // permission middleware's "runners.[<id>].tasks.verb" check on /tasks/{taskId}
 // routes.
 func (s *Service) TaskRunnerID(ctx context.Context, orgID, taskID string) (string, error) {
-	var runnerID string
-	err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		t, err := requireTask(ctx, repo, taskID)
-		runnerID = t.RunnerID
-		return err
+	t, err := s.task(ctx, orgID, taskID)
+	return t.RunnerID, err
+}
+
+// task reads one task; ErrTaskNotFound when it is missing.
+func (s *Service) task(ctx context.Context, orgID, taskID string) (domain.Task, error) {
+	return core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.Task, error) {
+		return requireTask(ctx, repo, taskID)
 	})
-	return runnerID, err
 }
 
 // GetTask returns a task with its nested schedules and triggers.
 func (s *Service) GetTask(ctx context.Context, orgID, taskID string) (TaskWithChildren, error) {
-	var out TaskWithChildren
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+	return core.Query(ctx, s.repo, orgID, func(repo Repo) (TaskWithChildren, error) {
 		t, err := requireTask(ctx, repo, taskID)
 		if err != nil {
-			return err
+			return TaskWithChildren{}, err
 		}
 		all, err := withChildren(ctx, repo, []domain.Task{t})
 		if err != nil {
-			return err
+			return TaskWithChildren{}, err
 		}
-		out = all[0]
-		return nil
-	}); err != nil {
-		return TaskWithChildren{}, err
-	}
-	return out, nil
+		return all[0], nil
+	})
 }
 
 // TaskPage is one page of the task list with what each row shows beyond the
@@ -101,21 +98,13 @@ func (s *Service) ListTaskPage(ctx context.Context, orgID string, f domain.TaskL
 // belongs to. Returns ErrExecutionNotFound if missing or if the execution
 // belongs to a different task.
 func (s *Service) GetExecution(ctx context.Context, orgID, taskID, executionID string) (domain.Execution, error) {
-	var out domain.Execution
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+	return core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.Execution, error) {
 		exec, err := repo.GetExecutionByID(ctx, executionID)
-		if err != nil {
-			return core.NotFoundAs(err, ErrExecutionNotFound)
+		if err == nil && exec.TaskID != taskID {
+			err = ErrExecutionNotFound
 		}
-		if exec.TaskID != taskID {
-			return ErrExecutionNotFound
-		}
-		out = exec
-		return nil
-	}); err != nil {
-		return domain.Execution{}, err
-	}
-	return out, nil
+		return exec, core.NotFoundAs(err, ErrExecutionNotFound)
+	})
 }
 
 // ListExecutionsByTask reads one page of the task's runs that f matches;
@@ -141,12 +130,10 @@ func (s *Service) ListExecutionsByTask(ctx context.Context, orgID, taskID string
 
 // ListUpcoming reads the org's soonest scheduled fires, scope narrowing them.
 func (s *Service) ListUpcoming(ctx context.Context, orgID string, scope *domain.TaskScope, limit int) ([]domain.UpcomingRun, error) {
-	var out []domain.UpcomingRun
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		var err error
-		out, err = repo.ListUpcoming(ctx, scope, limit)
-		return err
-	}); err != nil {
+	out, err := core.Query(ctx, s.repo, orgID, func(repo Repo) ([]domain.UpcomingRun, error) {
+		return repo.ListUpcoming(ctx, scope, limit)
+	})
+	if err != nil {
 		return nil, fmt.Errorf("taskmgmt: list upcoming: %w", err)
 	}
 	return out, nil

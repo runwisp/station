@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
@@ -91,11 +92,8 @@ func (s *Service) TasksHashKnown(ctx context.Context, orgID, runnerID, hash stri
 	if hash == "" {
 		return false, nil
 	}
-	var stored string
-	err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		var err error
-		stored, err = repo.GetRunnerTasksHash(ctx, runnerID)
-		return err
+	stored, err := core.Query(ctx, s.repo, orgID, func(repo Repo) (string, error) {
+		return repo.GetRunnerTasksHash(ctx, runnerID)
 	})
 	return err == nil && stored == knownTasksHash(hash), err
 }

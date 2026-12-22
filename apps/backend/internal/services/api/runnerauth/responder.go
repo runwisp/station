@@ -47,12 +47,8 @@ type TokenRepo interface {
 	TouchRunnerTokenLastUsedAt(ctx context.Context, runnerID, hash string, t time.Time) error
 }
 
-// RepoFor opens a TokenRepo bound to a single org. The returned closer must
-// be invoked. Tests substitute a map-backed fake; production wraps
-// *orgrepo.Repo via orgrepo.For.
-type RepoFor interface {
-	Open(ctx context.Context, orgID string) (TokenRepo, func(), error)
-}
+// RepoFor opens a TokenRepo bound to a single org.
+type RepoFor = core.RepoFor[TokenRepo]
 
 // Responder is the long-lived subscriber that handles req.runner.auth.
 type Responder struct {

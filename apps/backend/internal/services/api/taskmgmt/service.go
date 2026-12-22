@@ -116,10 +116,8 @@ type Repo interface {
 	GetRunnerTasksHash(ctx context.Context, runnerID string) (string, error)
 }
 
-// RepoFor opens a Repo bound to a single org. The closer must be invoked.
-type RepoFor interface {
-	Open(ctx context.Context, orgID string) (Repo, func(), error)
-}
+// RepoFor opens a Repo bound to a single org.
+type RepoFor = core.RepoFor[Repo]
 
 // Service is the taskmgmt use-case façade.
 type Service struct {
@@ -148,10 +146,5 @@ func New(repo RepoFor, publisher core.EventPublisher, wake *memstate.WakeIndex, 
 
 // withRepo opens a per-org Repo, runs fn, then closes the underlying handle.
 func (s *Service) withRepo(ctx context.Context, orgID string, fn func(Repo) error) error {
-	repo, closeFn, err := s.repo.Open(ctx, orgID)
-	if err != nil {
-		return err
-	}
-	defer closeFn()
-	return fn(repo)
+	return core.WithRepo(ctx, s.repo, orgID, fn)
 }

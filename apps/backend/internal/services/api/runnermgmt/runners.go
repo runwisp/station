@@ -190,19 +190,16 @@ func concurrencyChanged(before, after domain.Runner) bool {
 
 // GetRunner reads a runner by ID.
 func (s *Service) GetRunner(ctx context.Context, orgID, runnerID string) (domain.Runner, error) {
-	var found domain.Runner
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+	found, err := core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.Runner, error) {
 		out, err := repo.GetRunnerByID(ctx, runnerID)
 		if err != nil {
-			return core.NotFoundAs(err, ErrRunnerNotFound)
+			return out, core.NotFoundAs(err, ErrRunnerNotFound)
 		}
 		runners := []domain.Runner{out}
-		if err := s.withTokenExpiry(ctx, repo, runners); err != nil {
-			return err
-		}
-		found = runners[0]
-		return nil
-	}); err != nil {
+		err = s.withTokenExpiry(ctx, repo, runners)
+		return runners[0], err
+	})
+	if err != nil {
 		if errors.Is(err, ErrRunnerNotFound) {
 			return domain.Runner{}, err
 		}
@@ -260,12 +257,10 @@ func (s *Service) onlineRunners(ctx context.Context, orgID string) ([]string, er
 
 // TaskCounts sums up the runner's tasks for its page.
 func (s *Service) TaskCounts(ctx context.Context, orgID, runnerID string) (domain.RunnerTaskCounts, error) {
-	var out domain.RunnerTaskCounts
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		var err error
-		out, err = repo.RunnerTaskCounts(ctx, runnerID)
-		return err
-	}); err != nil {
+	out, err := core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.RunnerTaskCounts, error) {
+		return repo.RunnerTaskCounts(ctx, runnerID)
+	})
+	if err != nil {
 		return out, fmt.Errorf("runnermgmt: task counts: %w", err)
 	}
 	if s.fleet != nil {

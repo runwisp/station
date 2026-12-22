@@ -329,14 +329,10 @@ func strips(c domain.CheckIn, hosts []HostView, machine string, slots []time.Tim
 
 // Pings returns up to limit of a check-in's pings, newest first.
 func (s *Service) Pings(ctx context.Context, orgID, name string, f domain.CheckInPingFilter, limit int) ([]domain.CheckInPing, error) {
-	var out []domain.CheckInPing
-	err := s.withRepo(ctx, orgID, func(repo Repo) error {
+	return core.Query(ctx, s.repos, orgID, func(repo Repo) ([]domain.CheckInPing, error) {
 		if _, err := repo.GetCheckIn(ctx, name); err != nil {
-			return core.NotFoundAs(err, ErrNotFound)
+			return nil, core.NotFoundAs(err, ErrNotFound)
 		}
-		var err error
-		out, err = repo.CheckInPingsPage(ctx, name, f, limit)
-		return err
+		return repo.CheckInPingsPage(ctx, name, f, limit)
 	})
-	return out, err
 }

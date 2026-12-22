@@ -216,12 +216,10 @@ func (s *Service) BulkCancel(ctx context.Context, orgID string, ids []string) ([
 
 	for _, id := range ids {
 		res := BulkItemResult{ExecutionID: id, Outcome: BulkOutcomeSkipped}
-		var exec domain.Execution
-		if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-			var gerr error
-			exec, gerr = repo.GetExecutionByID(ctx, id)
-			return gerr
-		}); err != nil {
+		exec, err := core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.Execution, error) {
+			return repo.GetExecutionByID(ctx, id)
+		})
+		if err != nil {
 			if errors.Is(err, core.ErrNotFound) {
 				res.Outcome, res.Reason = BulkOutcomeNotFound, "not found"
 				results = append(results, res)
@@ -348,15 +346,10 @@ func (s *Service) recordBulk(ctx context.Context, orgID, action string, results 
 // and greps each runner's live/recent log) and is a thin read wrapper over the
 // repo: no business logic, so it stays here next to the other list helpers.
 func (s *Service) ListTaskExecutions(ctx context.Context, orgID, taskID string, limit int) ([]domain.Execution, error) {
-	var out []domain.Execution
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		execs, err := repo.ListExecutionsByTaskID(ctx, taskID, domain.ExecutionListFilter{Limit: limit})
-		if err != nil {
-			return err
-		}
-		out = execs
-		return nil
-	}); err != nil {
+	out, err := core.Query(ctx, s.repo, orgID, func(repo Repo) ([]domain.Execution, error) {
+		return repo.ListExecutionsByTaskID(ctx, taskID, domain.ExecutionListFilter{Limit: limit})
+	})
+	if err != nil {
 		return nil, fmt.Errorf("dispatchmgmt: list task executions: %w", err)
 	}
 	return out, nil

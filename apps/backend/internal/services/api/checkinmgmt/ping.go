@@ -229,18 +229,15 @@ func record(ctx context.Context, tx Repo, h domain.CheckInHost) (pinged, error) 
 
 // PingKey returns the org's ping keys, creating the first on demand.
 func (s *Service) PingKey(ctx context.Context, orgID string) (domain.PingKeys, error) {
-	var keys domain.PingKeys
-	err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		var err error
-		if keys, err = repo.GetPingKeys(ctx); err != nil || keys.Current != "" {
-			return err
+	keys, err := core.Query(ctx, s.repos, orgID, func(repo Repo) (domain.PingKeys, error) {
+		if keys, err := repo.GetPingKeys(ctx); err != nil || keys.Current != "" {
+			return keys, err
 		}
 		key, err := newPingKey(orgID)
 		if err != nil {
-			return err
+			return domain.PingKeys{}, err
 		}
-		keys, err = repo.EnsurePingKey(ctx, key)
-		return err
+		return repo.EnsurePingKey(ctx, key)
 	})
 	if keys.Old != "" && !s.clock.Now().Before(keys.OldUntil) {
 		keys.Old, keys.OldUntil = "", time.Time{}

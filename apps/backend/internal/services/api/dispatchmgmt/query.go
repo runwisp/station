@@ -33,21 +33,13 @@ const LogDownloadGetTTL = 5 * time.Minute
 // subscribing the daemon's live tail, and to refuse a stream whose path names
 // a runner the run isn't on (the hub would ask that runner's daemon).
 func (s *Service) ExecutionStatus(ctx context.Context, orgID, runnerID, executionID string) (domain.ExecutionStatus, error) {
-	var status domain.ExecutionStatus
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+	return core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.ExecutionStatus, error) {
 		exec, err := getExecution(ctx, repo, executionID)
-		if err != nil {
-			return err
+		if err == nil && exec.RunnerID != runnerID {
+			err = core.ErrNotFound
 		}
-		if exec.RunnerID != runnerID {
-			return core.ErrNotFound
-		}
-		status = exec.Status
-		return nil
-	}); err != nil {
-		return "", err
-	}
-	return status, nil
+		return exec.Status, err
+	})
 }
 
 // RunDaemon returns the connection and fingerprint the execution's row records
@@ -69,13 +61,10 @@ func (s *Service) RunDaemon(ctx context.Context, orgID, executionID string) (con
 // ExecutionTaskID returns the task of runnerID's execution, for scoped
 // permission checks on run routes (see middleware.ExecutionTasks).
 func (s *Service) ExecutionTaskID(ctx context.Context, orgID, runnerID, executionID string) (string, error) {
-	var taskID string
-	err := s.withRepo(ctx, orgID, func(repo Repo) error {
+	return core.Query(ctx, s.repo, orgID, func(repo Repo) (string, error) {
 		exec, err := requireOwnedExecution(ctx, repo, runnerID, executionID)
-		taskID = exec.TaskID
-		return err
+		return exec.TaskID, err
 	})
-	return taskID, err
 }
 
 // RunnerTaskID returns the id of the task ref names on runnerID (see
@@ -112,22 +101,14 @@ type ExecutionEventsInput struct {
 // validating the execution belongs to the runner: same ownership check as
 // the other runner-scoped reads.
 func (s *Service) ExecutionEvents(ctx context.Context, in ExecutionEventsInput) ([]domain.ExecutionEvent, error) {
-	var events []domain.ExecutionEvent
-	if err := s.withRepo(ctx, in.OrgID, func(repo Repo) error {
-		exec, gerr := requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
-		if gerr != nil {
-			return gerr
+	return core.Query(ctx, s.repo, in.OrgID, func(repo Repo) ([]domain.ExecutionEvent, error) {
+		exec, err := requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
+		if err != nil {
+			return nil, err
 		}
-		evs, gerr := repo.ListExecutionEventsByExecution(ctx, in.ExecutionID)
-		if gerr != nil {
-			return gerr
-		}
-		events = withRowEvents(exec, evs)
-		return nil
-	}); err != nil {
-		return nil, err
-	}
-	return events, nil
+		evs, err := repo.ListExecutionEventsByExecution(ctx, in.ExecutionID)
+		return withRowEvents(exec, evs), err
+	})
 }
 
 // withRowEvents adds the timeline entries the scheduler doesn't store
@@ -201,20 +182,16 @@ func (s *Service) ListExecutions(ctx context.Context, orgID string, f domain.Exe
 func (s *Service) SummarizeExecutions(ctx context.Context, orgID string, f domain.ExecutionSummaryFilter) (domain.ExecutionSummary, error) {
 	now := s.clock.Now()
 	first := now.UTC().Truncate(time.Hour).Add(-(domain.ExecutionSummaryHours - 1) * time.Hour)
-	var out domain.ExecutionSummary
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+	out, err := core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.ExecutionSummary, error) {
 		summary, err := repo.SummarizeExecutions(ctx, now.Add(-f.Window), f)
 		if err != nil {
-			return err
+			return summary, err
 		}
 		counted, err := repo.CountExecutionsByHour(ctx, first, f)
-		if err != nil {
-			return err
-		}
 		summary.Hours = fillHours(first, counted)
-		out = summary
-		return nil
-	}); err != nil {
+		return summary, err
+	})
+	if err != nil {
 		return domain.ExecutionSummary{}, fmt.Errorf("dispatchmgmt: summarize executions: %w", err)
 	}
 	return out, nil
@@ -270,12 +247,10 @@ func (s *Service) LogDownload(ctx context.Context, in LogDownloadInput) (string,
 // terminal execution and the absolute line its archive starts at,
 // ErrLogNotAvailable when it has none or still runs.
 func (s *Service) terminalLogPath(ctx context.Context, in LogDownloadInput) (string, int64, error) {
-	var exec domain.Execution
-	if err := s.withRepo(ctx, in.OrgID, func(repo Repo) error {
-		var err error
-		exec, err = requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
-		return err
-	}); err != nil {
+	exec, err := core.Query(ctx, s.repo, in.OrgID, func(repo Repo) (domain.Execution, error) {
+		return requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
+	})
+	if err != nil {
 		return "", 0, err
 	}
 	if !exec.Status.IsTerminal() || exec.LogPath == nil || *exec.LogPath == "" {

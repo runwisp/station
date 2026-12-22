@@ -37,10 +37,8 @@ type Repo interface {
 	GetOrgRetention(ctx context.Context) (domain.OrgRetention, error)
 }
 
-// RepoFor opens a Repo bound to one org. The closer must be invoked.
-type RepoFor interface {
-	Open(ctx context.Context, orgID string) (Repo, func(), error)
-}
+// RepoFor opens a Repo bound to one org.
+type RepoFor = core.RepoFor[Repo]
 
 // Service records and lists audit events. It implements core.AuditRecorder.
 type Service struct {

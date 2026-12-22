@@ -85,11 +85,8 @@ type Repo interface {
 	MarkAllNotificationsRead(ctx context.Context, userID string, scope *domain.NotificationScope, at time.Time) error
 }
 
-// RepoFor opens a Repo bound to a single org. The closer must be invoked even
-// if the caller errors out.
-type RepoFor interface {
-	Open(ctx context.Context, orgID string) (Repo, func(), error)
-}
+// RepoFor opens a Repo bound to a single org.
+type RepoFor = core.RepoFor[Repo]
 
 // Service is the notifymgmt use-case façade.
 type Service struct {

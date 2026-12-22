@@ -35,15 +35,8 @@ func (s *Service) ControlService(ctx context.Context, orgID, taskID, action stri
 	default:
 		return msg.ServiceControlCmd{}, fmt.Errorf("%w: unknown action %q", ErrInvalidService, action)
 	}
-	var t domain.Task
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		got, err := requireTask(ctx, repo, taskID)
-		if err != nil {
-			return err
-		}
-		t = got
-		return nil
-	}); err != nil {
+	t, err := s.task(ctx, orgID, taskID)
+	if err != nil {
 		return msg.ServiceControlCmd{}, err
 	}
 	if !t.Kind.IsService() {
@@ -84,15 +77,8 @@ func (s *Service) ControlService(ctx context.Context, orgID, taskID, action stri
 // task is missing and ErrInvalidService if it is not a service. The snapshot is
 // read from the live registry only (never the org DB), mirroring the system-metrics read.
 func (s *Service) GetServiceStatus(ctx context.Context, orgID, taskID string) (domain.ServiceStatus, bool, error) {
-	var t domain.Task
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		got, err := requireTask(ctx, repo, taskID)
-		if err != nil {
-			return err
-		}
-		t = got
-		return nil
-	}); err != nil {
+	t, err := s.task(ctx, orgID, taskID)
+	if err != nil {
 		return domain.ServiceStatus{}, false, err
 	}
 	if !t.Kind.IsService() {
@@ -124,18 +110,11 @@ func (s *Service) ServiceStatusOf(ctx context.Context, orgID string, t domain.Ta
 // to match incoming live frames against the watched task without a per-event DB
 // read. Returns ErrTaskNotFound if the task is missing.
 func (s *Service) ServiceTaskKey(ctx context.Context, orgID, taskID string) (string, error) {
-	var key string
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		t, err := requireTask(ctx, repo, taskID)
-		if err != nil {
-			return err
-		}
-		key = t.ServiceRef().Key()
-		return nil
-	}); err != nil {
+	t, err := s.task(ctx, orgID, taskID)
+	if err != nil {
 		return "", err
 	}
-	return key, nil
+	return t.ServiceRef().Key(), nil
 }
 
 // publishServiceApplyTo declares (or re-declares) a service on its runner's
@@ -151,12 +130,10 @@ func (s *Service) publishServiceApply(ctx context.Context, orgID string, t domai
 	if s.publisher == nil || !t.Kind.IsService() || t.RunnerID == "" || t.NoManualTrigger {
 		return
 	}
-	var runner domain.Runner
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		var err error
-		runner, err = repo.GetRunnerByID(ctx, t.RunnerID)
-		return err
-	}); err != nil && !errors.Is(err, core.ErrNotFound) {
+	runner, err := core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.Runner, error) {
+		return repo.GetRunnerByID(ctx, t.RunnerID)
+	})
+	if err != nil && !errors.Is(err, core.ErrNotFound) {
 		// Without the runner's variables the apply would strip them from the
 		// service; the next reconnect re-asserts it instead.
 		if s.logger != nil {
@@ -286,12 +263,10 @@ func (s *Service) RemoveDroppedServices(ctx context.Context, orgID, runnerID, co
 	if runnerID == "" || len(held) == 0 {
 		return nil
 	}
-	var tasks []domain.Task
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		got, err := repo.ListTasksByRunnerID(ctx, runnerID)
-		tasks = got
-		return err
-	}); err != nil {
+	tasks, err := core.Query(ctx, s.repo, orgID, func(repo Repo) ([]domain.Task, error) {
+		return repo.ListTasksByRunnerID(ctx, runnerID)
+	})
+	if err != nil {
 		return err
 	}
 	// Only a service the station still declares by ID is held by ID: one a

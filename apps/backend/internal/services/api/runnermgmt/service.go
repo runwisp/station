@@ -73,11 +73,8 @@ type Repo interface {
 	CountExecutionsFiltered(ctx context.Context, f domain.ExecutionListFilter, limit int) (int, error)
 }
 
-// RepoFor opens a Repo bound to a single org. The closer must be invoked even
-// if the caller errors out.
-type RepoFor interface {
-	Open(ctx context.Context, orgID string) (Repo, func(), error)
-}
+// RepoFor opens a Repo bound to a single org.
+type RepoFor = core.RepoFor[Repo]
 
 // Service is the runnermgmt use-case façade.
 //
@@ -131,10 +128,5 @@ func (s *Service) invalidateAuthCache(ctx context.Context, hashes ...string) {
 
 // withRepo opens a per-org Repo, runs fn, then closes the underlying handle.
 func (s *Service) withRepo(ctx context.Context, orgID string, fn func(Repo) error) error {
-	repo, closeFn, err := s.repo.Open(ctx, orgID)
-	if err != nil {
-		return err
-	}
-	defer closeFn()
-	return fn(repo)
+	return core.WithRepo(ctx, s.repo, orgID, fn)
 }

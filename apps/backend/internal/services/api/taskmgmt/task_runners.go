@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
@@ -17,17 +18,16 @@ import (
 // Each copy carries its schedules, triggers, next run and last run, as
 // GetTask's does.
 func (s *Service) GetTaskRunners(ctx context.Context, orgID, taskID string) ([]TaskWithChildren, error) {
-	var out []TaskWithChildren
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+	out, err := core.Query(ctx, s.repo, orgID, func(repo Repo) ([]TaskWithChildren, error) {
 		anchor, err := requireTask(ctx, repo, taskID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		tasks := []domain.Task{anchor}
 		if !anchor.Trashed() {
 			copies, err := repo.ListTasksByName(ctx, anchor.Name)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			for _, t := range copies {
 				if t.ID != anchor.ID {
@@ -35,9 +35,9 @@ func (s *Service) GetTaskRunners(ctx context.Context, orgID, taskID string) ([]T
 				}
 			}
 		}
-		out, err = withChildren(ctx, repo, tasks)
-		return err
-	}); err != nil {
+		return withChildren(ctx, repo, tasks)
+	})
+	if err != nil {
 		return nil, fmt.Errorf("taskmgmt: task runners: %w", err)
 	}
 	return out, nil

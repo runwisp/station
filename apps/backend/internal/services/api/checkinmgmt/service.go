@@ -76,10 +76,8 @@ type Repo interface {
 	RunInTx(ctx context.Context, fn func(Repo) error) error
 }
 
-// RepoFor opens an org's Repo; the closer must run even on error.
-type RepoFor interface {
-	Open(ctx context.Context, orgID string) (Repo, func(), error)
-}
+// RepoFor opens a Repo bound to a single org.
+type RepoFor = core.RepoFor[Repo]
 
 // Service is the check-ins use-case facade.
 type Service struct {
@@ -117,12 +115,7 @@ func (s *Service) record(ctx context.Context, orgID, action, name string) {
 }
 
 func (s *Service) withRepo(ctx context.Context, orgID string, fn func(Repo) error) error {
-	repo, closeFn, err := s.repos.Open(ctx, orgID)
-	defer closeFn()
-	if err != nil {
-		return err
-	}
-	return fn(repo)
+	return core.WithRepo(ctx, s.repos, orgID, fn)
 }
 
 // wakeAt moves the org's scheduler pass up to at, so a new deadline is
