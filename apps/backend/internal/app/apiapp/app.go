@@ -304,6 +304,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 		Updates:   bus,
 		Status:    dispatchService,
 		ExecTasks: dispatchService,
+		Runs:      dispatchService,
 		Logger:    logger,
 	})
 	logger.Info("sse log-stream broker live")

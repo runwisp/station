@@ -58,6 +58,13 @@ func (s *stubStatus) ExecutionStatus(context.Context, string, string, string) (d
 	return s.status, s.err
 }
 
+// stubRunDaemon says every run is on one daemon.
+type stubRunDaemon struct{}
+
+func (stubRunDaemon) RunDaemon(context.Context, string, string) (string, string, error) {
+	return "conn-1", "fp-1", nil
+}
+
 // ------------------------------------------------------------------
 // Test helpers
 // ------------------------------------------------------------------

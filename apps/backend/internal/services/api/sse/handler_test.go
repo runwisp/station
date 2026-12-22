@@ -92,6 +92,7 @@ func TestHandler_StreamsLiveLines(t *testing.T) {
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: ch},
 		Publisher: pub,
+		Runs:      stubRunDaemon{},
 	})
 	h.keepalive = time.Hour // disable keepalive frames in this test
 	sess := session("org-1", []string{"logs.read"})
@@ -129,10 +130,14 @@ func TestHandler_StreamsLiveLines(t *testing.T) {
 		t.Errorf("frame1 = %+v", frames[1])
 	}
 
-	// Verify log.listen was published first.
+	// Verify log.listen was published first, for the daemon that has the run.
 	calls := pub.Events()
 	if len(calls) < 1 || calls[0].Topic != msg.TopicLogListen("org-1", "rnr-1") {
-		t.Errorf("first publish = %+v", calls)
+		t.Fatalf("first publish = %+v", calls)
+	}
+	cmd, _ := calls[0].Payload.(msg.LogListenCmd)
+	if want := (msg.RunDaemon{ConnectionID: "conn-1", Fingerprint: "fp-1"}); cmd.Daemon != want {
+		t.Errorf("listen daemon = %+v, want %+v", cmd.Daemon, want)
 	}
 }
 
