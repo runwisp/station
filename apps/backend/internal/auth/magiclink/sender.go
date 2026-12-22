@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
@@ -224,11 +225,23 @@ func (s *Sender) VerifyTokenForIdentifier(identifier, fullToken string, expiresA
 }
 
 // OrgInviteIdentifier formats the verifications row identifier for an invite
-// token. Exported so callers that have only the token and want to look up the
-// row by prefix can rebuild the expected identifier after parsing.
+// token.
 func OrgInviteIdentifier(orgID, email string) string {
-	return "invite:" + orgID + ":" + email
+	return orgInvitePrefix + orgID + ":" + email
 }
+
+// ParseOrgInviteIdentifier is the inverse of OrgInviteIdentifier; ok is false
+// for any other identifier.
+func ParseOrgInviteIdentifier(s string) (orgID, email string, ok bool) {
+	rest, ok := strings.CutPrefix(s, orgInvitePrefix)
+	if !ok {
+		return "", "", false
+	}
+	orgID, email, _ = strings.Cut(rest, ":")
+	return orgID, email, orgID != "" && email != ""
+}
+
+const orgInvitePrefix = "invite:"
 
 // EmailVerificationTTL is how long an email-verification link stays valid.
 // Longer than the reset links (RUNWISP_AUTH_MAGIC_LINK_TTL): a
