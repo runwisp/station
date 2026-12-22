@@ -172,10 +172,7 @@ func (t *Terminalizer) Apply(ctx context.Context, repo ExecutionRepo, orgID stri
 	// dispatcher; ActiveConcurrencyByRunner skips it too), so releasing one
 	// here would free a task run's slot and let the runner exceed its limit.
 	if exec.Status.HoldsConcurrencySlot() && exec.TriggeredBy != domain.TriggerCodeService {
-		if err := t.concurrency.Release(ctx, orgID, exec.RunnerID, exec.TaskID); err != nil {
-			t.logger.Warn("terminalize: concurrency release",
-				"orgId", orgID, "executionId", exec.ID, "err", err)
-		}
+		t.concurrency.Release(orgID, exec.RunnerID, exec.TaskID)
 		// Queued siblings sit out dispatch.QueueFallback; make them due now so
 		// the caller's wake (statewriter/disconnect bump, or the worker's own
 		// next-wake from MIN(dispatch_after)) hands them the freed slot.

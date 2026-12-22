@@ -184,7 +184,7 @@ func (r *testTriggerRepo) ListTaskTriggersBySource(_ context.Context, _ string) 
 func slotsHeld(runnerID, taskID string, n int) *memstate.ConcurrencyChecker {
 	c := memstate.NewConcurrencyChecker(nil)
 	for range n {
-		_, _ = c.TryClaim(context.Background(), "org1", runnerID, taskID, 0, 0)
+		c.TryClaim("org1", runnerID, taskID, 0, 0)
 	}
 	return c
 }

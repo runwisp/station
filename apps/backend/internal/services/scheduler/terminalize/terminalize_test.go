@@ -45,7 +45,7 @@ func (r *fakeRepo) InsertExecutionEvent(_ context.Context, ev domain.ExecutionEv
 // slotHeld returns a checker holding one slot of org1's runner r1 and task t1.
 func slotHeld() *memstate.ConcurrencyChecker {
 	c := memstate.NewConcurrencyChecker(nil)
-	_, _ = c.TryClaim(context.Background(), "org1", "r1", "t1", 0, 0)
+	c.TryClaim("org1", "r1", "t1", 0, 0)
 	return c
 }
 

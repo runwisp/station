@@ -63,7 +63,7 @@ func TestDispatchPendings_TerminateTaskDoesNotStarveOthers(t *testing.T) {
 	)
 	// taskA is at its limit: its one slot is taken.
 	conc := memstate.NewConcurrencyChecker(nil)
-	_, _ = conc.TryClaim(context.Background(), "org1", "r1", "taskA", 0, 1)
+	conc.TryClaim("org1", "r1", "taskA", 0, 1)
 	w := newTestWorker(clk, bundle, func(d *Deps) {
 		d.Dispatcher = testDispatcher(clk, conc, domain.RunnerConnection{ID: "c1"}, domain.RunnerConnection{ID: "c2", RunnerID: "r2"})
 	})

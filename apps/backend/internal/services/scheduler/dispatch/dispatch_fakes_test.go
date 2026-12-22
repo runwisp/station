@@ -21,7 +21,7 @@ var one, two = 1, 2
 // ConcurrencyLimit: &one) of runner r1 already holds its one slot.
 func atLimit() *memstate.ConcurrencyChecker {
 	c := memstate.NewConcurrencyChecker(nil)
-	_, _ = c.TryClaim(context.Background(), "org1", "r1", "t1", 0, 0)
+	c.TryClaim("org1", "r1", "t1", 0, 0)
 	return c
 }
 

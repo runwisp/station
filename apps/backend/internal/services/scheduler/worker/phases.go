@@ -33,7 +33,8 @@ func (w *Worker) syncConcurrency(ctx context.Context, orgID string, bundle OrgRe
 			held = held || n > 0
 		}
 	}
-	return held, w.concurrency.Sync(ctx, orgID, runners, tasks)
+	w.concurrency.Sync(orgID, runners, tasks)
+	return held, nil
 }
 
 // nextWake computes an org's next wake instant from its wake candidates, or

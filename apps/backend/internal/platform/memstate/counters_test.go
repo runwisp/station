@@ -8,53 +8,51 @@ import (
 )
 
 func TestConcurrencyClaimReleaseSync(t *testing.T) {
-	ctx := context.Background()
 	c := NewConcurrencyChecker(nil)
 
 	// runnerLimit 2, taskLimit unlimited.
-	ok, _ := c.TryClaim(ctx, "o", "r", "t", 2, 0)
+	ok := c.TryClaim("o", "r", "t", 2, 0)
 	if !ok {
 		t.Fatal("first claim should succeed")
 	}
-	ok, _ = c.TryClaim(ctx, "o", "r", "t2", 2, 0)
+	ok = c.TryClaim("o", "r", "t2", 2, 0)
 	if !ok {
 		t.Fatal("second claim under runner limit should succeed")
 	}
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t3", 2, 0); ok {
+	if c.TryClaim("o", "r", "t3", 2, 0) {
 		t.Fatal("third claim should breach runner limit")
 	}
 
 	// Release one runner slot → a claim fits again.
-	_ = c.Release(ctx, "o", "r", "t")
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t4", 2, 0); !ok {
+	c.Release("o", "r", "t")
+	if !c.TryClaim("o", "r", "t4", 2, 0) {
 		t.Fatal("claim after release should succeed")
 	}
 
 	// Task limit: two on the same task, third refused.
-	_ = c.Sync(ctx, "o", map[string]int{"r": 0}, map[string]int{"task": 0}) // reset
-	ok1, _ := c.TryClaim(ctx, "o", "ra", "task", 0, 1)
+	c.Sync("o", map[string]int{"r": 0}, map[string]int{"task": 0}) // reset
+	ok1 := c.TryClaim("o", "ra", "task", 0, 1)
 	if !ok1 {
 		t.Fatal("first task claim should succeed")
 	}
-	if ok, _ := c.TryClaim(ctx, "o", "rb", "task", 0, 1); ok {
+	if c.TryClaim("o", "rb", "task", 0, 1) {
 		t.Fatal("second task claim should breach task limit")
 	}
 
 	// Sync lowers a counter to the authoritative truth.
-	_ = c.Sync(ctx, "o", nil, map[string]int{"task": 0})
-	if ok, _ := c.TryClaim(ctx, "o", "rc", "task", 0, 1); !ok {
+	c.Sync("o", nil, map[string]int{"task": 0})
+	if !c.TryClaim("o", "rc", "task", 0, 1) {
 		t.Fatal("after sync-to-zero a task claim should fit")
 	}
 }
 
 func TestConcurrencyCounterTTL(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	c := NewConcurrencyChecker(clk.now)
-	_, _ = c.TryClaim(ctx, "o", "r", "t", 1, 0)
+	c.TryClaim("o", "r", "t", 1, 0)
 	// Past CounterTTL the orphaned counter is treated as absent.
 	clk.advance(concCounterTTL + time.Second)
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t2", 1, 0); !ok {
+	if !c.TryClaim("o", "r", "t2", 1, 0) {
 		t.Fatal("expired counter should free the slot")
 	}
 }
@@ -62,20 +60,19 @@ func TestConcurrencyCounterTTL(t *testing.T) {
 // Sync keeps a counter backed by live rows alive past the original TTL, but
 // never resurrects one that already expired (lower-only).
 func TestConcurrencySyncRefreshesTTL(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	c := NewConcurrencyChecker(clk.now)
-	_, _ = c.TryClaim(ctx, "o", "r", "t", 1, 0)
+	c.TryClaim("o", "r", "t", 1, 0)
 	clk.advance(concCounterTTL - time.Minute)
-	_ = c.Sync(ctx, "o", map[string]int{"r": 1}, nil)
+	c.Sync("o", map[string]int{"r": 1}, nil)
 	clk.advance(concCounterTTL - time.Minute)
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t2", 1, 0); ok {
+	if c.TryClaim("o", "r", "t2", 1, 0) {
 		t.Fatal("held slot expired despite sync")
 	}
 
 	clk.advance(concCounterTTL + time.Second)
-	_ = c.Sync(ctx, "o", map[string]int{"r": 1}, nil)
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t2", 1, 0); !ok {
+	c.Sync("o", map[string]int{"r": 1}, nil)
+	if !c.TryClaim("o", "r", "t2", 1, 0) {
 		t.Fatal("sync resurrected an expired counter")
 	}
 }
@@ -84,22 +81,21 @@ func TestConcurrencySyncRefreshesTTL(t *testing.T) {
 // freed by the first Sync past the grace, not the 2h TTL; a fresh claim the
 // counts can't see yet survives, and so does another org's counter.
 func TestConcurrencySyncDropsAbsentCounters(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	c := NewConcurrencyChecker(clk.now)
-	_, _ = c.TryClaim(ctx, "o", "r", "gone", 1, 1)
-	_, _ = c.TryClaim(ctx, "other", "r", "t", 1, 1)
-	_ = c.Sync(ctx, "o", nil, nil)
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t2", 1, 0); ok {
+	c.TryClaim("o", "r", "gone", 1, 1)
+	c.TryClaim("other", "r", "t", 1, 1)
+	c.Sync("o", nil, nil)
+	if c.TryClaim("o", "r", "t2", 1, 0) {
 		t.Fatal("a claim within the grace was dropped")
 	}
 
 	clk.advance(absentGrace)
-	_ = c.Sync(ctx, "o", nil, nil)
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t2", 1, 0); !ok {
+	c.Sync("o", nil, nil)
+	if !c.TryClaim("o", "r", "t2", 1, 0) {
 		t.Fatal("leaked runner slot still held after sync")
 	}
-	if ok, _ := c.TryClaim(ctx, "other", "r", "t", 1, 1); ok {
+	if c.TryClaim("other", "r", "t", 1, 1) {
 		t.Fatal("sync of one org dropped another org's counter")
 	}
 }
@@ -108,19 +104,18 @@ func TestConcurrencySyncDropsAbsentCounters(t *testing.T) {
 // truth so executions still running across a restart hold their slots; later
 // Syncs are lower-only again.
 func TestConcurrencyFirstSyncRaises(t *testing.T) {
-	ctx := context.Background()
 	c := NewConcurrencyChecker(nil)
-	_ = c.Sync(ctx, "o", map[string]int{"r": 1}, map[string]int{"t": 1})
-	if ok, _ := c.TryClaim(ctx, "o", "r2", "t", 0, 1); ok {
+	c.Sync("o", map[string]int{"r": 1}, map[string]int{"t": 1})
+	if c.TryClaim("o", "r2", "t", 0, 1) {
 		t.Fatal("task limit ignored an execution running since before boot")
 	}
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t2", 1, 0); ok {
+	if c.TryClaim("o", "r", "t2", 1, 0) {
 		t.Fatal("runner limit ignored an execution running since before boot")
 	}
 
-	_ = c.Sync(ctx, "o", nil, map[string]int{"t": 0})
-	_ = c.Sync(ctx, "o", nil, map[string]int{"t": 2})
-	if ok, _ := c.TryClaim(ctx, "o", "r2", "t", 0, 1); !ok {
+	c.Sync("o", nil, map[string]int{"t": 0})
+	c.Sync("o", nil, map[string]int{"t": 2})
+	if !c.TryClaim("o", "r2", "t", 0, 1) {
 		t.Fatal("a later sync raised a counter")
 	}
 }

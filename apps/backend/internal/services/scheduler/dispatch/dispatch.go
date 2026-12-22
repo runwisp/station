@@ -252,11 +252,7 @@ func (d *Dispatcher) Decide(ctx context.Context, repo ExecutionRepo, inserter Re
 	// per-task policy; the runner only sets the shared ceiling.
 	runnerLimit := intOrZero(runner.ConcurrencyLimit)
 	taskLimit := intOrZero(task.ConcurrencyLimit)
-	ok, err := d.concurrency.TryClaim(ctx, orgID, runner.ID, task.ID, runnerLimit, taskLimit)
-	if err != nil {
-		return DecisionDeferOffline, fmt.Errorf("dispatch: try-claim: %w", err)
-	}
-	if !ok {
+	if !d.concurrency.TryClaim(orgID, runner.ID, task.ID, runnerLimit, taskLimit) {
 		switch task.ConcurrencyBehavior {
 		case domain.ConcurrencyBehaviorSkip:
 			reason := domain.EndReasonConcurrencyLimit
@@ -315,7 +311,7 @@ func (d *Dispatcher) Decide(ctx context.Context, repo ExecutionRepo, inserter Re
 	rows, err := repo.MarkExecutionDispatched(ctx, exec.ID, conn.ID, conn.Fingerprint, deadline, now.Add(d.ackTimeout), d.dispatchLogPath(orgID, exec.ID, task), now)
 	if err != nil {
 		// Best-effort release of the slot we just claimed.
-		_ = d.concurrency.Release(ctx, orgID, runner.ID, task.ID)
+		d.concurrency.Release(orgID, runner.ID, task.ID)
 		return DecisionDispatch, fmt.Errorf("dispatch: mark dispatched: %w", err)
 	}
 	if rows == 0 {
@@ -323,7 +319,7 @@ func (d *Dispatcher) Decide(ctx context.Context, repo ExecutionRepo, inserter Re
 		// out of `pending` first. Its mark owns the dispatch; releasing our
 		// slot and publishing nothing keeps both the counter and the daemon
 		// seeing exactly one dispatch.
-		_ = d.concurrency.Release(ctx, orgID, runner.ID, task.ID)
+		d.concurrency.Release(orgID, runner.ID, task.ID)
 		d.logger.Info("dispatch lost race; concurrent claimant owns the row",
 			"orgId", orgID, "executionId", exec.ID)
 		return DecisionLostRace, nil

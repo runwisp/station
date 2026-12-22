@@ -64,13 +64,7 @@ func (d *Dispatcher) fanOutSiblings(ctx context.Context, repo ExecutionRepo, ins
 	runnerLimit := intOrZero(runner.ConcurrencyLimit)
 	taskLimit := intOrZero(task.ConcurrencyLimit)
 	for _, conn := range conns {
-		ok, err := d.concurrency.TryClaim(ctx, orgID, runner.ID, task.ID, runnerLimit, taskLimit)
-		if err != nil {
-			d.logger.Warn("dispatch: fan-out try-claim failed; stopping fan-out",
-				"orgId", orgID, "executionId", parent.ID, "err", err)
-			return
-		}
-		if !ok {
+		if !d.concurrency.TryClaim(orgID, runner.ID, task.ID, runnerLimit, taskLimit) {
 			// Treat partial fan-out failure as a no-op for the remaining
 			// connections; the primary execution is already running.
 			d.logger.Info("dispatch: fan-out concurrency slot unavailable",
@@ -95,14 +89,14 @@ func (d *Dispatcher) fanOutSiblings(ctx context.Context, repo ExecutionRepo, ins
 		}
 		inserted, err := inserter.Insert(ctx, sibling, task)
 		if err != nil {
-			_ = d.concurrency.Release(ctx, orgID, runner.ID, task.ID)
+			d.concurrency.Release(orgID, runner.ID, task.ID)
 			d.logger.Warn("dispatch: fan-out insert sibling failed",
 				"orgId", orgID, "parentExecutionId", parent.ID, "err", err)
 			return
 		}
 		rows, err := repo.MarkExecutionDispatched(ctx, inserted.ID, conn.ID, conn.Fingerprint, deadline, now.Add(d.ackTimeout), d.dispatchLogPath(orgID, inserted.ID, task), now)
 		if err != nil {
-			_ = d.concurrency.Release(ctx, orgID, runner.ID, task.ID)
+			d.concurrency.Release(orgID, runner.ID, task.ID)
 			d.logger.Warn("dispatch: fan-out mark dispatched failed",
 				"orgId", orgID, "siblingExecutionId", inserted.ID, "err", err)
 			return
@@ -110,7 +104,7 @@ func (d *Dispatcher) fanOutSiblings(ctx context.Context, repo ExecutionRepo, ins
 		if rows == 0 {
 			// Freshly-inserted sibling already moved out of `pending` - only
 			// a concurrent stop can do that. Release the slot, skip publish.
-			_ = d.concurrency.Release(ctx, orgID, runner.ID, task.ID)
+			d.concurrency.Release(orgID, runner.ID, task.ID)
 			d.logger.Warn("dispatch: fan-out sibling lost race; skipping publish",
 				"orgId", orgID, "siblingExecutionId", inserted.ID)
 			return
