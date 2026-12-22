@@ -15,22 +15,8 @@
     import TaskScheduling from "./TaskScheduling.svelte";
 
     import { ListTodo, ChevronRight, Info } from "@lucide/svelte";
-    import type {
-        NewTask,
-        Task,
-        TaskRunner,
-        TaskSchedule,
-        TaskDistribution,
-        ConcurrencyBehavior,
-        RestartPolicy,
-        LogOnFull,
-        LogStorage,
-        CatchUpPolicy,
-        TaskKind,
-        ServiceRestartBackoff,
-        SecretPatch,
-        SecretRef,
-    } from "./types.js";
+    import type { TaskEditFields } from "./task-detail-state.js";
+    import type { NewTask, Task, TaskRunner, TaskSchedule, SecretRef } from "./types.js";
     import { variableNames } from "./env-rows.js";
 
     let {
@@ -64,9 +50,6 @@
 
     // Read once: the form is the user's from here on.
     const src: Task | undefined = untrack(() => from);
-    let name = $state(src?.name ?? "");
-    let group = $state(src?.group ?? "");
-    let description = $state(src?.description ?? "");
     // Start on the runner asked for. Otherwise preselect one that can take the
     // task now: online with containers (the recommended way to run a script),
     // then online, then any that accepts Station tasks. A duplicate leaves the
@@ -94,63 +77,68 @@
             .flatMap((id: string) => seen.get(id) ?? []);
         return [...picked, ...runners];
     });
-    let kind = $state<TaskKind | undefined>(src?.kind ?? "task");
-    let script = $state(
+    // A source's null is a choice (no limit); only a new task gets the defaults.
+    let form = $state<TaskEditFields>({
+        name: src?.name ?? "",
+        group: src?.group ?? "",
+        description: src?.description ?? "",
+        kind: src?.kind ?? "task",
         // A runwisp.toml task running its TOML's command copies that command.
-        src?.script || src?.resolvedScript || JSON.stringify(EXECUTION_DEFAULTS.container, null, 2),
-    );
-    let distribution = $state<TaskDistribution>(src?.distribution ?? "load-balanced");
-    let concurrencyLimit = $state<number | null>(src ? src.concurrencyLimit : 1);
-    let timeout = $state<number | null>(src?.timeout ?? null);
-    let concurrencyBehavior = $state<ConcurrencyBehavior>(src?.concurrencyBehavior ?? "queue");
-    let maxQueueSize = $state<number | null>(src?.maxQueueSize ?? null);
-    // Mirror a daemon task that sets no retry keys: no retries, 5s delay once enabled.
-    let restartPolicy = $state<RestartPolicy>(src?.restartPolicy ?? "never");
-    let maxRetries = $state<number | null>(src ? src.maxRetries : 3);
-    let retryDelay = $state<number | null>(src ? src.retryDelay : 5000);
-    let retryBackoff = $state<"linear" | "exponential" | null>(
-        src ? src.retryBackoff : "exponential",
-    );
-    let env = $state<Record<string, string> | undefined>(src?.env);
+        script:
+            src?.script ||
+            src?.resolvedScript ||
+            JSON.stringify(EXECUTION_DEFAULTS.container, null, 2),
+        distribution: src?.distribution ?? "load-balanced",
+        concurrencyLimit: src ? src.concurrencyLimit : 1,
+        timeout: src?.timeout ?? null,
+        concurrencyBehavior: src?.concurrencyBehavior ?? "queue",
+        maxQueueSize: src?.maxQueueSize ?? null,
+        // Mirror a daemon task that sets no retry keys: no retries, 5s delay once enabled.
+        restartPolicy: src?.restartPolicy ?? "never",
+        maxRetries: src ? src.maxRetries : 3,
+        retryDelay: src ? src.retryDelay : 5000,
+        retryBackoff: src ? src.retryBackoff : "exponential",
+        env: src?.env,
+        secretPatch: {},
+        gracefulStop: src?.gracefulStop ?? null,
+        logMaxSize: src?.logMaxSize ?? null,
+        logOnFull: src?.logOnFull,
+        logStorage: src?.logStorage ?? "inherit",
+        failures: src?.failures ?? null,
+        catchUp: src?.catchUp,
+        maxCatchUpRuns: src?.maxCatchUpRuns ?? null,
+        jitter: src?.jitter ?? null,
+        instances: src?.instances ?? null,
+        // A daemon service autostarts unless it says otherwise; so does a new one here.
+        autostart: src?.autostart ?? true,
+        restartDelay: src?.restartDelay ?? null,
+        restartBackoff: src?.restartBackoff ?? null,
+        backoffResetAfter: src?.backoffResetAfter ?? null,
+        retentionInterval: src?.retentionInterval ?? null,
+        retentionRuns: src?.retentionRuns ?? null,
+    });
     // A duplicate copies its source's station secrets (runwisp.toml ones stay
     // on its runner): they show as saved, and a save sends copySecretsFrom.
     const copiedSecrets: SecretRef[] = (src?.secrets ?? []).filter(
         (s: SecretRef) => s.source === "station",
     );
-    let secretPatch = $state<SecretPatch>({});
-    let gracefulStop = $state<number | null>(src?.gracefulStop ?? null);
-    let logMaxSize = $state<number | null>(src?.logMaxSize ?? null);
-    let logOnFull = $state<LogOnFull | undefined>(src?.logOnFull);
-    let logStorage = $state<LogStorage>(src?.logStorage ?? "inherit");
-    let failures = $state<string[] | null>(src?.failures ?? null);
-    let catchUp = $state<CatchUpPolicy | undefined>(src?.catchUp);
-    let maxCatchUpRuns = $state<number | null>(src?.maxCatchUpRuns ?? null);
-    let jitter = $state<number | null>(src?.jitter ?? null);
-    let instances = $state<number | null>(src?.instances ?? null);
-    // A daemon service autostarts unless it says otherwise; so does a new one here.
-    let autostart = $state(src?.autostart ?? true);
-    let restartDelay = $state<number | null>(src?.restartDelay ?? null);
-    let restartBackoff = $state<ServiceRestartBackoff | null>(src?.restartBackoff ?? null);
-    let backoffResetAfter = $state<number | null>(src?.backoffResetAfter ?? null);
-    let retentionInterval = $state<number | null>(src?.retentionInterval ?? null);
-    let retentionRuns = $state<number | null>(src?.retentionRuns ?? null);
 
-    const isService = $derived(kind === "service");
+    const isService = $derived(form.kind === "service");
 
     const hasRunner = $derived(runnerIds.length > 0);
     // The script editor says why either blocks Create; here they only gate it.
-    const scriptIssue = $derived(scriptProblem(script));
+    const scriptIssue = $derived(scriptProblem(form.script));
     const refusal = $derived.by(() => {
-        const parsed = parseExecution(script);
+        const parsed = parseExecution(form.script);
         if (!parsed.ok || parsed.data.type !== "container") return "";
         return containerRefusal(shownRunners.filter((r: TaskRunner) => runnerIds.includes(r.id)));
     });
-    const isValid = $derived(name.trim() !== "" && hasRunner && !scriptIssue && !refusal);
+    const isValid = $derived(form.name.trim() !== "" && hasRunner && !scriptIssue && !refusal);
     // Said next to the title: a disabled button's tooltip never shows on touch.
     const missing = $derived(
-        !name.trim() && !hasRunner
+        !form.name.trim() && !hasRunner
             ? "Needs a name and a runner"
-            : !name.trim()
+            : !form.name.trim()
               ? "Needs a name"
               : !hasRunner
                 ? "Needs a runner"
@@ -172,16 +160,16 @@
     }
     const unedited = new Set(
         untrack(() => [
-            comparable(script),
+            comparable(form.script),
             ...Object.values(EXECUTION_DEFAULTS).map((d) => comparable(JSON.stringify(d))),
         ]),
     );
     const initialSchedules = untrack(() => schedules.length);
     let created = false;
     const isDirty = $derived(
-        name.trim() !== (src?.name ?? "") ||
-            description.trim() !== (src?.description ?? "").trim() ||
-            !unedited.has(comparable(script)) ||
+        form.name.trim() !== (src?.name ?? "") ||
+            (form.description ?? "").trim() !== (src?.description ?? "").trim() ||
+            !unedited.has(comparable(form.script)) ||
             schedules.length !== initialSchedules,
     );
     const editController = new UnsavedEditController();
@@ -196,44 +184,14 @@
         isSaving = true;
         try {
             const failed = await onCreate({
-                name,
-                group,
-                description,
+                ...form,
                 runnerIds,
-                script,
                 // The form has no input editor: a new task starts with an empty
                 // input, a duplicate with its source's parameters and values.
                 defaultInput: src?.defaultInput ?? "{}",
                 inputDefinition: src?.inputDefinition,
-                distribution,
-                concurrencyLimit,
-                timeout,
-                concurrencyBehavior,
-                maxQueueSize,
-                restartPolicy,
-                maxRetries,
-                retryDelay,
-                retryBackoff,
-                env,
                 copySecretsFrom: copiedSecrets.length ? src?.id : undefined,
-                secretPatch,
-                gracefulStop,
-                logMaxSize,
-                logOnFull,
-                logStorage,
-                failures,
-                catchUp,
-                maxCatchUpRuns,
-                jitter,
-                kind,
-                instances,
-                autostart,
-                restartDelay,
-                restartBackoff,
-                backoffResetAfter,
                 priority: src?.priority ?? 0,
-                retentionInterval,
-                retentionRuns,
                 // A service can't have schedules; the hidden ones would fail the create.
                 taskSchedules: isService ? [] : schedules,
             });
@@ -253,7 +211,7 @@
 
 <PageContainer class="space-y-5">
     <EntityDetailHeader
-        title={takenRunners.length > 0 ? `Add ${name} to runners` : "New task"}
+        title={takenRunners.length > 0 ? `Add ${form.name} to runners` : "New task"}
         breadcrumbItems={[
             { label: "Tasks & services", href: "/tasks" },
             { label: takenRunners.length > 0 ? "Add to runners" : "New task" },
@@ -265,22 +223,27 @@
     <!-- One page, in the order a task is thought about: what and where
          (Definition), when (Schedule), then the rarely touched knobs folded away. -->
     <TaskDefinition
-        bind:name
-        bind:group
-        bind:description
+        bind:name={form.name}
+        bind:group={form.group}
+        bind:description={form.description}
         bind:runnerIds
-        bind:kind
-        bind:distribution
+        bind:kind={form.kind}
+        bind:distribution={form.distribution}
         editableRunner
         runners={shownRunners}
         {onSearchRunners}
         {takenRunners}
-        bind:script
-        variableNames={variableNames(env, copiedSecrets, secretPatch)}
+        bind:script={form.script}
+        variableNames={variableNames(form.env, copiedSecrets, form.secretPatch)}
     />
 
     {#if !isService}
-        <TaskScheduling bind:schedules bind:catchUp bind:maxCatchUpRuns bind:jitter />
+        <TaskScheduling
+            bind:schedules
+            bind:catchUp={form.catchUp}
+            bind:maxCatchUpRuns={form.maxCatchUpRuns}
+            bind:jitter={form.jitter}
+        />
     {/if}
 
     <details class="group max-w-4xl">
@@ -296,30 +259,30 @@
         </summary>
         <div class="mt-6">
             <TaskRuntime
-                {kind}
-                bind:concurrencyLimit
-                bind:timeout
-                bind:concurrencyBehavior
-                bind:maxQueueSize
-                bind:restartPolicy
-                bind:maxRetries
-                bind:retryDelay
-                bind:retryBackoff
-                bind:env
+                kind={form.kind}
+                bind:concurrencyLimit={form.concurrencyLimit}
+                bind:timeout={form.timeout}
+                bind:concurrencyBehavior={form.concurrencyBehavior}
+                bind:maxQueueSize={form.maxQueueSize}
+                bind:restartPolicy={form.restartPolicy}
+                bind:maxRetries={form.maxRetries}
+                bind:retryDelay={form.retryDelay}
+                bind:retryBackoff={form.retryBackoff}
+                bind:env={form.env}
                 secrets={copiedSecrets}
-                bind:secretPatch
-                bind:gracefulStop
-                bind:logMaxSize
-                bind:logOnFull
-                bind:logStorage
-                bind:failures
-                bind:instances
-                bind:autostart
-                bind:restartDelay
-                bind:restartBackoff
-                bind:backoffResetAfter
-                bind:retentionInterval
-                bind:retentionRuns
+                bind:secretPatch={form.secretPatch}
+                bind:gracefulStop={form.gracefulStop}
+                bind:logMaxSize={form.logMaxSize}
+                bind:logOnFull={form.logOnFull}
+                bind:logStorage={form.logStorage}
+                bind:failures={form.failures}
+                bind:instances={form.instances}
+                bind:autostart={form.autostart}
+                bind:restartDelay={form.restartDelay}
+                bind:restartBackoff={form.restartBackoff}
+                bind:backoffResetAfter={form.backoffResetAfter}
+                bind:retentionInterval={form.retentionInterval}
+                bind:retentionRuns={form.retentionRuns}
             />
         </div>
     </details>
@@ -334,7 +297,7 @@
             variant="primary"
             loading={isSaving}
             disabled={!isValid}
-            title={!name.trim()
+            title={!form.name.trim()
                 ? "Enter a task name first"
                 : !hasRunner
                   ? "Pick a runner first"
