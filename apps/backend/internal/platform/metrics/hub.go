@@ -43,6 +43,8 @@ var knownInboundFrameTypes = map[string]struct{}{
 	"log:lines":          {},
 	"log:search":         {},
 	"log:search:hits":    {},
+	"usage:subscribe":    {},
+	"usage:chunks":       {},
 	"upload:request":     {},
 	"service:apply":      {},
 	"service:control":    {},

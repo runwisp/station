@@ -26,18 +26,19 @@ func (q *Queries) GetInstanceLease(ctx context.Context) (GetInstanceLeaseRow, er
 }
 
 const insertInstanceLease = `-- name: InsertInstanceLease :execrows
-INSERT INTO instance_lease (singleton, holder, expires_at) VALUES (1, $1, $2)
+INSERT INTO instance_lease (singleton, holder, expires_at, seen_at) VALUES (1, $1, $2, $3)
 ON CONFLICT (singleton) DO NOTHING
 `
 
 type InsertInstanceLeaseParams struct {
 	Holder    string
 	ExpiresAt int64
+	SeenAt    *int64
 }
 
 // Takes the lease when no station has held it yet.
 func (q *Queries) InsertInstanceLease(ctx context.Context, arg InsertInstanceLeaseParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, insertInstanceLease, arg.Holder, arg.ExpiresAt)
+	result, err := q.db.ExecContext(ctx, insertInstanceLease, arg.Holder, arg.ExpiresAt, arg.SeenAt)
 	if err != nil {
 		return 0, err
 	}
@@ -45,31 +46,55 @@ func (q *Queries) InsertInstanceLease(ctx context.Context, arg InsertInstanceLea
 }
 
 const releaseInstanceLease = `-- name: ReleaseInstanceLease :exec
-DELETE FROM instance_lease WHERE holder = $1
+UPDATE instance_lease SET expires_at = 0, seen_at = $1::bigint
+WHERE holder = $2
 `
 
-func (q *Queries) ReleaseInstanceLease(ctx context.Context, holder string) error {
-	_, err := q.db.ExecContext(ctx, releaseInstanceLease, holder)
+type ReleaseInstanceLeaseParams struct {
+	Now    int64
+	Holder string
+}
+
+// Frees the lease at once. The row stays, so the next station can tell since
+// when none was running.
+func (q *Queries) ReleaseInstanceLease(ctx context.Context, arg ReleaseInstanceLeaseParams) error {
+	_, err := q.db.ExecContext(ctx, releaseInstanceLease, arg.Now, arg.Holder)
 	return err
 }
 
-const renewInstanceLease = `-- name: RenewInstanceLease :execrows
-UPDATE instance_lease SET holder = $1, expires_at = $2
-WHERE singleton = 1 AND (holder = $1 OR expires_at < $3)
+const renewInstanceLease = `-- name: RenewInstanceLease :one
+UPDATE instance_lease SET holder = $1, expires_at = $2,
+    seen_at = $3::bigint,
+    down_from = CASE WHEN $3::bigint - seen_at > $4::bigint THEN seen_at ELSE down_from END,
+    down_until = CASE WHEN $3::bigint - seen_at > $4::bigint THEN $3::bigint ELSE down_until END
+WHERE singleton = 1 AND (holder = $1 OR expires_at < $3::bigint)
+RETURNING down_from, down_until
 `
 
 type RenewInstanceLeaseParams struct {
 	Holder    string
 	ExpiresAt int64
 	Now       int64
+	MinGap    int64
 }
 
-// Renews the lease for its holder, or takes it over once expired. Affects no
+type RenewInstanceLeaseRow struct {
+	DownFrom  *int64
+	DownUntil *int64
+}
+
+// Renews the lease for its holder, or takes it over once expired. Returns no
 // row while another holder's lease is live, or when no lease exists yet.
-func (q *Queries) RenewInstanceLease(ctx context.Context, arg RenewInstanceLeaseParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, renewInstanceLease, arg.Holder, arg.ExpiresAt, arg.Now)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+// Renewals further apart than min_gap mean the station was down in between:
+// that time is kept as the last downtime.
+func (q *Queries) RenewInstanceLease(ctx context.Context, arg RenewInstanceLeaseParams) (RenewInstanceLeaseRow, error) {
+	row := q.db.QueryRowContext(ctx, renewInstanceLease,
+		arg.Holder,
+		arg.ExpiresAt,
+		arg.Now,
+		arg.MinGap,
+	)
+	var i RenewInstanceLeaseRow
+	err := row.Scan(&i.DownFrom, &i.DownUntil)
+	return i, err
 }

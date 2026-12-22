@@ -8,6 +8,7 @@
 package router
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"net/http"
@@ -30,10 +31,12 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/metrics"
 	"github.com/runwisp/station-backend/internal/services/api/auditlog"
 	authsvc "github.com/runwisp/station-backend/internal/services/api/auth"
+	"github.com/runwisp/station-backend/internal/services/api/checkinmgmt"
 	"github.com/runwisp/station-backend/internal/services/api/dispatchmgmt"
 	apitokenshandlers "github.com/runwisp/station-backend/internal/services/api/handlers/apitokens"
 	audithandlers "github.com/runwisp/station-backend/internal/services/api/handlers/audit"
 	authhandlers "github.com/runwisp/station-backend/internal/services/api/handlers/auth"
+	checkinshandlers "github.com/runwisp/station-backend/internal/services/api/handlers/checkins"
 	healthhandlers "github.com/runwisp/station-backend/internal/services/api/handlers/health"
 	inviteshandlers "github.com/runwisp/station-backend/internal/services/api/handlers/invites"
 	licensehandlers "github.com/runwisp/station-backend/internal/services/api/handlers/license"
@@ -77,6 +80,9 @@ type Deps struct {
 	DispatchMgmt *dispatchmgmt.Service
 	// NotifyMgmt backs the notifier/route/inbox endpoints. nil for gen-openapi.
 	NotifyMgmt *notifymgmt.Service
+	// CheckIns backs the check-in endpoints and the public ping URL. nil for
+	// gen-openapi.
+	CheckIns *checkinmgmt.Service
 	// Audit backs the audit log read. nil for gen-openapi.
 	Audit *auditlog.Service
 	// LogReplay backs the on-demand log range endpoint (scroll-up paging).
@@ -258,6 +264,14 @@ func New(deps Deps, cfg config.APIConfig) (chi.Router, huma.API) {
 	if deps.LogSearchSSEHandler != nil {
 		streams.With(recheck(probeAuth, logSearchAllowed)).Get("/api/v1/orgs/{orgId}/logs/search", deps.LogSearchSSEHandler.ServeHTTP)
 	}
+	// The public ping URL jobs call: the key in it is the credential, so no
+	// session or org scope applies.
+	if deps.CheckIns != nil {
+		ping := checkinshandlers.PingHandler(deps.CheckIns, deps.RateLimiter, clientIP, cmp.Or(deps.Logger, slog.Default()))
+		for _, m := range []string{http.MethodGet, http.MethodHead, http.MethodPost} {
+			mux.Method(m, checkinshandlers.PingPath, ping)
+		}
+	}
 	// /metrics is intentionally NOT mounted here: it serves on the separate
 	// ops listener (MetricsAddr) so it never sits on the public, internet-facing
 	// listener. Metrics.Instrument() above still records every request.
@@ -360,6 +374,7 @@ func RegisterRoutes(api huma.API, deps Deps, cfg config.APIConfig) {
 	taskshandlers.Register(api, taskshandlers.Deps{Service: deps.TaskMgmt, Registry: deps.Registry, Requester: deps.Requester, Logger: deps.Logger, LogStorageDefault: cfg.LogStorage.Default, RetentionRunsDefault: cfg.RetentionRuns, AuditRetentionDefault: cfg.AuditRetention, Users: users})
 	audithandlers.Register(api, audithandlers.Deps{Service: deps.Audit, Users: users})
 	notificationshandlers.Register(api, notificationshandlers.Deps{Service: deps.NotifyMgmt})
+	checkinshandlers.Register(api, checkinshandlers.Deps{Service: deps.CheckIns})
 	runshandlers.Register(api, runshandlers.Deps{
 		Service:  deps.DispatchMgmt,
 		Replay:   deps.LogReplay,

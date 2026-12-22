@@ -14,7 +14,7 @@ const DefaultInboxName = "In-app inbox"
 // defaultRouteKinds are the events a new org's inbox shows before anyone
 // configures notifications: things that went wrong, and the all-clears for
 // them, which only follow a failure. run.succeeded is left out on purpose,
-// as every cron task would flood the inbox. Migration 013 matches this
+// as every cron task would flood the inbox. Migration 017 matches this
 // list's JSON verbatim.
 var defaultRouteKinds = []string{
 	string(domain.KindRunFailed),
@@ -29,6 +29,11 @@ var defaultRouteKinds = []string{
 	string(domain.KindServiceFatal),
 	string(domain.KindServiceDegraded),
 	string(domain.KindServiceRecovered),
+	string(domain.KindCheckInFailed),
+	string(domain.KindCheckInMissed),
+	string(domain.KindCheckInRecovered),
+	string(domain.KindMachineMissed),
+	string(domain.KindMachineRecovered),
 }
 
 // ProvisionOrg gives a new org an in-app channel and one routing rule

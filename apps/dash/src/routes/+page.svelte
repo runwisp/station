@@ -19,6 +19,7 @@
         type UpcomingRow,
         type FailureRow,
     } from "#lib/api/overview.js";
+    import type { CheckInAlert } from "#lib/checkins/checkins.js";
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
 
@@ -40,6 +41,7 @@
     let summary = $state<RunSummary | null>(null);
     let upcoming = $state<UpcomingRow[]>([]);
     let failures = $state<FailureRow[]>([]);
+    let checkInAlerts = $state<CheckInAlert[]>([]);
 
     let loading = $state(false);
     let loadError = $state<string | null>(null);
@@ -64,6 +66,7 @@
                     summary,
                     upcoming,
                     failures,
+                    checkInAlerts,
                 } = overview);
         });
     });
@@ -125,7 +128,9 @@
     );
 
     // Something in Needs attention (when the checklist isn't showing instead).
-    const triage = $derived(!needsSetup && attentionRunners.length + failures.length > 0);
+    const triage = $derived(
+        !needsSetup && attentionRunners.length + failures.length + checkInAlerts.length > 0,
+    );
 
     // Terse relative time ("just now", "4m ago") that ticks with `now`; `exact`
     // counts seconds instead, since an offline runner was never seen "just now".
@@ -188,9 +193,11 @@
                 summary,
                 upcoming,
                 failures,
+                checkInAlerts,
             } = await fetchOverview(user.activeOrgId, {
                 tasks: canReadTasks,
                 runners: canReadRunners,
+                checkIns: can(user.permissions, "checkins.read"),
             }));
             loadedAt = Date.now();
             // Clears a failed first load once a background refetch lands.
@@ -264,10 +271,11 @@
             ]}
         >
             {#if needsSetup || triage}
-                <div class={needsSetup ? "lg:col-span-2" : "lg:col-start-2"}>
+                <div class={needsSetup ? "space-y-5 lg:col-span-2" : "lg:col-start-2"}>
                     <Attention
                         offlineRunners={attentionRunners}
                         {failures}
+                        {checkInAlerts}
                         {relShort}
                         {needsSetup}
                         {setupSteps}

@@ -652,6 +652,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/check-in-machines/{machine}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a machine
+         * @description Stops expecting the machine on every check-in. It is back once it pings again.
+         */
+        delete: operations["check-in-machines-remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/check-ins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List check-ins
+         * @description Most in need of attention first.
+         */
+        get: operations["check-ins-list"];
+        put?: never;
+        /**
+         * Set up check-ins
+         * @description Creates them ahead of their first ping. One that exists keeps its settings, and takes the schedule only when it has none.
+         */
+        post: operations["check-ins-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/check-ins/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a check-in */
+        get: operations["check-ins-get"];
+        /**
+         * Create or replace a check-in
+         * @description Declares a check-in ahead of its first ping, or replaces its settings.
+         */
+        put: operations["check-ins-put"];
+        post?: never;
+        /**
+         * Delete a check-in
+         * @description Deletes it with its ping history. A machine that pings it again creates it anew.
+         */
+        delete: operations["check-ins-delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a check-in
+         * @description Changes the given settings. A new schedule, like enabling, counts from now on.
+         */
+        patch: operations["check-ins-patch"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/check-ins/{name}/pings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a check-in's pings
+         * @description Newest first, missed ones included (no exit code).
+         */
+        get: operations["check-ins-pings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/check-ins/{name}/remove-machines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove machines from a check-in
+         * @description Stops expecting their pings. The history stays, and a machine that pings again is back.
+         */
+        post: operations["check-ins-remove-machines"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/leave": {
         parameters: {
             query?: never;
@@ -975,6 +1088,46 @@ export interface paths {
          * @description Deliver a test message through the channel right away, bypassing routing rules. Fails with the channel's error.
          */
         post: operations["notifiers-test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/ping-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the ping key
+         * @description The key in the org's ping URL, created on first use. It can only send pings.
+         */
+        get: operations["ping-key-get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/ping-key/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate the ping key
+         * @description Replaces the ping key. The old one keeps working for 7 days.
+         */
+        post: operations["ping-key-rotate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1873,6 +2026,79 @@ export interface components {
             currentPassword: string;
             newPassword: string;
         };
+        CheckInDTO: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CheckInDTO.json
+             */
+            readonly $schema?: string;
+            /** @description When a ping is expected: a cron expression, or @every and a duration counted from the last ping; empty expects none */
+            cron: string;
+            /** @description Pings are recorded, nothing alerts */
+            disabled: boolean;
+            /**
+             * Format: int64
+             * @description Machines that stopped pinging everything
+             */
+            down: number;
+            /** @description The first machines counted in down */
+            downNames: string[];
+            /**
+             * Format: int64
+             * @description Machines whose last ping reported a failure
+             */
+            failed: number;
+            /** @description The machine that sent it */
+            lastMachine: string;
+            /**
+             * Format: date-time
+             * @description Latest ping; with a failed or missed machine, that machine's
+             */
+            lastPingAt?: string;
+            /**
+             * Format: int64
+             * @description Machines past the expected time, still allowed
+             */
+            late: number;
+            /**
+             * Format: int64
+             * @description How late a ping may be, set by hand; 0 is auto
+             */
+            lateSeconds: number;
+            /** @description The machine's name when only one pings it */
+            machine: string;
+            /**
+             * Format: int64
+             * @description Machines that ping it
+             */
+            machines: number;
+            /**
+             * Format: int64
+             * @description Machines that missed a ping, those in down aside
+             */
+            missed: number;
+            name: string;
+            /**
+             * Format: date-time
+             * @description Next expected ping
+             */
+            nextAt?: string;
+            /**
+             * Format: date-time
+             * @description When a machine last failed or missed a ping, while one still needs attention
+             */
+            since?: string;
+            /**
+             * @description The worst of its machines'. waiting: never pinged; connected: only pinged off schedule so far
+             * @enum {string}
+             */
+            state: "failed" | "missed" | "late" | "no_schedule" | "waiting" | "connected" | "ok" | "disabled";
+            /** @description Time zone of cron; empty is UTC */
+            timezone: string;
+            /** @description The first machines counted in failed, missed and late */
+            trouble: string[];
+        };
         ClearOverridesInputBody: {
             /**
              * Format: uri
@@ -1923,6 +2149,15 @@ export interface components {
             readonly $schema?: string;
             record: components["schemas"]["APITokenDTO"];
             token: string;
+        };
+        CreateInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateInputBody.json
+             */
+            readonly $schema?: string;
+            checkIns: components["schemas"]["NewCheckIn"][];
         };
         CreateOrgInputBody: {
             /**
@@ -2168,6 +2403,97 @@ export interface components {
             readonly $schema?: string;
             password?: string;
         };
+        DetailDTO: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/DetailDTO.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description How late a ping may be now; 0 without a schedule
+             */
+            allowedLateSeconds: number;
+            /**
+             * Format: int64
+             * @description What auto allows
+             */
+            autoLateSeconds: number;
+            /** @description With over 20 machines, how many missed or failed each slot */
+            bad: number[];
+            /** @description When a ping is expected: a cron expression, or @every and a duration counted from the last ping; empty expects none */
+            cron: string;
+            /** @description Pings are recorded, nothing alerts */
+            disabled: boolean;
+            /**
+             * Format: int64
+             * @description Machines that stopped pinging everything
+             */
+            down: number;
+            /** @description The first machines counted in down */
+            downNames: string[];
+            /**
+             * Format: int64
+             * @description Machines whose last ping reported a failure
+             */
+            failed: number;
+            /** @description The machine that sent it */
+            lastMachine: string;
+            /**
+             * Format: date-time
+             * @description Latest ping; with a failed or missed machine, that machine's
+             */
+            lastPingAt?: string;
+            /**
+             * Format: int64
+             * @description Machines past the expected time, still allowed
+             */
+            late: number;
+            /**
+             * Format: int64
+             * @description How late a ping may be, set by hand; 0 is auto
+             */
+            lateSeconds: number;
+            /** @description The machine's name when only one pings it */
+            machine: string;
+            /** @description Its machines, most in need of attention first */
+            machineList: components["schemas"]["MachineDTO"][];
+            /**
+             * Format: int64
+             * @description Machines that ping it
+             */
+            machines: number;
+            /**
+             * Format: int64
+             * @description Machines that missed a ping, those in down aside
+             */
+            missed: number;
+            name: string;
+            /**
+             * Format: date-time
+             * @description Next expected ping
+             */
+            nextAt?: string;
+            /**
+             * Format: date-time
+             * @description When a machine last failed or missed a ping, while one still needs attention
+             */
+            since?: string;
+            /** @description The last expected pings, oldest first */
+            slots: string[];
+            /**
+             * @description The worst of its machines'. waiting: never pinged; connected: only pinged off schedule so far
+             * @enum {string}
+             */
+            state: "failed" | "missed" | "late" | "no_schedule" | "waiting" | "connected" | "ok" | "disabled";
+            /** @description What each machine made of the slots; empty with over 20 machines */
+            strips: components["schemas"]["StripDTO"][];
+            /** @description Time zone of cron; empty is UTC */
+            timezone: string;
+            /** @description The first machines counted in failed, missed and late */
+            trouble: string[];
+        };
         DispatchInputBody: {
             /**
              * Format: uri
@@ -2191,6 +2517,21 @@ export interface components {
             accepted: boolean;
             /** @description Pre-minted run row ID; the row appears once the scheduler processes the enqueue */
             runId: string;
+        };
+        DownMachineDTO: {
+            /**
+             * Format: int64
+             * @description Check-ins it pings
+             */
+            checkIns: number;
+            /** Format: date-time */
+            lastPingAt: string;
+            machine: string;
+            /**
+             * Format: int64
+             * @description Check-ins it missed so far
+             */
+            missed: number;
         };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -2734,6 +3075,37 @@ export interface components {
             /** @description pass as after for the next page; absent on the last page */
             nextCursor?: string;
         };
+        ListOutputBody1: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListOutputBody1.json
+             */
+            readonly $schema?: string;
+            checkIns: components["schemas"]["CheckInDTO"][];
+            /** Format: int64 */
+            downMachineCount: number;
+            /** @description Machines that stopped pinging, the latest 20 */
+            downMachines: components["schemas"]["DownMachineDTO"][];
+            /**
+             * Format: int64
+             * @description Machines the org's pings name
+             */
+            machineCount: number;
+            /** @description The first machines whose name matches q */
+            machineMatches: string[];
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            /** @description After a rotation, while machines still use the old key */
+            oldKey?: components["schemas"]["OldKeyDTO"];
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
         ListRolesOutputBody: {
             /**
              * Format: uri
@@ -2960,6 +3332,42 @@ export interface components {
             /** @description name of the role the invite grants, comma-separated when several; absent when it grants none */
             roleName?: string;
         };
+        MachineDTO: {
+            /** @description It stopped pinging everything, not just this check-in */
+            down: boolean;
+            /**
+             * Format: date-time
+             * @description Next expected ping
+             */
+            expectedAt?: string;
+            /** Format: int64 */
+            lastExitCode: number;
+            /**
+             * Format: int64
+             * @description How late the last ping came, when over what is allowed
+             */
+            lastLateSeconds: number;
+            /** Format: date-time */
+            lastPingAt: string;
+            /** @description Empty when the pings name no machine */
+            machine: string;
+            /**
+             * Format: date-time
+             * @description When its first missed ping ran out of time
+             */
+            missedAt?: string;
+            /** @enum {string} */
+            state: "failed" | "missed" | "late" | "no_schedule" | "connected" | "ok" | "disabled";
+        };
+        MachinesInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/MachinesInputBody.json
+             */
+            readonly $schema?: string;
+            machines: string[];
+        };
         MeOutputBody: {
             /**
              * Format: uri
@@ -3030,6 +3438,13 @@ export interface components {
             id: string;
             orgId: string;
             orgName: string;
+        };
+        NewCheckIn: {
+            /** @description When a ping is expected; omit to expect none */
+            cron?: string;
+            name: string;
+            /** @description Time zone of cron; empty is UTC */
+            timezone?: string;
         };
         NotificationDTO: {
             body: string;
@@ -3111,6 +3526,15 @@ export interface components {
             readonly $schema?: string;
             notifier: components["schemas"]["NotifierDTO"];
         };
+        OldKeyDTO: {
+            /** Format: int64 */
+            machines: number;
+            /**
+             * Format: date-time
+             * @description When the key stops working
+             */
+            until: string;
+        };
         OrgDTO: {
             id: string;
             name: string;
@@ -3180,6 +3604,87 @@ export interface components {
             readonly $schema?: string;
             /** @example ok */
             status: string;
+        };
+        PatchInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/PatchInputBody.json
+             */
+            readonly $schema?: string;
+            cron?: string;
+            disabled?: boolean;
+            /** Format: int64 */
+            lateSeconds?: number;
+            timezone?: string;
+        };
+        PingDTO: {
+            /** Format: date-time */
+            at: string;
+            /**
+             * Format: int64
+             * @description Absent: an expected ping that never came
+             */
+            exitCode?: number;
+            /**
+             * Format: int64
+             * @description How late it came, when over what was allowed
+             */
+            lateSeconds: number;
+            machine: string;
+            /** @description It came at no scheduled time: a test, or a run by hand */
+            offSchedule: boolean;
+        };
+        PingKeyOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/PingKeyOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Goes in the ping URL; it can only send pings */
+            key: string;
+            /**
+             * Format: date-time
+             * @description After a rotation, when the previous key stops working
+             */
+            oldKeyExpiresAt?: string;
+        };
+        PingsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/PingsOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Pass as after for the next page; absent on the last page */
+            nextCursor?: string;
+            pings: components["schemas"]["PingDTO"][];
+            /**
+             * Format: int64
+             * @description Matching rows, counted up to 10,000; first page only
+             */
+            total?: number;
+            /** @description More rows match than total says */
+            totalCapped?: boolean;
+        };
+        PutInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/PutInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description When a ping is expected: a cron expression or @every 90m; omit to expect none */
+            cron?: string;
+            disabled?: boolean;
+            /**
+             * Format: int64
+             * @description How late a ping may be; 0 is auto
+             */
+            lateSeconds?: number;
+            /** @description Time zone of cron; empty is UTC */
+            timezone?: string;
         };
         ResetPasswordInputBody: {
             /**
@@ -3767,6 +4272,10 @@ export interface components {
              * @enum {string}
              */
             outcome: "stopping" | "noop";
+        };
+        StripDTO: {
+            cells: ("none" | "ok" | "late" | "missed" | "failed")[];
+            machine: string;
         };
         SummaryOutputBody: {
             /**
@@ -5739,6 +6248,329 @@ export interface operations {
             };
         };
     };
+    "check-in-machines-remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                machine: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-ins-list": {
+        parameters: {
+            query?: {
+                /** @description Part of a check-in's or machine's name */
+                q?: string;
+                /** @description Only this machine's check-ins, judged by it alone */
+                machine?: string;
+                /** @description Only those last pinged with a rotated-out key */
+                oldKey?: boolean;
+                /** @description Only these check-ins; repeat it for several */
+                name?: string[];
+                /** @description Rows per page */
+                limit?: number;
+                /** @description nextCursor of the previous page; omit for the first page */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListOutputBody1"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-ins-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-ins-get": {
+        parameters: {
+            query?: {
+                /** @description History of this machine only */
+                machine?: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetailDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-ins-put": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckInDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-ins-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-ins-patch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckInDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-ins-pings": {
+        parameters: {
+            query?: {
+                /** @description Only this machine's pings */
+                machine?: string;
+                /** @description Only failed and missed ones */
+                bad?: boolean;
+                /** @description Only pings from then on */
+                from?: string;
+                /** @description Only pings before then */
+                to?: string;
+                /** @description Rows per page */
+                limit?: number;
+                /** @description nextCursor of the previous page; omit for the first page */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PingsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-ins-remove-machines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MachinesInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "orgs-leave": {
         parameters: {
             query?: never;
@@ -6581,6 +7413,68 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "ping-key-get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PingKeyOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "ping-key-rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PingKeyOutputBody"];
+                };
             };
             /** @description Error */
             default: {

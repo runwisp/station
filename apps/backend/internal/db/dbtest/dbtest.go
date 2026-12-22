@@ -177,6 +177,9 @@ func SeedEveryOrgTable(t testing.TB, db Execer, orgID string) {
 		`INSERT INTO audit_events (org_id, id, at, actor_kind, action) VALUES ($1, 'a1', 0, 'system', 'a')`,
 		`INSERT INTO log_index_shards (org_id, id, bucket_day, key, entries, bytes) VALUES ($1, 'x1', '2026-01-01', 'k', 1, 1)`,
 		`INSERT INTO log_index_entries (org_id, execution_id, bucket_day, shard_id) VALUES ($1, 'e1', '2026-01-01', 'x1')`,
+		`INSERT INTO checkins (org_id, name, created_at, updated_at) VALUES ($1, 'c1', 0, 0)`,
+		`INSERT INTO checkin_hosts (org_id, checkin, host, first_ping_at, last_ping_at) VALUES ($1, 'c1', 'h1', 0, 0)`,
+		`INSERT INTO checkin_pings (org_id, checkin, host, at, exit_code) VALUES ($1, 'c1', 'h1', 0, 0)`,
 	} {
 		if _, err := db.ExecContext(t.Context(), q, orgID); err != nil {
 			t.Fatalf("dbtest: seed %s: %v", q, err)

@@ -278,6 +278,108 @@ components:
         - currentPassword
         - newPassword
       type: object
+    CheckInDTO:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CheckInDTO.json
+          format: uri
+          readOnly: true
+          type: string
+        cron:
+          description: "When a ping is expected: a cron expression, or @every and a duration counted from the last ping; empty expects none"
+          type: string
+        disabled:
+          description: Pings are recorded, nothing alerts
+          type: boolean
+        down:
+          description: Machines that stopped pinging everything
+          format: int64
+          type: integer
+        downNames:
+          description: The first machines counted in down
+          items:
+            type: string
+          type: array
+        failed:
+          description: Machines whose last ping reported a failure
+          format: int64
+          type: integer
+        lastMachine:
+          description: The machine that sent it
+          type: string
+        lastPingAt:
+          description: Latest ping; with a failed or missed machine, that machine's
+          format: date-time
+          type: string
+        late:
+          description: Machines past the expected time, still allowed
+          format: int64
+          type: integer
+        lateSeconds:
+          description: How late a ping may be, set by hand; 0 is auto
+          format: int64
+          type: integer
+        machine:
+          description: The machine's name when only one pings it
+          type: string
+        machines:
+          description: Machines that ping it
+          format: int64
+          type: integer
+        missed:
+          description: Machines that missed a ping, those in down aside
+          format: int64
+          type: integer
+        name:
+          type: string
+        nextAt:
+          description: Next expected ping
+          format: date-time
+          type: string
+        since:
+          description: When a machine last failed or missed a ping, while one still needs attention
+          format: date-time
+          type: string
+        state:
+          description: "The worst of its machines'. waiting: never pinged; connected: only pinged off schedule so far"
+          enum:
+            - failed
+            - missed
+            - late
+            - no_schedule
+            - waiting
+            - connected
+            - ok
+            - disabled
+          type: string
+        timezone:
+          description: Time zone of cron; empty is UTC
+          type: string
+        trouble:
+          description: The first machines counted in failed, missed and late
+          items:
+            type: string
+          type: array
+      required:
+        - name
+        - state
+        - cron
+        - timezone
+        - lateSeconds
+        - disabled
+        - machines
+        - machine
+        - failed
+        - missed
+        - late
+        - trouble
+        - down
+        - downNames
+        - lastMachine
+      type: object
     ClearOverridesInputBody:
       additionalProperties: false
       properties:
@@ -373,6 +475,25 @@ components:
       required:
         - token
         - record
+      type: object
+    CreateInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CreateInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        checkIns:
+          items:
+            $ref: "#/components/schemas/NewCheckIn"
+          maxItems: 200
+          minItems: 1
+          type: array
+      required:
+        - checkIns
       type: object
     CreateOrgInputBody:
       additionalProperties: false
@@ -793,6 +914,144 @@ components:
         password:
           type: string
       type: object
+    DetailDTO:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/DetailDTO.json
+          format: uri
+          readOnly: true
+          type: string
+        allowedLateSeconds:
+          description: How late a ping may be now; 0 without a schedule
+          format: int64
+          type: integer
+        autoLateSeconds:
+          description: What auto allows
+          format: int64
+          type: integer
+        bad:
+          description: With over 20 machines, how many missed or failed each slot
+          items:
+            format: int64
+            type: integer
+          type: array
+        cron:
+          description: "When a ping is expected: a cron expression, or @every and a duration counted from the last ping; empty expects none"
+          type: string
+        disabled:
+          description: Pings are recorded, nothing alerts
+          type: boolean
+        down:
+          description: Machines that stopped pinging everything
+          format: int64
+          type: integer
+        downNames:
+          description: The first machines counted in down
+          items:
+            type: string
+          type: array
+        failed:
+          description: Machines whose last ping reported a failure
+          format: int64
+          type: integer
+        lastMachine:
+          description: The machine that sent it
+          type: string
+        lastPingAt:
+          description: Latest ping; with a failed or missed machine, that machine's
+          format: date-time
+          type: string
+        late:
+          description: Machines past the expected time, still allowed
+          format: int64
+          type: integer
+        lateSeconds:
+          description: How late a ping may be, set by hand; 0 is auto
+          format: int64
+          type: integer
+        machine:
+          description: The machine's name when only one pings it
+          type: string
+        machineList:
+          description: Its machines, most in need of attention first
+          items:
+            $ref: "#/components/schemas/MachineDTO"
+          type: array
+        machines:
+          description: Machines that ping it
+          format: int64
+          type: integer
+        missed:
+          description: Machines that missed a ping, those in down aside
+          format: int64
+          type: integer
+        name:
+          type: string
+        nextAt:
+          description: Next expected ping
+          format: date-time
+          type: string
+        since:
+          description: When a machine last failed or missed a ping, while one still needs attention
+          format: date-time
+          type: string
+        slots:
+          description: The last expected pings, oldest first
+          items:
+            format: date-time
+            type: string
+          type: array
+        state:
+          description: "The worst of its machines'. waiting: never pinged; connected: only pinged off schedule so far"
+          enum:
+            - failed
+            - missed
+            - late
+            - no_schedule
+            - waiting
+            - connected
+            - ok
+            - disabled
+          type: string
+        strips:
+          description: What each machine made of the slots; empty with over 20 machines
+          items:
+            $ref: "#/components/schemas/StripDTO"
+          type: array
+        timezone:
+          description: Time zone of cron; empty is UTC
+          type: string
+        trouble:
+          description: The first machines counted in failed, missed and late
+          items:
+            type: string
+          type: array
+      required:
+        - allowedLateSeconds
+        - autoLateSeconds
+        - machineList
+        - slots
+        - strips
+        - bad
+        - name
+        - state
+        - cron
+        - timezone
+        - lateSeconds
+        - disabled
+        - machines
+        - machine
+        - failed
+        - missed
+        - late
+        - trouble
+        - down
+        - downNames
+        - lastMachine
+      type: object
     DispatchInputBody:
       additionalProperties: false
       properties:
@@ -829,6 +1088,28 @@ components:
       required:
         - accepted
         - runId
+      type: object
+    DownMachineDTO:
+      additionalProperties: false
+      properties:
+        checkIns:
+          description: Check-ins it pings
+          format: int64
+          type: integer
+        lastPingAt:
+          format: date-time
+          type: string
+        machine:
+          type: string
+        missed:
+          description: Check-ins it missed so far
+          format: int64
+          type: integer
+      required:
+        - machine
+        - lastPingAt
+        - missed
+        - checkIns
       type: object
     ErrorDetail:
       additionalProperties: false
@@ -1694,6 +1975,57 @@ components:
       required:
         - events
       type: object
+    ListOutputBody1:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListOutputBody1.json
+          format: uri
+          readOnly: true
+          type: string
+        checkIns:
+          items:
+            $ref: "#/components/schemas/CheckInDTO"
+          type: array
+        downMachineCount:
+          format: int64
+          type: integer
+        downMachines:
+          description: Machines that stopped pinging, the latest 20
+          items:
+            $ref: "#/components/schemas/DownMachineDTO"
+          type: array
+        machineCount:
+          description: Machines the org's pings name
+          format: int64
+          type: integer
+        machineMatches:
+          description: The first machines whose name matches q
+          items:
+            type: string
+          type: array
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        oldKey:
+          $ref: "#/components/schemas/OldKeyDTO"
+          description: After a rotation, while machines still use the old key
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - checkIns
+        - machineCount
+        - machineMatches
+        - downMachines
+        - downMachineCount
+      type: object
     ListRolesOutputBody:
       additionalProperties: false
       properties:
@@ -2067,6 +2399,70 @@ components:
         - expiresAt
         - hasAccount
       type: object
+    MachineDTO:
+      additionalProperties: false
+      properties:
+        down:
+          description: It stopped pinging everything, not just this check-in
+          type: boolean
+        expectedAt:
+          description: Next expected ping
+          format: date-time
+          type: string
+        lastExitCode:
+          format: int64
+          type: integer
+        lastLateSeconds:
+          description: How late the last ping came, when over what is allowed
+          format: int64
+          type: integer
+        lastPingAt:
+          format: date-time
+          type: string
+        machine:
+          description: Empty when the pings name no machine
+          type: string
+        missedAt:
+          description: When its first missed ping ran out of time
+          format: date-time
+          type: string
+        state:
+          enum:
+            - failed
+            - missed
+            - late
+            - no_schedule
+            - connected
+            - ok
+            - disabled
+          type: string
+      required:
+        - machine
+        - state
+        - lastPingAt
+        - lastExitCode
+        - lastLateSeconds
+        - down
+      type: object
+    MachinesInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/MachinesInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        machines:
+          items:
+            type: string
+          maxItems: 1000
+          minItems: 1
+          type: array
+      required:
+        - machines
+      type: object
     MeOutputBody:
       additionalProperties: false
       properties:
@@ -2224,6 +2620,23 @@ components:
         - orgId
         - orgName
         - expiresAt
+      type: object
+    NewCheckIn:
+      additionalProperties: false
+      properties:
+        cron:
+          description: When a ping is expected; omit to expect none
+          maxLength: 256
+          type: string
+        name:
+          maxLength: 64
+          type: string
+        timezone:
+          description: Time zone of cron; empty is UTC
+          maxLength: 64
+          type: string
+      required:
+        - name
       type: object
     NotificationDTO:
       additionalProperties: false
@@ -2398,6 +2811,20 @@ components:
       required:
         - notifier
       type: object
+    OldKeyDTO:
+      additionalProperties: false
+      properties:
+        machines:
+          format: int64
+          type: integer
+        until:
+          description: When the key stops working
+          format: date-time
+          type: string
+      required:
+        - machines
+        - until
+      type: object
     OrgDTO:
       additionalProperties: false
       properties:
@@ -2510,6 +2937,129 @@ components:
           type: string
       required:
         - status
+      type: object
+    PatchInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/PatchInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        cron:
+          maxLength: 256
+          type: string
+        disabled:
+          type: boolean
+        lateSeconds:
+          format: int64
+          maximum: 604800
+          minimum: 0
+          type: integer
+        timezone:
+          maxLength: 64
+          type: string
+      type: object
+    PingDTO:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        exitCode:
+          description: "Absent: an expected ping that never came"
+          format: int64
+          type: integer
+        lateSeconds:
+          description: How late it came, when over what was allowed
+          format: int64
+          type: integer
+        machine:
+          type: string
+        offSchedule:
+          description: "It came at no scheduled time: a test, or a run by hand"
+          type: boolean
+      required:
+        - machine
+        - at
+        - lateSeconds
+        - offSchedule
+      type: object
+    PingKeyOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/PingKeyOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        key:
+          description: Goes in the ping URL; it can only send pings
+          type: string
+        oldKeyExpiresAt:
+          description: After a rotation, when the previous key stops working
+          format: date-time
+          type: string
+      required:
+        - key
+      type: object
+    PingsOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/PingsOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        nextCursor:
+          description: Pass as after for the next page; absent on the last page
+          type: string
+        pings:
+          items:
+            $ref: "#/components/schemas/PingDTO"
+          type: array
+        total:
+          description: Matching rows, counted up to 10,000; first page only
+          format: int64
+          type: integer
+        totalCapped:
+          description: More rows match than total says
+          type: boolean
+      required:
+        - pings
+      type: object
+    PutInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/PutInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        cron:
+          description: "When a ping is expected: a cron expression or @every 90m; omit to expect none"
+          maxLength: 256
+          type: string
+        disabled:
+          type: boolean
+        lateSeconds:
+          description: How late a ping may be; 0 is auto
+          format: int64
+          maximum: 604800
+          minimum: 0
+          type: integer
+        timezone:
+          description: Time zone of cron; empty is UTC
+          maxLength: 64
+          type: string
       type: object
     ResetPasswordInputBody:
       additionalProperties: false
@@ -3498,6 +4048,25 @@ components:
           type: string
       required:
         - outcome
+      type: object
+    StripDTO:
+      additionalProperties: false
+      properties:
+        cells:
+          items:
+            enum:
+              - none
+              - ok
+              - late
+              - missed
+              - failed
+            type: string
+          type: array
+        machine:
+          type: string
+      required:
+        - machine
+        - cells
       type: object
     SummaryOutputBody:
       additionalProperties: false
@@ -5908,6 +6477,395 @@ paths:
       summary: Export the audit log as CSV
       tags:
         - audit
+  /api/v1/orgs/{orgId}/check-in-machines/{machine}:
+    delete:
+      description: Stops expecting the machine on every check-in. It is back once it pings again.
+      operationId: check-in-machines-remove
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: machine
+          required: true
+          schema:
+            maxLength: 253
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Remove a machine
+      tags:
+        - check-ins
+  /api/v1/orgs/{orgId}/check-ins:
+    get:
+      description: Most in need of attention first.
+      operationId: check-ins-list
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: Part of a check-in's or machine's name
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Part of a check-in's or machine's name
+            maxLength: 253
+            type: string
+        - description: Only this machine's check-ins, judged by it alone
+          explode: false
+          in: query
+          name: machine
+          schema:
+            description: Only this machine's check-ins, judged by it alone
+            maxLength: 253
+            type: string
+        - description: Only those last pinged with a rotated-out key
+          explode: false
+          in: query
+          name: oldKey
+          schema:
+            description: Only those last pinged with a rotated-out key
+            type: boolean
+        - description: Only these check-ins; repeat it for several
+          explode: true
+          in: query
+          name: name
+          schema:
+            description: Only these check-ins; repeat it for several
+            items:
+              type: string
+            maxItems: 200
+            type: array
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListOutputBody1"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List check-ins
+      tags:
+        - check-ins
+    post:
+      description: Creates them ahead of their first ping. One that exists keeps its settings, and takes the schedule only when it has none.
+      operationId: check-ins-create
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Set up check-ins
+      tags:
+        - check-ins
+  /api/v1/orgs/{orgId}/check-ins/{name}:
+    delete:
+      description: Deletes it with its ping history. A machine that pings it again creates it anew.
+      operationId: check-ins-delete
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Delete a check-in
+      tags:
+        - check-ins
+    get:
+      operationId: check-ins-get
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+        - description: History of this machine only
+          explode: false
+          in: query
+          name: machine
+          schema:
+            description: History of this machine only
+            maxLength: 253
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetailDTO"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get a check-in
+      tags:
+        - check-ins
+    patch:
+      description: Changes the given settings. A new schedule, like enabling, counts from now on.
+      operationId: check-ins-patch
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckInDTO"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Update a check-in
+      tags:
+        - check-ins
+    put:
+      description: Declares a check-in ahead of its first ping, or replaces its settings.
+      operationId: check-ins-put
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckInDTO"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Create or replace a check-in
+      tags:
+        - check-ins
+  /api/v1/orgs/{orgId}/check-ins/{name}/pings:
+    get:
+      description: Newest first, missed ones included (no exit code).
+      operationId: check-ins-pings
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+        - description: Only this machine's pings
+          explode: false
+          in: query
+          name: machine
+          schema:
+            description: Only this machine's pings
+            maxLength: 253
+            type: string
+        - description: Only failed and missed ones
+          explode: false
+          in: query
+          name: bad
+          schema:
+            description: Only failed and missed ones
+            type: boolean
+        - description: Only pings from then on
+          explode: false
+          in: query
+          name: from
+          schema:
+            description: Only pings from then on
+            format: date-time
+            type: string
+        - description: Only pings before then
+          explode: false
+          in: query
+          name: to
+          schema:
+            description: Only pings before then
+            format: date-time
+            type: string
+        - description: Rows per page
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Rows per page
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: nextCursor of the previous page; omit for the first page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: nextCursor of the previous page; omit for the first page
+            maxLength: 1024
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PingsOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List a check-in's pings
+      tags:
+        - check-ins
+  /api/v1/orgs/{orgId}/check-ins/{name}/remove-machines:
+    post:
+      description: Stops expecting their pings. The history stays, and a machine that pings again is back.
+      operationId: check-ins-remove-machines
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MachinesInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Remove machines from a check-in
+      tags:
+        - check-ins
   /api/v1/orgs/{orgId}/leave:
     post:
       description: Remove the signed-in user's own membership. The org's last owner can't leave.
@@ -6744,6 +7702,58 @@ paths:
       summary: Send a test notification
       tags:
         - notifications
+  /api/v1/orgs/{orgId}/ping-key:
+    get:
+      description: The key in the org's ping URL, created on first use. It can only send pings.
+      operationId: ping-key-get
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PingKeyOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get the ping key
+      tags:
+        - check-ins
+  /api/v1/orgs/{orgId}/ping-key/rotate:
+    post:
+      description: Replaces the ping key. The old one keeps working for 7 days.
+      operationId: ping-key-rotate
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PingKeyOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Rotate the ping key
+      tags:
+        - check-ins
   /api/v1/orgs/{orgId}/roles:
     get:
       operationId: roles-list

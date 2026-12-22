@@ -8,15 +8,22 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 
 	platformsqlc "github.com/runwisp/station-backend/internal/db/platform/sqlc"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 )
 
 // leaseTTL is how long a station's claim outlives its last renewal. Renewals
 // run every leaseTTL/3, a liveness write rather than a polling read.
 const leaseTTL = 30 * time.Second
+
+// minDowntime is how far apart two renewals must be for the station to count
+// as having been down in between. A quicker restart is ridden out by a
+// check-in's retries (curl --retry in the dashboard's snippets).
+const minDowntime = 30 * time.Second
 
 // instanceLease keeps a second station off the same database. Two would each
 // run a scheduler and dispatch the same executions, and split daemons across
@@ -26,6 +33,12 @@ type instanceLease struct {
 	clock  timex.Clock
 	holder string
 	logger *slog.Logger
+
+	// The last renewal and the last downtime, in epoch ms (0 = none). Wall
+	// clock on purpose: the monotonic clock stands still while a machine
+	// sleeps, so time.Time.Sub would miss that downtime.
+	mu                        sync.Mutex
+	seen, downFrom, downUntil int64
 }
 
 func newInstanceLease(db *sql.DB, clock timex.Clock, logger *slog.Logger) *instanceLease {
@@ -42,14 +55,46 @@ func newInstanceLease(db *sql.DB, clock timex.Clock, logger *slog.Logger) *insta
 func (l *instanceLease) claim(ctx context.Context) (bool, error) {
 	now := l.clock.Now()
 	expires := now.Add(leaseTTL).UnixMilli()
-	n, err := l.q.RenewInstanceLease(ctx, platformsqlc.RenewInstanceLeaseParams{
-		Holder: l.holder, ExpiresAt: expires, Now: now.UnixMilli(),
+	row, err := l.q.RenewInstanceLease(ctx, platformsqlc.RenewInstanceLeaseParams{
+		Holder: l.holder, ExpiresAt: expires, Now: now.UnixMilli(), MinGap: minDowntime.Milliseconds(),
 	})
-	if err != nil || n > 0 {
-		return n > 0, err
+	if errors.Is(err, sql.ErrNoRows) {
+		seen := now.UnixMilli()
+		n, err := l.q.InsertInstanceLease(ctx, platformsqlc.InsertInstanceLeaseParams{Holder: l.holder, ExpiresAt: expires, SeenAt: &seen})
+		if err != nil || n == 0 {
+			return false, err
+		}
+		l.note(now, 0, 0)
+		return true, nil
 	}
-	n, err = l.q.InsertInstanceLease(ctx, platformsqlc.InsertInstanceLeaseParams{Holder: l.holder, ExpiresAt: expires})
-	return n > 0, err
+	if err != nil {
+		return false, err
+	}
+	l.note(now, ptr.Deref(row.DownFrom), ptr.Deref(row.DownUntil))
+	return true, nil
+}
+
+func (l *instanceLease) note(now time.Time, downFrom, downUntil int64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.seen, l.downFrom, l.downUntil = now.UnixMilli(), downFrom, downUntil
+}
+
+// downtime is the last time the station was down, zero times when it never
+// was. A machine waking up may ask before the first renewal has run, so a
+// renewal overdue at now counts as a downtime ending now.
+// ponytail: only the last downtime is kept; keep a list if a station that
+// restarts over and over still blames jobs.
+func (l *instanceLease) downtime(now time.Time) (from, until time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.seen > 0 && now.UnixMilli()-l.seen > minDowntime.Milliseconds() {
+		return time.UnixMilli(l.seen), now
+	}
+	if l.downUntil == 0 {
+		return time.Time{}, time.Time{}
+	}
+	return time.UnixMilli(l.downFrom), time.UnixMilli(l.downUntil)
 }
 
 // acquire waits a little over one TTL for the lease: long enough for the lease
@@ -107,7 +152,7 @@ func (l *instanceLease) keep(ctx context.Context) error {
 func (l *instanceLease) release() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if err := l.q.ReleaseInstanceLease(ctx, l.holder); err != nil {
+	if err := l.q.ReleaseInstanceLease(ctx, platformsqlc.ReleaseInstanceLeaseParams{Holder: l.holder, Now: l.clock.Now().UnixMilli()}); err != nil {
 		l.logger.Warn("releasing the instance lease failed", "err", err)
 	}
 }

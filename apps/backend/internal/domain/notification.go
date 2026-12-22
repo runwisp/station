@@ -90,6 +90,20 @@ const (
 	// two weeks.
 	KindRunnerTokenExpiring NotificationKind = "runner.token_expiring"
 
+	// KindCheckInFailed: a check-in's ping reported a non-zero exit code.
+	KindCheckInFailed NotificationKind = "checkin.failed"
+	// KindCheckInMissed: machines of a check-in didn't ping in time.
+	KindCheckInMissed NotificationKind = "checkin.missed"
+	// KindCheckInRecovered: every machine of a check-in that failed or missed
+	// pings successfully again.
+	KindCheckInRecovered NotificationKind = "checkin.recovered"
+
+	// KindMachineMissed: a machine missed several check-ins, so it stopped
+	// pinging as a whole. One alert, in place of one per check-in.
+	KindMachineMissed NotificationKind = "checkin.machine_missed"
+	// KindMachineRecovered: that machine pings again.
+	KindMachineRecovered NotificationKind = "checkin.machine_recovered"
+
 	// KindNotifyDeliveryFailed marks a system-generated in-app row raised when an
 	// outbound channel (webhook/slack/…) permanently fails to deliver a
 	// notification. It is deliberately ABSENT from AllNotificationKinds: users
@@ -105,6 +119,7 @@ var AllNotificationKinds = []NotificationKind{
 	KindRunStopped, KindRunCrashed, KindRunRecovered,
 	KindRunMissed, KindRunQueueFull, KindRunStarted, KindServiceFatal, KindServiceDegraded, KindServiceRecovered,
 	KindRunnerOffline, KindRunnerOnline, KindRunnerTokenExpiring,
+	KindCheckInFailed, KindCheckInMissed, KindCheckInRecovered, KindMachineMissed, KindMachineRecovered,
 }
 
 // Severity classifies how attention-worthy an event is. Order: info < warn < error.

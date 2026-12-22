@@ -105,7 +105,8 @@ func (t *Terminalizer) maybeRetry(ctx context.Context, deps PostEffectsDeps, par
 	if task.Sync != nil && !task.Kind.IsService() && !task.HasOverride(domain.OverrideRestartPolicy) {
 		policy = domain.RestartOnFailure
 	}
-	if !retry.ShouldRetry(policy, term.Status, retry.Failed(task, term.Status, term.EndReason, term.Report.IsFailure), parent.RetryAttempt, maxRetries) {
+	if term.EndReason == domain.EndReasonNeedsInput ||
+		!retry.ShouldRetry(policy, term.Status, retry.Failed(task, term.Status, term.EndReason, term.Report.IsFailure), parent.RetryAttempt, maxRetries) {
 		return false
 	}
 	// A task dropped from its runner's config, or a runner disabled, while this

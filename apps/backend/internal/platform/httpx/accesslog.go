@@ -36,10 +36,15 @@ func AccessLog(logger *slog.Logger) func(http.Handler) http.Handler {
 
 // loggedPath is path as the access log records it. The dashboard's invite
 // page carries the invite token in its path (/invite/{token}), and a token in
-// the logs would let anyone reading them accept the invite.
+// the logs would let anyone reading them accept the invite. A ping URL
+// (/ping/{key}/{name}) carries the org's ping key.
 func loggedPath(path string) string {
 	if strings.HasPrefix(path, "/invite/") {
 		return "/invite/[redacted]"
+	}
+	if rest, ok := strings.CutPrefix(path, "/ping/"); ok {
+		_, name, _ := strings.Cut(rest, "/")
+		return "/ping/[redacted]/" + name
 	}
 	return path
 }

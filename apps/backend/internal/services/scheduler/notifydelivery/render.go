@@ -59,6 +59,16 @@ func (e deliveryEvent) title() string {
 		}
 	}
 	switch e.Kind {
+	case domain.KindCheckInFailed:
+		return "Check-in " + e.TaskName + " failed"
+	case domain.KindCheckInMissed:
+		return "Check-in " + e.TaskName + " missed a ping"
+	case domain.KindCheckInRecovered:
+		return "Check-in " + e.TaskName + " is back on time"
+	case domain.KindMachineMissed:
+		return "Machine " + e.TaskName + " stopped pinging"
+	case domain.KindMachineRecovered:
+		return "Machine " + e.TaskName + " is pinging again"
 	case domain.KindRunnerOffline:
 		return "Runner " + e.RunnerID + " is offline"
 	case domain.KindRunnerOnline:
@@ -99,11 +109,14 @@ func (e deliveryEvent) title() string {
 // already says it. The inbox stores only this, since its row shows the time,
 // the repeat count and the link itself.
 func (e deliveryEvent) summary() []string {
-	var lines []string
-	if e.Detail != "" {
+	var lines, outcome []string
+	switch {
+	case e.Detail == "":
+	case e.Kind == domain.KindCheckInFailed: // "Machine web-1 · Exit code 2"
+		outcome = append(outcome, e.Detail)
+	default:
 		lines = append(lines, e.Detail)
 	}
-	var outcome []string
 	// Exit code 0 says nothing the title doesn't.
 	if e.ExitCode != nil && *e.ExitCode != 0 {
 		outcome = append(outcome, fmt.Sprintf("Exit code %d", *e.ExitCode))
@@ -131,6 +144,8 @@ func (e deliveryEvent) render(count int, dashURL string) message {
 	}
 	if link := e.executionLink(dashURL); link != "" {
 		lines = append(lines, "View run: "+link)
+	} else if link := e.checkInLink(dashURL); link != "" {
+		lines = append(lines, "View check-ins: "+link)
 	}
 	return message{Title: e.title(), Body: strings.Join(lines, "\n")}
 }
@@ -148,4 +163,25 @@ func (e deliveryEvent) executionLink(dashURL string) string {
 		link += "?org=" + url.QueryEscape(e.OrgID)
 	}
 	return link
+}
+
+// checkInLink is the dashboard link to a check-in event's check-in (route
+// /check-ins/{name}), or the list of its machine's, "" for other events or
+// without a base URL.
+func (e deliveryEvent) checkInLink(dashURL string) string {
+	if dashURL == "" || e.TaskName == "" || !strings.HasPrefix(string(e.Kind), "checkin.") {
+		return ""
+	}
+	path, q := "/check-ins/"+url.PathEscape(e.TaskName), url.Values{}
+	if e.Kind == domain.KindMachineMissed || e.Kind == domain.KindMachineRecovered {
+		path = "/check-ins"
+		q.Set("machine", e.TaskName)
+	}
+	if e.OrgID != "" {
+		q.Set("org", e.OrgID)
+	}
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	return strings.TrimRight(dashURL, "/") + path
 }

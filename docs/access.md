@@ -71,7 +71,7 @@ A typical "on-call for the web servers" role is
 | Role | Permissions | Can |
 | --- | --- | --- |
 | Owner | `*` | Everything, including members, roles, API tokens and settings |
-| Developer | `*.read`, `tasks.*`, `runners.*` | See everything; create and edit tasks and runners, run tasks |
+| Developer | `*.read`, `tasks.*`, `runners.*`, `checkins.*` | See everything; create and edit tasks, runners and check-ins, run tasks |
 | Operator | `*.read`, `tasks.run.start`, `tasks.run.inputs`, `tasks.run.stop`, `tasks.run.restart` | See everything; start, stop and restart runs and services |
 | Viewer | `*.read` | See everything, including run output; change nothing |
 

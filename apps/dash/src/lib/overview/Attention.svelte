@@ -7,19 +7,23 @@
     import { plural } from "@runwisp/station-common";
 
     import type { FailureRow, RunnerRow } from "#lib/api/overview.js";
+    import type { CheckInAlert } from "#lib/checkins/checkins.js";
 
     let {
         offlineRunners,
         failures,
+        checkInAlerts = [],
         relShort,
         needsSetup,
         setupSteps,
     }: {
         offlineRunners: RunnerRow[];
         failures: FailureRow[];
+        /** Down machines, then failed and missed check-ins. */
+        checkInAlerts?: CheckInAlert[];
         /** Terse relative time; reads the page clock so it ticks. exact: seconds, never "just now". */
         relShort: (date: Date, exact?: boolean) => string;
-        /** First-run checklist, shown instead of triage until the org has a runner and a task. */
+        /** First-run checklist, shown until the org has a runner and a task. */
         needsSetup: boolean;
         setupSteps: { label: string; done: boolean; href: string }[];
     } = $props();
@@ -28,7 +32,7 @@
     // Down runners fold into one row: the Runners card below lists them each.
     const offline = $derived(offlineRunners.filter((r) => r.lastSeen));
     const fresh = $derived(offlineRunners.filter((r) => !r.lastSeen));
-    const count = $derived(offlineRunners.length + failures.length);
+    const count = $derived(offlineRunners.length + failures.length + checkInAlerts.length);
 
     const runnersTitle = $derived(
         [
@@ -64,13 +68,73 @@
     }
 </script>
 
-<!-- What needs the operator, in priority order: the first-run checklist for a
-     new org, otherwise offline runners (work blocked) then recent failures.
+<!-- What needs the operator, in priority order: offline runners (work blocked),
+     recent failures, check-ins, then the first-run checklist for a new org (it
+     may use check-ins before it has a runner).
      Renders nothing when there is nothing to act on. Entries are bevel keys,
      as on the daemon overview: an alarm carries the danger tint, a runner that
      never connected the warning tint; state lives in the entry, never a
      coloured edge. The page puts the checklist full width and the triage keys
      at the top of its right column. -->
+{#if count > 0}
+    <!-- No card around it: the tinted keys carry the alarm themselves. -->
+    <section>
+        <h2 class="sr-only">Needs attention</h2>
+        <!-- One column: beside Recent runs on a wide screen, full width below. -->
+        <ul class="grid gap-2">
+            {#if offlineRunners.length === 1}
+                {@const r = offlineRunners[0]}
+                <!-- Same words as the runners list: Offline is red, a runner that
+                     never connected is a yellow setup step. -->
+                <!-- Waiting runs open filtered, where they can be cancelled. -->
+                {@render item(
+                    r.lastSeen ? "crit" : "warn",
+                    r.queued > 0 ? `/runners/${r.id}?tab=runs&status=pending` : `/runners/${r.id}`,
+                    r.lastSeen ? `${r.id} is offline` : `${r.id} is not connected yet`,
+                    r.queued > 0
+                        ? `${r.queued} queued ${r.queued === 1 ? "run" : "runs"} waiting`
+                        : `${plural(r.taskCount, "task")} assigned`,
+                    r.lastSeen ? `last seen ${relShort(r.lastSeen, true)}` : "",
+                )}
+            {:else if offlineRunners.length > 1}
+                {@render item(
+                    offline.length ? "crit" : "warn",
+                    "/runners",
+                    runnersTitle,
+                    runnersDetail,
+                    "",
+                )}
+            {/if}
+            {#each failures as f (f.id)}
+                {#snippet title()}
+                    <TaskRef runnerId={f.runnerId} name={f.name} />
+                    <!-- The runs list's word for the run: "#12 crashed". -->
+                    <span class="shrink-0" title={f.statusDescription}
+                        >{f.count > 1
+                            ? "keeps failing"
+                            : `${f.number} ${f.statusLabel.toLowerCase()}`}</span
+                    >
+                {/snippet}
+                {@render item(
+                    "crit",
+                    `/tasks/${f.taskId}/runs/${f.id}`,
+                    title,
+                    failureCause(f),
+                    relShort(f.at),
+                )}
+            {/each}
+            {#each checkInAlerts as a (a.href)}
+                {@render item(
+                    "crit",
+                    a.href,
+                    a.title,
+                    a.detail,
+                    a.at ? relShort(new Date(a.at)) : "",
+                )}
+            {/each}
+        </ul>
+    </section>
+{/if}
 {#if needsSetup}
     <div class="lift relative rounded-[3px]">
         <Card padding="none" bodyClass="px-4 pt-6 pb-4 md:px-6">
@@ -118,55 +182,6 @@
             </ol>
         </Card>
     </div>
-{:else if count > 0}
-    <!-- No card around it: the tinted keys carry the alarm themselves. -->
-    <section>
-        <h2 class="sr-only">Needs attention</h2>
-        <!-- One column: beside Recent runs on a wide screen, full width below. -->
-        <ul class="grid gap-2">
-            {#if offlineRunners.length === 1}
-                {@const r = offlineRunners[0]}
-                <!-- Same words as the runners list: Offline is red, a runner that
-                     never connected is a yellow setup step. -->
-                <!-- Waiting runs open filtered, where they can be cancelled. -->
-                {@render item(
-                    r.lastSeen ? "crit" : "warn",
-                    r.queued > 0 ? `/runners/${r.id}?tab=runs&status=pending` : `/runners/${r.id}`,
-                    r.lastSeen ? `${r.id} is offline` : `${r.id} is not connected yet`,
-                    r.queued > 0
-                        ? `${r.queued} queued ${r.queued === 1 ? "run" : "runs"} waiting`
-                        : `${plural(r.taskCount, "task")} assigned`,
-                    r.lastSeen ? `last seen ${relShort(r.lastSeen, true)}` : "",
-                )}
-            {:else if offlineRunners.length > 1}
-                {@render item(
-                    offline.length ? "crit" : "warn",
-                    "/runners",
-                    runnersTitle,
-                    runnersDetail,
-                    "",
-                )}
-            {/if}
-            {#each failures as f (f.id)}
-                {#snippet title()}
-                    <TaskRef runnerId={f.runnerId} name={f.name} />
-                    <!-- The runs list's word for the run: "#12 crashed". -->
-                    <span class="shrink-0" title={f.statusDescription}
-                        >{f.count > 1
-                            ? "keeps failing"
-                            : `${f.number} ${f.statusLabel.toLowerCase()}`}</span
-                    >
-                {/snippet}
-                {@render item(
-                    "crit",
-                    `/tasks/${f.taskId}/runs/${f.id}`,
-                    title,
-                    failureCause(f),
-                    relShort(f.at),
-                )}
-            {/each}
-        </ul>
-    </section>
 {/if}
 
 {#snippet item(
@@ -198,7 +213,7 @@
                         : 'text-warning-soft-text'}"
                     title={detail}
                 >
-                    {detail}{#if when}<span class="text-on-surface-faint"> · {when}</span>{/if}
+                    {detail}{#if when}<span class="text-on-surface-faint">{` · ${when}`}</span>{/if}
                 </p>
             </div>
             <ArrowRight

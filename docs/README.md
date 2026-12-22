@@ -41,15 +41,17 @@ Using Station:
 3. [Schedules and triggers](schedules.md): cron syntax, time zones, missed
    ticks, chaining tasks.
 4. [Services](services.md): long-running processes.
-5. [Runs and logs](runs.md): run statuses, stopping and rerunning, log
+5. [Check-ins](check-ins.md): alerts for cron jobs and timers that run outside
+   RunWisp.
+6. [Runs and logs](runs.md): run statuses, stopping and rerunning, log
    storage, search, retention.
-6. [Log search](log-search.md): searching every run's logs at once, query
+7. [Log search](log-search.md): searching every run's logs at once, query
    syntax, limits.
-7. [Notifications](notifications.md): channels, routing rules, what triggers
+8. [Notifications](notifications.md): channels, routing rules, what triggers
    what.
-8. [Members and access](access.md): organizations, invites, roles,
+9. [Members and access](access.md): organizations, invites, roles,
    permissions, API tokens, audit log.
-9. [REST API](api.md): authentication, starting runs from scripts and CI.
+10. [REST API](api.md): authentication, starting runs from scripts and CI.
 
 Running a station:
 

@@ -17,6 +17,7 @@ export const load: PageLoad = async ({ parent }) => {
         const overview = await fetchOverview(user.activeOrgId, {
             tasks: can(user.permissions, "tasks.read"),
             runners: can(user.permissions, "runners.read"),
+            checkIns: can(user.permissions, "checkins.read"),
         });
         return { ...empty, overview, loadedAt: Date.now() };
     } catch (err) {

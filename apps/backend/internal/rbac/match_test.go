@@ -91,7 +91,7 @@ func TestDefaultOrgRoles(t *testing.T) {
 	if len(DefaultOrgRoles) != 4 {
 		t.Fatalf("expected 4 default roles, got %d", len(DefaultOrgRoles))
 	}
-	want := map[string]int{"Owner": 1, "Developer": 3, "Operator": 5, "Viewer": 1}
+	want := map[string]int{"Owner": 1, "Developer": 4, "Operator": 5, "Viewer": 1}
 	for _, r := range DefaultOrgRoles {
 		if got, ok := want[r.Name]; !ok || got != len(r.Permissions) {
 			t.Fatalf("role %q: permissions count = %d, want %d", r.Name, len(r.Permissions), want[r.Name])

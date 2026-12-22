@@ -3,6 +3,7 @@ export { default as Header } from "./components/Header.svelte";
 export { default as TopSearch, type TopSearchItem } from "./components/TopSearch.svelte";
 export { pageTrail, publishTrail, rememberPageUrl } from "./page-trail.svelte.js";
 export { default as PageTabs } from "./components/PageTabs.svelte";
+export { default as EntityDetailHeader } from "./components/EntityDetailHeader.svelte";
 export { default as PageTitle } from "./components/PageTitle.svelte";
 export { default as Sidebar } from "./components/Sidebar.svelte";
 export { default as OrganizationSelect } from "./components/OrganizationSelect.svelte";
@@ -105,5 +106,7 @@ export type {
 // Utils
 export { CursorPages, type CursorPage } from "./utils/cursor-pages.svelte.js";
 export { savedPageSize } from "./utils/page-size.js";
+export { UnsavedEditController } from "./utils/unsaved-edit-controller.svelte.js";
 export { default as CursorPager, pagerVisible } from "./components/crud/CursorPager.svelte";
+export { default as CrudToolbar } from "./components/crud/CrudToolbar.svelte";
 export type { RunHealth } from "./utils/run-health.js";

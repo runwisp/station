@@ -819,7 +819,9 @@ SELECT
         UNION ALL
         SELECT MIN(deleted_at) FROM tasks
         WHERE org_id = $1::text AND deleted_at IS NOT NULL
-     ) trashed)::bigint AS oldest_deleted_at
+     ) trashed)::bigint AS oldest_deleted_at,
+    (SELECT COALESCE(MIN(due_at), -1) FROM checkin_hosts
+     WHERE org_id = $1::text AND due_at IS NOT NULL)::bigint AS checkin_due
 `
 
 type WakeCandidatesRow struct {
@@ -828,6 +830,7 @@ type WakeCandidatesRow struct {
 	RunTimeout      int64
 	AckDeadline     int64
 	OldestDeletedAt int64
+	CheckinDue      int64
 }
 
 // Every time-based duty of the scheduler worker for this org, in one round
@@ -842,6 +845,7 @@ type WakeCandidatesRow struct {
 //	run_timeout       soonest dispatched/running overall deadline
 //	ack_deadline      soonest armed ack/stop deadline
 //	oldest_deleted_at oldest trashed run or task (the worker adds the purge grace)
+//	checkin_due       soonest check-in deadline (idx_checkin_hosts_due)
 func (q *Queries) WakeCandidates(ctx context.Context, orgID string) (WakeCandidatesRow, error) {
 	row := q.db.QueryRowContext(ctx, wakeCandidates, orgID)
 	var i WakeCandidatesRow
@@ -851,6 +855,7 @@ func (q *Queries) WakeCandidates(ctx context.Context, orgID string) (WakeCandida
 		&i.RunTimeout,
 		&i.AckDeadline,
 		&i.OldestDeletedAt,
+		&i.CheckinDue,
 	)
 	return i, err
 }

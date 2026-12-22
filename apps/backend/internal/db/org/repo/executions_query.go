@@ -116,6 +116,7 @@ func (r *Repo) WakeCandidates(ctx context.Context) (domain.WakeCandidates, error
 		RunTimeout:      optEpochMS(v.RunTimeout),
 		AckDeadline:     optEpochMS(v.AckDeadline),
 		OldestDeletedAt: optEpochMS(v.OldestDeletedAt),
+		CheckinDue:      optEpochMS(v.CheckinDue),
 	}, nil
 }
 

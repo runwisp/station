@@ -21,8 +21,8 @@ var DefaultOrgRoles = []DefaultRole{
 	// are the only choices they have.
 	{
 		Name:        "Developer",
-		Description: "Sees everything; creates and edits tasks and runners",
-		Permissions: []string{"*.read", "tasks.*", "runners.*"},
+		Description: "Sees everything; creates and edits tasks, runners and check-ins",
+		Permissions: []string{"*.read", "tasks.*", "runners.*", "checkins.*"},
 	},
 	{
 		Name:        "Operator",

@@ -5,6 +5,8 @@ import { runNumber } from "@runwisp/station-common";
 import { apiClient } from "#lib/api/client.js";
 import { unwrap } from "#lib/api/errors.js";
 import type { components } from "#lib/api/schema.js";
+import { checkInAlerts, type CheckInAlert } from "#lib/checkins/checkins.js";
+import { fetchCheckIns } from "#lib/checkins/api.js";
 
 type RunDTO = components["schemas"]["RunDTO"];
 type StatusVariant = ReturnType<typeof getStatusDisplay>["statusVariant"];
@@ -101,6 +103,7 @@ export type OverviewData = {
     summary: RunSummary | null;
     upcoming: UpcomingRow[];
     failures: FailureRow[];
+    checkInAlerts: CheckInAlert[];
 };
 
 // The API's maximum: Up next drops fires on down runners and shows 5, so a
@@ -170,7 +173,7 @@ function groupFailures(failed: RunDTO[]): FailureRow[] {
 // liveness source, same one the runner detail page uses).
 export async function fetchOverview(
     orgId: string,
-    access: { tasks: boolean; runners: boolean },
+    access: { tasks: boolean; runners: boolean; checkIns: boolean },
 ): Promise<OverviewData> {
     // A custom role may lack tasks.read or runners.read; skip what it can't
     // read so the rest of the overview still loads.
@@ -184,53 +187,63 @@ export async function fetchOverview(
                 })
                 .then(unwrap),
         );
-    const [taskRes, upcomingRes, allRes, onlineRes, offlineRes, execRes, serviceRes, summaryRes] =
-        await Promise.all([
-            // Only the count: whether the org has a task yet.
-            ifTasks(() =>
-                apiClient
-                    .GET("/api/v1/orgs/{orgId}/tasks", {
-                        params: { path: { orgId }, query: { limit: 1 } },
-                    })
-                    .then(unwrap),
-            ),
-            ifTasks(() =>
-                apiClient
-                    .GET("/api/v1/orgs/{orgId}/tasks/upcoming", {
-                        params: { path: { orgId }, query: { limit: UPCOMING_LIMIT } },
-                    })
-                    .then(unwrap),
-            ),
-            // The fleet card: offline runners first (they block work), then
-            // online ones, then any other; the totals count the whole org.
-            runnersWhere(undefined, RUNNER_ROWS),
-            runnersWhere("online", RUNNER_ROWS),
-            runnersWhere("offline"),
-            ifTasks(() =>
-                apiClient
-                    .GET("/api/v1/orgs/{orgId}/runs", {
-                        params: { path: { orgId }, query: { limit: OVERVIEW_RUNS } },
-                    })
-                    .then(unwrap),
-            ),
-            ifTasks(() =>
-                apiClient
-                    .GET("/api/v1/orgs/{orgId}/runs", {
-                        params: {
-                            path: { orgId },
-                            query: { limit: SERVICE_RUNS, trigger: "service", status: "running" },
-                        },
-                    })
-                    .then(unwrap),
-            ),
-            ifTasks(() =>
-                apiClient
-                    .GET("/api/v1/orgs/{orgId}/runs/summary", {
-                        params: { path: { orgId } },
-                    })
-                    .then(unwrap),
-            ),
-        ]);
+    const [
+        taskRes,
+        upcomingRes,
+        allRes,
+        onlineRes,
+        offlineRes,
+        execRes,
+        serviceRes,
+        summaryRes,
+        checkInRes,
+    ] = await Promise.all([
+        // Only the count: whether the org has a task yet.
+        ifTasks(() =>
+            apiClient
+                .GET("/api/v1/orgs/{orgId}/tasks", {
+                    params: { path: { orgId }, query: { limit: 1 } },
+                })
+                .then(unwrap),
+        ),
+        ifTasks(() =>
+            apiClient
+                .GET("/api/v1/orgs/{orgId}/tasks/upcoming", {
+                    params: { path: { orgId }, query: { limit: UPCOMING_LIMIT } },
+                })
+                .then(unwrap),
+        ),
+        // The fleet card: offline runners first (they block work), then
+        // online ones, then any other; the totals count the whole org.
+        runnersWhere(undefined, RUNNER_ROWS),
+        runnersWhere("online", RUNNER_ROWS),
+        runnersWhere("offline"),
+        ifTasks(() =>
+            apiClient
+                .GET("/api/v1/orgs/{orgId}/runs", {
+                    params: { path: { orgId }, query: { limit: OVERVIEW_RUNS } },
+                })
+                .then(unwrap),
+        ),
+        ifTasks(() =>
+            apiClient
+                .GET("/api/v1/orgs/{orgId}/runs", {
+                    params: {
+                        path: { orgId },
+                        query: { limit: SERVICE_RUNS, trigger: "service", status: "running" },
+                    },
+                })
+                .then(unwrap),
+        ),
+        ifTasks(() =>
+            apiClient
+                .GET("/api/v1/orgs/{orgId}/runs/summary", {
+                    params: { path: { orgId } },
+                })
+                .then(unwrap),
+        ),
+        access.checkIns ? fetchCheckIns(orgId, { limit: 25 }) : null,
+    ]);
 
     const seen = new Set<string>();
     const runnerList = [
@@ -321,5 +334,6 @@ export async function fetchOverview(
         summary,
         upcoming,
         failures,
+        checkInAlerts: checkInRes ? checkInAlerts(checkInRes) : [],
     };
 }

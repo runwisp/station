@@ -33,6 +33,9 @@ type InstanceLease struct {
 	Singleton int64
 	Holder    string
 	ExpiresAt int64
+	SeenAt    *int64
+	DownFrom  *int64
+	DownUntil *int64
 }
 
 type LicenseSample struct {

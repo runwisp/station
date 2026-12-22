@@ -11,6 +11,7 @@ import services from "../../../../docs/services.md?raw";
 import runs from "../../../../docs/runs.md?raw";
 import logSearch from "../../../../docs/log-search.md?raw";
 import notifications from "../../../../docs/notifications.md?raw";
+import checkIns from "../../../../docs/check-ins.md?raw";
 import access from "../../../../docs/access.md?raw";
 import api from "../../../../docs/api.md?raw";
 import administration from "../../../../docs/administration.md?raw";
@@ -51,6 +52,7 @@ export const docSections: DocSection[] = [
             },
             { slug: "services", title: "Services", file: "services.md", source: services },
             { slug: "runs", title: "Runs and logs", file: "runs.md", source: runs },
+            { slug: "check-ins", title: "Check-ins", file: "check-ins.md", source: checkIns },
             { slug: "log-search", title: "Log search", file: "log-search.md", source: logSearch },
             {
                 slug: "notifications",

@@ -69,6 +69,10 @@ export function notificationHref(n: NotificationDTO): string | null {
     if (n.taskId && n.runId) return `/tasks/${n.taskId}/runs/${n.runId}`;
     if (n.kind === "notification.delivery_failed") return "/settings/notifications?tab=channels";
     if (n.kind.startsWith("runner.")) return n.runnerId ? `/runners/${n.runnerId}` : "/runners";
+    if (n.kind.startsWith("checkin.machine_") && n.taskName)
+        return `/check-ins?machine=${encodeURIComponent(n.taskName)}`;
+    if (n.kind.startsWith("checkin."))
+        return n.taskName ? `/check-ins/${encodeURIComponent(n.taskName)}` : "/check-ins";
     if (n.taskId) return `/tasks/${n.taskId}`;
     return null;
 }

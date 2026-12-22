@@ -85,11 +85,13 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.Config, p Provider
 	defer cancelRun()
 
 	leaseLost := make(chan error, 1)
+	var downtime func(now time.Time) (from, until time.Time)
 	if !p.NoInstanceLease {
 		lease := newInstanceLease(p.PlatformDB, timex.System(), logger)
 		if err := lease.acquire(ctx); err != nil {
 			return err
 		}
+		downtime = lease.downtime
 		// Deferred first, so it runs last: after the scheduler and hub have stopped.
 		defer lease.release()
 		go func() {
@@ -186,6 +188,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.Config, p Provider
 			Meter:      meter,
 			LogIndex:   p.LogIndexGate,
 			Updates:    updates,
+			Downtime:   downtime,
 		})
 		cancelRun()
 		schedDone <- err
