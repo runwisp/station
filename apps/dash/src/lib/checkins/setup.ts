@@ -128,7 +128,7 @@ export function snippet(
                 where: `systemctl edit ${name}.service`,
                 code: `[Service]\nExecStopPost=/usr/bin/${CURL} ${url} -d exit=\${EXIT_STATUS} -d machine=%H`,
             };
-        case "k8s": // no machine: pod names change on every run
+        case "k8s": // no machine: Kubernetes names each run anew
             return {
                 where: "First line of the container's script",
                 code: `trap '${CURL} ${url} -d exit=$?' EXIT`,

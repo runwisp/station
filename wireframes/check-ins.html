@@ -622,7 +622,7 @@ function setup() {
     ${S.copied && !S.arrived ? `<div class="bar" style="margin-top:12px"><button class="sim" data-do="arrive" data-act="(wireframe only) the first ping arrives">Wireframe: simulate the ping</button></div>` : ""}
     ${S.kind === "cron" ? note(`<b>Paste one line or the whole crontab.</b> Each job gets its ping, name and schedule; comments, variables and lines that already ping stay as they are. It's read in the browser, and only names and schedules are sent, since crontabs hold passwords. <button class="sim" data-do="demo" data-act="(wireframe only) paste a whole crontab">Try a whole crontab</button>`) : ""}
     ${S.copied ? note("<b>Testing is part of setup.</b> Everyone sends a ping by hand first, and the crontab line can't be run as it is, so there's one line that can. Several jobs are tested with one command. The rows below it turn to Connected as pings land.") : S.kind === "cron" ? "" : note("Only a crontab says when a job runs. Everywhere else the schedule is chosen here, starting at once a day. It's never worked out from the first pings, which are usually tests.")}
-    ${S.kind === "k8s" ? note("No machine name: pod names change on every run. The trap keeps the job's own exit code, so Kubernetes still sees a failure.") : ""}
+    ${S.kind === "k8s" ? note("No machine name: Kubernetes names each run anew. The trap keeps the job's own exit code, so Kubernetes still sees a failure.") : ""}
     ${note("<b>Upsert.</b> The name in the URL is the check-in. Copy saves it as No pings yet, so a line that never made it to the server shows up in the list. A ping with a new name creates one too, so the same line can go to every machine with Ansible or a base image: each one appears by itself under its own name.")}`;
 }
 

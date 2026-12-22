@@ -28,7 +28,7 @@ or a URL-encoded form body (`curl -d`):
 | Field     | Meaning                                                                        |
 | --------- | ------------------------------------------------------------------------------ |
 | `exit`    | The job's exit code. `0`, or no field, is a success; anything else a failure   |
-| `machine` | The machine's name. Leave it out when it changes on every run, as pod names do |
+| `machine` | The machine's name. Leave it out when it changes on every run, as Kubernetes job names do |
 
 A ping with a name Station doesn't know creates that check-in, without a
 schedule.

@@ -130,8 +130,8 @@ type orgInput struct {
 	OrgID string `path:"orgId"`
 }
 
-// NameInput names one check-in. Exported: huma only reads path params from
-// exported embedded structs.
+// NameInput names one check-in. Exported: huma reads path params from the
+// fields of an outer struct.
 type NameInput struct {
 	OrgID string `path:"orgId"`
 	Name  string `path:"name" maxLength:"64"`
