@@ -67,9 +67,7 @@ func registerClearOverrides(api huma.API, deps Deps) {
 		Summary:     "Revert sticky field overrides on a synced task",
 		Description: "Drops the per-field override markers an operator set on a TOML-synced task so the daemon's config value re-overlays on the next sync. An empty fields list reverts everything. The field values don't change until that sync lands. 404 if the task is missing.",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.manage.edit"},
-		},
+		Metadata:    middleware.Needs("tasks.manage.edit"),
 	}, func(ctx context.Context, in *ClearOverridesInput) (*ClearOverridesOutput, error) {
 		out, err := deps.Service.ClearTaskOverrides(ctx, in.OrgID, in.TaskID, in.Body.Fields)
 		if err != nil {

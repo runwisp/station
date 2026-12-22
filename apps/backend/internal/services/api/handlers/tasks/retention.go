@@ -53,10 +53,7 @@ func registerOrgRetention(api huma.API, deps Deps) {
 		Summary:     "Get the org's retention settings",
 		Description: "How many runs a task keeps when it sets no retention of its own, and how long audit events are kept.",
 		Tags:        []string{"orgs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"org.read"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("org.read"),
 	}, func(ctx context.Context, in *OrgRetentionInput) (*OrgRetentionOutput, error) {
 		v, err := deps.Service.OrgRetention(ctx, in.OrgID)
 		if err != nil {
@@ -71,10 +68,7 @@ func registerOrgRetention(api huma.API, deps Deps) {
 		Summary:     "Set the org's retention settings",
 		Description: "Run retention applies as new runs start; audit retention as new events are written.",
 		Tags:        []string{"orgs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"org.manage.settings"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("org.manage.settings"),
 	}, func(ctx context.Context, in *SetOrgRetentionInput) (*OrgRetentionOutput, error) {
 		v := domain.OrgRetention{Runs: in.Body.Runs, AuditDays: in.Body.AuditDays}
 		cur, err := deps.Service.OrgRetention(ctx, in.OrgID)

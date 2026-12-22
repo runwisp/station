@@ -44,10 +44,8 @@ func registerUpdateRunners(api huma.API, deps Deps) {
 		Description: "Applies one edit to the task's copy on each of runnerIds, all or nothing: a runner that refuses rolls back every copy " +
 			"and the error names it. Omitted fields stay as they are on each copy, and a runwisp.toml copy keeps the edit as overrides. " +
 			"A trigger target on taskId's runner stands for the task of the same name on each runner.",
-		Tags: []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.manage.edit"},
-		},
+		Tags:     []string{"tasks"},
+		Metadata: middleware.Needs("tasks.manage.edit"),
 	}, func(ctx context.Context, in *UpdateTaskRunnersInput) (*UpdateTaskRunnersOutput, error) {
 		sess, ok := middleware.SessionFromContext(ctx)
 		if !ok {
@@ -118,10 +116,8 @@ func registerGetRunners(api huma.API, deps Deps) {
 		Summary:     "Get task on all its runners",
 		Description: "The task on every runner it is on: a name on several runners is one task, each runner holding its own copy. " +
 			"Copies the caller can't read are left out. A trashed task lists only itself.",
-		Tags: []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-		},
+		Tags:     []string{"tasks"},
+		Metadata: middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *TaskPathInput) (*GetTaskRunnersOutput, error) {
 		sess, ok := middleware.SessionFromContext(ctx)
 		if !ok {

@@ -65,9 +65,7 @@ func Register(api huma.API, deps Deps) {
 		Summary:     "List the audit log",
 		Description: "Who changed what in the organization, newest first: tasks and their schedules, runners, members, roles, API tokens, notifiers, notification routes, settings, manual runs and stops. Events are kept for the configured retention (RUNWISP_AUDIT_RETENTION). Needs a license: without one nothing is recorded and this returns 403.",
 		Tags:        []string{"audit"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"org.manage.audit"},
-		},
+		Metadata:    middleware.Needs("org.manage.audit"),
 	}, func(ctx context.Context, in *ListInput) (*ListOutput, error) {
 		events, next, err := deps.Service.List(ctx, in.OrgID, domain.AuditEventFilter{
 			Before:       in.After,

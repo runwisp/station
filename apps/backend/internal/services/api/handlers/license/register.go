@@ -55,10 +55,7 @@ func Register(api huma.API, deps Deps) {
 		Summary:     "Get the license",
 		Description: "The installation's license and its machine meter. Machines and people are never limited; a license unlocks the licensed features and says how many machines it is sized for. The counts span every org, so only the installation operator sees them.",
 		Tags:        []string{"license"},
-		Metadata: map[string]any{
-			middleware.MetaRequireActiveOrg: true,
-			middleware.MetaPermissions:      []string{"org.manage.settings"},
-		},
+		Metadata:    middleware.NeedsActiveOrg("org.manage.settings"),
 	}, func(ctx context.Context, _ *LicenseInput) (*LicenseOutput, error) {
 		st := deps.License.Status()
 		out := &LicenseOutput{}

@@ -27,7 +27,7 @@ func Register(api huma.API) {
 		Path:        "/healthz",
 		Summary:     "Liveness probe",
 		Tags:        []string{"meta"},
-		Metadata:    map[string]any{middleware.MetaPublic: true},
+		Metadata:    middleware.Public(),
 	}, func(ctx context.Context, _ *struct{}) (*Output, error) {
 		out := &Output{}
 		out.Body.Status = "ok"

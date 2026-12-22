@@ -19,7 +19,7 @@ func RegisterForgotPassword(api huma.API, deps Deps) {
 		Description:   "Always returns 204 and never reveals whether the email is registered.",
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPublic: true},
+		Metadata:      middleware.Public(),
 	}, func(ctx context.Context, in *ForgotPasswordInput) (*ForgotPasswordOutput, error) {
 		if err := deps.Service.ForgotPassword(ctx, in.Body.Email); err != nil {
 			return nil, err
@@ -38,7 +38,7 @@ func RegisterResendVerification(api huma.API, deps Deps) {
 		Description:   "Always returns 204 and never reveals whether the email is registered or verified.",
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPublic: true},
+		Metadata:      middleware.Public(),
 	}, func(ctx context.Context, in *ForgotPasswordInput) (*ForgotPasswordOutput, error) {
 		if err := deps.Service.ResendVerification(ctx, in.Body.Email); err != nil {
 			return nil, err

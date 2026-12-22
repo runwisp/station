@@ -26,10 +26,7 @@ type Deps struct {
 const apiTokenListSort = "id.desc"
 
 func Register(api huma.API, deps Deps) {
-	meta := map[string]any{
-		middleware.MetaPermissions:      []string{"org.manage.tokens"},
-		middleware.MetaRequireActiveOrg: true,
-	}
+	meta := middleware.NeedsActiveOrg("org.manage.tokens")
 
 	huma.Register(api, huma.Operation{
 		OperationID: "api-tokens-list",

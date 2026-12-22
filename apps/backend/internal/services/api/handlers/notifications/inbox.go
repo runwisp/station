@@ -65,7 +65,7 @@ func RegisterInbox(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/notifications",
 		Summary:     "List in-app notifications",
 		Tags:        []string{"notifications"},
-		Metadata:    map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:    middleware.Needs(permRead),
 	}, func(ctx context.Context, in *ListInboxInput) (*ListInboxOutput, error) {
 		filter := domain.NotificationFilter{TaskIDs: in.TaskIDs, RunnerID: in.RunnerID}
 		page, err := deps.Service.ListInbox(ctx, in.OrgID, callerID(ctx), callerScope(ctx), filter, in.Limit, in.After)
@@ -88,7 +88,7 @@ func RegisterInbox(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/notifications/unread-count",
 		Summary:     "Count unread in-app notifications",
 		Tags:        []string{"notifications"},
-		Metadata:    map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:    middleware.Needs(permRead),
 	}, func(ctx context.Context, in *UnreadCountInput) (*UnreadCountOutput, error) {
 		n, err := deps.Service.UnreadCount(ctx, in.OrgID, callerID(ctx), callerScope(ctx))
 		if err != nil {
@@ -106,7 +106,7 @@ func RegisterInbox(api huma.API, deps Deps) {
 		Summary:       "Mark a notification read",
 		Tags:          []string{"notifications"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:      middleware.Needs(permRead),
 	}, func(ctx context.Context, in *NotificationPathInput) (*DeleteOutput, error) {
 		if err := deps.Service.MarkRead(ctx, in.OrgID, callerID(ctx), callerScope(ctx), in.NotificationID); err != nil {
 			return nil, mapErr(err)
@@ -121,7 +121,7 @@ func RegisterInbox(api huma.API, deps Deps) {
 		Summary:       "Mark a notification unread",
 		Tags:          []string{"notifications"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:      middleware.Needs(permRead),
 	}, func(ctx context.Context, in *NotificationPathInput) (*DeleteOutput, error) {
 		if err := deps.Service.MarkUnread(ctx, in.OrgID, callerID(ctx), callerScope(ctx), in.NotificationID); err != nil {
 			return nil, mapErr(err)
@@ -136,7 +136,7 @@ func RegisterInbox(api huma.API, deps Deps) {
 		Summary:       "Mark all notifications read",
 		Tags:          []string{"notifications"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:      middleware.Needs(permRead),
 	}, func(ctx context.Context, in *MarkAllReadInput) (*DeleteOutput, error) {
 		if err := deps.Service.MarkAllRead(ctx, in.OrgID, callerID(ctx), callerScope(ctx)); err != nil {
 			return nil, mapErr(err)

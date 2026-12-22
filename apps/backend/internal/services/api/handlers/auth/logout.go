@@ -18,7 +18,7 @@ func RegisterLogout(api huma.API, deps Deps) {
 		Summary:     "Sign out",
 		Description: "Revoke the current session and clear the session cookie.",
 		Tags:        []string{"auth"},
-		Metadata:    map[string]any{middleware.MetaPublic: true},
+		Metadata:    middleware.Public(),
 	}, func(ctx context.Context, _ *LogoutInput) (*LogoutOutput, error) {
 		out := &LogoutOutput{
 			SetCookie: []http.Cookie{clearedCookie(ctx, deps.Cfg)},

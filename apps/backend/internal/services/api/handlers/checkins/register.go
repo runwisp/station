@@ -27,14 +27,12 @@ const (
 	pingsSort = "at.desc"
 )
 
-func perms(p string) map[string]any {
-	return map[string]any{middleware.MetaPermissions: []string{p}, middleware.MetaRequireActiveOrg: true}
-}
-
 // Register mounts the /api/v1/orgs/{orgId}/check-ins operations.
 func Register(api huma.API, deps Deps) {
 	const tag = "check-ins"
-	read, edit, del := perms("checkins.read"), perms("checkins.manage.edit"), perms("checkins.manage.delete")
+	read := middleware.NeedsActiveOrg("checkins.read")
+	edit := middleware.NeedsActiveOrg("checkins.manage.edit")
+	del := middleware.NeedsActiveOrg("checkins.manage.delete")
 
 	huma.Register(api, huma.Operation{
 		OperationID: "check-ins-list", Method: http.MethodGet, Path: "/api/v1/orgs/{orgId}/check-ins",
@@ -143,7 +141,7 @@ func Register(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "ping-key-rotate", Method: http.MethodPost, Path: "/api/v1/orgs/{orgId}/ping-key/rotate",
 		Summary: "Rotate the ping key", Description: "Replaces the ping key. The old one keeps working for 7 days.",
-		Tags: []string{tag}, Metadata: perms("checkins.manage.key"),
+		Tags: []string{tag}, Metadata: middleware.NeedsActiveOrg("checkins.manage.key"),
 	}, func(ctx context.Context, in *orgInput) (*PingKeyOutput, error) {
 		k, err := deps.Service.RotatePingKey(ctx, in.OrgID)
 		if err != nil {

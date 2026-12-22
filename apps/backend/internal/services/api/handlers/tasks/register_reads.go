@@ -26,9 +26,7 @@ func registerListRuns(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/tasks/{taskId}/runs",
 		Summary:     "List task runs",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-		},
+		Metadata:    middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *ListTaskRunsInput) (*ListTaskRunsOutput, error) {
 		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID, deps.Logger)
 		out := &ListTaskRunsOutput{}
@@ -85,9 +83,7 @@ func registerGetRun(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/tasks/{taskId}/runs/{runId}",
 		Summary:     "Get a single task run",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-		},
+		Metadata:    middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *GetTaskRunInput) (*GetTaskRunOutput, error) {
 		exec, err := deps.Service.GetExecution(ctx, in.OrgID, in.TaskID, in.ExecutionID)
 		if err != nil {
@@ -109,9 +105,7 @@ func registerGetServiceStatus(api huma.API, deps Deps) {
 		Summary:     "Get a service's latest supervisor status",
 		Description: "Latest per-instance state, restart counts, and rollup health the daemon reported for an always-on service, straight from the in-memory live registry, never the durable DB. available=false means no snapshot is on hand: the runner is offline (the snapshot expired with its connection) or the service has never reported. 400 if the task is not a service.",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-		},
+		Metadata:    middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *TaskPathInput) (*GetServiceStatusOutput, error) {
 		st, ok, err := deps.Service.GetServiceStatus(ctx, in.OrgID, in.TaskID)
 		if err != nil {
@@ -135,10 +129,7 @@ func registerListUpcoming(api huma.API, deps Deps) {
 		Summary:     "List upcoming scheduled runs",
 		Description: "The soonest scheduled fires of enabled tasks, soonest first. A task with several schedules may appear once per schedule.",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-			middleware.MetaScopedList:  true,
-		},
+		Metadata:    middleware.NeedsScoped("tasks.read"),
 	}, func(ctx context.Context, in *ListUpcomingInput) (*ListUpcomingOutput, error) {
 		runs, err := deps.Service.ListUpcoming(ctx, in.OrgID, middleware.TaskScopeFrom(ctx), in.Limit)
 		if err != nil {

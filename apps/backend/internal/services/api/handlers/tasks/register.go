@@ -70,11 +70,8 @@ func registerList(api huma.API, deps Deps) {
 		Description: "One page of the org's tasks, as the task list shows them; get one task for its script, env and settings. " +
 			"The list pages by task: a name on several runners is one task, and a page holds each of its copies (one item per runner, in runner order) " +
 			"that the filters keep. limit and the total count tasks, not items.",
-		Tags: []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-			middleware.MetaScopedList:  true,
-		},
+		Tags:     []string{"tasks"},
+		Metadata: middleware.NeedsScoped("tasks.read"),
 	}, func(ctx context.Context, in *ListTasksInput) (*ListTasksOutput, error) {
 		if in.Sort == domain.TaskSortFailing {
 			if in.RunnerID == "" {
@@ -156,9 +153,7 @@ func registerCreate(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/tasks",
 		Summary:     "Create task",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.manage.create"},
-		},
+		Metadata:    middleware.Needs("tasks.manage.create"),
 	}, func(ctx context.Context, in *CreateTaskInput) (*CreateTaskOutput, error) {
 		input := toCreateInput(in)
 		if err := requireRunnableTargets(ctx, deps, in.OrgID, "", input.Triggers); err != nil {
@@ -190,9 +185,7 @@ func registerGet(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/tasks/{taskId}",
 		Summary:     "Get task",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-		},
+		Metadata:    middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *TaskPathInput) (*GetTaskOutput, error) {
 		out, err := deps.Service.GetTask(ctx, in.OrgID, in.TaskID)
 		if err != nil {
@@ -211,9 +204,7 @@ func registerUpdate(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/tasks/{taskId}",
 		Summary:     "Update task",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.manage.edit"},
-		},
+		Metadata:    middleware.Needs("tasks.manage.edit"),
 	}, func(ctx context.Context, in *UpdateTaskInput) (*UpdateTaskOutput, error) {
 		patch := in.Body.toPatch()
 		if err := requireRunnableTargets(ctx, deps, in.OrgID, in.TaskID, patch.Triggers); err != nil {
@@ -237,9 +228,7 @@ func registerDelete(api huma.API, deps Deps) {
 		Summary:       "Delete task",
 		Tags:          []string{"tasks"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.manage.delete"},
-		},
+		Metadata:      middleware.Needs("tasks.manage.delete"),
 	}, func(ctx context.Context, in *DeleteTaskInput) (*DeleteTaskOutput, error) {
 		if err := deps.Service.DeleteTask(ctx, in.OrgID, in.TaskID); err != nil {
 			return nil, mapErr(err)

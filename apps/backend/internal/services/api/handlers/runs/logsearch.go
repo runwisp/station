@@ -60,9 +60,7 @@ func registerLogSearch(api huma.API, deps Deps) {
 		Summary:     "Full-text search one run's log",
 		Description: "Greps a single run's log for matching lines: the copy stored on the station once the run ended, otherwise the runner's on-disk log. Pass regex=true to treat q as an RE2 pattern. When the page does not reach the end, nextLine is the resume cursor (pass back as fromLine); exhausted is true once the whole log was scanned; a stored log is searched up to its first 512 MiB. 504 when the runner has to answer and does not reply (offline or too old).",
 		Tags:        []string{"runs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"logs.read"},
-		},
+		Metadata:    middleware.Needs("logs.read"),
 	}, func(ctx context.Context, in *LogSearchInput) (*LogSearchOutput, error) {
 		q := logsearch.Input{
 			OrgID:         in.OrgID,
@@ -107,9 +105,7 @@ func registerTaskLogSearch(api huma.API, deps Deps) {
 		Summary:     "Full-text search a task's recent run logs",
 		Description: "Greps the task's recent runs (newest first) for matching lines, aggregating hits across runs up to the limit. Stored logs are searched on the station; a run whose log is only on an offline runner is skipped. nextCursor resumes a partial scan; it is empty once exhausted. scannedRuns counts runs actually grepped.",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"logs.read"},
-		},
+		Metadata:    middleware.Needs("logs.read"),
 	}, func(ctx context.Context, in *TaskLogSearchInput) (*TaskLogSearchOutput, error) {
 		return runTaskLogSearch(ctx, deps, in)
 	})

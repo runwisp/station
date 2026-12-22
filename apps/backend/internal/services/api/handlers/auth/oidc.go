@@ -54,7 +54,7 @@ func RegisterOIDC(api huma.API, deps Deps) {
 		Description:   "Redirect to the configured OpenID Connect provider. Started from a signed-in session, it may link that account, the only way the installation operator's is linked. Failures redirect to /login?oidc_error=<code>.",
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusFound,
-		Metadata:      map[string]any{middleware.MetaPublic: true},
+		Metadata:      middleware.Public(),
 	}, func(ctx context.Context, in *OIDCStartInput) (*OIDCRedirectOutput, error) {
 		var link string
 		if sess, ok := middleware.SessionFromContext(ctx); ok && !sess.APIToken {
@@ -83,7 +83,7 @@ func RegisterOIDC(api huma.API, deps Deps) {
 		Description:   "The provider's redirect target. Signs in (linking or, where signup allows, creating the account) and redirects to the path given to start; failures redirect to /login?oidc_error=<code>.",
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusFound,
-		Metadata:      map[string]any{middleware.MetaPublic: true},
+		Metadata:      middleware.Public(),
 	}, func(ctx context.Context, in *OIDCCallbackInput) (*OIDCRedirectOutput, error) {
 		// The attempt is single-use whatever happens.
 		spent := flowCookie(ctx, deps.Cfg, "", -1)

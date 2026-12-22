@@ -36,9 +36,7 @@ func registerList(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/runners/{runnerId}/tokens",
 		Summary:     "List runner tokens",
 		Tags:        []string{"runner-tokens"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"runners.manage.tokens"},
-		},
+		Metadata:    middleware.Needs("runners.manage.tokens"),
 	}, func(ctx context.Context, in *ListTokensInput) (*ListTokensOutput, error) {
 		var after *domain.RunnerPageKey
 		if in.After != "" {
@@ -80,9 +78,7 @@ func registerMint(api huma.API, deps Deps) {
 		Summary:     "Mint a runner token",
 		Description: "Returns the plaintext token *once*. The hash is stored; the plaintext is never recoverable.",
 		Tags:        []string{"runner-tokens"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"runners.manage.tokens"},
-		},
+		Metadata:    middleware.Needs("runners.manage.tokens"),
 	}, func(ctx context.Context, in *MintTokenInput) (*MintTokenOutput, error) {
 		sess, _ := middleware.SessionFromContext(ctx)
 		r, err := deps.Service.MintToken(ctx, in.OrgID, in.RunnerID, sess.UserID, in.Body.ExpiresInDays, in.Body.RevokeOthers)
@@ -113,9 +109,7 @@ func registerRevoke(api huma.API, deps Deps) {
 		Summary:       "Revoke a runner token",
 		Tags:          []string{"runner-tokens"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"runners.manage.tokens"},
-		},
+		Metadata:      middleware.Needs("runners.manage.tokens"),
 	}, func(ctx context.Context, in *RevokeTokenInput) (*RevokeTokenOutput, error) {
 		if err := deps.Service.RevokeToken(ctx, in.OrgID, in.RunnerID, in.Hash); err != nil {
 			return nil, mapErr(err)
