@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/runwisp/station-backend/internal/core"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // fakeOrgPerms: user1 holds everything in orgA, tasks.read in orgB, and
@@ -36,7 +37,7 @@ func TestPermissionsAuthorizesByPathOrg(t *testing.T) {
 	sess.Permissions = []string{"*"}
 
 	mux := chi.NewRouter()
-	mux.Use(Auth(newFakeStore(map[string]core.Session{"cookie": sess}), testCfg()))
+	mux.Use(Auth(testutil.NewSessions(map[string]core.Session{"cookie": sess}), testCfg()))
 	api := humachi.New(mux, huma.DefaultConfig("t", "1"))
 	api.UseMiddleware(Permissions(api, nil, nil, fakeOrgPerms{}))
 	type out struct{ Body struct{} }

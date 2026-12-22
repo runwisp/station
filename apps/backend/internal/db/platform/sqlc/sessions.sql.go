@@ -226,20 +226,6 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) er
 	return err
 }
 
-const refreshSessionPermissions = `-- name: RefreshSessionPermissions :exec
-UPDATE sessions SET permissions = $1 WHERE user_id = $2
-`
-
-type RefreshSessionPermissionsParams struct {
-	Permissions *string
-	UserID      string
-}
-
-func (q *Queries) RefreshSessionPermissions(ctx context.Context, arg RefreshSessionPermissionsParams) error {
-	_, err := q.db.ExecContext(ctx, refreshSessionPermissions, arg.Permissions, arg.UserID)
-	return err
-}
-
 const refreshSessionPermissionsForOrg = `-- name: RefreshSessionPermissionsForOrg :exec
 UPDATE sessions SET permissions = $1 WHERE user_id = $2 AND active_org_id = $3
 `

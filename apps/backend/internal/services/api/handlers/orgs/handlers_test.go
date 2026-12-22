@@ -56,7 +56,7 @@ func newHarnessWithInviter(t *testing.T, inviter orgmgmt.Sender, dashURL string)
 	if inviter == nil {
 		inviter = sender
 	}
-	orgService := orgmgmt.New(repo, sessions, inviter, provisioner, nil, clock, authCfg, dashurl.New(dashURL, nil, nil), nil)
+	orgService := orgmgmt.New(repo, sessions, inviter, provisioner, nil, clock, dashurl.New(dashURL, nil, nil), nil)
 	orgService.SetLicense(&testutil.License{Kind: "pro"})
 
 	cfg := config.APIConfig{}

@@ -129,8 +129,7 @@ func newFixture(t *testing.T) *fixture {
 	sessions := testutil.NewSessions(nil)
 	repo.Sessions = sessions
 	provisioner := &fakeProvisioner{}
-	cfg := config.AuthConfig{SecretKey: "test", InviteTTL: 24 * time.Hour}
-	svc := New(repo, sessions, sender, provisioner, nil, clock, cfg, dashurl.New("https://dash.local", nil, nil), nil)
+	svc := New(repo, sessions, sender, provisioner, nil, clock, dashurl.New("https://dash.local", nil, nil), nil)
 	svc.SetLicense(&testutil.License{Kind: "pro"})
 	return &fixture{svc: svc, repo: repo, sender: sender, sessions: sessions, provisioner: provisioner, clock: clock}
 }

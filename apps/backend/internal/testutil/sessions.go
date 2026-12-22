@@ -60,7 +60,6 @@ func (s *Sessions) Create(_ context.Context, u domain.User, orgID, ip, ua string
 		IP:          ip,
 		UserAgent:   ua,
 		CreatedAt:   now,
-		LastSeenAt:  now,
 		ExpiresAt:   now.Add(time.Hour),
 	}
 	return id, nil
@@ -86,8 +85,6 @@ func (s *Sessions) RevokeAllForUser(_ context.Context, userID string) error {
 	maps.DeleteFunc(s.byID, func(_ string, v core.Session) bool { return v.UserID == userID })
 	return nil
 }
-
-func (s *Sessions) RefreshPermissions(context.Context, string, []string) error { return nil }
 
 func (s *Sessions) RefreshPermissionsForOrg(_ context.Context, userID, orgID string, perms []string) error {
 	s.mu.Lock()

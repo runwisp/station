@@ -47,9 +47,6 @@ DELETE FROM sessions WHERE id = $1 AND user_id = $2;
 -- name: DeleteSessionsForUser :exec
 DELETE FROM sessions WHERE user_id = $1;
 
--- name: RefreshSessionPermissions :exec
-UPDATE sessions SET permissions = $1 WHERE user_id = $2;
-
 -- name: RefreshSessionPermissionsForOrg :exec
 UPDATE sessions SET permissions = $1 WHERE user_id = $2 AND active_org_id = $3;
 

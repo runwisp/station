@@ -191,7 +191,9 @@ func TestDBSessionPermissionRefresh(t *testing.T) {
 	tokB, _ := s.Create(ctx, domain.User{ID: "u"}, "orgB", "", "", []string{"old"})
 
 	// Per-org refresh touches only orgA's session.
-	if err := s.RefreshPermissionsForOrg(ctx, "u", "orgA", []string{"new"}); err != nil {
+	if err := s.q.RefreshSessionPermissionsForOrg(ctx, platformsqlc.RefreshSessionPermissionsForOrgParams{
+		Permissions: new(`["new"]`), UserID: "u", ActiveOrgID: new("orgA"),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	a, _, _ := s.Lookup(ctx, tokA)
@@ -201,16 +203,6 @@ func TestDBSessionPermissionRefresh(t *testing.T) {
 	}
 	if len(b.Permissions) != 1 || b.Permissions[0] != "old" {
 		t.Fatalf("orgB perms = %v want [old]", b.Permissions)
-	}
-
-	// Global refresh touches both.
-	if err := s.RefreshPermissions(ctx, "u", []string{"all"}); err != nil {
-		t.Fatal(err)
-	}
-	a, _, _ = s.Lookup(ctx, tokA)
-	b, _, _ = s.Lookup(ctx, tokB)
-	if a.Permissions[0] != "all" || b.Permissions[0] != "all" {
-		t.Fatalf("global refresh = %v %v", a.Permissions, b.Permissions)
 	}
 }
 

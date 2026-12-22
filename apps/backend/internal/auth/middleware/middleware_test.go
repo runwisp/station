@@ -1,44 +1,15 @@
 package middleware
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
-	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/config"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
-
-// fakeSessionStore implements core.SessionStore for unit tests.
-type fakeSessionStore struct {
-	sessions map[string]core.Session
-}
-
-func newFakeStore(sessions map[string]core.Session) *fakeSessionStore {
-	return &fakeSessionStore{sessions: sessions}
-}
-
-func (f *fakeSessionStore) Create(_ context.Context, _ domain.User, _, _, _ string, _ []string) (string, error) {
-	return "", nil
-}
-func (f *fakeSessionStore) Lookup(_ context.Context, id string) (core.Session, bool, error) {
-	s, ok := f.sessions[id]
-	return s, ok, nil
-}
-func (f *fakeSessionStore) Revoke(_ context.Context, _ string) error           { return nil }
-func (f *fakeSessionStore) RevokeAllForUser(_ context.Context, _ string) error { return nil }
-func (f *fakeSessionStore) RefreshPermissions(_ context.Context, _ string, _ []string) error {
-	return nil
-}
-func (f *fakeSessionStore) RefreshPermissionsForOrg(_ context.Context, _, _ string, _ []string) error {
-	return nil
-}
-func (f *fakeSessionStore) UpdateActiveOrg(_ context.Context, _, _ string, _ []string) error {
-	return nil
-}
 
 func testCfg() config.AuthConfig {
 	return config.AuthConfig{
@@ -56,7 +27,7 @@ func testSession() core.Session {
 }
 
 func TestAuth_NoCookie(t *testing.T) {
-	store := newFakeStore(nil)
+	store := testutil.NewSessions(nil)
 	var injected bool
 	h := Auth(store, testCfg())(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, injected = SessionFromContext(r.Context())
@@ -72,7 +43,7 @@ func TestAuth_NoCookie(t *testing.T) {
 }
 
 func TestAuth_InvalidSession(t *testing.T) {
-	store := newFakeStore(nil)
+	store := testutil.NewSessions(nil)
 	var injected bool
 	h := Auth(store, testCfg())(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, injected = SessionFromContext(r.Context())
@@ -90,7 +61,7 @@ func TestAuth_InvalidSession(t *testing.T) {
 
 func TestAuth_ValidSession(t *testing.T) {
 	sess := testSession()
-	store := newFakeStore(map[string]core.Session{sess.ID: sess})
+	store := testutil.NewSessions(map[string]core.Session{sess.ID: sess})
 
 	var got core.Session
 	var ok bool

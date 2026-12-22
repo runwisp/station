@@ -15,7 +15,6 @@ import (
 
 	"github.com/runwisp/station-backend/internal/auth/password"
 	"github.com/runwisp/station-backend/internal/core"
-	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/platform/dashurl"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 )
@@ -68,7 +67,6 @@ type Service struct {
 	provisioner core.OrgProvisioner
 	publisher   core.EventPublisher
 	clock       timex.Clock
-	cfg         config.AuthConfig
 	dash        *dashurl.URL
 	logger      *slog.Logger
 	audit       core.AuditRecorder // nil: changes are not audited (see SetAudit)
@@ -127,7 +125,6 @@ func New(
 	provisioner core.OrgProvisioner,
 	publisher core.EventPublisher,
 	clock timex.Clock,
-	cfg config.AuthConfig,
 	dash *dashurl.URL,
 	logger *slog.Logger,
 ) *Service {
@@ -138,7 +135,6 @@ func New(
 		provisioner: provisioner,
 		publisher:   publisher,
 		clock:       clock,
-		cfg:         cfg,
 		dash:        dash,
 		logger:      logger,
 	}

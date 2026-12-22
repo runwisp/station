@@ -18,6 +18,7 @@ import (
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/rbac"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // statusStubBroker hands out a single channel the test controls.
@@ -30,7 +31,7 @@ func (b *statusStubBroker) Subscribe(_ string) (<-chan msg.ServiceStatusEvent, f
 }
 
 func newStatusServer(h *ServiceStatusHandler, sessions map[string]core.Session) http.Handler {
-	store := &realSessionStore{sessions: sessions}
+	store := testutil.NewSessions(sessions)
 	mux := chi.NewRouter()
 	mux.Use(middleware.Auth(store, config.AuthConfig{CookieName: "runwisp_session"}))
 	mux.Get("/api/v1/orgs/{orgId}/tasks/{taskId}/service/status/stream", h.ServeHTTP)

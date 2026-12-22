@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/runwisp/station-backend/internal/core"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // fakeTokens accepts exactly "rwapi_good", scoped to org "orgA" with tasks.run.
@@ -30,7 +31,7 @@ func (fakeTokens) AuthenticateAPIToken(_ context.Context, token string) (core.Se
 func bearerRouter(t *testing.T) http.Handler {
 	t.Helper()
 	mux := chi.NewRouter()
-	mux.Use(Auth(newFakeStore(map[string]core.Session{"cookie": testSession()}), testCfg()))
+	mux.Use(Auth(testutil.NewSessions(map[string]core.Session{"cookie": testSession()}), testCfg()))
 	mux.Use(BearerAuth(fakeTokens{}))
 	api := humachi.New(mux, huma.DefaultConfig("t", "1"))
 	api.UseMiddleware(Permissions(api, nil, nil, nil))

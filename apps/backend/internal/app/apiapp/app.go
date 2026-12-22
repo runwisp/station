@@ -188,7 +188,6 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 		core.OrgProvisioners{in.Provisioner, notifyService},
 		in.MQ.Publisher,
 		clock,
-		cfg.Auth,
 		in.DashURL,
 		logger,
 	)

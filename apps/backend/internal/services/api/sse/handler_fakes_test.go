@@ -20,6 +20,7 @@ import (
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/services/api/logreplay"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // stubBroker hands out a single channel the test controls.
@@ -69,37 +70,8 @@ func (stubRunDaemon) RunDaemon(context.Context, string, string) (string, string,
 // Test helpers
 // ------------------------------------------------------------------
 
-// realSessionStore is a tiny adapter that satisfies core.SessionStore so
-// we can lean on middleware.Auth for context injection.
-type realSessionStore struct{ sessions map[string]core.Session }
-
-func (s *realSessionStore) Create(context.Context, domain.User, string, string, string, []string) (string, error) {
-	return "", nil
-}
-
-func (s *realSessionStore) Lookup(_ context.Context, id string) (core.Session, bool, error) {
-	v, ok := s.sessions[id]
-	return v, ok, nil
-}
-
-func (s *realSessionStore) Revoke(context.Context, string) error { return nil }
-
-func (s *realSessionStore) RevokeAllForUser(context.Context, string) error { return nil }
-
-func (s *realSessionStore) RefreshPermissions(context.Context, string, []string) error {
-	return nil
-}
-
-func (s *realSessionStore) RefreshPermissionsForOrg(context.Context, string, string, []string) error {
-	return nil
-}
-
-func (s *realSessionStore) UpdateActiveOrg(context.Context, string, string, []string) error {
-	return nil
-}
-
 func newServer(h *Handler, sessions map[string]core.Session) http.Handler {
-	store := &realSessionStore{sessions: sessions}
+	store := testutil.NewSessions(sessions)
 	mux := chi.NewRouter()
 	mux.Use(middleware.Auth(store, config.AuthConfig{CookieName: "runwisp_session"}))
 	mux.Get("/api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/logs/stream", h.ServeHTTP)
