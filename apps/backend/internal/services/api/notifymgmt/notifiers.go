@@ -3,6 +3,7 @@ package notifymgmt
 import (
 	"context"
 	"fmt"
+	"maps"
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
@@ -99,9 +100,7 @@ func (s *Service) UpdateNotifier(ctx context.Context, in UpdateNotifierInput) (d
 	if k := staleSecret(existing.Type, existing.Config, merged, config, newSecrets); k != "" {
 		return domain.Notifier{}, fmt.Errorf("%w: %s", ErrMissingField, fieldLabel(existing.Type, k))
 	}
-	for k, v := range newSecrets {
-		merged[k] = v
-	}
+	maps.Copy(merged, newSecrets)
 	if err := s.validateRequired(existing.Type, config, merged); err != nil {
 		return domain.Notifier{}, err
 	}

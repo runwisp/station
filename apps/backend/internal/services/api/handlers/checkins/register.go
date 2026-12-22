@@ -223,17 +223,10 @@ func mapErr(err error) error {
 	case errors.Is(err, checkinmgmt.ErrInvalidName):
 		return huma.Error400BadRequest("Check-in name: " + httpx.ErrDetail(err, checkinmgmt.ErrInvalidName) + ".")
 	case errors.Is(err, checkinmgmt.ErrInvalid):
-		return huma.Error400BadRequest(capitalize(httpx.ErrDetail(err, checkinmgmt.ErrInvalid)) + ".")
+		return huma.Error400BadRequest(httpx.ErrDetail(err, checkinmgmt.ErrInvalid) + ".")
 	case errors.Is(err, checkinmgmt.ErrLimit):
 		return huma.Error403Forbidden("Too many check-ins: " + httpx.ErrDetail(err, checkinmgmt.ErrLimit) + ".")
 	default:
 		return err
 	}
-}
-
-func capitalize(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
 }

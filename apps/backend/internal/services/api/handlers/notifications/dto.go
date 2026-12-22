@@ -7,6 +7,7 @@
 package notificationshandlers
 
 import (
+	"maps"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
@@ -174,11 +175,7 @@ type UpdateRouteInput struct {
 // the single field map the service partitions. Secrets win on key collision.
 func mergeFields(config, secrets map[string]string) map[string]string {
 	out := make(map[string]string, len(config)+len(secrets))
-	for k, v := range config {
-		out[k] = v
-	}
-	for k, v := range secrets {
-		out[k] = v
-	}
+	maps.Copy(out, config)
+	maps.Copy(out, secrets)
 	return out
 }

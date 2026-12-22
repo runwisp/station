@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -276,15 +277,7 @@ func (p *Provider) identity(idt *gooidc.IDToken) (Identity, error) {
 }
 
 func (p *Provider) domainAllowed(domain string) bool {
-	if len(p.cfg.AllowedDomains) == 0 {
-		return true
-	}
-	for _, d := range p.cfg.AllowedDomains {
-		if d == domain {
-			return true
-		}
-	}
-	return false
+	return len(p.cfg.AllowedDomains) == 0 || slices.Contains(p.cfg.AllowedDomains, domain)
 }
 
 // Refresh redeems a sealed refresh token and returns the sealed token to keep

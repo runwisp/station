@@ -154,8 +154,7 @@ func (s *Service) UpdateRole(ctx context.Context, sess core.Session, orgID, role
 	if err != nil {
 		return domain.Role{}, fmt.Errorf("orgmgmt: update role: roles: %w", err)
 	}
-	rolesAfter := make([]domain.Role, len(rolesBefore))
-	copy(rolesAfter, rolesBefore)
+	rolesAfter := slices.Clone(rolesBefore)
 	for i := range rolesAfter {
 		if rolesAfter[i].ID == roleID {
 			rolesAfter[i] = role
