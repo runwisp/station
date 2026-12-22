@@ -7,10 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/runwisp/station-backend/internal/testutil"
-
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/config"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 type instanceBlock struct {
@@ -62,8 +61,7 @@ func TestMeInstanceDefaultsAndNoPassword(t *testing.T) {
 	srv, repo, sessions := newServerCfg(t, config.APIConfig{}, false)
 	// An account created through single sign-on has no password hash.
 	user := domain.User{ID: "u-sso", Email: "sso@b.c", Name: "S"}
-	repo.users[user.ID] = user
-	repo.usersByEmail[user.Email] = user.ID
+	repo.Users[user.ID] = user
 	sid, err := sessions.Create(t.Context(), user, "", "", "", nil)
 	if err != nil {
 		t.Fatal(err)

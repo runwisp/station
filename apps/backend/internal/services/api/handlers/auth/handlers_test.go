@@ -14,6 +14,7 @@ import (
 	authsvc "github.com/runwisp/station-backend/internal/services/api/auth"
 	"github.com/runwisp/station-backend/internal/services/api/router"
 	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/platformfake"
 )
 
 // --- helpers ---
@@ -34,9 +35,9 @@ func newServerWith(t *testing.T, cookieSecure string, tls bool) (*httptest.Serve
 
 // newServerCfg builds the test server from cfg, filling in the auth secret
 // and cookie name.
-func newServerCfg(t *testing.T, cfg config.APIConfig, tls bool) (*httptest.Server, *fakeRepo, *testutil.Sessions) {
+func newServerCfg(t *testing.T, cfg config.APIConfig, tls bool) (*httptest.Server, *platformfake.Repo, *testutil.Sessions) {
 	t.Helper()
-	repo := newFakeRepo()
+	repo := platformfake.New()
 	sessions := testutil.NewSessions(nil)
 	cfg.Auth.SecretKey = "test-secret"
 	cfg.Auth.CookieName = "runwisp_session"

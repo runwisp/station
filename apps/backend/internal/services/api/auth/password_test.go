@@ -143,7 +143,7 @@ func TestVerifyEmailStampsUser(t *testing.T) {
 	if err := svc.VerifyEmail(context.Background(), "a@b.c", "any"); err != nil {
 		t.Fatalf("verify: %v", err)
 	}
-	u := repo.users[signup.User.ID]
+	u := repo.Users[signup.User.ID]
 	if u.EmailVerifiedAt == nil {
 		t.Fatal("EmailVerifiedAt nil")
 	}

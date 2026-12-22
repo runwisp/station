@@ -70,10 +70,9 @@ func TestEnterpriseSSOPausedOperatorKeepsPassword(t *testing.T) {
 		{ID: "op", Email: "op@example.com", PasswordHash: &hash, EmailVerifiedAt: &verifiedAt, OIDCIssuer: e.idp.srv.URL, OIDCSubject: "sub-op"},
 		{ID: "u2", Email: "bob@example.com", PasswordHash: &hash, EmailVerifiedAt: &verifiedAt, OIDCIssuer: e.idp.srv.URL, OIDCSubject: "sub-bob"},
 	} {
-		e.repo.users[u.ID] = u
-		e.repo.usersByEmail[u.Email] = u.ID
+		e.repo.Users[u.ID] = u
 	}
-	e.repo.operator = "op"
+	e.repo.Operator = "op"
 
 	res, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", "", "")
 	if err != nil {

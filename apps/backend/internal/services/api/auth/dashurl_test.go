@@ -41,10 +41,10 @@ func TestDashURLLearnedOnlyFromOperator(t *testing.T) {
 
 	// The second account owns its own org (open signup) and signs in through
 	// a forged Host: it must not repoint the dashboard URL.
-	repo.orgs["org2"] = domain.Organization{ID: "org2"}
-	repo.members[second.User.ID] = []domain.Member{{
+	repo.Orgs["org2"] = domain.Organization{ID: "org2"}
+	repo.Members["m2"] = domain.Member{
 		ID: "m2", OrgID: "org2", UserID: &second.User.ID, Permissions: []string{"*"}, Status: domain.MemberActive,
-	}}
+	}
 	if _, err := svc.Login(from("https://evil.example"), "b@b.c", "hunter2!", "", "", ""); err != nil {
 		t.Fatal(err)
 	}

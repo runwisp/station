@@ -182,43 +182,40 @@ func (f *fakeOIDCSessions) lookup(sid string) core.Session {
 }
 
 func (f *fakeRepo) GetUserByOIDC(_ context.Context, issuer, subject string) (domain.User, error) {
-	for _, u := range f.users {
+	for _, u := range f.Users {
 		if u.OIDCIssuer == issuer && u.OIDCSubject == subject {
 			return u, nil
 		}
 	}
-	return domain.User{}, errNotFound
+	return domain.User{}, core.ErrNotFound
 }
 
 func (f *fakeRepo) SetUserOIDCCheckedAt(_ context.Context, userID string, at *time.Time) error {
-	if f.oidcCheckedAt == nil {
-		f.oidcCheckedAt = map[string]*time.Time{}
-	}
-	f.oidcCheckedAt[userID] = at
+	f.OIDCCheckedAt[userID] = at
 	return nil
 }
 
 func (f *fakeRepo) LinkUserOIDC(_ context.Context, userID, issuer, subject string, now time.Time) error {
-	u := f.users[userID]
+	u := f.Users[userID]
 	u.OIDCIssuer, u.OIDCSubject = issuer, subject
 	if u.EmailVerifiedAt == nil {
 		u.EmailVerifiedAt = &now
 	}
-	f.users[userID] = u
+	f.Users[userID] = u
 	return nil
 }
 
 func (f *fakeRepo) TakeOverUserOIDC(ctx context.Context, userID, email, issuer, subject string, now time.Time) (bool, error) {
-	u := f.users[userID]
+	u := f.Users[userID]
 	if u.Email != email || u.EmailVerifiedAt != nil || (u.OIDCIssuer == issuer && u.OIDCSubject != "") {
 		return false, nil
 	}
 	_ = f.DeleteAPITokensByCreatorAll(ctx, userID)
-	if f.sessions != nil {
-		_ = f.sessions.RevokeAllForUser(ctx, userID)
+	if f.Sessions != nil {
+		_ = f.Sessions.RevokeAllForUser(ctx, userID)
 	}
 	u.PasswordHash = nil
-	f.users[userID] = u
+	f.Users[userID] = u
 	return true, f.LinkUserOIDC(ctx, userID, issuer, subject, now)
 }
 
@@ -247,7 +244,7 @@ func newOIDCEnv(t *testing.T, access AccessPolicy, domains ...string) *oidcEnv {
 		t.Fatal(err)
 	}
 	oidcSess := &fakeOIDCSessions{refresh: map[string]*string{}, at: map[string]time.Time{}}
-	repo.sessions = sessions
+	repo.Sessions = sessions
 	svc.EnableOIDC(OIDCDeps{Provider: p, Users: repo, Sessions: oidcSess, Logger: logger})
 	return &oidcEnv{svc: svc, repo: repo, sessions: sessions, oidcSess: oidcSess, idp: idp, clock: clock}
 }
