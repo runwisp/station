@@ -63,7 +63,6 @@
     );
 
     const pageState = new DetailPageState<Member, MemberForm>({
-        entityKey: "member",
         draftKeyPrefix: "runwisp:member-detail-draft",
         pickFormFields: pickMemberEditFields,
         createSnapshot: createMemberEditSnapshot,
@@ -86,10 +85,7 @@
 
     async function handleSave() {
         // A failure throws through to pageState, which toasts it once.
-        await pageState.handleSave(async () => {
-            await onSave(pageState.form);
-            return { success: true };
-        });
+        await pageState.handleSave(() => onSave(pageState.form));
     }
 
     const statusVariant = $derived(
@@ -233,14 +229,14 @@
 </PageContainer>
 
 <AlertDialog
-    bind:open={pageState.leaveGuardModalOpen}
+    bind:open={pageState.editController.leaveGuardModalOpen}
     title="Leave with unsaved changes?"
     description="You have unsaved member edits. If you leave now, those changes will be lost."
     confirmLabel="Leave without saving"
     cancelLabel="Stay"
     confirmVariant="danger"
-    onConfirm={() => pageState.confirmLeaveNavigation()}
-    onCancel={() => pageState.cancelLeaveNavigation()}
+    onConfirm={() => pageState.editController.confirmLeaveNavigation()}
+    onCancel={() => pageState.editController.cancelLeaveNavigation()}
 />
 
 <AlertDialog

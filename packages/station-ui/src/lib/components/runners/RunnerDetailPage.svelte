@@ -128,15 +128,11 @@
     const clock = new TickingNow(1000);
     $effect(() => clock.start());
 
-    const pageState = new DetailPageState<Runner, RunnerForm, "config">({
-        entityKey: "runner",
+    const pageState = new DetailPageState<Runner, RunnerForm>({
         draftKeyPrefix: "runwisp:runner-detail-draft",
         pickFormFields: pickRunnerEditFields,
         createSnapshot: createRunnerEditSnapshot,
         isDraftPayload: isDraftPayload<RunnerEditFields>,
-        sectionSnapshots: {
-            config: createRunnerEditSnapshot,
-        },
     });
 
     // Settings is one field, so it sits on Overview instead of a tab of its own.
@@ -223,10 +219,7 @@
     async function handleSave() {
         if (!onSave) return;
         // A failure throws through to pageState, which toasts it once.
-        await pageState.handleSave(async () => {
-            await onSave?.(currentRunner);
-            return { success: true };
-        });
+        await pageState.handleSave(() => onSave(currentRunner));
     }
 </script>
 
@@ -309,7 +302,7 @@
                                 bind:concurrencyLimit={pageState.form.concurrencyLimit}
                                 onSave={onSave ? handleSave : undefined}
                                 isSaving={pageState.isSaving}
-                                dirty={pageState.getSectionDirty("config")}
+                                dirty={pageState.hasUnsavedChanges}
                             />
                         {/snippet}
                     </RunnerOverview>
@@ -359,12 +352,12 @@
 />
 
 <AlertDialog
-    bind:open={pageState.leaveGuardModalOpen}
+    bind:open={pageState.editController.leaveGuardModalOpen}
     title="Leave with unsaved changes?"
     description="You have unsaved runner edits. If you leave now, those changes will be lost."
     confirmLabel="Leave without saving"
     cancelLabel="Stay"
     confirmVariant="danger"
-    onConfirm={() => pageState.confirmLeaveNavigation()}
-    onCancel={() => pageState.cancelLeaveNavigation()}
+    onConfirm={() => pageState.editController.confirmLeaveNavigation()}
+    onCancel={() => pageState.editController.cancelLeaveNavigation()}
 />

@@ -2,17 +2,15 @@ import { toastFailure } from "../../utils/toast-failure.js";
 import { readDraft, removeDraft, writeDraft } from "../../utils/draft.js";
 import { UnsavedEditController } from "../../utils/unsaved-edit-controller.svelte.js";
 import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-import { createDraftPayload as defaultCreateDraftPayload } from "../../utils/detail-state.js";
-import type { DetailPageConfig, DetailPageSaveResult } from "./detail-types.js";
+import { createDraftPayload } from "../../utils/detail-state.js";
+import type { DetailPageConfig } from "./detail-types.js";
 
 export class DetailPageState<
     TEntity,
     TForm extends Record<string, unknown>,
     TSections extends string = never,
 > {
-    private config: DetailPageConfig<TEntity, TForm, TSections>;
     private entityId = $state<string>("");
-    private lastEntityId = $state<string | null>(null);
 
     form = $state<TForm>({} as TForm);
     /** False until loadEntity fills the form; until then its fields are undefined. */
@@ -23,38 +21,15 @@ export class DetailPageState<
     sectionBaselines = $state<Record<string, string>>({});
     isSaving = $state(false);
 
-    private editController: UnsavedEditController;
+    /** Holds back navigation while there are unsaved edits. */
+    readonly editController = new UnsavedEditController();
     private draftTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
     currentSnapshot = $derived.by(() => this.config.createSnapshot(this.form));
 
     hasUnsavedChanges = $derived.by(() => this.currentSnapshot !== this.baselineSnapshot);
 
-    shouldBlockNavigation = $derived.by(() =>
-        this.editController.shouldBlockNavigation(this.hasUnsavedChanges),
-    );
-
-    saveIndicatorLabel = $derived.by(() =>
-        this.editController.getSaveIndicatorLabel(this.hasUnsavedChanges),
-    );
-
-    leaveGuardModalOpen = $state(false);
-
-    constructor(config: DetailPageConfig<TEntity, TForm, TSections>) {
-        this.config = {
-            createDraftPayload: defaultCreateDraftPayload,
-            ...config,
-        };
-        this.editController = new UnsavedEditController();
-
-        $effect(() => {
-            this.leaveGuardModalOpen = this.editController.leaveGuardModalOpen;
-        });
-
-        $effect(() => {
-            this.editController.leaveGuardModalOpen = this.leaveGuardModalOpen;
-        });
-    }
+    constructor(private config: DetailPageConfig<TEntity, TForm, TSections>) {}
 
     getSectionDirty(section: TSections): boolean {
         if (!this.config.sectionSnapshots?.[section]) return false;
@@ -63,28 +38,18 @@ export class DetailPageState<
     }
 
     loadEntity(entity: TEntity, entityId: string): void {
-        if (this.lastEntityId === entityId) return;
-        this.lastEntityId = entityId;
+        if (this.entityId === entityId) return;
         this.entityId = entityId;
 
         const initialForm = this.config.pickFormFields(entity);
         const initialSnapshot = this.config.createSnapshot(initialForm);
 
         this.form = initialForm;
-        this.baselineSnapshot = initialSnapshot;
-        this.sectionBaselines = {};
-
-        if (this.config.sectionSnapshots) {
-            for (const section of this.sectionKeys()) {
-                this.sectionBaselines[section] = this.config.sectionSnapshots[section](initialForm);
-            }
-        }
+        this.setBaselines(initialForm);
 
         this.editController.resetForLoadedEntity();
 
-        if (entityId) {
-            this.tryRestoreDraft(entityId, initialSnapshot);
-        }
+        this.tryRestoreDraft(entityId, initialSnapshot);
     }
 
     /**
@@ -98,12 +63,7 @@ export class DetailPageState<
         for (const key of keys) {
             if (key in fresh) form[key] = fresh[key];
         }
-        this.baselineSnapshot = this.config.createSnapshot(fresh);
-        if (this.config.sectionSnapshots) {
-            for (const section of this.sectionKeys()) {
-                this.sectionBaselines[section] = this.config.sectionSnapshots[section](fresh);
-            }
-        }
+        this.setBaselines(fresh);
     }
 
     private tryRestoreDraft(entityId: string, initialSnapshot: string): void {
@@ -139,52 +99,32 @@ export class DetailPageState<
                 return;
             }
 
-            const payloadFactory = this.config.createDraftPayload ?? defaultCreateDraftPayload;
-            const payload = payloadFactory(this.entityId, this.form);
-            writeDraft(draftKey, payload);
+            const toPayload = this.config.createDraftPayload ?? createDraftPayload;
+            writeDraft(draftKey, toPayload(this.entityId, this.form));
         }, 250);
     }
 
-    private updateBaselines(): void {
-        this.baselineSnapshot = this.currentSnapshot;
-
-        if (this.config.sectionSnapshots) {
-            for (const section of this.sectionKeys()) {
-                this.sectionBaselines[section] = this.config.sectionSnapshots[section](this.form);
-            }
+    /** Makes `form` what unsaved changes are measured against. */
+    private setBaselines(form: TForm): void {
+        this.baselineSnapshot = this.config.createSnapshot(form);
+        const sections = this.config.sectionSnapshots ?? {};
+        for (const [section, snapshot] of Object.entries<(form: TForm) => string>(sections)) {
+            this.sectionBaselines[section] = snapshot(form);
         }
     }
 
-    private sectionKeys(): TSections[] {
-        if (!this.config.sectionSnapshots) return [];
-        return Object.keys(this.config.sectionSnapshots) as TSections[];
-    }
-
-    async handleSave(
-        onSave: () => Promise<DetailPageSaveResult>,
-        onSuccess?: () => void,
-    ): Promise<boolean> {
+    /** onSave throws when the save fails; its error is toasted here. */
+    async handleSave(onSave: () => Promise<void>): Promise<boolean> {
         if (!this.hasUnsavedChanges || this.isSaving) return false;
 
         this.isSaving = true;
 
         try {
-            const result = await onSave();
-
-            if (result.success) {
-                this.updateBaselines();
-                this.editController.markSaved();
-
-                if (this.entityId) {
-                    removeDraft(`${this.config.draftKeyPrefix}:${this.entityId}`);
-                }
-
-                onSuccess?.();
-                return true;
-            } else {
-                toast.error(result.error || "Failed to save changes");
-                return false;
-            }
+            await onSave();
+            this.setBaselines(this.form);
+            this.editController.markSaved();
+            if (this.entityId) removeDraft(`${this.config.draftKeyPrefix}:${this.entityId}`);
+            return true;
         } catch (err) {
             toastFailure(err, "Failed to save changes");
             return false;
@@ -211,14 +151,6 @@ export class DetailPageState<
         return this.editController.attachNavigationProtection(() =>
             this.editController.shouldBlockNavigation(dirty()),
         );
-    }
-
-    cancelLeaveNavigation(): void {
-        this.editController.cancelLeaveNavigation();
-    }
-
-    confirmLeaveNavigation(): void {
-        this.editController.confirmLeaveNavigation();
     }
 
     $effect_persistDraft(): void {
