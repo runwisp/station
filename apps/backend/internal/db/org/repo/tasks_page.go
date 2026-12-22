@@ -3,7 +3,6 @@ package orgrepo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -115,11 +114,7 @@ func (r *Repo) TaskRefsByID(ctx context.Context, ids []string) (map[string]strin
 	if len(ids) == 0 {
 		return out, nil
 	}
-	idsJSON, err := json.Marshal(ids)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := r.q.ListTaskRefsByIDs(ctx, orgsqlc.ListTaskRefsByIDsParams{OrgID: r.orgID, IdsJson: string(idsJSON)})
+	rows, err := r.q.ListTaskRefsByIDs(ctx, orgsqlc.ListTaskRefsByIDsParams{OrgID: r.orgID, IdsJson: idsJSON(ids)})
 	if err != nil {
 		return nil, err
 	}
@@ -201,12 +196,11 @@ func scanTaskPageRow(rows *sql.Rows) (domain.Task, error) {
 		return domain.Task{}, err
 	}
 	// The list says whether Run now must ask for parameter values.
-	if inputDef != nil && *inputDef != "" {
-		if err := json.Unmarshal([]byte(*inputDef), &t.InputDefinition); err != nil {
-			return domain.Task{}, fmt.Errorf("decode input_definition: %w", err)
-		}
+	var err error
+	if t.InputDefinition, err = fromJSON[domain.InputDefinition](inputDef); err != nil {
+		return domain.Task{}, fmt.Errorf("decode input_definition: %w", err)
 	}
-	values, err := jsonStringToMap(inputs)
+	values, err := fromJSON[map[string]string](inputs)
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("decode input_values: %w", err)
 	}

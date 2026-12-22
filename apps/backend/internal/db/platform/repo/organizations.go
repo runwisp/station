@@ -77,10 +77,7 @@ func (r *Repo) UpdateOrganization(ctx context.Context, org domain.Organization) 
 // q is a substring of the name, any case. Deleted orgs are left out.
 func (r *Repo) ListUserOrgPage(ctx context.Context, userID, q, afterName, afterID string, limit int) ([]domain.Organization, error) {
 	rows, err := r.q.ListUserOrgPage(ctx, platformsqlc.ListUserOrgPageParams{UserID: userID, Q: strings.ToLower(q), AfterName: afterName, AfterID: afterID, Limit: int64(limit)})
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, toDomainOrganization), nil
+	return mapRowsOK(rows, toDomainOrganization), err
 }
 
 // CountUserOrgs counts the orgs ListUserOrgPage would list, up to limit.

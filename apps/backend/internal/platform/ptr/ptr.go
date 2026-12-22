@@ -21,6 +21,14 @@ func NilIfZero[T comparable](v T) *T {
 	return &v
 }
 
+// Map is a pointer to f(*p), or nil when p is nil.
+func Map[A, B any](p *A, f func(A) B) *B {
+	if p == nil {
+		return nil
+	}
+	return new(f(*p))
+}
+
 // Equal reports whether a and b are both nil or point at equal values.
 func Equal[T comparable](a, b *T) bool {
 	return a == b || a != nil && b != nil && *a == *b

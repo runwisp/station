@@ -3,7 +3,6 @@ package orgrepo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -37,11 +36,7 @@ func (r *Repo) RunTasks(ctx context.Context, runIDs []string) (map[string]domain
 	if len(runIDs) == 0 {
 		return out, nil
 	}
-	idsJSON, err := json.Marshal(runIDs)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := r.q.ListRunTasksByIDs(ctx, orgsqlc.ListRunTasksByIDsParams{OrgID: r.orgID, IdsJson: string(idsJSON)})
+	rows, err := r.q.ListRunTasksByIDs(ctx, orgsqlc.ListRunTasksByIDsParams{OrgID: r.orgID, IdsJson: idsJSON(runIDs)})
 	if err != nil {
 		return nil, err
 	}
@@ -59,11 +54,7 @@ func (r *Repo) RunTasks(ctx context.Context, runIDs []string) (map[string]domain
 // Tasks with no non-deleted execution are absent from the map. Feeds the
 // tasks-list DTO's lastRun* fields (runner overview activity table).
 func (r *Repo) LatestExecByTask(ctx context.Context, taskIDs []string) (map[string]domain.TaskLatestRun, error) {
-	idsJSON, err := json.Marshal(taskIDs)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := r.q.LatestExecutionByTask(ctx, orgsqlc.LatestExecutionByTaskParams{OrgID: r.orgID, IdsJson: string(idsJSON)})
+	rows, err := r.q.LatestExecutionByTask(ctx, orgsqlc.LatestExecutionByTaskParams{OrgID: r.orgID, IdsJson: idsJSON(taskIDs)})
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +76,7 @@ func (r *Repo) LatestExecByTask(ctx context.Context, taskIDs []string) (map[stri
 // `ExpectedTerminalBy` come from schema defaults and `TaskCounter` from the
 // insert itself, all populated on the returned domain object.
 func (r *Repo) InsertExecutionPending(ctx context.Context, exec domain.Execution) (domain.Execution, error) {
-	inputValues, err := mapToJSONString(exec.InputValues)
+	inputValues, err := toJSON(exec.InputValues)
 	if err != nil {
 		return domain.Execution{}, fmt.Errorf("encode input_values: %w", err)
 	}

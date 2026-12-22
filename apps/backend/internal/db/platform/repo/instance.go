@@ -15,12 +15,9 @@ import (
 // is a substring of the name (any case) or id.
 func (r *Repo) ListInstanceOrganizationPage(ctx context.Context, q, afterName, afterID string, limit int) ([]domain.InstanceOrg, error) {
 	rows, err := r.q.ListInstanceOrganizationPage(ctx, platformsqlc.ListInstanceOrganizationPageParams{Q: strings.ToLower(q), AfterName: afterName, AfterID: afterID, Limit: int64(limit)})
-	if err != nil {
-		return nil, err
-	}
 	return mapRowsOK(rows, func(row platformsqlc.ListInstanceOrganizationPageRow) domain.InstanceOrg {
 		return domain.InstanceOrg{ID: row.ID, Name: row.Name, CreatedAt: nullableEpochMS(row.CreatedAt), Members: int(row.MemberCount)}
-	}), nil
+	}), err
 }
 
 // CountInstanceOrganizations counts the orgs ListInstanceOrganizationPage
@@ -39,9 +36,6 @@ func (r *Repo) ListInstanceUserPage(ctx context.Context, q string, afterAt time.
 		afterMS = timeToEpochMS(afterAt)
 	}
 	rows, err := r.q.ListInstanceUserPage(ctx, platformsqlc.ListInstanceUserPageParams{Q: strings.ToLower(q), AfterAt: afterMS, AfterID: afterID, Limit: int64(limit)})
-	if err != nil {
-		return nil, err
-	}
 	return mapRowsOK(rows, func(row platformsqlc.ListInstanceUserPageRow) domain.InstanceUser {
 		u := domain.InstanceUser{
 			ID: row.ID, Email: row.Email, Name: row.Name,
@@ -53,7 +47,7 @@ func (r *Repo) ListInstanceUserPage(ctx context.Context, q string, afterAt time.
 			u.LastActiveAt = &t
 		}
 		return u
-	}), nil
+	}), err
 }
 
 // CountInstanceUsers counts the users ListInstanceUserPage would list, up to

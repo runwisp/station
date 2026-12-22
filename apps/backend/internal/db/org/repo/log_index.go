@@ -3,13 +3,11 @@ package orgrepo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"time"
 
 	orgsqlc "github.com/runwisp/station-backend/internal/db/org/sqlc"
 	"github.com/runwisp/station-backend/internal/logindex"
-	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // The log index tables (024_log_index.sql). A run's row is inserted with its
@@ -19,12 +17,6 @@ import (
 // errLostClaim rolls back a shard swap whose rows another pass (or a purge)
 // changed since the caller read them.
 var errLostClaim = errors.New("orgrepo: log index rows changed")
-
-// idsJSON encodes ids as the JSON array the *_json query arguments take.
-func idsJSON(ids []string) string {
-	b, _ := json.Marshal(ptr.OrEmpty(ids)) // a []string always encodes
-	return string(b)
-}
 
 // ListPendingLogIndexEntries returns up to limit runs whose sketch is still to
 // be built.

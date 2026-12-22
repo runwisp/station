@@ -22,8 +22,8 @@ func (r *Repo) InsertUser(ctx context.Context, user domain.User) (domain.User, e
 		EmailVerifiedAt: nullableTimeToEpochMS(user.EmailVerifiedAt),
 		CreatedAt:       timeToEpochMS(user.CreatedAt),
 		UpdatedAt:       timeToEpochMS(user.UpdatedAt),
-		OidcIssuer:      nonEmpty(user.OIDCIssuer),
-		OidcSubject:     nonEmpty(user.OIDCSubject),
+		OidcIssuer:      ptr.NilIfZero(user.OIDCIssuer),
+		OidcSubject:     ptr.NilIfZero(user.OIDCSubject),
 	})
 	if err != nil {
 		return domain.User{}, mapNotFound(err)
@@ -109,14 +109,6 @@ func (r *Repo) UserOIDCStanding(ctx context.Context, userID string) (bool, *time
 		return false, nil, mapNotFound(err)
 	}
 	return row.OidcSubject != nil && *row.OidcSubject != "", nullableEpochMS(row.OidcCheckedAt), nil
-}
-
-// nonEmpty maps "" to NULL.
-func nonEmpty(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
 }
 
 // InsertUserGated inserts user in one transaction that first takes the signup

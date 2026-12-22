@@ -2,7 +2,6 @@ package orgrepo
 
 import (
 	"context"
-	"encoding/json"
 
 	orgsqlc "github.com/runwisp/station-backend/internal/db/org/sqlc"
 )
@@ -62,12 +61,8 @@ func (r *Repo) ListExpiredSoftDeleted(ctx context.Context, cutoffMs int64, limit
 // still past cutoffMs (a row restored meanwhile survives); execution_events
 // cascade-delete via the FK.
 func (r *Repo) HardDeleteExecutionsByIDs(ctx context.Context, ids []string, cutoffMs int64) error {
-	idsJSON, err := json.Marshal(ids)
-	if err != nil {
-		return err
-	}
-	_, err = r.q.HardDeleteExecutionsByIDs(ctx, orgsqlc.HardDeleteExecutionsByIDsParams{
-		OrgID: r.orgID, IdsJson: string(idsJSON), Cutoff: cutoffMs,
+	_, err := r.q.HardDeleteExecutionsByIDs(ctx, orgsqlc.HardDeleteExecutionsByIDsParams{
+		OrgID: r.orgID, IdsJson: idsJSON(ids), Cutoff: cutoffMs,
 	})
 	return err
 }

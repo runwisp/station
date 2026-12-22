@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/runwisp/station-backend/internal/core"
 	orgsqlc "github.com/runwisp/station-backend/internal/db/org/sqlc"
 	"github.com/runwisp/station-backend/internal/domain"
 )
@@ -22,28 +21,17 @@ func decodeStringList(s string) []string {
 	return out
 }
 
-func encodeStringList(v []string) string {
-	if len(v) == 0 {
-		return "[]"
-	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		return "[]"
-	}
-	return string(b)
-}
-
 // InsertNotificationRoute writes a new routing rule.
 func (r *Repo) InsertNotificationRoute(ctx context.Context, route domain.NotificationRoute) (domain.NotificationRoute, error) {
 	row, err := r.q.InsertNotificationRoute(ctx, orgsqlc.InsertNotificationRouteParams{
 		OrgID:       r.orgID,
 		ID:          route.ID,
 		Enabled:     boolToInt64(route.Enabled),
-		Kinds:       encodeStringList(route.Kinds),
+		Kinds:       idsJSON(route.Kinds),
 		MinSeverity: route.MinSeverity,
 		TaskGlob:    route.TaskGlob,
-		RunnerIds:   encodeStringList(route.RunnerIDs),
-		NotifierIds: encodeStringList(route.NotifierIDs),
+		RunnerIds:   idsJSON(route.RunnerIDs),
+		NotifierIds: idsJSON(route.NotifierIDs),
 		CreatedAt:   timeToEpochMS(route.CreatedAt),
 		UpdatedAt:   timeToEpochMS(route.UpdatedAt),
 	})
@@ -59,11 +47,11 @@ func (r *Repo) UpdateNotificationRoute(ctx context.Context, route domain.Notific
 	row, err := r.q.UpdateNotificationRoute(ctx, orgsqlc.UpdateNotificationRouteParams{
 		OrgID:       r.orgID,
 		Enabled:     boolToInt64(route.Enabled),
-		Kinds:       encodeStringList(route.Kinds),
+		Kinds:       idsJSON(route.Kinds),
 		MinSeverity: route.MinSeverity,
 		TaskGlob:    route.TaskGlob,
-		RunnerIds:   encodeStringList(route.RunnerIDs),
-		NotifierIds: encodeStringList(route.NotifierIDs),
+		RunnerIds:   idsJSON(route.RunnerIDs),
+		NotifierIds: idsJSON(route.NotifierIDs),
 		UpdatedAt:   timeToEpochMS(route.UpdatedAt),
 		ID:          route.ID,
 	})
@@ -85,10 +73,7 @@ func (r *Repo) GetNotificationRouteByID(ctx context.Context, id string) (domain.
 // ListNotificationRoutes returns all rules in declaration order.
 func (r *Repo) ListNotificationRoutes(ctx context.Context) ([]domain.NotificationRoute, error) {
 	rows, err := r.q.ListNotificationRoutes(ctx, r.orgID)
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, toDomainRoute), nil
+	return mapRowsOK(rows, toDomainRoute), err
 }
 
 // HasEnabledNotificationRoutes reports whether any enabled route exists.
@@ -107,13 +92,7 @@ func (r *Repo) HasEnabledRouteListingKind(ctx context.Context, kind string) (boo
 // DeleteNotificationRoute removes a rule. core.ErrNotFound when no row matched.
 func (r *Repo) DeleteNotificationRoute(ctx context.Context, id string) error {
 	rows, err := r.q.DeleteNotificationRoute(ctx, orgsqlc.DeleteNotificationRouteParams{OrgID: r.orgID, ID: id})
-	if err != nil {
-		return err
-	}
-	if rows == 0 {
-		return core.ErrNotFound
-	}
-	return nil
+	return requireRow(rows, err)
 }
 
 func toDomainRoute(row orgsqlc.NotificationRoute) domain.NotificationRoute {
@@ -134,10 +113,7 @@ func toDomainRoute(row orgsqlc.NotificationRoute) domain.NotificationRoute {
 // after the id after ("" for the first page).
 func (r *Repo) ListNotificationRoutePage(ctx context.Context, after string, limit int) ([]domain.NotificationRoute, error) {
 	rows, err := r.q.ListNotificationRoutePage(ctx, orgsqlc.ListNotificationRoutePageParams{OrgID: r.orgID, After: after, Limit: int64(limit)})
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, toDomainRoute), nil
+	return mapRowsOK(rows, toDomainRoute), err
 }
 
 // CountNotificationRoutes counts the org's notification routes, up to limit.

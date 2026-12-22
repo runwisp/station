@@ -13,10 +13,7 @@ import (
 // this is the historical record only.
 func (r *Repo) ListRunnerConnectionsByRunnerID(ctx context.Context, runnerID string) ([]domain.RunnerConnection, error) {
 	rows, err := r.q.ListRunnerConnectionsByRunnerID(ctx, orgsqlc.ListRunnerConnectionsByRunnerIDParams{OrgID: r.orgID, RunnerID: runnerID})
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, toDomainRunnerConnection), nil
+	return mapRowsOK(rows, toDomainRunnerConnection), err
 }
 
 // ListOpenRunnerConnections returns the connections opened before `before`
@@ -25,10 +22,7 @@ func (r *Repo) ListRunnerConnectionsByRunnerID(ctx context.Context, runnerID str
 // reconciled.
 func (r *Repo) ListOpenRunnerConnections(ctx context.Context, before time.Time) ([]domain.RunnerConnection, error) {
 	rows, err := r.q.ListOpenRunnerConnections(ctx, orgsqlc.ListOpenRunnerConnectionsParams{OrgID: r.orgID, Before: timeToEpochMS(before)})
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, toDomainRunnerConnection), nil
+	return mapRowsOK(rows, toDomainRunnerConnection), err
 }
 
 // ListUnalertedClosedRunnerConnections returns each runner's last connection
@@ -37,10 +31,7 @@ func (r *Repo) ListOpenRunnerConnections(ctx context.Context, before time.Time) 
 func (r *Repo) ListUnalertedClosedRunnerConnections(ctx context.Context, since, before time.Time) ([]domain.RunnerConnection, error) {
 	s, b := timeToEpochMS(since), timeToEpochMS(before)
 	rows, err := r.q.ListUnalertedClosedRunnerConnections(ctx, orgsqlc.ListUnalertedClosedRunnerConnectionsParams{OrgID: r.orgID, Since: &s, Before: &b})
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, toDomainRunnerConnection), nil
+	return mapRowsOK(rows, toDomainRunnerConnection), err
 }
 
 // InsertRunnerConnection writes the audit row Hub creates on every successful
@@ -102,10 +93,7 @@ func (r *Repo) ListRunnerConnectionPage(ctx context.Context, runnerID string, op
 	rows, err := r.q.ListRunnerConnectionPage(ctx, orgsqlc.ListRunnerConnectionPageParams{
 		OrgID: r.orgID, RunnerID: runnerID, OpenOnly: openOnly, AfterAt: at, AfterID: id, Limit: int64(limit),
 	})
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, toDomainRunnerConnection), nil
+	return mapRowsOK(rows, toDomainRunnerConnection), err
 }
 
 // CountRunnerConnections counts the runner's connection rows (openOnly: the

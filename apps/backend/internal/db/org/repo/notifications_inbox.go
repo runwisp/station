@@ -132,13 +132,7 @@ func (r *Repo) markNotificationsRead(ctx context.Context, userID string, scope *
 // leaks past the scope.
 func (r *Repo) MarkNotificationRead(ctx context.Context, userID string, scope *domain.NotificationScope, id string, at time.Time) error {
 	n, err := r.markNotificationsRead(ctx, userID, scope, id, at)
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return core.ErrNotFound
-	}
-	return nil
+	return requireRow(n, err)
 }
 
 // MarkAllNotificationsRead marks every row scope lets the caller read as read

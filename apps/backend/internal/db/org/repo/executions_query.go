@@ -218,10 +218,7 @@ func (r *Repo) SoftDeleteExecution(ctx context.Context, id string, now time.Time
 		UpdatedAt: ms,
 		ID:        id,
 	})
-	if err != nil {
-		return false, err
-	}
-	return n > 0, nil
+	return n > 0, err
 }
 
 // RestoreExecution clears the soft-delete flag. Returns whether a row was
@@ -232,10 +229,7 @@ func (r *Repo) RestoreExecution(ctx context.Context, id string, now time.Time) (
 		UpdatedAt: timeToEpochMS(now),
 		ID:        id,
 	})
-	if err != nil {
-		return false, err
-	}
-	return n > 0, nil
+	return n > 0, err
 }
 
 // SetExecutionStoppedBy records the user who asked to stop an active
@@ -247,10 +241,7 @@ func (r *Repo) SetExecutionStoppedBy(ctx context.Context, id, userID string) (bo
 		ID:              id,
 		StoppedByUserID: &userID,
 	})
-	if err != nil {
-		return false, err
-	}
-	return n > 0, nil
+	return n > 0, err
 }
 
 // StreamServiceExecutionLog points an active service run's log_path at
@@ -262,14 +253,11 @@ func (r *Repo) StreamServiceExecutionLog(ctx context.Context, id, prefix string)
 		ID:      id,
 		LogPath: &prefix,
 	})
-	if err != nil {
-		return false, err
-	}
-	return n > 0, nil
+	return n > 0, err
 }
 
 func toDomainExecution(row orgsqlc.Execution) (domain.Execution, error) {
-	inputValues, err := jsonStringToMap(row.InputValues)
+	inputValues, err := fromJSON[map[string]string](row.InputValues)
 	if err != nil {
 		return domain.Execution{}, fmt.Errorf("decode input_values: %w", err)
 	}
