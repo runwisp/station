@@ -49,7 +49,7 @@ func TestCreateOrgProvisionsAndSeedsRoles(t *testing.T) {
 	}
 
 	// Active org switched on the session.
-	updated := f.sessions.byID[sess.ID]
+	updated := f.sessions.All()[sess.ID]
 	if updated.ActiveOrgID != org.ID {
 		t.Errorf("active org = %q, want %q", updated.ActiveOrgID, org.ID)
 	}
@@ -162,7 +162,7 @@ func TestCreateOrgResumesHalfProvisioned(t *testing.T) {
 	}
 
 	// Session now points at the resumed (active) org, and it's visible.
-	if got := f.sessions.byID[sess.ID]; got.ActiveOrgID != resumed.ID {
+	if got := f.sessions.All()[sess.ID]; got.ActiveOrgID != resumed.ID {
 		t.Errorf("active org = %q, want %q", got.ActiveOrgID, resumed.ID)
 	}
 	listed, _ := f.repo.ListOrganizationsByUserID(context.Background(), sess.UserID)
@@ -246,7 +246,7 @@ func TestInviteAndAcceptFlow(t *testing.T) {
 	}
 
 	// Session reflects perms (tasks.* + runners.*).
-	updated := f.sessions.byID[bobSess.ID]
+	updated := f.sessions.All()[bobSess.ID]
 	if updated.ActiveOrgID != org.ID {
 		t.Errorf("Bob's active org = %q", updated.ActiveOrgID)
 	}

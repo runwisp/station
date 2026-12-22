@@ -9,6 +9,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // fakeRepo is a map-backed Repo. RunInTx is a no-op (no real isolation), which
@@ -23,7 +24,7 @@ type fakeRepo struct {
 	usersByEmail  map[string]string
 	apiTokens     map[string]domain.APIToken
 	// sessions shares the session rows the real repo writes in the platform DB.
-	sessions *fakeSessions
+	sessions *testutil.Sessions
 	// oidcCheckedAt marks a user linked to single sign-on, with when the
 	// provider last vouched for them (nil: it refused).
 	oidcCheckedAt map[string]*time.Time

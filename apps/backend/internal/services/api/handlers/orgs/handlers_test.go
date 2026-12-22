@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/runwisp/station-backend/internal/testutil"
-
 	"github.com/runwisp/station-backend/internal/auth/magiclink"
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/platform/dashurl"
@@ -19,6 +17,7 @@ import (
 	authsvc "github.com/runwisp/station-backend/internal/services/api/auth"
 	"github.com/runwisp/station-backend/internal/services/api/orgmgmt"
 	"github.com/runwisp/station-backend/internal/services/api/router"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // ---------- harness ----------
@@ -26,7 +25,7 @@ import (
 type harness struct {
 	srv         *httptest.Server
 	repo        *fullRepo
-	sessions    *fakeSessions
+	sessions    *testutil.Sessions
 	provisioner *stubProvisioner
 	sender      *magiclink.Sender
 }
@@ -41,7 +40,7 @@ func newHarness(t *testing.T) *harness {
 func newHarnessWithInviter(t *testing.T, inviter orgmgmt.Sender, dashURL string) *harness {
 	t.Helper()
 	repo := newFullRepo()
-	sessions := newFakeSessions()
+	sessions := testutil.NewSessions(nil)
 	provisioner := &stubProvisioner{}
 	clock := timex.System()
 	authCfg := config.AuthConfig{SecretKey: "test-secret", CookieName: "runwisp_session", InviteTTL: 24 * time.Hour}

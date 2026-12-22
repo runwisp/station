@@ -125,7 +125,7 @@ func TestOIDCRefusesUnverifiedEmail(t *testing.T) {
 	if _, err := e.login(t, claims, "", testSetup); !errors.Is(err, oidc.ErrEmailUnverified) {
 		t.Fatalf("err = %v, want ErrEmailUnverified", err)
 	}
-	if len(e.repo.users) != 0 || len(e.sessions.byID) != 0 {
+	if len(e.repo.users) != 0 || len(e.sessions.All()) != 0 {
 		t.Error("refused sign-in left a user or session behind")
 	}
 }
@@ -196,7 +196,7 @@ func TestOIDCRefusesStateOrNonceMismatch(t *testing.T) {
 	if _, err := e.svc.FinishOIDC(ctx, cookie, state, code, "", ""); !errors.Is(err, oidc.ErrInvalidToken) {
 		t.Fatalf("nonce mismatch: err = %v, want ErrInvalidToken", err)
 	}
-	if len(e.sessions.byID) != 0 {
+	if len(e.sessions.All()) != 0 {
 		t.Error("refused sign-in started a session")
 	}
 }
@@ -238,7 +238,7 @@ func TestOIDCRefreshFailureEndsSession(t *testing.T) {
 	if e.svc.RevalidateSession(ctx, session()) {
 		t.Fatal("session survived a refused refresh")
 	}
-	if _, ok := e.sessions.byID[res.SessionID]; ok {
+	if _, ok := e.sessions.All()[res.SessionID]; ok {
 		t.Error("session not revoked")
 	}
 	if at, ok := e.repo.oidcCheckedAt[res.User.ID]; !ok || at != nil {

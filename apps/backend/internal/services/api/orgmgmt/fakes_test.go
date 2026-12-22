@@ -118,76 +118,6 @@ func (a verifAdapter) DeleteExpiredVerifications(_ context.Context, now time.Tim
 	return nil
 }
 
-// fakeSessions is a minimal in-memory SessionStore.
-type fakeSessions struct {
-	mu   sync.Mutex
-	byID map[string]core.Session
-	seq  int
-}
-
-func newFakeSessions() *fakeSessions { return &fakeSessions{byID: map[string]core.Session{}} }
-
-func (s *fakeSessions) Create(_ context.Context, u domain.User, orgID, ip, ua string, perms []string) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.seq++
-	id := u.ID + ".s"
-	s.byID[id] = core.Session{ID: id, UserID: u.ID, ActiveOrgID: orgID, Permissions: perms}
-	return id, nil
-}
-
-func (s *fakeSessions) Lookup(_ context.Context, id string) (core.Session, bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	v, ok := s.byID[id]
-	return v, ok, nil
-}
-
-func (s *fakeSessions) Revoke(_ context.Context, id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.byID, id)
-	return nil
-}
-
-func (s *fakeSessions) RevokeAllForUser(_ context.Context, uid string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for k, v := range s.byID {
-		if v.UserID == uid {
-			delete(s.byID, k)
-		}
-	}
-	return nil
-}
-
-func (s *fakeSessions) RefreshPermissions(_ context.Context, _ string, _ []string) error { return nil }
-
-func (s *fakeSessions) RefreshPermissionsForOrg(_ context.Context, userID, orgID string, perms []string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for k, v := range s.byID {
-		if v.UserID == userID && v.ActiveOrgID == orgID {
-			v.Permissions = append([]string(nil), perms...)
-			s.byID[k] = v
-		}
-	}
-	return nil
-}
-
-func (s *fakeSessions) UpdateActiveOrg(_ context.Context, id, orgID string, perms []string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	v, ok := s.byID[id]
-	if !ok {
-		return errors.New("session not found")
-	}
-	v.ActiveOrgID = orgID
-	v.Permissions = append([]string(nil), perms...)
-	s.byID[id] = v
-	return nil
-}
-
 // fakeProvisioner records provisioning calls.
 type fakeProvisioner struct {
 	mu    sync.Mutex
@@ -208,7 +138,7 @@ type fixture struct {
 	svc         *Service
 	repo        *fakeRepo
 	sender      *fakeSender
-	sessions    *fakeSessions
+	sessions    *testutil.Sessions
 	provisioner *fakeProvisioner
 	clock       timex.Clock
 }
@@ -218,7 +148,7 @@ func newFixture(t *testing.T) *fixture {
 	repo := newFakeRepo()
 	clock := timex.System()
 	sender := newFakeSender(repo, clock)
-	sessions := newFakeSessions()
+	sessions := testutil.NewSessions(nil)
 	repo.sessions = sessions
 	provisioner := &fakeProvisioner{}
 	cfg := config.AuthConfig{SecretKey: "test", InviteTTL: 24 * time.Hour}
@@ -230,9 +160,7 @@ func newFixture(t *testing.T) *fixture {
 // fresh returns the stored copy of sess: CreateOrg and AcceptInvite rewrite
 // the session's org and permissions in the store, not the caller's copy.
 func (f *fixture) fresh(sess core.Session) core.Session {
-	f.sessions.mu.Lock()
-	defer f.sessions.mu.Unlock()
-	return f.sessions.byID[sess.ID]
+	return f.sessions.All()[sess.ID]
 }
 
 func (f *fixture) signupUser(email, name string) (core.Session, domain.User) {

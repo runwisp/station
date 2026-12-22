@@ -27,7 +27,7 @@ func TestSignupCreatesUserAndSession(t *testing.T) {
 	if res.SessionID == "" {
 		t.Error("expected session id")
 	}
-	if _, ok := sessions.byID[res.SessionID]; !ok {
+	if _, ok := sessions.All()[res.SessionID]; !ok {
 		t.Error("session not stored")
 	}
 	if _, err := repo.GetUserByEmail(context.Background(), "alice@example.com"); err != nil {

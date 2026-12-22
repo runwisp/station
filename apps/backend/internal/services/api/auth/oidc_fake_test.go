@@ -23,6 +23,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 const (
@@ -224,7 +225,7 @@ func (f *fakeRepo) TakeOverUserOIDC(ctx context.Context, userID, email, issuer, 
 type oidcEnv struct {
 	svc      *Service
 	repo     *fakeRepo
-	sessions *fakeSessions
+	sessions *testutil.Sessions
 	oidcSess *fakeOIDCSessions
 	idp      *fakeIdP
 	clock    *timex.FakeClock

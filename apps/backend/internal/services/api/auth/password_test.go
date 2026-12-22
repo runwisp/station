@@ -78,16 +78,16 @@ func TestForgotPasswordCappedPerAddress(t *testing.T) {
 func TestResetPasswordRevokesSessions(t *testing.T) {
 	svc, repo, sender, sessions, _ := newSvc(t, "")
 	signup, _ := svc.Signup(context.Background(), "a@b.c", "hunter2!", "A", "", "", "", testSetup)
-	if len(sessions.users[signup.User.ID]) != 1 {
-		t.Fatalf("expected 1 session pre-reset, got %d", len(sessions.users[signup.User.ID]))
+	if len(sessions.All()) != 1 {
+		t.Fatalf("expected 1 session pre-reset, got %d", len(sessions.All()))
 	}
 
 	sender.verifyOK = true
 	if err := svc.ResetPassword(context.Background(), "a@b.c", "any-token", "newpw!!"); err != nil {
 		t.Fatalf("reset: %v", err)
 	}
-	if len(sessions.users[signup.User.ID]) != 0 {
-		t.Errorf("sessions remain: %v", sessions.users[signup.User.ID])
+	if len(sessions.All()) != 0 {
+		t.Errorf("sessions remain: %v", sessions.All())
 	}
 	if len(repo.apiTokensRevoked) != 1 || repo.apiTokensRevoked[0] != signup.User.ID {
 		t.Errorf("API tokens not revoked on reset: %v", repo.apiTokensRevoked)
@@ -106,7 +106,7 @@ func TestChangePasswordKeepsOnlyCallerSession(t *testing.T) {
 	ctx := context.Background()
 	signup, _ := svc.Signup(ctx, "a@b.c", "hunter2!", "A", "", "", "", testSetup)
 	_, _ = svc.Login(ctx, "a@b.c", "hunter2!", "", "", "") // a second browser
-	sess := sessions.byID[signup.SessionID]
+	sess := sessions.All()[signup.SessionID]
 
 	if _, err := svc.ChangePassword(ctx, sess, "wrong", "newpw!!!"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("wrong current: err = %v", err)
@@ -115,7 +115,8 @@ func TestChangePasswordKeepsOnlyCallerSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("change: %v", err)
 	}
-	if got := sessions.users[signup.User.ID]; len(got) != 1 || got[0] != sid {
+	got := sessions.All()
+	if _, ok := got[sid]; len(got) != 1 || !ok {
 		t.Errorf("sessions = %v, want only %q", got, sid)
 	}
 	user, _ := repo.GetUserByEmail(ctx, "a@b.c")

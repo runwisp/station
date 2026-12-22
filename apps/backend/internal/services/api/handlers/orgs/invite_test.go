@@ -9,11 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/runwisp/station-backend/internal/testutil"
-
 	"github.com/runwisp/station-backend/internal/auth/magiclink"
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // emailedSender stands in for a Sender whose SMTP delivery succeeded.
@@ -115,9 +114,7 @@ func sessionClient(t *testing.T, h *harness, userID, orgID string, perms ...stri
 	_, _ = h.repo.InsertMember(context.Background(), domain.Member{
 		ID: "m-" + id, OrgID: orgID, UserID: &uid, Permissions: perms, Status: domain.MemberActive,
 	})
-	h.sessions.mu.Lock()
-	h.sessions.byID[id] = core.Session{ID: id, UserID: userID, ActiveOrgID: orgID, Permissions: perms, ExpiresAt: time.Now().Add(time.Hour)}
-	h.sessions.mu.Unlock()
+	h.sessions.Put(core.Session{ID: id, UserID: userID, ActiveOrgID: orgID, Permissions: perms, ExpiresAt: time.Now().Add(time.Hour)})
 	c := newClient(t)
 	u, _ := url.Parse(h.srv.URL)
 	c.Jar.SetCookies(u, []*http.Cookie{{Name: "runwisp_session", Value: id, Path: "/"}})

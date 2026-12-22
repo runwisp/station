@@ -10,6 +10,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/platform/dashurl"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 type memDashStore struct{ url string }
@@ -20,7 +21,7 @@ func (m *memDashStore) SetDashURL(_ context.Context, url string) error { m.url =
 func TestDashURLLearnedOnlyFromOperator(t *testing.T) {
 	dash := dashurl.New("", &memDashStore{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	repo := newFakeRepo()
-	svc := New(repo, newFakeSessions(), &fakeSender{}, timex.System(),
+	svc := New(repo, testutil.NewSessions(nil), &fakeSender{}, timex.System(),
 		config.AuthConfig{SecretKey: "test"}, dash, AccessPolicy{SignupMode: config.SignupOpen})
 	svc.setupToken = testSetup
 	from := func(origin string) context.Context {

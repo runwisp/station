@@ -11,6 +11,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // fakeRepo is an in-memory implementation of authsvc.Repo.
@@ -27,7 +28,7 @@ type fakeRepo struct {
 	// value: it refused).
 	oidcCheckedAt map[string]*time.Time
 	// sessions, when set, is the session table TakeOverUserOIDC clears.
-	sessions *fakeSessions
+	sessions *testutil.Sessions
 }
 
 func newFakeRepo() *fakeRepo {
@@ -226,110 +227,6 @@ func (s *fakeSender) VerifyTokenForIdentifier(identifier, fullToken string, expi
 		return s.identifierVerify(identifier, fullToken, expiresAt, now)
 	}
 	return nil
-}
-
-// fakeSessions is a minimal in-memory SessionStore.
-type fakeSessions struct {
-	byID  map[string]core.Session
-	users map[string][]string // userID -> sessionIDs
-	seq   int
-}
-
-func newFakeSessions() *fakeSessions {
-	return &fakeSessions{byID: map[string]core.Session{}, users: map[string][]string{}}
-}
-
-func (s *fakeSessions) Create(_ context.Context, user domain.User, orgID, ip, ua string, perms []string) (string, error) {
-	s.seq++
-	id := user.ID + ".s" + itoa(s.seq)
-	now := time.Now().UTC()
-	s.byID[id] = core.Session{
-		ID:          id,
-		UserID:      user.ID,
-		ActiveOrgID: orgID,
-		Permissions: append([]string(nil), perms...),
-		IP:          ip,
-		UserAgent:   ua,
-		CreatedAt:   now,
-		LastSeenAt:  now,
-		ExpiresAt:   now.Add(30 * 24 * time.Hour),
-	}
-	s.users[user.ID] = append(s.users[user.ID], id)
-	return id, nil
-}
-
-func (s *fakeSessions) Lookup(_ context.Context, id string) (core.Session, bool, error) {
-	sess, ok := s.byID[id]
-	return sess, ok, nil
-}
-
-func (s *fakeSessions) Revoke(_ context.Context, id string) error {
-	if sess, ok := s.byID[id]; ok {
-		delete(s.byID, id)
-		ids := s.users[sess.UserID]
-		out := ids[:0]
-		for _, x := range ids {
-			if x != id {
-				out = append(out, x)
-			}
-		}
-		s.users[sess.UserID] = out
-	}
-	return nil
-}
-
-func (s *fakeSessions) RevokeAllForUser(_ context.Context, userID string) error {
-	for _, id := range s.users[userID] {
-		delete(s.byID, id)
-	}
-	delete(s.users, userID)
-	return nil
-}
-
-func (s *fakeSessions) RefreshPermissions(_ context.Context, userID string, perms []string) error {
-	for _, id := range s.users[userID] {
-		sess := s.byID[id]
-		sess.Permissions = append([]string(nil), perms...)
-		s.byID[id] = sess
-	}
-	return nil
-}
-
-func (s *fakeSessions) RefreshPermissionsForOrg(_ context.Context, userID, orgID string, perms []string) error {
-	for _, id := range s.users[userID] {
-		sess := s.byID[id]
-		if sess.ActiveOrgID != orgID {
-			continue
-		}
-		sess.Permissions = append([]string(nil), perms...)
-		s.byID[id] = sess
-	}
-	return nil
-}
-
-func (s *fakeSessions) UpdateActiveOrg(_ context.Context, id, orgID string, perms []string) error {
-	sess, ok := s.byID[id]
-	if !ok {
-		return errors.New("session not found")
-	}
-	sess.ActiveOrgID = orgID
-	sess.Permissions = append([]string(nil), perms...)
-	s.byID[id] = sess
-	return nil
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b [20]byte
-	i := len(b)
-	for n > 0 {
-		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(b[i:])
 }
 
 // GetMemberByOrgUser, ListUserOrgPage and CountUserOrgs derive from

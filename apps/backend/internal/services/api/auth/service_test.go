@@ -14,11 +14,12 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/rbac"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // helpers
 
-func newSvc(t *testing.T, dashURL string) (*Service, *fakeRepo, *fakeSender, *fakeSessions, timex.Clock) {
+func newSvc(t *testing.T, dashURL string) (*Service, *fakeRepo, *fakeSender, *testutil.Sessions, timex.Clock) {
 	t.Helper()
 	return newSvcWithAccess(t, dashURL, AccessPolicy{
 		RequireEmailVerification: dashURL != "",
@@ -27,11 +28,11 @@ func newSvc(t *testing.T, dashURL string) (*Service, *fakeRepo, *fakeSender, *fa
 	})
 }
 
-func newSvcWithAccess(t *testing.T, dashURL string, access AccessPolicy) (*Service, *fakeRepo, *fakeSender, *fakeSessions, timex.Clock) {
+func newSvcWithAccess(t *testing.T, dashURL string, access AccessPolicy) (*Service, *fakeRepo, *fakeSender, *testutil.Sessions, timex.Clock) {
 	t.Helper()
 	repo := newFakeRepo()
 	sender := &fakeSender{}
-	sessions := newFakeSessions()
+	sessions := testutil.NewSessions(nil)
 	clock := timex.System()
 	cfg := config.AuthConfig{SecretKey: "test", CookieName: "runwisp_session"}
 	svc := New(repo, sessions, sender, clock, cfg, dashurl.New(dashURL, nil, nil), access)
@@ -54,7 +55,7 @@ func TestLoginSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("login: %v", err)
 	}
-	if _, ok := sessions.byID[res.SessionID]; !ok {
+	if _, ok := sessions.All()[res.SessionID]; !ok {
 		t.Error("login session missing")
 	}
 }
@@ -178,7 +179,7 @@ func TestSetActiveOrgChecksMembership(t *testing.T) {
 		Status: domain.MemberActive,
 	}}
 
-	sess := sessions.byID[signup.SessionID]
+	sess := sessions.All()[signup.SessionID]
 	me, err := svc.SetActiveOrg(context.Background(), sess, "org1")
 	if err != nil {
 		t.Fatalf("set active org: %v", err)
@@ -212,7 +213,7 @@ func TestSignInOpensLastActiveOrg(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return sessions.byID[res.SessionID].ActiveOrgID
+		return sessions.All()[res.SessionID].ActiveOrgID
 	}
 	if got := login(); got != "org1" {
 		t.Fatalf("first sign-in opened %q", got)

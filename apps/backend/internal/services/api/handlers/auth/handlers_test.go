@@ -9,23 +9,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/runwisp/station-backend/internal/testutil"
-
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	authsvc "github.com/runwisp/station-backend/internal/services/api/auth"
 	"github.com/runwisp/station-backend/internal/services/api/router"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // --- helpers ---
 
-func newServer(t *testing.T) (*httptest.Server, *fakeSessions) {
+func newServer(t *testing.T) (*httptest.Server, *testutil.Sessions) {
 	return newServerWith(t, "false", false)
 }
 
 // newServerWith builds the test server with RUNWISP_AUTH_COOKIE_SECURE set to
 // cookieSecure, serving TLS when tls is set.
-func newServerWith(t *testing.T, cookieSecure string, tls bool) (*httptest.Server, *fakeSessions) {
+func newServerWith(t *testing.T, cookieSecure string, tls bool) (*httptest.Server, *testutil.Sessions) {
 	t.Helper()
 	cfg := config.APIConfig{}
 	cfg.Auth.CookieSecure = cookieSecure
@@ -35,10 +34,10 @@ func newServerWith(t *testing.T, cookieSecure string, tls bool) (*httptest.Serve
 
 // newServerCfg builds the test server from cfg, filling in the auth secret
 // and cookie name.
-func newServerCfg(t *testing.T, cfg config.APIConfig, tls bool) (*httptest.Server, *fakeRepo, *fakeSessions) {
+func newServerCfg(t *testing.T, cfg config.APIConfig, tls bool) (*httptest.Server, *fakeRepo, *testutil.Sessions) {
 	t.Helper()
 	repo := newFakeRepo()
-	sessions := newFakeSessions()
+	sessions := testutil.NewSessions(nil)
 	cfg.Auth.SecretKey = "test-secret"
 	cfg.Auth.CookieName = "runwisp_session"
 	svc := authsvc.New(repo, sessions, fakeSender{}, timex.System(), cfg.Auth, nil, authsvc.AccessPolicy{
@@ -174,8 +173,8 @@ func TestLogoutClearsCookieAnd401sAfter(t *testing.T) {
 	if _, err := client.Post(srv.URL+"/api/v1/auth/signup", "application/json", strings.NewReader(body)); err != nil {
 		t.Fatal(err)
 	}
-	if len(sessions.byID) != 1 {
-		t.Fatalf("sessions = %d", len(sessions.byID))
+	if len(sessions.All()) != 1 {
+		t.Fatalf("sessions = %d", len(sessions.All()))
 	}
 
 	res, err := client.Post(srv.URL+"/api/v1/auth/logout", "application/json", strings.NewReader("{}"))
@@ -186,8 +185,8 @@ func TestLogoutClearsCookieAnd401sAfter(t *testing.T) {
 	if res.StatusCode/100 != 2 {
 		t.Errorf("logout status = %d", res.StatusCode)
 	}
-	if len(sessions.byID) != 0 {
-		t.Errorf("sessions remain: %d", len(sessions.byID))
+	if len(sessions.All()) != 0 {
+		t.Errorf("sessions remain: %d", len(sessions.All()))
 	}
 
 	res2, err := client.Get(srv.URL + "/api/v1/me")

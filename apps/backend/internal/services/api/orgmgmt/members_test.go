@@ -47,7 +47,7 @@ func TestUpdateMemberRefreshesSessionPerms(t *testing.T) {
 		t.Errorf("UpdateMember should embed user info, got %+v", updated.User)
 	}
 
-	sess := f.sessions.byID[bobSess.ID]
+	sess := f.sessions.All()[bobSess.ID]
 	got := strings.Join(sess.Permissions, ",")
 	if !strings.Contains(got, "tasks.*") {
 		t.Errorf("Bob's session perms not refreshed: %s", got)
