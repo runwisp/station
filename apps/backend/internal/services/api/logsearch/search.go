@@ -152,17 +152,12 @@ func (s *Service) Search(ctx context.Context, in Input) (Result, error) {
 
 	replies := make(chan msg.LogSearchChunkEvent, 1)
 
-	err = s.bus.Subscribe(subCtx, msg.TopicExecutionLogSearchResponse(requestID), "", func(m core.InboundMessage) {
-		var ev msg.LogSearchChunkEvent
-		if derr := wire.Decode(m.Data, &ev); derr != nil {
-			s.logger.Warn("logsearch: bad chunk", "requestId", requestID, "err", derr)
-			return
-		}
+	err = s.bus.Subscribe(subCtx, msg.TopicExecutionLogSearchResponse(requestID), "", wire.Handler(s.logger.With("requestId", requestID), "logsearch: bad chunk", func(ev msg.LogSearchChunkEvent) {
 		select {
 		case replies <- ev:
 		default: // answered already
 		}
-	})
+	}))
 	if err != nil {
 		return Result{}, fmt.Errorf("logsearch: subscribe: %w", err)
 	}

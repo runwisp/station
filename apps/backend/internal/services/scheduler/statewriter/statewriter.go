@@ -160,28 +160,18 @@ func New(d Deps) *Writer {
 // mailbox, and neither matches the live-log or log-response topics that share
 // the events.execution prefix (see msg.TopicFilterEventsExecutionUpdate).
 func (w *Writer) Subscribe(ctx context.Context, bus core.Subscriber) error {
-	if err := bus.Subscribe(ctx, msg.TopicFilterEventsExecutionUpdate, "scheduler", func(m core.InboundMessage) {
-		var ev msg.ExecutionUpdateEvent
-		if err := wire.Decode(m.Data, &ev); err != nil {
-			w.logger.Warn("statewriter: drop malformed update", "topic", m.Topic, "err", err)
-			return
-		}
+	if err := bus.Subscribe(ctx, msg.TopicFilterEventsExecutionUpdate, "scheduler", wire.Handler(w.logger, "statewriter: drop malformed update", func(ev msg.ExecutionUpdateEvent) {
 		if err := w.handleEvent(ctx, ev); err != nil {
 			w.logger.Error("statewriter: handle", "executionId", ev.ExecutionID, "err", err)
 		}
-	}); err != nil {
+	})); err != nil {
 		return err
 	}
-	return bus.Subscribe(ctx, msg.TopicFilterEventsExecutionDiagnostic, "scheduler", func(m core.InboundMessage) {
-		var ev msg.ExecutionDiagnosticEvent
-		if err := wire.Decode(m.Data, &ev); err != nil {
-			w.logger.Warn("statewriter: drop malformed diagnostic", "topic", m.Topic, "err", err)
-			return
-		}
+	return bus.Subscribe(ctx, msg.TopicFilterEventsExecutionDiagnostic, "scheduler", wire.Handler(w.logger, "statewriter: drop malformed diagnostic", func(ev msg.ExecutionDiagnosticEvent) {
 		if err := w.handleDiagnostic(ctx, ev); err != nil {
 			w.logger.Error("statewriter: diagnostic", "executionId", ev.ExecutionID, "err", err)
 		}
-	})
+	}))
 }
 
 // HandleReport applies one queued report from the cmd.execution.report.>

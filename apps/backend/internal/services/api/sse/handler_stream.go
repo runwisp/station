@@ -256,16 +256,11 @@ func (h *Handler) subscribeTerminal(ctx context.Context, orgID, executionID stri
 		return terminalCh, cancel
 	}
 	var once sync.Once
-	err := h.updates.Subscribe(subCtx, msg.TopicExecutionUpdate(orgID, executionID), "", func(m core.InboundMessage) {
-		var ev msg.ExecutionUpdateEvent
-		if derr := wire.Decode(m.Data, &ev); derr != nil {
-			h.logger.Warn("sse: bad run update", "executionId", executionID, "err", derr)
-			return
-		}
+	err := h.updates.Subscribe(subCtx, msg.TopicExecutionUpdate(orgID, executionID), "", wire.Handler(h.logger.With("executionId", executionID), "sse: bad run update", func(ev msg.ExecutionUpdateEvent) {
 		if domain.ExecutionStatus(ev.Status).IsTerminal() {
 			once.Do(func() { close(terminalCh) })
 		}
-	})
+	}))
 	if err != nil {
 		h.logger.Warn("sse: subscribe run updates", "executionId", executionID, "err", err)
 	}

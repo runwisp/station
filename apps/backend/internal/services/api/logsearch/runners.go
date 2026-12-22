@@ -8,7 +8,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/logquery"
 	"github.com/runwisp/station-backend/internal/msg"
@@ -72,17 +71,12 @@ func (s *Service) SearchRunners(ctx context.Context, req Request, m *Merger) (tr
 	subCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	events := make(chan msg.LogGrepEvent, 64)
-	if err := s.bus.Subscribe(subCtx, msg.TopicLogGrepEvents(rs.requestID), "", func(in core.InboundMessage) {
-		var ev msg.LogGrepEvent
-		if err := wire.Decode(in.Data, &ev); err != nil {
-			s.logger.Warn("logsearch: bad grep event", "requestId", rs.requestID, "err", err)
-			return
-		}
+	if err := s.bus.Subscribe(subCtx, msg.TopicLogGrepEvents(rs.requestID), "", wire.Handler(s.logger.With("requestId", rs.requestID), "logsearch: bad grep event", func(ev msg.LogGrepEvent) {
 		select {
 		case events <- ev:
 		case <-subCtx.Done():
 		}
-	}); err != nil {
+	})); err != nil {
 		rs.fail(fmt.Errorf("subscribe: %w", err))
 		return false
 	}

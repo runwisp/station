@@ -38,58 +38,47 @@ func subscribeWakeEvents(ctx context.Context, bus core.Subscriber, repos *orgrep
 	}
 
 	inventories := &orgSlots{max: maxOrgInventories}
+	connected := wire.Handler(logger, "wake event: bad runner.connected", func(ev msg.RunnerConnectedEvent) {
+		handleRunnerConnected(ctx, repos, reg, rn, disconnectGrace, clock, logger, ev)
+		bump(ev.OrgID)
+	})
+	disconnected := wire.Handler(logger, "wake event: bad runner.disconnected", func(ev msg.RunnerDisconnectedEvent) {
+		// Reconcile off the subscription goroutine: the grace wait must not
+		// stall other wake events.
+		go func() {
+			if reconcileDisconnect(ctx, repos, reg, term, disconnectGrace, rn, clock, logger, ev) {
+				bump(ev.OrgID)
+			}
+		}()
+	})
+	inventory := wire.Handler(logger, "wake event: bad runner.inventory", func(ev msg.RunnerInventoryEvent) {
+		if !inventories.take(ev.OrgID) {
+			logger.Warn("inventory: too many in flight for the org, skipped", "orgId", ev.OrgID, "connId", ev.ConnectionID)
+			return
+		}
+		go func() {
+			defer inventories.give(ev.OrgID)
+			if handleRunnerInventory(ctx, repos, reg, term, clock, logger, ev) {
+				bump(ev.OrgID)
+			}
+		}()
+	})
 	if err := bus.Subscribe(ctx, msg.TopicFilterEventsRunner, "scheduler", func(m core.InboundMessage) {
 		switch {
 		case strings.HasSuffix(m.Topic, ".connected"):
-			var ev msg.RunnerConnectedEvent
-			if err := wire.Decode(m.Data, &ev); err != nil {
-				logger.Warn("wake event: bad runner.connected", "err", err)
-				return
-			}
-			handleRunnerConnected(ctx, repos, reg, rn, disconnectGrace, clock, logger, ev)
-			bump(ev.OrgID)
+			connected(m)
 		case strings.HasSuffix(m.Topic, ".disconnected"):
-			var ev msg.RunnerDisconnectedEvent
-			if err := wire.Decode(m.Data, &ev); err != nil {
-				logger.Warn("wake event: bad runner.disconnected", "err", err)
-				return
-			}
-			// Reconcile off the subscription goroutine: the grace wait must not
-			// stall other wake events.
-			go func() {
-				if reconcileDisconnect(ctx, repos, reg, term, disconnectGrace, rn, clock, logger, ev) {
-					bump(ev.OrgID)
-				}
-			}()
+			disconnected(m)
 		case strings.HasSuffix(m.Topic, ".inventory"):
-			var ev msg.RunnerInventoryEvent
-			if err := wire.Decode(m.Data, &ev); err != nil {
-				logger.Warn("wake event: bad runner.inventory", "err", err)
-				return
-			}
-			if !inventories.take(ev.OrgID) {
-				logger.Warn("inventory: too many in flight for the org, skipped", "orgId", ev.OrgID, "connId", ev.ConnectionID)
-				return
-			}
-			go func() {
-				defer inventories.give(ev.OrgID)
-				if handleRunnerInventory(ctx, repos, reg, term, clock, logger, ev) {
-					bump(ev.OrgID)
-				}
-			}()
+			inventory(m)
 		}
 	}); err != nil {
 		return fmt.Errorf("subscribe runner events: %w", err)
 	}
 
-	if err := bus.Subscribe(ctx, msg.TopicFilterEventsSchedule, "scheduler", func(m core.InboundMessage) {
-		var ev msg.ScheduleEvent
-		if err := wire.Decode(m.Data, &ev); err != nil {
-			logger.Warn("wake event: bad schedule event", "err", err)
-			return
-		}
+	if err := bus.Subscribe(ctx, msg.TopicFilterEventsSchedule, "scheduler", wire.Handler(logger, "wake event: bad schedule event", func(ev msg.ScheduleEvent) {
 		bump(ev.OrgID)
-	}); err != nil {
+	})); err != nil {
 		return fmt.Errorf("subscribe schedule events: %w", err)
 	}
 	return nil

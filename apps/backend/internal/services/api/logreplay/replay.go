@@ -109,17 +109,12 @@ func (s *Service) Replay(ctx context.Context, in Input) (Page, error) {
 
 	replies := make(chan msg.LogReplayChunkEvent, 1)
 
-	err = s.bus.Subscribe(subCtx, msg.TopicExecutionLogResponse(requestID), "", func(m core.InboundMessage) {
-		var ev msg.LogReplayChunkEvent
-		if derr := wire.Decode(m.Data, &ev); derr != nil {
-			s.logger.Warn("logreplay: bad chunk", "requestId", requestID, "err", derr)
-			return
-		}
+	err = s.bus.Subscribe(subCtx, msg.TopicExecutionLogResponse(requestID), "", wire.Handler(s.logger.With("requestId", requestID), "logreplay: bad chunk", func(ev msg.LogReplayChunkEvent) {
 		select {
 		case replies <- ev:
 		default: // answered already
 		}
-	})
+	}))
 	if err != nil {
 		return Page{}, fmt.Errorf("logreplay: subscribe: %w", err)
 	}
