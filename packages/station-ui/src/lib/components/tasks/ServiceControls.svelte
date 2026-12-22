@@ -31,7 +31,6 @@
         inFlight?: ServiceControlAction | null;
         /** "Stop service" rather than "Stop", where the page is about a run. */
         noun?: string;
-        size?: "sm" | "md";
         /**
          * One button, the rest in a menu (with `more` after them): a run
          * page's header, where the service's controls aren't the subject.
@@ -51,7 +50,6 @@
         lockedReason,
         inFlight = $bindable(null),
         noun,
-        size = "md",
         compact = false,
         more = [],
     }: Props = $props();
@@ -154,14 +152,14 @@
     {@const blocked = !!reason}
     <Button
         variant={compact && idle && action === "start" ? "primary" : b.variant}
-        {size}
+        size="sm"
         onclick={() => (action === "start" ? control("start") : ask(action))}
         loading={inFlight === action}
         disabled={!!inFlight || blocked}
         title={reason}
     >
         {#snippet icon()}
-            <b.icon size={size === "sm" ? 14 : 16} strokeWidth={2} />
+            <b.icon size={14} strokeWidth={2} />
         {/snippet}
         {label(action)}
     </Button>

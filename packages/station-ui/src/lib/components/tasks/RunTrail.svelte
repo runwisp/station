@@ -13,7 +13,6 @@
     interface Props {
         run: TaskRun;
         taskName: string;
-        tasksHref: string;
         taskHref?: string;
         from: "runs" | "runner" | null;
         prev: TaskRun | null;
@@ -21,7 +20,7 @@
         runHref?: (runId: string) => string;
     }
 
-    let { run, taskName, tasksHref, taskHref, from, prev, next, runHref }: Props = $props();
+    let { run, taskName, taskHref, from, prev, next, runHref }: Props = $props();
 
     publishTrail(() => [
         ...(from === "runs"
@@ -31,7 +30,7 @@
                     { label: "Runners", href: "/runners" },
                     { label: run.runnerId, href: `/runners/${run.runnerId}` },
                 ]
-              : [{ label: "Tasks & services", href: tasksHref }]),
+              : [{ label: "Tasks & services", href: "/tasks" }]),
         {
             label: from === "runner" ? taskName : taskRef(run.runnerId, taskName),
             ...(taskHref ? { href: taskHref } : {}),

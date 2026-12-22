@@ -17,10 +17,9 @@
         open: boolean;
         onCreateToken: (expiresInDays: number) => Promise<string>;
         stationUrl?: string;
-        onClose?: () => void;
     }
 
-    let { open = $bindable(), onCreateToken, stationUrl, onClose }: Props = $props();
+    let { open = $bindable(), onCreateToken, stationUrl }: Props = $props();
 
     let isGenerating = $state(false);
     let generatedToken = $state("");
@@ -45,7 +44,6 @@
     }
 
     function handleClose() {
-        onClose?.();
         open = false;
         setTimeout(reset, 300);
     }

@@ -73,7 +73,6 @@
             label="Headers"
             bind:value={execution.headers}
             keyPlaceholder="Header"
-            valuePlaceholder="value"
             emptyText="No custom headers."
             {readonly}
         />
@@ -108,7 +107,6 @@
                     label="Form fields"
                     bind:value={execution.body.fields}
                     keyPlaceholder="field"
-                    valuePlaceholder="value"
                     emptyText="No fields."
                     {readonly}
                 />

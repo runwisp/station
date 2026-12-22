@@ -26,7 +26,6 @@
         runners,
         onSearchRunners,
         resolvedScript = null,
-        executionAvailability = {},
         fromToml = false,
         readonly = false,
         takenRunners = [],
@@ -48,9 +47,6 @@
         onSearchRunners?: (query: string) => unknown;
         /** A runwisp.toml task's command, as its runner resolved it. */
         resolvedScript?: unknown;
-        executionAvailability?: Partial<
-            Record<TaskExecutionType, { disabled?: boolean; reason?: string }>
-        >;
         /** A runwisp.toml task: its name and kind follow the TOML. */
         fromToml?: boolean;
         /** View only: every control is locked, the script editor included. */
@@ -135,7 +131,6 @@
                   },
               }
             : {}),
-        ...executionAvailability,
     });
 
     // Usable runners first (online before offline), runners that refuse

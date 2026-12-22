@@ -32,7 +32,6 @@
     interface Props {
         run: TaskRun;
         taskName: string;
-        tasksHref?: string;
         taskHref?: string;
         /** The list the run was opened from, for the breadcrumb (?from=). */
         from?: "runs" | "runner" | null;
@@ -96,7 +95,6 @@
     let {
         run,
         taskName,
-        tasksHref = "/tasks",
         taskHref,
         from = null,
         inputs = null,
@@ -346,7 +344,6 @@
                         <RunTrail
                             {run}
                             {taskName}
-                            {tasksHref}
                             {taskHref}
                             {from}
                             prev={context.prev}

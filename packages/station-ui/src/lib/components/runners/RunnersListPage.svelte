@@ -48,13 +48,10 @@
         onRotateTokens,
         initialQuery,
         onQueryChange,
-        loading = false,
     } = $props<{
         runners: Runner[];
         /** Where the host stands in the paged list; it loads the page on screen. */
         pages: CursorPages;
-        /** True until the first fetch lands, so the empty state doesn't flash. */
-        loading?: boolean;
         /**
          * Write actions (onCreate, onDelete, ...): omit for read-only members to
          * hide controls. onDelete and onToggle report their own success and
@@ -336,7 +333,7 @@
         >
             {#snippet actions()}
                 <!-- With no runners the empty state offers this instead. -->
-                {#if onCreate && (loading || !noRunners)}
+                {#if onCreate && !noRunners}
                     <Button size="sm" variant="primary" onclick={onCreate}>
                         {#snippet icon()}<Plus size={16} />{/snippet}
                         Connect runner
@@ -418,7 +415,7 @@
             bind:selectedRows
             stickyHeader
             showHeader={!phone}
-            loading={isListLoading || loading}
+            loading={isListLoading}
             emptyState={noRunners ? runnersEmpty : undefined}
             emptyMessage="No runners match your filters."
         >

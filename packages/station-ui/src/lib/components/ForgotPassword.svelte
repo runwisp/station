@@ -12,7 +12,6 @@
         emailEnabled?: boolean;
         onResetPassword?: (email: string) => void | Promise<void>;
         onLogin?: () => void | Promise<void>;
-        class?: string;
     }
 
     let {
@@ -22,7 +21,6 @@
         emailEnabled = true,
         onResetPassword,
         onLogin,
-        class: className = "",
     }: Props = $props();
 
     let email = $state("");
@@ -43,7 +41,7 @@
     }
 </script>
 
-<AuthCard class={className} subtitle="Reset your password">
+<AuthCard subtitle="Reset your password">
     {#if !emailEnabled}
         <Alert variant="info" title="Email isn't set up on this server">
             Ask whoever runs this station to run the command below. It prints a temporary password.

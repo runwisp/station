@@ -52,8 +52,6 @@
         /** Creates the token and resolves to its plaintext (shown once). */
         onCreate: (input: ApiTokenInput) => Promise<string>;
         onRevoke: (id: string) => Promise<void>;
-        /** Public origin used in the curl example. Defaults to the current origin. */
-        baseUrl?: string;
         /** Dispatchable tasks offered to fill the curl example's runner and task ids. */
         tasks?: { id: string; name: string; runnerId: string }[];
     }
@@ -66,12 +64,11 @@
         userPermissions,
         onCreate,
         onRevoke,
-        baseUrl,
         tasks = [],
     }: Props = $props();
 
     const canManage = $derived(can(userPermissions, "org.manage.tokens"));
-    const origin = $derived(baseUrl ?? window.location.origin);
+    const origin = window.location.origin;
 
     // Only offer permissions the user holds; the server rejects anything else.
     const grantable = $derived(SYSTEM_PERMISSIONS.filter((p) => can(userPermissions, p.id)));

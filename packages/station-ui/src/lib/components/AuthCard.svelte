@@ -10,15 +10,14 @@
         header?: Snippet;
         /** False drops the wordmark header, for a card that brings its own. */
         brand?: boolean;
-        class?: string;
         children: Snippet;
     }
 
-    let { subtitle, header, brand = true, class: className = "", children }: Props = $props();
+    let { subtitle, header, brand = true, children }: Props = $props();
 </script>
 
 <!-- The signed-out pages' frame: the backdrop and one centered card. -->
-<div class="auth-page flex min-h-screen items-center justify-center p-6 {className}">
+<div class="auth-page flex min-h-screen items-center justify-center p-6">
     <div class="w-full max-w-md">
         <div class="frost frost-raised shadow-float rounded-[3px] p-8">
             <div class="space-y-6">

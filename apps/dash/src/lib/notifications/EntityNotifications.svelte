@@ -30,30 +30,24 @@
     interface Props {
         orgId: string;
         kind: MuteKind;
-        /** The runner's ID, or one task copy's (with task). */
+        /** The runner's ID. */
         id?: string;
         /** "task", "service" or "runner", for the copy. */
         noun: string;
-        /** One task copy's runner and name, which rules match on. */
-        task?: { runnerId: string; name: string };
-        /** A task's copies on its runners (instead of id and task). */
+        /** A task's copies on its runners (instead of id). */
         copies?: Copy[];
-        /** The task's name, with copies. */
+        /** The task's name, which rules match on. */
         name?: string;
         /** May switch it off and add rules (notifications.manage.rules). */
         canManage: boolean;
     }
 
-    let { orgId, kind, id = "", noun, task, copies, name, canManage }: Props = $props();
+    let { orgId, kind, id = "", noun, copies = [], name = "", canManage }: Props = $props();
 
     const isTask = $derived(kind === "task");
-    const taskCopies = $derived<Copy[]>(
-        copies ?? (task && id ? [{ id, runnerId: task.runnerId }] : []),
-    );
-    const taskName = $derived(name ?? task?.name ?? "");
-    const several = $derived(taskCopies.length > 1);
+    const several = $derived(copies.length > 1);
     // A string, so a new but equal copies array doesn't load again.
-    const copyKey = $derived(taskCopies.map((c) => c.id).join(","));
+    const copyKey = $derived(copies.map((c) => c.id).join(","));
 
     // The tasks and runners switched off, as muteKey(kind, id).
     let mutes = $state(new Set<string>());
@@ -87,25 +81,25 @@
     const taskOff = (c: Copy) => mutes.has(muteKey("task", c.id));
     // A task is also silent while its runner is switched off.
     const runnerOff = (c: Copy) => mutes.has(muteKey("runner", c.runnerId));
-    const offCopies = $derived(taskCopies.filter(taskOff));
-    const onCopies = $derived(taskCopies.filter((c) => !taskOff(c)));
-    const runnerOffCopies = $derived(taskCopies.filter(runnerOff));
+    const offCopies = $derived(copies.filter(taskOff));
+    const onCopies = $derived(copies.filter((c) => !taskOff(c)));
+    const runnerOffCopies = $derived(copies.filter(runnerOff));
     // Every copy off (a runner: itself off).
     const muted = $derived(
-        isTask ? taskCopies.length > 0 && onCopies.length === 0 : mutes.has(muteKey("runner", id)),
+        isTask ? copies.length > 0 && onCopies.length === 0 : mutes.has(muteKey("runner", id)),
     );
     // Every copy's runner off.
     const runnerMuted = $derived(
-        isTask && taskCopies.length > 0 && runnerOffCopies.length === taskCopies.length,
+        isTask && copies.length > 0 && runnerOffCopies.length === copies.length,
     );
     // Some copies on, some off.
     const mixed = $derived(offCopies.length > 0 && onCopies.length > 0);
     // Whether anything is still sent: rules and Add rule show then.
-    const live = $derived(isTask ? taskCopies.some((c) => !taskOff(c) && !runnerOff(c)) : !muted);
+    const live = $derived(isTask ? copies.some((c) => !taskOff(c) && !runnerOff(c)) : !muted);
 
     // "web-1, web-2", or "all 3 runners" when that is every copy.
     function runnerList(cs: Copy[]): string {
-        return several && cs.length === taskCopies.length
+        return several && cs.length === copies.length
             ? `all ${cs.length} runners`
             : cs.map((c) => c.runnerId).join(", ");
     }
@@ -115,11 +109,11 @@
     // name and be about tasks.
     function covered(r: RouteDTO): string[] {
         if (!r.enabled) return [];
-        const runnerIds = isTask ? taskCopies.map((c) => c.runnerId) : [id];
+        const runnerIds = isTask ? copies.map((c) => c.runnerId) : [id];
         if (isTask) {
             const kinds = r.kinds ?? [];
             const aboutTasks = kinds.length === 0 || kinds.some((k) => !k.startsWith("runner."));
-            if (!aboutTasks || !matchesTaskGlob(r.taskGlob ?? "", taskName)) return [];
+            if (!aboutTasks || !matchesTaskGlob(r.taskGlob ?? "", name)) return [];
         }
         const only = r.runnerIds ?? [];
         return only.length ? runnerIds.filter((x) => only.includes(x)) : runnerIds;
@@ -131,7 +125,7 @@
 
     // Turns notifications on or off for the given copies (a runner: itself),
     // shown at once; a failed save reloads the real state.
-    async function setOn(on: boolean, which: Copy[] = taskCopies) {
+    async function setOn(on: boolean, which: Copy[] = copies) {
         const targets: { kind: MuteKind; id: string }[] = isTask
             ? which.map((c) => ({ kind: "task", id: c.id }))
             : [{ kind: "runner", id }];
@@ -187,7 +181,7 @@
                     checked={!muted && !mixed && !runnerMuted}
                     disabled={!loaded || runnerMuted}
                     label="Notifications for this {noun}{several
-                        ? ` on ${runnerList(taskCopies)}`
+                        ? ` on ${runnerList(copies)}`
                         : ''}"
                     class="shrink-0 [&>div]:sr-only"
                     onchange={(on) => setOn(on)}
@@ -212,7 +206,7 @@
                     {#each applying as { route: r, runners } (r.id)}
                         <li class="py-2 text-sm text-on-surface-muted">
                             <RuleSentence route={r} {notifiers} />
-                            {#if several && runners.length < taskCopies.length}
+                            {#if several && runners.length < copies.length}
                                 <span class="block text-xs">Only on {runners.join(", ")}.</span>
                             {/if}
                         </li>
@@ -235,7 +229,7 @@
     <InboxTab
         {orgId}
         {canManage}
-        filter={isTask ? { taskId: taskCopies.map((c) => c.id) } : { runnerId: id }}
+        filter={isTask ? { taskId: copies.map((c) => c.id) } : { runnerId: id }}
         showRunner={several}
     />
 </div>
@@ -245,7 +239,7 @@
     {orgId}
     {notifiers}
     preset={isTask
-        ? { runnerIds: taskCopies.map((c) => c.runnerId), taskGlob: taskName }
+        ? { runnerIds: copies.map((c) => c.runnerId), taskGlob: name }
         : { runnerIds: [id] }}
     onSaved={load}
 />

@@ -7,10 +7,9 @@
         onBackToLogin?: () => void | Promise<void>;
         /** Mails a fresh link; shows a "Resend email" button. */
         onResend?: () => Promise<void>;
-        class?: string;
     }
 
-    let { email, onBackToLogin, onResend, class: className = "" }: Props = $props();
+    let { email, onBackToLogin, onResend }: Props = $props();
 
     let resendState = $state<"idle" | "sending" | "sent" | "failed">("idle");
     async function resend() {
@@ -24,7 +23,7 @@
     }
 </script>
 
-<AuthCard class={className}>
+<AuthCard>
     {#snippet header()}
         <div class="space-y-2">
             <h2 class="text-on-surface text-xl font-semibold">Check your email</h2>

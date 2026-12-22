@@ -38,7 +38,6 @@
             label="Environment variables"
             bind:value={env}
             keyPlaceholder="VARIABLE_NAME"
-            valuePlaceholder="value"
             emptyText="No environment variables"
             {readonly}
         />

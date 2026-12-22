@@ -163,7 +163,6 @@
             <div class="p-6">
                 <Overridable field="env">
                     <EnvEditor
-                        label="Environment variables"
                         bind:value={envRows}
                         {readonly}
                         {secretCoverage}

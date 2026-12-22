@@ -28,7 +28,6 @@
         executionAvailability?: ExecutionAvailability;
         /** Recommend the container backend; only when the runner advertises it. */
         recommendContainer?: boolean;
-        showJsonPreview?: boolean;
         /** Replaces the menu's "Reset to default" (a runwisp.toml task goes back to its TOML). */
         revert?: { label: string; run: () => void };
         /** The task's variables, offered as ${NAME} in an HTTP request. */
@@ -41,7 +40,6 @@
         class: className = "",
         executionAvailability = {},
         recommendContainer = false,
-        showJsonPreview = false,
         revert,
         variableNames = [],
     }: Props = $props();
@@ -65,7 +63,7 @@
         return structuredClone(DEFAULTS[type]);
     }
     let draftDriven = $state(false);
-    let jsonPreviewOpen = $derived(showJsonPreview);
+    let jsonPreviewOpen = $state(false);
     // A row a run would fail on (an env var without a name, port 0): the page
     // refuses to save it, and this says why next to the rows.
     const problem = $derived(readonly ? null : scriptProblem(value ?? ""));

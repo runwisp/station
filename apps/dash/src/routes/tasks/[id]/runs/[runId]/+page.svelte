@@ -434,7 +434,6 @@
         bind:this={runDetailPage}
         {run}
         {taskName}
-        tasksHref="/tasks"
         taskHref="/tasks/{taskId}"
         from={fromParam}
         {inputs}

@@ -27,17 +27,9 @@
         /** Mobile drawer open state. Ignored on md+ where the rail is static. */
         open?: boolean;
         onclose?: () => void;
-        class?: string;
     }
 
-    let {
-        navigation = [],
-        header,
-        footer,
-        open = $bindable(false),
-        onclose,
-        class: className = "",
-    }: Props = $props();
+    let { navigation = [], header, footer, open = $bindable(false), onclose }: Props = $props();
 
     // Below md the closed drawer only slides off-screen; inert keeps its links
     // out of the tab order. On md+ the rail is static and always usable.
@@ -65,7 +57,7 @@
     inert={!open && !desktop.current}
     class="bg-surface-raised fixed inset-y-0 left-0 isolate z-40 flex w-64 flex-col transition-transform duration-150 ease-out md:relative md:isolation-auto md:z-auto md:translate-x-0 md:bg-transparent {open
         ? 'translate-x-0'
-        : '-translate-x-full'} {className}"
+        : '-translate-x-full'}"
 >
     <!-- The page is cards on the page tone (DESIGN.md "App shell"): no rule
          beside the sidebar. The brand is a frost card level with the page

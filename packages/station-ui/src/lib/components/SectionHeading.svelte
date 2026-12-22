@@ -3,12 +3,12 @@
 <script lang="ts">
     import type { Snippet } from "svelte";
 
-    let { children, class: className = "" }: { children: Snippet; class?: string } = $props();
+    let { children }: { children: Snippet } = $props();
 </script>
 
 <h3
     data-rw-heading
-    class="text-on-surface-muted font-mono text-xs font-medium tracking-[0.14em] uppercase {className}"
+    class="text-on-surface-muted font-mono text-xs font-medium tracking-[0.14em] uppercase"
 >
     {@render children()}
 </h3>

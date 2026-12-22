@@ -8,13 +8,12 @@
         status: "loading" | "success" | "error";
         errorMessage?: string;
         onGoToLogin?: () => void | Promise<void>;
-        class?: string;
     }
 
-    let { status, errorMessage, onGoToLogin, class: className = "" }: Props = $props();
+    let { status, errorMessage, onGoToLogin }: Props = $props();
 </script>
 
-<AuthCard class={className}>
+<AuthCard>
     {#snippet header()}
         {#if status === "loading"}
             <LoaderCircle size={32} class="text-on-surface-muted animate-spin" />

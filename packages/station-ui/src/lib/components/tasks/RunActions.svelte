@@ -78,7 +78,6 @@
         onRefresh={service.onRefresh}
         serviceName={taskName}
         noun="service"
-        size="sm"
         compact
         more={menu}
         disabledReason={service.enabled ? undefined : "Enable the service to start it"}
