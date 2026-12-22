@@ -10,6 +10,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // TestScheduleChangesBumpWake: schedule mutations bump the wake directly, so
@@ -18,7 +19,7 @@ import (
 func TestScheduleChangesBumpWake(t *testing.T) {
 	repo := newFakeRepoFor()
 	wake := memstate.NewWakeIndex()
-	svc := New(repo, &recordingPublisher{}, wake, memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), timex.System(), nil)
+	svc := New(repo, &pubrec.Publisher{}, wake, memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), timex.System(), nil)
 	seedRunner(t, repo, "org-1", "r")
 	ctx := context.Background()
 

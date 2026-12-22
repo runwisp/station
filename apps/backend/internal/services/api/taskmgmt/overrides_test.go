@@ -278,13 +278,13 @@ func TestReapplyTOMLSyncedServiceAddressesByName(t *testing.T) {
 		Name: "web", Kind: domain.KindService, Instances: new(2), Autostart: &autostart,
 		Script: serviceScript(),
 	})
-	pub.calls = nil
+	pub.Reset()
 
 	if err := svc.ReapplyServices(context.Background(), "org-1", "runner-a", "c-1"); err != nil {
 		t.Fatalf("ReapplyServices: %v", err)
 	}
 
-	applies := pub.applies()
+	applies := applies(pub)
 	if len(applies) != 1 {
 		t.Fatalf("apply cmds = %d, want 1: %+v", len(applies), applies)
 	}
@@ -297,7 +297,7 @@ func TestReapplyTOMLSyncedServiceAddressesByName(t *testing.T) {
 	if !applies[0].Running {
 		t.Errorf("desired=running service must re-apply as running")
 	}
-	if controls := pub.controls(); len(controls) != 0 {
+	if controls := controls(pub); len(controls) != 0 {
 		t.Errorf("the apply carries the state; controls = %+v", controls)
 	}
 

@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/services/api/logreplay"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // ------------------------------------------------------------------
@@ -21,7 +22,7 @@ import (
 func TestHandler_StatusFrames_TerminalReplay(t *testing.T) {
 	// Already-terminal execution: the only status frame is `terminal`, then a
 	// final log frame: no listen, no waiting-for-daemon.
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: make(chan msg.ExecutionLogEvent, 1)},
 		Publisher: pub,
@@ -53,7 +54,7 @@ func TestHandler_StatusFrames_LiveSequence(t *testing.T) {
 	ch := make(chan msg.ExecutionLogEvent, 4)
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: ch},
-		Publisher: &recPublisher{},
+		Publisher: &pubrec.Publisher{},
 	})
 	h.keepalive = 30 * time.Millisecond
 	sess := session("org-1", []string{"logs.read"})
@@ -98,7 +99,7 @@ func TestHandler_StatusFrames_ReplayTimeout(t *testing.T) {
 	rp := &stubReplay{err: logreplay.ErrNoReply}
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: ch},
-		Publisher: &recPublisher{},
+		Publisher: &pubrec.Publisher{},
 		Replay:    rp,
 	})
 	h.keepalive = time.Hour
@@ -142,7 +143,7 @@ func TestHandler_StatusFrames_ReplayFinalTerminal(t *testing.T) {
 	}
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: make(chan msg.ExecutionLogEvent, 1)},
-		Publisher: &recPublisher{},
+		Publisher: &pubrec.Publisher{},
 		Replay:    rp,
 	})
 	h.keepalive = time.Hour
@@ -179,7 +180,7 @@ func TestHandler_StatusFrames_ReplayFinalDistrustedWhileActive(t *testing.T) {
 	rp := &stubReplay{page: logreplay.Page{Final: true}}
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: make(chan msg.ExecutionLogEvent, 1)},
-		Publisher: &recPublisher{},
+		Publisher: &pubrec.Publisher{},
 		Replay:    rp,
 		Status:    &stubStatus{status: domain.ExecutionStatusPending},
 	})
@@ -222,7 +223,7 @@ func TestHandler_StatusFrames_ReplayFinalWithLinesTrustedWhileActive(t *testing.
 	}}
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: make(chan msg.ExecutionLogEvent, 1)},
-		Publisher: &recPublisher{},
+		Publisher: &pubrec.Publisher{},
 		Replay:    rp,
 		Status:    &stubStatus{status: domain.ExecutionStatusRunning},
 	})
@@ -265,7 +266,7 @@ func TestHandler_StatusFrames_KeepaliveTerminalBackstop(t *testing.T) {
 	rp := &stubReplay{page: logreplay.Page{}} // empty, non-final: proceed to live tail
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: make(chan msg.ExecutionLogEvent, 1)},
-		Publisher: &recPublisher{},
+		Publisher: &pubrec.Publisher{},
 		Replay:    rp,
 		Status: &stubStatusSeq{statuses: []domain.ExecutionStatus{
 			domain.ExecutionStatusRunning, // already-terminal guard read

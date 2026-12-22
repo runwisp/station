@@ -11,6 +11,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/wire"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // fakeSub captures subscriptions so tests can inject messages without booting
@@ -43,38 +44,13 @@ func (f *fakeSub) deliver(topic string, ev msg.LogReplayChunkEvent) {
 	h(core.InboundMessage{Topic: topic, Data: data})
 }
 
-type recordedPublish struct {
-	topic   string
-	payload any
-}
-
-type recPublisher struct {
-	mu    sync.Mutex
-	calls []recordedPublish
-}
-
-func (p *recPublisher) Publish(_ context.Context, topic string, payload any) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.calls = append(p.calls, recordedPublish{topic: topic, payload: payload})
-	return nil
-}
-
-func (p *recPublisher) snapshot() []recordedPublish {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	out := make([]recordedPublish, len(p.calls))
-	copy(out, p.calls)
-	return out
-}
-
 type errPublisher struct{}
 
 func (errPublisher) Publish(context.Context, string, any) error { return errors.New("boom") }
 
 func TestReplay_RoundTrip(t *testing.T) {
 	sub := newFakeSub()
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	svc := New(Deps{Publisher: pub, Bus: sub})
 	svc.timeout = 500 * time.Millisecond
 	svc.newID = func() string { return "req-fixed" }
@@ -104,16 +80,16 @@ func TestReplay_RoundTrip(t *testing.T) {
 	}
 
 	// Verify the publish carried the request through with the line window.
-	calls := pub.snapshot()
+	calls := pub.Events()
 	if len(calls) != 1 {
 		t.Fatalf("publishes=%d", len(calls))
 	}
-	if calls[0].topic != msg.TopicLogRequest("org-1", "rnr-1") {
-		t.Errorf("topic=%q", calls[0].topic)
+	if calls[0].Topic != msg.TopicLogRequest("org-1", "rnr-1") {
+		t.Errorf("topic=%q", calls[0].Topic)
 	}
-	cmd, ok := calls[0].payload.(msg.LogReplayCmd)
+	cmd, ok := calls[0].Payload.(msg.LogReplayCmd)
 	if !ok {
-		t.Fatalf("payload type=%T", calls[0].payload)
+		t.Fatalf("payload type=%T", calls[0].Payload)
 	}
 	if cmd.RequestID != "req-fixed" || cmd.FromLine != -2 || cmd.Limit != 2 {
 		t.Errorf("cmd=%+v", cmd)
@@ -121,7 +97,7 @@ func TestReplay_RoundTrip(t *testing.T) {
 }
 
 func TestReplay_TimeoutWithoutReply(t *testing.T) {
-	svc := New(Deps{Publisher: &recPublisher{}, Bus: newFakeSub()})
+	svc := New(Deps{Publisher: &pubrec.Publisher{}, Bus: newFakeSub()})
 	svc.timeout = 30 * time.Millisecond
 
 	_, err := svc.Replay(context.Background(), Input{
@@ -133,7 +109,7 @@ func TestReplay_TimeoutWithoutReply(t *testing.T) {
 }
 
 func TestReplay_RejectsMissingFields(t *testing.T) {
-	svc := New(Deps{Publisher: &recPublisher{}, Bus: newFakeSub()})
+	svc := New(Deps{Publisher: &pubrec.Publisher{}, Bus: newFakeSub()})
 	_, err := svc.Replay(context.Background(), Input{})
 	if err == nil {
 		t.Fatalf("expected validation error")
@@ -159,7 +135,7 @@ func (noConns) ListForOrg(context.Context, string, string) ([]domain.RunnerConne
 
 // An offline runner fails fast instead of waiting out the reply timeout.
 func TestReplay_OfflineRunnerFailsFast(t *testing.T) {
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	svc := New(Deps{Publisher: pub, Bus: newFakeSub(), Live: noConns{}})
 	_, err := svc.Replay(context.Background(), Input{OrgID: "o", RunnerID: "r", ExecutionID: "e"})
 	if !errors.Is(err, core.ErrRunnerOffline) {
@@ -198,21 +174,21 @@ func TestReplay_AddressesTheDaemonThatRanTheRun(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			pub := &recPublisher{}
+			pub := &pubrec.Publisher{}
 			svc := New(Deps{Publisher: pub, Bus: newFakeSub(), Live: tc.live, Runs: ranBy{"c-1", "fp-1"}})
 			svc.timeout = 10 * time.Millisecond
 			_, err := svc.Replay(context.Background(), Input{OrgID: "o", RunnerID: "r", ExecutionID: "e"})
 			if tc.wantErr != nil {
-				if !errors.Is(err, tc.wantErr) || len(pub.calls) != 0 {
-					t.Fatalf("err = %v, publishes = %d; want %v and none", err, len(pub.calls), tc.wantErr)
+				if !errors.Is(err, tc.wantErr) || len(pub.Events()) != 0 {
+					t.Fatalf("err = %v, publishes = %d; want %v and none", err, len(pub.Events()), tc.wantErr)
 				}
 				return
 			}
-			if !errors.Is(err, ErrNoReply) || len(pub.calls) != 1 {
-				t.Fatalf("err = %v, publishes = %d; want a timeout after one publish", err, len(pub.calls))
+			if !errors.Is(err, ErrNoReply) || len(pub.Events()) != 1 {
+				t.Fatalf("err = %v, publishes = %d; want a timeout after one publish", err, len(pub.Events()))
 			}
 			want := msg.RunDaemon{ConnectionID: "c-1", Fingerprint: "fp-1"}
-			if got := pub.calls[0].payload.(msg.LogReplayCmd).Daemon; got != want {
+			if got := pub.Events()[0].Payload.(msg.LogReplayCmd).Daemon; got != want {
 				t.Fatalf("daemon = %+v, want %+v", got, want)
 			}
 		})

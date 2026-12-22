@@ -16,6 +16,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/platform/wire"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func ask[Rep any](t *testing.T, bus *eventbus.Bus, topic string, req any) Rep {
@@ -114,7 +115,7 @@ func (b blockedRepoFor) Open(ctx context.Context, orgID string) (Repo, func(), e
 func TestRunnerSyncConcurrencyCapped(t *testing.T) {
 	repo := blockedRepoFor{newFakeRepoFor(), make(chan struct{}, maxConcurrentSyncs+2), make(chan struct{})}
 	defer close(repo.release)
-	svc := New(repo, &recordingPublisher{}, memstate.NewWakeIndex(), memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), timex.System(), nil)
+	svc := New(repo, &pubrec.Publisher{}, memstate.NewWakeIndex(), memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), timex.System(), nil)
 	bus := eventbus.Open(slog.Default())
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

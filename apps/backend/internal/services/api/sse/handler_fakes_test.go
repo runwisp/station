@@ -22,32 +22,6 @@ import (
 	"github.com/runwisp/station-backend/internal/services/api/logreplay"
 )
 
-// recPublisher captures publishes for assertions.
-type recPublisher struct {
-	mu    sync.Mutex
-	calls []recPub
-}
-
-type recPub struct {
-	topic   string
-	payload any
-}
-
-func (p *recPublisher) Publish(_ context.Context, topic string, payload any) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.calls = append(p.calls, recPub{topic: topic, payload: payload})
-	return nil
-}
-
-func (p *recPublisher) snapshot() []recPub {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	out := make([]recPub, len(p.calls))
-	copy(out, p.calls)
-	return out
-}
-
 // stubBroker hands out a single channel the test controls.
 type stubBroker struct {
 	ch chan msg.ExecutionLogEvent

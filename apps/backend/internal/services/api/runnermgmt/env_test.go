@@ -11,10 +11,11 @@ import (
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func TestUpdateRunnerEnv(t *testing.T) {
-	pub := &capturePublisher{}
+	pub := &pubrec.Publisher{}
 	svc := keyed(New(newFakeRepoFor(), pub, nil, nil, nil, nil, timex.System()))
 	ctx := context.Background()
 	if _, err := svc.CreateRunner(ctx, "org-1", CreateRunnerInput{ID: "r"}); err != nil {
@@ -32,23 +33,23 @@ func TestUpdateRunnerEnv(t *testing.T) {
 		t.Fatalf("env = %v, err = %v", got.Env, err)
 	}
 	changed := msg.TopicRunnerEnvChanged("org-1", "r")
-	if len(pub.topics) != 1 || pub.topics[0] != changed {
-		t.Fatalf("published %v, want one %s", pub.topics, changed)
+	if len(pub.Events()) != 1 || pub.Events()[0].Topic != changed {
+		t.Fatalf("published %v, want one %s", pub.Events(), changed)
 	}
 	// The same env again changes nothing, so nothing is re-applied.
-	if _, err := svc.UpdateRunner(ctx, "org-1", "r", UpdateRunnerInput{Env: &env}); err != nil || len(pub.topics) != 1 {
-		t.Fatalf("unchanged env published %v (err %v)", pub.topics, err)
+	if _, err := svc.UpdateRunner(ctx, "org-1", "r", UpdateRunnerInput{Env: &env}); err != nil || len(pub.Events()) != 1 {
+		t.Fatalf("unchanged env published %v (err %v)", pub.Events(), err)
 	}
 	none := map[string]string{}
-	if got, err := svc.UpdateRunner(ctx, "org-1", "r", UpdateRunnerInput{Env: &none}); err != nil || got.Env != nil || len(pub.topics) != 2 {
-		t.Fatalf("clearing: env = %v, published %v, err = %v", got.Env, pub.topics, err)
+	if got, err := svc.UpdateRunner(ctx, "org-1", "r", UpdateRunnerInput{Env: &none}); err != nil || got.Env != nil || len(pub.Events()) != 2 {
+		t.Fatalf("clearing: env = %v, published %v, err = %v", got.Env, pub.Events(), err)
 	}
 }
 
 // Runner secrets are sealed, re-apply the runner's services and can't share
 // a name with one of its variables.
 func TestUpdateRunnerSecrets(t *testing.T) {
-	pub := &capturePublisher{}
+	pub := &pubrec.Publisher{}
 	svc := keyed(New(newFakeRepoFor(), pub, nil, nil, nil, nil, timex.System()))
 	ctx := context.Background()
 	if _, err := svc.CreateRunner(ctx, "org-1", CreateRunnerInput{ID: "r"}); err != nil {
@@ -68,8 +69,8 @@ func TestUpdateRunnerSecrets(t *testing.T) {
 	if plain, err := box.Open(got.Secrets["TOKEN"]); err != nil || plain != v {
 		t.Fatalf("TOKEN opens to %q (%v)", plain, err)
 	}
-	if len(pub.topics) != 1 || pub.topics[0] != msg.TopicRunnerEnvChanged("org-1", "r") {
-		t.Fatalf("published %v, want an env change", pub.topics)
+	if len(pub.Events()) != 1 || pub.Events()[0].Topic != msg.TopicRunnerEnvChanged("org-1", "r") {
+		t.Fatalf("published %v, want an env change", pub.Events())
 	}
 	clash := map[string]string{"TOKEN": "x"}
 	if _, err := svc.UpdateRunner(ctx, "org-1", "r", UpdateRunnerInput{Env: &clash}); !errors.Is(err, ErrInvalidEnv) {

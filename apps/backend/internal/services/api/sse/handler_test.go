@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // ------------------------------------------------------------------
@@ -21,7 +22,7 @@ import (
 func TestHandler_RejectsUnauthenticated(t *testing.T) {
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: make(chan msg.ExecutionLogEvent, 1)},
-		Publisher: &recPublisher{},
+		Publisher: &pubrec.Publisher{},
 	})
 	srv := newServer(h, map[string]core.Session{})
 
@@ -36,7 +37,7 @@ func TestHandler_RejectsUnauthenticated(t *testing.T) {
 // The caller's logs.read covers the path's org only; an execution of another
 // org (not found in this one) must not stream.
 func TestHandler_RejectsExecutionOfAnotherOrg(t *testing.T) {
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: make(chan msg.ExecutionLogEvent, 1)},
 		Publisher: pub,
@@ -56,7 +57,7 @@ func TestHandler_RejectsExecutionOfAnotherOrg(t *testing.T) {
 func TestHandler_RejectsActiveOrgMismatch(t *testing.T) {
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: make(chan msg.ExecutionLogEvent, 1)},
-		Publisher: &recPublisher{},
+		Publisher: &pubrec.Publisher{},
 	})
 	sess := session("other-org", []string{"logs.read"})
 	srv := newServer(h, map[string]core.Session{sess.ID: sess})
@@ -72,7 +73,7 @@ func TestHandler_RejectsActiveOrgMismatch(t *testing.T) {
 func TestHandler_RejectsMissingPermission(t *testing.T) {
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: make(chan msg.ExecutionLogEvent, 1)},
-		Publisher: &recPublisher{},
+		Publisher: &pubrec.Publisher{},
 	})
 	sess := session("org-1", []string{"runners.read"}) // no logs.read
 	srv := newServer(h, map[string]core.Session{sess.ID: sess})
@@ -87,7 +88,7 @@ func TestHandler_RejectsMissingPermission(t *testing.T) {
 
 func TestHandler_StreamsLiveLines(t *testing.T) {
 	ch := make(chan msg.ExecutionLogEvent, 4)
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: ch},
 		Publisher: pub,
@@ -129,15 +130,15 @@ func TestHandler_StreamsLiveLines(t *testing.T) {
 	}
 
 	// Verify log.listen was published first.
-	calls := pub.snapshot()
-	if len(calls) < 1 || calls[0].topic != msg.TopicLogListen("org-1", "rnr-1") {
+	calls := pub.Events()
+	if len(calls) < 1 || calls[0].Topic != msg.TopicLogListen("org-1", "rnr-1") {
 		t.Errorf("first publish = %+v", calls)
 	}
 }
 
 func TestHandler_TerminalUpdateEndsStream(t *testing.T) {
 	ch := make(chan msg.ExecutionLogEvent, 4)
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	updates := newFakeSub()
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: ch},
@@ -182,8 +183,8 @@ func TestHandler_TerminalUpdateEndsStream(t *testing.T) {
 	// drain to EOF (the body only closes once the handler and its defers
 	// returned) before asserting on the publish log.
 	_, _ = io.Copy(io.Discard, resp.Body)
-	calls := pub.snapshot()
-	if len(calls) < 2 || calls[len(calls)-1].topic != msg.TopicLogStop("org-1", "rnr-1") {
+	calls := pub.Events()
+	if len(calls) < 2 || calls[len(calls)-1].Topic != msg.TopicLogStop("org-1", "rnr-1") {
 		t.Errorf("expected trailing log.stop, calls=%+v", calls)
 	}
 }
@@ -195,7 +196,7 @@ func TestHandler_TerminalUpdateWaitsForTail(t *testing.T) {
 	updates := newFakeSub()
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: ch},
-		Publisher: &recPublisher{},
+		Publisher: &pubrec.Publisher{},
 		Updates:   updates,
 	})
 	h.keepalive = time.Hour
@@ -234,7 +235,7 @@ func TestHandler_TerminalUpdateWaitsForTail(t *testing.T) {
 }
 
 func TestHandler_AlreadyTerminalGuardSkipsListen(t *testing.T) {
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: make(chan msg.ExecutionLogEvent, 1)},
 		Publisher: pub,
@@ -260,8 +261,8 @@ func TestHandler_AlreadyTerminalGuardSkipsListen(t *testing.T) {
 	}
 
 	// No listen (and therefore no stop) should ever reach Hub.
-	for _, c := range pub.snapshot() {
-		if c.topic == msg.TopicLogListen("org-1", "rnr-1") {
+	for _, c := range pub.Events() {
+		if c.Topic == msg.TopicLogListen("org-1", "rnr-1") {
 			t.Errorf("unexpected log.listen publish for terminal run")
 		}
 	}
@@ -269,7 +270,7 @@ func TestHandler_AlreadyTerminalGuardSkipsListen(t *testing.T) {
 
 func TestHandler_PublishesLogStopOnClientDisconnect(t *testing.T) {
 	ch := make(chan msg.ExecutionLogEvent, 1)
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: ch},
 		Publisher: pub,
@@ -306,16 +307,16 @@ func TestHandler_PublishesLogStopOnClientDisconnect(t *testing.T) {
 	// is deterministic without sleeping for a fixed duration.
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if len(pub.snapshot()) >= 2 {
+		if len(pub.Events()) >= 2 {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	calls := pub.snapshot()
+	calls := pub.Events()
 	if len(calls) < 2 {
 		t.Fatalf("want at least 2 publishes after disconnect, got %d", len(calls))
 	}
-	if calls[len(calls)-1].topic != msg.TopicLogStop("org-1", "rnr-1") {
-		t.Errorf("last publish = %q, want log.stop", calls[len(calls)-1].topic)
+	if calls[len(calls)-1].Topic != msg.TopicLogStop("org-1", "rnr-1") {
+		t.Errorf("last publish = %q, want log.stop", calls[len(calls)-1].Topic)
 	}
 }

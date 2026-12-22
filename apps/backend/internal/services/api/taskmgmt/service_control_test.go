@@ -25,7 +25,7 @@ func TestControlServiceValidatesActionAndKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub.calls = nil
+	pub.Reset()
 
 	// Unknown action → ErrInvalidService.
 	if _, err := svc.ControlService(context.Background(), "org-1", created.Task.ID, "pause"); !errors.Is(err, ErrInvalidService) {
@@ -39,7 +39,7 @@ func TestControlServiceValidatesActionAndKind(t *testing.T) {
 	if _, err := svc.ControlService(context.Background(), "org-1", "nope", "stop"); !errors.Is(err, ErrTaskNotFound) {
 		t.Fatalf("missing task err = %v, want ErrTaskNotFound", err)
 	}
-	if controls := pub.controls(); len(controls) != 0 {
+	if controls := controls(pub); len(controls) != 0 {
 		t.Fatalf("no control should publish on validation failure, got %+v", controls)
 	}
 
@@ -179,12 +179,12 @@ func TestReapplyServicesReassertsEnabledServicesOnly(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	pub.calls = nil
+	pub.Reset()
 
 	if err := svc.ReapplyServices(context.Background(), "org-1", "runner-a", "c-new"); err != nil {
 		t.Fatal(err)
 	}
-	applies := pub.applies()
+	applies := applies(pub)
 	if len(applies) != 2 {
 		t.Fatalf("reapply published %d, want 2 (enabled services only): %+v", len(applies), applies)
 	}
@@ -203,7 +203,7 @@ func TestReapplyServicesReassertsEnabledServicesOnly(t *testing.T) {
 	if autostartByTask[stoppedTask.Task.ID] {
 		t.Errorf("desired=stopped service must re-apply with autostart=false")
 	}
-	controls := pub.controls()
+	controls := controls(pub)
 	if len(controls) != 1 || controls[0].Service.TaskID != offTask.Task.ID || controls[0].Action != "stop" || controls[0].ConnectionID != "c-new" {
 		t.Errorf("controls = %+v, want one stop of the disabled service to c-new", controls)
 	}
@@ -223,11 +223,11 @@ func TestDisablingServiceStopsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, enabled := range []bool{false, true} {
-		pub.calls = nil
+		pub.Reset()
 		if _, err := svc.UpdateTask(context.Background(), "org-1", created.Task.ID, UpdateTaskInput{Enabled: &enabled}); err != nil {
 			t.Fatal(err)
 		}
-		applies := pub.applies()
+		applies := applies(pub)
 		if len(applies) != 1 || applies[0].Running != enabled || applies[0].Service.TaskID != created.Task.ID {
 			t.Errorf("enabled=%v: applies = %+v", enabled, applies)
 		}
@@ -256,11 +256,11 @@ func TestControlServiceQueuesApplyWithChoice(t *testing.T) {
 		action  string
 		running bool
 	}{{"stop", false}, {"start", true}} {
-		pub.calls = nil
+		pub.Reset()
 		if _, err := svc.ControlService(context.Background(), "org-1", created.Task.ID, c.action); err != nil {
 			t.Fatal(err)
 		}
-		applies := pub.applies()
+		applies := applies(pub)
 		if len(applies) != 1 || applies[0].Running != c.running {
 			t.Fatalf("%s: applies %+v, want one with Running=%v", c.action, applies, c.running)
 		}

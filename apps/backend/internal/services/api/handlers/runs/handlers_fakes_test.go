@@ -247,33 +247,6 @@ func (r *fakeRegistry) ListForOrg(_ context.Context, _, runnerID string) ([]doma
 	return append([]domain.RunnerConnection(nil), r.conns[runnerID]...), nil
 }
 
-// fakeEvents captures execution:update events the Stop path publishes.
-type fakeEvents struct {
-	mu    sync.Mutex
-	calls []fakeEvent
-}
-
-type fakeEvent struct {
-	topic string
-	ev    msg.ExecutionUpdateEvent
-}
-
-func (e *fakeEvents) Publish(_ context.Context, topic string, payload any) error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	ev, _ := payload.(msg.ExecutionUpdateEvent)
-	e.calls = append(e.calls, fakeEvent{topic: topic, ev: ev})
-	return nil
-}
-
-func (e *fakeEvents) snapshot() []fakeEvent {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	out := make([]fakeEvent, len(e.calls))
-	copy(out, e.calls)
-	return out
-}
-
 // fakePublisher captures every publish call.
 type fakePublisher struct {
 	mu       sync.Mutex

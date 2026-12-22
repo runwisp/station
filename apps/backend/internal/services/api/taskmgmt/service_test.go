@@ -3,6 +3,7 @@ package taskmgmt
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -11,11 +12,12 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
-func newService() (*Service, *fakeRepoFor, *recordingPublisher) {
+func newService() (*Service, *fakeRepoFor, *pubrec.Publisher) {
 	repo := newFakeRepoFor()
-	pub := &recordingPublisher{}
+	pub := &pubrec.Publisher{}
 	clock := timex.System()
 	return New(repo, pub, memstate.NewWakeIndex(), memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), clock, nil), repo, pub
 }
@@ -40,8 +42,8 @@ func TestCreateTaskMinimal(t *testing.T) {
 	if out.Task.ID == "" || out.Task.Name != "hello" || out.Task.Distribution != domain.DistributionLoadBalanced {
 		t.Fatalf("unexpected task: %+v", out.Task)
 	}
-	if len(pub.events) != 0 {
-		t.Fatalf("no schedule events expected, got %d", len(pub.events))
+	if got := pubrec.Topics[msg.ScheduleEvent](pub); len(got) != 0 {
+		t.Fatalf("schedule events = %v, want none", got)
 	}
 }
 
@@ -61,11 +63,8 @@ func TestCreateTaskWithSchedulePublishesEvent(t *testing.T) {
 	if len(out.Schedules) != 1 {
 		t.Fatalf("schedules = %d, want 1", len(out.Schedules))
 	}
-	if len(pub.events) != 1 {
-		t.Fatalf("events = %d, want 1", len(pub.events))
-	}
-	if pub.events[0].Topic != msg.TopicScheduleUpsert("org-1") {
-		t.Fatalf("topic = %q", pub.events[0].Topic)
+	if got := pubrec.Topics[msg.ScheduleEvent](pub); !slices.Equal(got, []string{msg.TopicScheduleUpsert("org-1")}) {
+		t.Fatalf("schedule events = %v, want one %s", got, msg.TopicScheduleUpsert("org-1"))
 	}
 }
 
@@ -202,17 +201,14 @@ func TestUpdateTaskRemoveSchedulesPublishesDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub.events = nil
+	pub.Reset()
 	empty := []ScheduleInput{}
 	_, err = svc.UpdateTask(context.Background(), "org-1", created.Task.ID, UpdateTaskInput{Schedules: &empty})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pub.events) != 1 {
-		t.Fatalf("events = %d, want 1", len(pub.events))
-	}
-	if pub.events[0].Topic != msg.TopicScheduleDelete("org-1") {
-		t.Fatalf("topic = %q, want delete", pub.events[0].Topic)
+	if got := pubrec.Topics[msg.ScheduleEvent](pub); !slices.Equal(got, []string{msg.TopicScheduleDelete("org-1")}) {
+		t.Fatalf("schedule events = %v, want one %s", got, msg.TopicScheduleDelete("org-1"))
 	}
 }
 
@@ -223,12 +219,12 @@ func TestDeleteTaskPublishesDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub.events = nil
+	pub.Reset()
 	if err := svc.DeleteTask(context.Background(), "org-1", created.Task.ID); err != nil {
 		t.Fatal(err)
 	}
-	if len(pub.events) != 1 || pub.events[0].Topic != msg.TopicScheduleDelete("org-1") {
-		t.Fatalf("expected one delete event, got %+v", pub.events)
+	if got := pubrec.Topics[msg.ScheduleEvent](pub); !slices.Equal(got, []string{msg.TopicScheduleDelete("org-1")}) {
+		t.Fatalf("schedule events = %v, want one %s", got, msg.TopicScheduleDelete("org-1"))
 	}
 }
 

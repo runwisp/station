@@ -10,6 +10,8 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func TestSyncRunnerTasksDefaultsEnumFields(t *testing.T) {
@@ -204,7 +206,7 @@ func TestSyncRunnerTasksKeepsUnchangedSchedules(t *testing.T) {
 		t.Fatalf("initial sync: %v", err)
 	}
 	first := scheduleIDs()
-	pub.events = nil
+	pub.Reset()
 
 	in.SyncID = "v2"
 	if _, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", in); err != nil {
@@ -213,8 +215,8 @@ func TestSyncRunnerTasksKeepsUnchangedSchedules(t *testing.T) {
 	if got := scheduleIDs(); !reflect.DeepEqual(got, first) || len(got) != 2 {
 		t.Fatalf("schedule ids = %v, want unchanged %v", got, first)
 	}
-	if len(pub.events) != 0 {
-		t.Fatalf("events = %d, want 0 for an unchanged schedule set", len(pub.events))
+	if got := pubrec.Topics[msg.ScheduleEvent](pub); len(got) != 0 {
+		t.Fatalf("schedule events = %v, want none", got)
 	}
 	// Synced schedules are marked as coming from the runner's config.
 	store, _, _ := repo.Open(ctx, "org-1")

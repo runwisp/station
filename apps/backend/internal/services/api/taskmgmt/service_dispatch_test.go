@@ -4,53 +4,31 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"sync"
 	"testing"
 
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
-// capturePublisher records every published payload (not just ScheduleEvent like
-// recordingPublisher) so the service-command tests can assert on the apply /
-// control commands.
-type capturePublisher struct {
-	mu    sync.Mutex
-	calls []captured
-}
-
-type captured struct {
-	topic   string
-	payload any
-}
-
-func (p *capturePublisher) Publish(_ context.Context, topic string, payload any) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.calls = append(p.calls, captured{topic, payload})
-	return nil
-}
-
-func (p *capturePublisher) applies() []msg.ServiceApplyCmd {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+// applies returns the service apply commands published.
+func applies(p *pubrec.Publisher) []msg.ServiceApplyCmd {
 	var out []msg.ServiceApplyCmd
-	for _, c := range p.calls {
-		if cmd, ok := c.payload.(msg.ServiceCmd); ok && cmd.Apply != nil {
+	for _, cmd := range pubrec.Payloads[msg.ServiceCmd](p) {
+		if cmd.Apply != nil {
 			out = append(out, *cmd.Apply)
 		}
 	}
 	return out
 }
 
-func (p *capturePublisher) controls() []msg.ServiceControlCmd {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+// controls returns the service control commands published.
+func controls(p *pubrec.Publisher) []msg.ServiceControlCmd {
 	var out []msg.ServiceControlCmd
-	for _, c := range p.calls {
-		if cmd, ok := c.payload.(msg.ServiceCmd); ok && cmd.Control != nil {
+	for _, cmd := range pubrec.Payloads[msg.ServiceCmd](p) {
+		if cmd.Control != nil {
 			out = append(out, *cmd.Control)
 		}
 	}
@@ -67,9 +45,9 @@ func (f *fakeStatusReader) GetServiceStatus(_ context.Context, orgID, runnerID, 
 	return st, ok, nil
 }
 
-func newServiceWithCapture() (*Service, *fakeRepoFor, *capturePublisher, *fakeStatusReader) {
+func newServiceWithCapture() (*Service, *fakeRepoFor, *pubrec.Publisher, *fakeStatusReader) {
 	repo := newFakeRepoFor()
-	pub := &capturePublisher{}
+	pub := &pubrec.Publisher{}
 	status := &fakeStatusReader{statuses: map[string]domain.ServiceStatus{}}
 	return New(repo, pub, memstate.NewWakeIndex(), status, timex.System(), nil), repo, pub, status
 }
@@ -93,7 +71,7 @@ func TestCreateServiceTaskPublishesApplyWithAutostart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	applies := pub.applies()
+	applies := applies(pub)
 	if len(applies) != 1 {
 		t.Fatalf("apply cmds = %d, want 1", len(applies))
 	}
@@ -116,7 +94,7 @@ func TestCreateServiceTaskAutostartFalseNotForced(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	applies := pub.applies()
+	applies := applies(pub)
 	if len(applies) != 1 || applies[0].Running {
 		t.Fatalf("autostart must stay false on create, got %+v", applies)
 	}
@@ -130,7 +108,7 @@ func TestCreateNonServiceTaskPublishesNoApply(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if applies := pub.applies(); len(applies) != 0 {
+	if applies := applies(pub); len(applies) != 0 {
 		t.Fatalf("plain task must not publish service:apply, got %+v", applies)
 	}
 }
@@ -149,14 +127,14 @@ func TestUpdateServiceTaskKeepsOperatorStop(t *testing.T) {
 	if _, err := svc.ControlService(context.Background(), "org-1", created.Task.ID, "stop"); err != nil {
 		t.Fatal(err)
 	}
-	pub.calls = nil
+	pub.Reset()
 	newInsts := 3
 	if _, err := svc.UpdateTask(context.Background(), "org-1", created.Task.ID, UpdateTaskInput{
 		Instances: &newInsts,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	applies := pub.applies()
+	applies := applies(pub)
 	if len(applies) != 1 {
 		t.Fatalf("apply cmds = %d, want 1", len(applies))
 	}
@@ -180,11 +158,11 @@ func TestDeleteServiceTaskPublishesRemove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub.calls = nil
+	pub.Reset()
 	if err := svc.DeleteTask(context.Background(), "org-1", created.Task.ID); err != nil {
 		t.Fatal(err)
 	}
-	controls := pub.controls()
+	controls := controls(pub)
 	if len(controls) != 1 {
 		t.Fatalf("control cmds = %d, want 1", len(controls))
 	}
@@ -222,11 +200,11 @@ func TestRemoveDroppedServicesRemovesServiceDeletedWhileDaemonAway(t *testing.T)
 	if known, _ := svc.TasksHashKnown(ctx, "org-1", "runner-a", "h1"); !known {
 		t.Fatal("deleting a service must not cost the runner a sync")
 	}
-	pub.calls = nil
+	pub.Reset()
 	if err := svc.RemoveDroppedServices(ctx, "org-1", "runner-a", "c-2", []string{gone, kept}); err != nil {
 		t.Fatal(err)
 	}
-	controls := pub.controls()
+	controls := controls(pub)
 	if len(controls) != 1 || controls[0].Action != "remove" || controls[0].Service.TaskID != gone ||
 		controls[0].RunnerID != "runner-a" || controls[0].ConnectionID != "c-2" {
 		t.Fatalf("controls = %+v, want one remove of %s on c-2", controls, gone)
@@ -290,12 +268,12 @@ func TestReapplyServicesSkipsTrashed(t *testing.T) {
 			t.Fatalf("sync %d: %v", i, err)
 		}
 	}
-	pub.calls = nil
+	pub.Reset()
 	if err := svc.ReapplyServices(ctx, "org-1", "runner-a", "c-new"); err != nil {
 		t.Fatal(err)
 	}
-	if len(pub.applies()) != 0 || len(pub.controls()) != 0 {
-		t.Fatalf("reapply of a trashed service: applies %+v, controls %+v", pub.applies(), pub.controls())
+	if len(applies(pub)) != 0 || len(controls(pub)) != 0 {
+		t.Fatalf("reapply of a trashed service: applies %+v, controls %+v", applies(pub), controls(pub))
 	}
 }
 
@@ -315,20 +293,20 @@ func TestAdoptedDeclaredServiceRemovedByID(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := created.Task.ID
-	pub.calls = nil
+	pub.Reset()
 	if _, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", SyncRunnerTasksInput{
 		SyncID: "h1", Tasks: []SyncTaskInput{{Name: "web", Kind: domain.KindService, Instances: &insts, Script: serviceScript()}},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if c := pub.controls(); len(c) != 1 || c[0].Action != "remove" || c[0].Service != (domain.ServiceRef{TaskID: id}) {
+	if c := controls(pub); len(c) != 1 || c[0].Action != "remove" || c[0].Service != (domain.ServiceRef{TaskID: id}) {
 		t.Fatalf("controls after adoption = %+v, want a remove of %s", c, id)
 	}
-	pub.calls = nil
+	pub.Reset()
 	if err := svc.RemoveDroppedServices(ctx, "org-1", "runner-a", "c-2", []string{id}); err != nil {
 		t.Fatal(err)
 	}
-	if c := pub.controls(); len(c) != 1 || c[0].Action != "remove" || c[0].Service.TaskID != id {
+	if c := controls(pub); len(c) != 1 || c[0].Action != "remove" || c[0].Service.TaskID != id {
 		t.Fatalf("controls for a held adopted ID = %+v, want its remove", c)
 	}
 }
@@ -348,10 +326,10 @@ func TestServiceApplyRestartPolicy(t *testing.T) {
 		{domain.Task{RestartPolicy: domain.RestartOnFailure, Sync: &sync}, ""},
 		{domain.Task{RestartPolicy: domain.RestartNever, Sync: &sync, OverriddenFields: []string{overrideRestartPolicy}}, "never"},
 	} {
-		pub.calls = nil
+		pub.Reset()
 		tc.task.ID, tc.task.Name, tc.task.RunnerID, tc.task.Kind = "t-1", "web", "runner-a", domain.KindService
 		svc.publishServiceApply(context.Background(), "org-1", tc.task)
-		if a := pub.applies(); len(a) != 1 || a[0].RestartPolicy != tc.want {
+		if a := applies(pub); len(a) != 1 || a[0].RestartPolicy != tc.want {
 			t.Errorf("%+v: applies %+v, want restartPolicy %q", tc.task, a, tc.want)
 		}
 	}
@@ -372,7 +350,7 @@ func TestServiceApplyCarriesRunnerEnv(t *testing.T) {
 	if err := svc.ReapplyServices(context.Background(), "org-1", "runner-a", ""); err != nil {
 		t.Fatal(err)
 	}
-	applies := pub.applies()
+	applies := applies(pub)
 	if len(applies) != 2 {
 		t.Fatalf("apply cmds = %d, want 2", len(applies))
 	}

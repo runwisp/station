@@ -17,6 +17,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/api/dispatchmgmt"
 	"github.com/runwisp/station-backend/internal/services/api/router"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // ---------- harness ----------
@@ -27,7 +28,7 @@ type harness struct {
 	repo     *fakeRepoFor
 	pub      *fakePublisher
 	reg      *fakeRegistry
-	events   *fakeEvents
+	events   *pubrec.Publisher
 	replay   *stubReplayer
 	search   *stubSearcher
 }
@@ -38,7 +39,7 @@ func newHarness(t *testing.T) *harness {
 	repo := newFakeRepoFor()
 	pub := &fakePublisher{}
 	reg := newFakeRegistry()
-	events := &fakeEvents{}
+	events := &pubrec.Publisher{}
 	replay := &stubReplayer{}
 	search := &stubSearcher{}
 

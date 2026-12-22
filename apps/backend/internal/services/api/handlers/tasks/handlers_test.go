@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/api/router"
 	"github.com/runwisp/station-backend/internal/services/api/taskmgmt"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // ---------- harness ----------
@@ -25,14 +27,14 @@ type harness struct {
 	srv      *httptest.Server
 	sessions *testutil.Sessions
 	repo     *fakeRepoFor
-	pub      *recordingPublisher
+	pub      *pubrec.Publisher
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	sessions := testutil.NewSessions(nil)
 	repo := newFakeRepoFor()
-	pub := &recordingPublisher{}
+	pub := &pubrec.Publisher{}
 	svc := taskmgmt.New(repo, pub, memstate.NewWakeIndex(), memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), timex.System(), nil)
 
 	cfg := config.APIConfig{AuditRetention: 90 * 24 * time.Hour}
@@ -183,11 +185,8 @@ func TestCreateTaskHappyPathWithSchedule(t *testing.T) {
 	}
 
 	// Schedule upsert event was published.
-	if len(h.pub.events) != 1 {
-		t.Fatalf("publish events = %d, want 1", len(h.pub.events))
-	}
-	if h.pub.events[0].Topic != msg.TopicScheduleUpsert("org-1") {
-		t.Fatalf("topic = %q", h.pub.events[0].Topic)
+	if got := pubrec.Topics[msg.ScheduleEvent](h.pub); !slices.Equal(got, []string{msg.TopicScheduleUpsert("org-1")}) {
+		t.Fatalf("schedule events = %v, want one %s", got, msg.TopicScheduleUpsert("org-1"))
 	}
 }
 

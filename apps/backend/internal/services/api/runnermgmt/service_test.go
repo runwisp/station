@@ -13,6 +13,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // keyed gives svc a token-key box, without which it refuses to mint.
@@ -291,7 +292,7 @@ func TestListExecutionsAndConnectionsEmpty(t *testing.T) {
 // Revoking a token drops the sockets that used it; deleting the runner drops
 // all of them.
 func TestRevokeAndDeleteDisconnectSockets(t *testing.T) {
-	pub := &capturePublisher{}
+	pub := &pubrec.Publisher{}
 	svc := keyed(New(newFakeRepoFor(), pub, nil, nil, nil, nil, timex.System()))
 	ctx := context.Background()
 	if _, err := svc.CreateRunner(ctx, "org-1", CreateRunnerInput{ID: "r"}); err != nil {
@@ -311,8 +312,8 @@ func TestRevokeAndDeleteDisconnectSockets(t *testing.T) {
 		{OrgID: "org-1", RunnerID: "r", TokenHash: minted.Hash, Reason: msg.DisconnectReasonTokenRevoked},
 		{OrgID: "org-1", RunnerID: "r", Reason: msg.DisconnectReasonRunnerDeleted},
 	}
-	if !slices.Equal(pub.cmds, want) {
-		t.Fatalf("disconnect cmds = %+v, want %+v", pub.cmds, want)
+	if cmds := pubrec.Payloads[msg.RunnerDisconnectCmd](pub); !slices.Equal(cmds, want) {
+		t.Fatalf("disconnect cmds = %+v, want %+v", cmds, want)
 	}
 }
 

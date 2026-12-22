@@ -11,7 +11,6 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/services/api/taskmgmt"
 )
 
@@ -391,28 +390,6 @@ func (f *fakeRepoFor) Open(_ context.Context, orgID string) (taskmgmt.Repo, func
 	}
 	f.mu.Unlock()
 	return &fakeRepo{s: s}, func() {}, nil
-}
-
-// recordingPublisher captures schedule events emitted on task mutations.
-type recordingPublisher struct {
-	mu     sync.Mutex
-	events []publishedEvent
-}
-
-type publishedEvent struct {
-	Topic   string
-	Payload msg.ScheduleEvent
-}
-
-func (p *recordingPublisher) Publish(_ context.Context, topic string, payload any) error {
-	ev, ok := payload.(msg.ScheduleEvent)
-	if !ok {
-		return nil
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.events = append(p.events, publishedEvent{Topic: topic, Payload: ev})
-	return nil
 }
 
 func (r *fakeRepo) ListLogPathsByTask(context.Context, string) ([]string, error) { return nil, nil }

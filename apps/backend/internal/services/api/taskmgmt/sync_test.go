@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func TestSyncRunnerTasksAddsNewTasks(t *testing.T) {
@@ -52,11 +54,8 @@ func TestSyncRunnerTasksAddsNewTasks(t *testing.T) {
 		}
 	}
 
-	if len(pub.events) != 1 {
-		t.Fatalf("events = %d, want 1 (only the scheduled task emits)", len(pub.events))
-	}
-	if pub.events[0].Topic != msg.TopicScheduleUpsert("org-1") {
-		t.Fatalf("topic = %q", pub.events[0].Topic)
+	if got := pubrec.Topics[msg.ScheduleEvent](pub); !slices.Equal(got, []string{msg.TopicScheduleUpsert("org-1")}) {
+		t.Fatalf("schedule events = %v, want one %s", got, msg.TopicScheduleUpsert("org-1"))
 	}
 }
 
