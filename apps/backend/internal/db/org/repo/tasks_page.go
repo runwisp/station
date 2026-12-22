@@ -29,20 +29,7 @@ const taskPageColumns = `id, runner_id, name, task_display_name(org_id, runner_i
 // ponytail: a page reads every copy of its names, bounded by the org's task cap.
 func (r *Repo) ListTaskPage(ctx context.Context, f domain.TaskListFilter) ([]domain.Task, error) {
 	query, args := taskPageQuery(r.orgID, f)
-	rows, err := r.rawDB().QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := make([]domain.Task, 0, f.Limit)
-	for rows.Next() {
-		t, err := scanTaskPageRow(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, t)
-	}
-	return out, rows.Err()
+	return queryRows(ctx, r, query, args, scanTaskPageRow)
 }
 
 func taskPageQuery(orgID string, f domain.TaskListFilter) (string, []any) {
@@ -72,11 +59,7 @@ func taskKeyQuery(p *params, where string, f domain.TaskListFilter) string {
 		default:
 			vals = []any{a.Ungrouped, a.Group, a.Name}
 		}
-		ph := make([]string, len(vals))
-		for i, v := range vals {
-			ph[i] = p.add(v)
-		}
-		where += " AND (" + strings.Join(keys, ", ") + ") " + cmp + " (" + strings.Join(ph, ", ") + ")"
+		where += " AND (" + strings.Join(keys, ", ") + ") " + cmp + " (" + addAll(p, vals) + ")"
 	}
 	return "SELECT DISTINCT " + strings.Join(keys, ", ") + " FROM tasks WHERE " + where +
 		" ORDER BY " + taskPageOrder(f) + " LIMIT " + p.add(int64(f.Limit))
@@ -87,12 +70,7 @@ func taskPageOrder(f domain.TaskListFilter) string {
 	if f.Desc {
 		dir = " DESC"
 	}
-	keys := taskSortKeys(f.Sort)
-	order := make([]string, len(keys))
-	for i, k := range keys {
-		order[i] = k + dir
-	}
-	return strings.Join(order, ", ")
+	return strings.Join(taskSortKeys(f.Sort), dir+", ") + dir
 }
 
 // CountTaskPage counts the tasks (list keys) f matches, ignoring its cursor,
@@ -232,23 +210,14 @@ func (r *Repo) ListUpcoming(ctx context.Context, scope *domain.TaskScope, limit 
 	if scope != nil {
 		where += " AND " + scopeCond(&p, scope, "t.id")
 	}
-	rows, err := r.rawDB().QueryContext(ctx,
-		"SELECT t.id, t.runner_id, t.name, task_display_name(t.org_id, t.runner_id, t.id, t.name, t.compose_service), s.next_run_at FROM schedules s"+
-			" JOIN tasks t ON t.org_id = s.org_id AND t.id = s.task_id WHERE "+where+
-			" ORDER BY s.next_run_at, s.id LIMIT "+p.add(int64(limit)), p.args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := make([]domain.UpcomingRun, 0, limit)
-	for rows.Next() {
+	query := "SELECT t.id, t.runner_id, t.name, task_display_name(t.org_id, t.runner_id, t.id, t.name, t.compose_service), s.next_run_at FROM schedules s" +
+		" JOIN tasks t ON t.org_id = s.org_id AND t.id = s.task_id WHERE " + where +
+		" ORDER BY s.next_run_at, s.id LIMIT " + p.add(int64(limit))
+	return queryRows(ctx, r, query, p.args, func(rows *sql.Rows) (domain.UpcomingRun, error) {
 		var u domain.UpcomingRun
 		var at int64
-		if err := rows.Scan(&u.TaskID, &u.RunnerID, &u.Name, &u.DisplayName, &at); err != nil {
-			return nil, err
-		}
+		err := rows.Scan(&u.TaskID, &u.RunnerID, &u.Name, &u.DisplayName, &at)
 		u.At = epochMSToTime(at)
-		out = append(out, u)
-	}
-	return out, rows.Err()
+		return u, err
+	})
 }

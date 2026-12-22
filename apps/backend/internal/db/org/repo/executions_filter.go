@@ -3,27 +3,18 @@ package orgrepo
 import (
 	"context"
 	"database/sql"
-	"strconv"
 	"strings"
 
 	"github.com/runwisp/station-backend/internal/platform/ptr"
 
 	orgsqlc "github.com/runwisp/station-backend/internal/db/org/sqlc"
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/platform/pgdb"
 )
 
 // runDurationKey is a run's duration for the duration order, matching the
 // expression the idx_executions_*_duration indexes are built on: an
 // unfinished run has none yet and sorts as -1, the shortest.
 const runDurationKey = "COALESCE(finished_at - started_at, -1)"
-
-// ListExecutions returns a filtered, sorted page of the org's executions across
-// all runners and tasks; f.RunnerID / f.TaskID optionally narrow it. The
-// zero-value filter (plus a Limit) yields the newest-first live rows.
-func (r *Repo) ListExecutions(ctx context.Context, f domain.ExecutionListFilter) ([]domain.Execution, error) {
-	return r.listExecutionsFiltered(ctx, f)
-}
 
 // CountExecutionsFiltered counts the rows ListExecutions would match (no
 // order/offset), stopping at limit so the read touches at most limit rows. It
@@ -37,20 +28,6 @@ func (r *Repo) CountExecutionsFiltered(ctx context.Context, f domain.ExecutionLi
 		"SELECT COUNT(*) FROM (SELECT 1 FROM executions WHERE "+where+" LIMIT "+p.add(int64(limit))+") AS matched",
 		p.args...).Scan(&n)
 	return n, err
-}
-
-// rawDB is the same counting wrapper the sqlc queries get (see repo.New);
-// keeps runwisp_db_queries_total accurate for the raw reads here.
-func (r *Repo) rawDB() pgdb.CoreDBTX {
-	return pgdb.Counting(r.db, pgdb.DBKindOrg, r.orgID, r.reg)
-}
-
-// params collects bound arguments and hands out their $N placeholders.
-type params struct{ args []any }
-
-func (p *params) add(v any) string {
-	p.args = append(p.args, v)
-	return "$" + strconv.Itoa(len(p.args))
 }
 
 // executionWhere builds the WHERE clause (without the keyword) shared by the
@@ -68,11 +45,7 @@ func executionWhere(p *params, orgID string, f domain.ExecutionListFilter) strin
 	if len(f.TaskIDs) > 0 {
 		// ponytail: IN sorts these tasks' runs together; switch to a top-N
 		// LATERAL merge per task if retention is off and histories grow.
-		ph := make([]string, len(f.TaskIDs))
-		for i, id := range f.TaskIDs {
-			ph[i] = p.add(id)
-		}
-		conds = append(conds, "task_id IN ("+strings.Join(ph, ", ")+")")
+		conds = append(conds, "task_id IN ("+addAll(p, f.TaskIDs)+")")
 	}
 	if f.Scope != nil {
 		conds = append(conds, scopeCond(p, f.Scope, "task_id"))
@@ -105,19 +78,11 @@ func executionWhere(p *params, orgID string, f domain.ExecutionListFilter) strin
 // per ID is fine.
 func scopeCond(p *params, s *domain.TaskScope, taskCol string) string {
 	var ors []string
-	for _, c := range []struct {
-		col string
-		ids []string
-	}{{taskCol, s.TaskIDs}, {"runner_id", s.RunnerIDs}} {
-		col, ids := c.col, c.ids
-		if len(ids) == 0 {
-			continue
-		}
-		ph := make([]string, len(ids))
-		for i, id := range ids {
-			ph[i] = p.add(id)
-		}
-		ors = append(ors, col+" IN ("+strings.Join(ph, ", ")+")")
+	if len(s.TaskIDs) > 0 {
+		ors = append(ors, taskCol+" IN ("+addAll(p, s.TaskIDs)+")")
+	}
+	if len(s.RunnerIDs) > 0 {
+		ors = append(ors, "runner_id IN ("+addAll(p, s.RunnerIDs)+")")
 	}
 	if len(ors) == 0 {
 		return "FALSE"
@@ -125,41 +90,27 @@ func scopeCond(p *params, s *domain.TaskScope, taskCol string) string {
 	return "(" + strings.Join(ors, " OR ") + ")"
 }
 
-// listExecutionsFiltered reads one page of the runs f matches, shared by
-// the org-, task- and runner-scoped lists. It is hand-built (not sqlc)
-// because the order and the keyset bound differ per sort; only fixed
+// ListExecutions reads one page of the org's runs across all runners and
+// tasks; f.RunnerID / f.TaskID optionally narrow it. The zero-value filter
+// (plus a Limit) yields the newest-first live rows. It is hand-built (not
+// sqlc) because the order and the keyset bound differ per sort; only fixed
 // fragments are interpolated, every value is bound.
 //
 // The created order seeks the primary key, idx_executions_task or
 // idx_executions_runner; the duration order the matching
 // idx_executions_*_duration. Either way a later page starts at its cursor,
 // not at the org's newest run.
-func (r *Repo) listExecutionsFiltered(ctx context.Context, f domain.ExecutionListFilter) ([]domain.Execution, error) {
+func (r *Repo) ListExecutions(ctx context.Context, f domain.ExecutionListFilter) ([]domain.Execution, error) {
 	query, args := runPageQuery(r.orgID, f)
-	rows, err := r.rawDB().QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	out := make([]domain.Execution, 0, f.Limit)
-	for rows.Next() {
+	return queryRows(ctx, r, query, args, func(rows *sql.Rows) (domain.Execution, error) {
 		row, taskName, taskDisplayName, err := scanExecutionRow(rows)
 		if err != nil {
-			return nil, err
+			return domain.Execution{}, err
 		}
 		e, err := toDomainExecution(row)
-		if err != nil {
-			return nil, err
-		}
-		e.TaskName = taskName
-		e.TaskDisplayName = taskDisplayName
-		out = append(out, e)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return out, nil
+		e.TaskName, e.TaskDisplayName = taskName, taskDisplayName
+		return e, err
+	})
 }
 
 func runPageQuery(orgID string, f domain.ExecutionListFilter) (string, []any) {
@@ -180,15 +131,7 @@ func runPageQuery(orgID string, f domain.ExecutionListFilter) (string, []any) {
 		dir, cmp = " ASC", ">"
 	}
 	if f.After != nil {
-		ph := make([]string, len(vals))
-		for i, v := range vals {
-			ph[i] = p.add(v)
-		}
-		where += " AND (" + strings.Join(keys, ", ") + ") " + cmp + " (" + strings.Join(ph, ", ") + ")"
-	}
-	order := make([]string, len(keys))
-	for i, k := range keys {
-		order[i] = k + dir
+		where += " AND (" + strings.Join(keys, ", ") + ") " + cmp + " (" + addAll(&p, vals) + ")"
 	}
 	// The task's name and display name ride along per returned row (primary-key
 	// lookups, run only for the rows the limit lets through), so a list can
@@ -196,7 +139,7 @@ func runPageQuery(orgID string, f domain.ExecutionListFilter) (string, []any) {
 	// unqualified columns in where and order stay unambiguous.
 	return "SELECT executions.*, (SELECT t.name FROM tasks AS t WHERE t.org_id = executions.org_id AND t.id = executions.task_id)" +
 		", (SELECT task_display_name(t.org_id, t.runner_id, t.id, t.name, t.compose_service) FROM tasks AS t WHERE t.org_id = executions.org_id AND t.id = executions.task_id)" +
-		" FROM executions WHERE " + where + " ORDER BY " + strings.Join(order, ", ") +
+		" FROM executions WHERE " + where + " ORDER BY " + strings.Join(keys, dir+", ") + dir +
 		" LIMIT " + p.add(int64(f.Limit)), p.args
 }
 

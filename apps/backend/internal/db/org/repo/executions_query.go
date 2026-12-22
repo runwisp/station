@@ -71,7 +71,7 @@ func (r *Repo) ListExecutionsByRunnerID(ctx context.Context, runnerID string, f 
 		return []domain.Execution{}, nil
 	}
 	f.RunnerID = runnerID
-	return r.listExecutionsFiltered(ctx, f)
+	return r.ListExecutions(ctx, f)
 }
 
 // ListPendingDue returns up to `limit` pending executions whose
@@ -204,7 +204,7 @@ func (r *Repo) ListExecutionsByTaskID(ctx context.Context, taskID string, f doma
 		return []domain.Execution{}, nil
 	}
 	f.TaskID = taskID
-	return r.listExecutionsFiltered(ctx, f)
+	return r.ListExecutions(ctx, f)
 }
 
 // SoftDeleteExecution marks a terminal execution as soft-deleted. Returns
