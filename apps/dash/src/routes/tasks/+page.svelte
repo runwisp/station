@@ -8,7 +8,7 @@
     import { untrack } from "svelte";
     import { TasksListPage, type TaskRow } from "@runwisp/station-ui";
     import { sameTableQuery, writeTableQuery, type TableQuery } from "#lib/table-state.js";
-    import { LIST_DEFAULTS, fetchTaskList, searchRunnerOptions } from "#lib/list-pages.js";
+    import { fetchTaskList, searchRunnerOptions } from "#lib/list-pages.js";
     import { PagedList } from "#lib/paged-list.svelte.js";
     import LoadError from "#lib/components/LoadError.svelte";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
@@ -59,14 +59,14 @@
         user?.activeOrgId ? searchRunnerOptions(user.activeOrgId, q) : Promise.resolve([]);
 
     function handleQueryChange(q: TableQuery) {
-        if (sameTableQuery(q, query, LIST_DEFAULTS)) return;
+        if (sameTableQuery(q, query)) return;
         query = q;
         pages.reset();
     }
     // The filter, sort, page and trash view live in the URL, so back from a
     // task or a reload returns to them.
     $effect(() =>
-        writeTableQuery(query, LIST_DEFAULTS, {
+        writeTableQuery(query, {
             after: pages.trail,
             removed: showRemoved ? "1" : "",
         }),

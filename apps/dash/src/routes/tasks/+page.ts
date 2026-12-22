@@ -1,5 +1,5 @@
 import { errorMessage } from "#lib/api/errors.js";
-import { LIST_DEFAULTS, fetchTaskList } from "#lib/list-pages.js";
+import { fetchTaskList } from "#lib/list-pages.js";
 import { readCursors, readTableQuery } from "#lib/table-state.js";
 import type { PageLoad } from "./$types";
 
@@ -7,7 +7,7 @@ import type { PageLoad } from "./$types";
 // from the URL, untracked: the page writes it back on every change, which
 // mustn't rerun this load.
 export const load: PageLoad = async ({ parent, url, untrack }) => {
-    const query = untrack(() => readTableQuery(LIST_DEFAULTS, url.searchParams));
+    const query = untrack(() => readTableQuery(url.searchParams));
     // The page and trash view on screen, so back from a task returns to them.
     const cursors = untrack(() => readCursors(url.searchParams));
     const showRemoved = untrack(() => url.searchParams.get("removed") === "1");

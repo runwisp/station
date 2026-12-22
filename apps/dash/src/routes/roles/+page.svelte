@@ -7,7 +7,7 @@
     import type { TableQuery } from "@runwisp/ui";
     import { untrack } from "svelte";
     import { sameTableQuery, writeTableQuery } from "#lib/table-state.js";
-    import { LIST_DEFAULTS, fetchRoleList } from "#lib/list-pages.js";
+    import { fetchRoleList } from "#lib/list-pages.js";
     import { PagedList } from "#lib/paged-list.svelte.js";
     import LoadError from "#lib/components/LoadError.svelte";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
@@ -38,13 +38,13 @@
     });
 
     function handleQueryChange(q: TableQuery) {
-        if (sameTableQuery(q, query, LIST_DEFAULTS)) return;
+        if (sameTableQuery(q, query)) return;
         query = q;
         pages.reset();
     }
     // The filter and page live in the URL, so back from a role or a reload
     // returns to them.
-    $effect(() => writeTableQuery(query, LIST_DEFAULTS, { after: pages.trail }));
+    $effect(() => writeTableQuery(query, { after: pages.trail }));
 
     $effect(() => {
         if (user?.activeOrgId && !allowed) gotoForbidden("org.manage.roles");

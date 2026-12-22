@@ -4,7 +4,7 @@
     import { unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { can, gotoForbidden } from "#lib/auth/permissions.js";
     import { MembersListPage } from "@runwisp/station-ui";
-    import { LIST_DEFAULTS, fetchMemberList, type MembersListRow } from "#lib/list-pages.js";
+    import { fetchMemberList, type MembersListRow } from "#lib/list-pages.js";
     import type { TableQuery } from "@runwisp/ui";
     import { untrack } from "svelte";
     import { sameTableQuery, writeTableQuery } from "#lib/table-state.js";
@@ -39,13 +39,13 @@
     });
 
     function handleQueryChange(q: TableQuery) {
-        if (sameTableQuery(q, query, LIST_DEFAULTS)) return;
+        if (sameTableQuery(q, query)) return;
         query = q;
         pages.reset();
     }
     // The filter and page live in the URL, so back from a member or a
     // reload returns to them.
-    $effect(() => writeTableQuery(query, LIST_DEFAULTS, { after: pages.trail }));
+    $effect(() => writeTableQuery(query, { after: pages.trail }));
 
     $effect(() => {
         if (user?.activeOrgId && !allowed) gotoForbidden("members.read");

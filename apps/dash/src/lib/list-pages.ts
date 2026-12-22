@@ -8,7 +8,6 @@ import { toMemberRole, toRole, toRunnerListItem, toTaskRow, toTaskRun } from "#l
 import { runListParams } from "#lib/run-query.js";
 import {
     foldTaskRows,
-    savedPageSize,
     type ApiToken,
     type MembersListPage,
     type RunQuery,
@@ -16,13 +15,6 @@ import {
 import { taskRef } from "@runwisp/station-common";
 import type { SelectOption, TableQuery } from "@runwisp/ui";
 import type { ComponentProps } from "svelte";
-
-/** The page size the list tables start with: the one last picked. */
-export const LIST_DEFAULTS = {
-    get pageSize() {
-        return savedPageSize();
-    },
-};
 
 const text = (v: unknown) => String(v ?? "").trim() || undefined;
 

@@ -1,6 +1,6 @@
 import { errorMessage } from "#lib/api/errors.js";
 import { can } from "#lib/auth/permissions.js";
-import { LIST_DEFAULTS, fetchRoleList } from "#lib/list-pages.js";
+import { fetchRoleList } from "#lib/list-pages.js";
 import { readCursors, readTableQuery } from "#lib/table-state.js";
 import type { PageLoad } from "./$types";
 
@@ -9,7 +9,7 @@ import type { PageLoad } from "./$types";
 // which mustn't rerun this load. Without org.manage.roles the page sends the
 // user to /forbidden, so there is nothing to fetch.
 export const load: PageLoad = async ({ parent, url, untrack }) => {
-    const query = untrack(() => readTableQuery(LIST_DEFAULTS, url.searchParams));
+    const query = untrack(() => readTableQuery(url.searchParams));
     // The page on screen, so back from a row returns to it.
     const cursors = untrack(() => readCursors(url.searchParams));
     const empty = {

@@ -92,7 +92,6 @@
     $effect(() =>
         writeTableQuery(
             { values: { q, machine, oldKey: oldKey ? "1" : "" }, page: 1, pageSize: 0 },
-            { pageSize: 0 },
             { after: pages.trail },
         ),
     );
