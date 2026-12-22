@@ -8,6 +8,12 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/cron"
+	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
+	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 type fakePublisher struct{}
@@ -96,6 +102,55 @@ type memFactory struct{ bundle OrgRepos }
 
 func (m *memFactory) Open(context.Context, string) (OrgRepos, func(), error) {
 	return m.bundle, func() {}, nil
+}
+
+// testBundle returns the repos of an org with tasks, each on an enabled runner.
+func testBundle(scheds *memSchedules, execs *memExecs, tasks ...domain.Task) OrgRepos {
+	ts, rs := map[string]domain.Task{}, map[string]domain.Runner{}
+	for _, t := range tasks {
+		ts[t.ID] = t
+		rs[t.RunnerID] = domain.Runner{ID: t.RunnerID, Enabled: true}
+	}
+	return OrgRepos{
+		Schedules:  scheds,
+		Tasks:      &memTasks{tasks: ts},
+		Runners:    &memRunners{runners: rs},
+		Executions: execs,
+		Triggers:   &memTriggers{},
+		Inserter:   &memInserter{execs: execs},
+	}
+}
+
+// newTestWorker returns a worker for an org with bundle and no live runner,
+// unless edit says otherwise.
+func newTestWorker(clk timex.Clock, bundle OrgRepos, edit ...func(*Deps)) *Worker {
+	d := Deps{
+		Wake:        memstate.NewWakeIndex(),
+		Concurrency: memstate.NewConcurrencyChecker(nil),
+		Publisher:   &pubrec.Publisher{},
+		Repos:       &memFactory{bundle: bundle},
+		Dispatcher:  testDispatcher(clk, memstate.NewConcurrencyChecker(nil)),
+		Cron:        cron.NewEvaluator(),
+		Clock:       clk,
+	}
+	for _, e := range edit {
+		e(&d)
+	}
+	return New(d)
+}
+
+// live makes conns the live runner connections a test worker dispatches to.
+func live(conns ...domain.RunnerConnection) func(*Deps) {
+	return func(d *Deps) { d.Dispatcher = testDispatcher(d.Clock, memstate.NewConcurrencyChecker(nil), conns...) }
+}
+
+func testDispatcher(clk timex.Clock, conc *memstate.ConcurrencyChecker, conns ...domain.RunnerConnection) *dispatch.Dispatcher {
+	return dispatch.New(dispatch.Deps{
+		Registry:    testutil.LiveRegistry(conns...),
+		Concurrency: conc,
+		Publisher:   &pubrec.Publisher{},
+		Clock:       clk,
+	})
 }
 
 // errEarliestExecs makes the wake-candidate read fail, emulating a transient

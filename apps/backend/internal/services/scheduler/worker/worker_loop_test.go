@@ -2,16 +2,12 @@ package worker
 
 import (
 	"context"
-	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/platform/cron"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
-	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
-	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // TestNextWake_TransientErrorParksShort pins that a candidate query that errors
@@ -22,23 +18,9 @@ func TestNextWake_TransientErrorParksShort(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
 	execs := &errEarliestExecs{}
-	bundle := OrgRepos{
-		Schedules:  &memSchedules{},
-		Tasks:      &memTasks{},
-		Runners:    &memRunners{},
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: &execs.memExecs},
-	}
-	w := New(Deps{
-		Wake: memstate.NewWakeIndex(), Concurrency: memstate.NewConcurrencyChecker(nil), Publisher: fakePublisher{},
-		Repos: &memFactory{bundle: bundle},
-		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry: testutil.LiveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default(),
-		}),
-		Cron: cron.NewEvaluator(), Clock: clk, Logger: slog.Default(),
-	})
+	bundle := testBundle(&memSchedules{}, &execs.memExecs)
+	bundle.Executions = execs
+	w := newTestWorker(clk, bundle)
 	got, err := w.nextWake(context.Background(), bundle, now, time.Time{})
 	if err != nil {
 		t.Fatalf("nextWake: %v", err)
@@ -63,22 +45,10 @@ func TestTick_ProcessesClaimedOrgsConcurrently(t *testing.T) {
 		_ = wake.Schedule(context.Background(), o, now.UnixMilli())
 	}
 	factory := &perOrgFactory{}
-	w := New(Deps{
-		Wake:        wake,
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       factory,
-		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry:    testutil.LiveRegistry(),
-			Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher:   fakePublisher{},
-			Clock:       clk,
-			Logger:      slog.Default(),
-		}),
-		Cron:     cron.NewEvaluator(),
-		Clock:    clk,
-		Logger:   slog.Default(),
-		ClaimMax: len(orgs),
+	w := newTestWorker(clk, OrgRepos{}, func(d *Deps) {
+		d.Wake = wake
+		d.Repos = factory
+		d.ClaimMax = len(orgs)
 	})
 
 	if got := w.tick(context.Background()); got != len(orgs) {
@@ -115,22 +85,10 @@ func TestRun_DrainsDueBacklogWithoutSleeping(t *testing.T) {
 		_ = wake.Schedule(context.Background(), o, now.UnixMilli()-int64(len(orgs)-i))
 	}
 	factory := &perOrgFactory{}
-	w := New(Deps{
-		Wake:        wake,
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       factory,
-		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry:    testutil.LiveRegistry(),
-			Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher:   fakePublisher{},
-			Clock:       clk,
-			Logger:      slog.Default(),
-		}),
-		Cron:      cron.NewEvaluator(),
-		Clock:     clk,
-		Logger:    slog.Default(),
-		SleepIdle: time.Hour, // would stall the old per-tick sleep loop
+	w := newTestWorker(clk, OrgRepos{}, func(d *Deps) {
+		d.Wake = wake
+		d.Repos = factory
+		d.SleepIdle = time.Hour // would stall the old per-tick sleep loop
 	})
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -165,22 +123,10 @@ func TestRun_NudgeWakesIdleLoop(t *testing.T) {
 	wake := memstate.NewWakeIndex()
 	_ = wake.Schedule(context.Background(), "org1", now.UnixMilli())
 	factory := &perOrgFactory{}
-	w := New(Deps{
-		Wake:        wake,
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       factory,
-		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry:    testutil.LiveRegistry(),
-			Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher:   fakePublisher{},
-			Clock:       clk,
-			Logger:      slog.Default(),
-		}),
-		Cron:      cron.NewEvaluator(),
-		Clock:     clk,
-		Logger:    slog.Default(),
-		SleepIdle: time.Hour, // only a nudge (or cancel) can wake the loop
+	w := newTestWorker(clk, OrgRepos{}, func(d *Deps) {
+		d.Wake = wake
+		d.Repos = factory
+		d.SleepIdle = time.Hour // only a nudge (or cancel) can wake the loop
 	})
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -219,32 +165,9 @@ func TestTick_ParksWithClaimLease(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
 	execs := &memExecs{rows: map[string]domain.Execution{}}
-	bundle := OrgRepos{
-		Schedules:  &memSchedules{},
-		Tasks:      &memTasks{},
-		Runners:    &memRunners{},
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: execs},
-	}
 	wake := memstate.NewWakeIndex()
 	_ = wake.Schedule(context.Background(), "org1", now.UnixMilli())
-	w := New(Deps{
-		Wake:        wake,
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       &memFactory{bundle: bundle},
-		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry:    testutil.LiveRegistry(),
-			Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher:   fakePublisher{},
-			Clock:       clk,
-			Logger:      slog.Default(),
-		}),
-		Cron:   cron.NewEvaluator(),
-		Clock:  clk,
-		Logger: slog.Default(),
-	})
+	w := newTestWorker(clk, testBundle(&memSchedules{}, execs), func(d *Deps) { d.Wake = wake })
 	if n := w.tick(context.Background()); n != 1 {
 		t.Fatalf("tick claimed %d orgs, want 1", n)
 	}

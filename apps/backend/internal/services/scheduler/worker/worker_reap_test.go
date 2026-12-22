@@ -2,17 +2,12 @@ package worker
 
 import (
 	"context"
-	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/platform/cron"
-	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
-	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
 	"github.com/runwisp/station-backend/internal/services/scheduler/timeouts"
-	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 func TestProcessOrg_ExpiredRunningReaped(t *testing.T) {
@@ -23,30 +18,9 @@ func TestProcessOrg_ExpiredRunningReaped(t *testing.T) {
 			{ID: "x1", TaskID: "task1", RunnerID: "r1", Status: domain.ExecutionStatusRunning},
 		},
 	}
-	bundle := OrgRepos{
-		Schedules:  &memSchedules{},
-		Tasks:      &memTasks{tasks: map[string]domain.Task{"task1": {ID: "task1", RunnerID: "r1"}}},
-		Runners:    &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1"}}},
-		Executions: execs,
-		Triggers:   &memTriggers{},
-	}
-	disp := dispatch.New(dispatch.Deps{
-		Registry:    testutil.LiveRegistry(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
-	w := New(Deps{
-		Wake:        memstate.NewWakeIndex(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       &memFactory{bundle: bundle},
-		Dispatcher:  disp,
-		Cron:        cron.NewEvaluator(),
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
+	bundle := testBundle(&memSchedules{}, execs, domain.Task{ID: "task1", RunnerID: "r1"})
+	bundle.Runners = &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1"}}}
+	w := newTestWorker(clk, bundle)
 	if _, err := w.processOrg(context.Background(), "org1"); err != nil {
 		t.Fatalf("ProcessOrg: %v", err)
 	}
@@ -57,31 +31,7 @@ func TestProcessOrg_ExpiredRunningReaped(t *testing.T) {
 
 // newSweepWorker builds the worker + bundle for the ack-deadline sweep tests.
 func newSweepWorker(clk timex.Clock, execs *memExecs, conns []domain.RunnerConnection) *Worker {
-	bundle := OrgRepos{
-		Schedules:  &memSchedules{},
-		Tasks:      &memTasks{tasks: map[string]domain.Task{"task1": {ID: "task1", RunnerID: "r1", Enabled: true}}},
-		Runners:    &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1", Enabled: true}}},
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: execs},
-	}
-	disp := dispatch.New(dispatch.Deps{
-		Registry:    testutil.LiveRegistry(conns...),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
-	return New(Deps{
-		Wake:        memstate.NewWakeIndex(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       &memFactory{bundle: bundle},
-		Dispatcher:  disp,
-		Cron:        cron.NewEvaluator(),
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
+	return newTestWorker(clk, testBundle(&memSchedules{}, execs, domain.Task{ID: "task1", RunnerID: "r1", Enabled: true}), live(conns...))
 }
 
 func TestProcessOrg_AckExpiredRedispatches(t *testing.T) {
