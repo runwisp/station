@@ -327,10 +327,3 @@ func (f *fakeInserter) InsertCapped(ctx context.Context, exec domain.Execution, 
 func (f *customFactory) OpenWriter(context.Context, string) (OrgRepos, func(), error) {
 	return OrgRepos{Executions: f.exec, Tasks: f.task, Triggers: f.trigger, Inserter: &fakeInserter{repo: f.exec}}, func() {}, nil
 }
-
-type recordingArchives struct{ deletes [][]string }
-
-func (a *recordingArchives) Delete(_ context.Context, _ string, paths []string) error {
-	a.deletes = append(a.deletes, paths)
-	return nil
-}

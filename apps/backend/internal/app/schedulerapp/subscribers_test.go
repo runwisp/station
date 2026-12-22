@@ -17,6 +17,7 @@ import (
 	"github.com/runwisp/station-backend/internal/services/scheduler/orgrepos"
 	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
 	"github.com/runwisp/station-backend/internal/services/scheduler/worker"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 func TestMain(m *testing.M) { dbtest.Main(m) }
@@ -329,7 +330,7 @@ func TestRunnerReconnect_AdoptsThenSecondDisconnectCrashes(t *testing.T) {
 	}
 	ctx := context.Background()
 	fp := "fp-a"
-	reg := liveRegistry(domain.RunnerConnection{ID: "c2", OrgID: dbtest.OrgID, RunnerID: "r1", Fingerprint: &fp})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c2", OrgID: dbtest.OrgID, RunnerID: "r1", Fingerprint: &fp})
 	handleRunnerConnected(ctx, f.repos, reg, nil, 0, f.clock, slog.Default(),
 		msg.RunnerConnectedEvent{OrgID: dbtest.OrgID, RunnerID: "r1", ConnectionID: "c2", Fingerprint: fp})
 
@@ -372,7 +373,7 @@ func TestUnseenConnections_CrashedAfterGraceLiveKept(t *testing.T) {
 	var raised []msg.NotificationRaisedEvent
 	firstCycle := f.clock.Now().Add(-30 * time.Second)
 	u := &unseenConnections{
-		repos: f.repos, reg: liveRegistry(domain.RunnerConnection{ID: "c-live", OrgID: dbtest.OrgID, RunnerID: "r2"}),
+		repos: f.repos, reg: testutil.LiveRegistry(domain.RunnerConnection{ID: "c-live", OrgID: dbtest.OrgID, RunnerID: "r2"}),
 		term: f.term, rn: newTestRunnerNotifier(&raised), grace: 30 * time.Second, clock: f.clock, log: slog.Default(),
 	}
 	if err := u.sweep(context.Background(), dbtest.OrgID, firstCycle); err != nil {
@@ -410,12 +411,12 @@ func TestDeletedRunnerRaisesNoOfflineAlert(t *testing.T) {
 	rn := newTestRunnerNotifier(&raised)
 	ev := msg.RunnerDisconnectedEvent{OrgID: dbtest.OrgID, RunnerID: "r1", ConnectionID: "c1"}
 	ev.Reason = msg.DisconnectReasonRunnerDeleted
-	afterDisconnectGrace(context.Background(), f.repos, liveRegistry(), f.term, rn, slog.Default(), ev)
+	afterDisconnectGrace(context.Background(), f.repos, testutil.LiveRegistry(), f.term, rn, slog.Default(), ev)
 	if len(raised) != 0 {
 		t.Fatalf("raised %v for a deleted runner", raised)
 	}
 	ev.Reason = "ping-timeout"
-	afterDisconnectGrace(context.Background(), f.repos, liveRegistry(), f.term, rn, slog.Default(), ev)
+	afterDisconnectGrace(context.Background(), f.repos, testutil.LiveRegistry(), f.term, rn, slog.Default(), ev)
 	if len(raised) != 1 {
 		t.Fatalf("raised %d alerts for a dropped runner, want 1", len(raised))
 	}
@@ -442,7 +443,7 @@ func TestRunnerInventory_CrashesUnlistedRows(t *testing.T) {
 		})
 	}
 	fp := "fp-a"
-	reg := liveRegistry(domain.RunnerConnection{ID: "c2", RunnerID: "r1", OrgID: dbtest.OrgID, Fingerprint: &fp, ConnectedAt: time.UnixMilli(1000)})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c2", RunnerID: "r1", OrgID: dbtest.OrgID, Fingerprint: &fp, ConnectedAt: time.UnixMilli(1000)})
 	ev := msg.RunnerInventoryEvent{OrgID: dbtest.OrgID, RunnerID: "r1", ConnectionID: "c2", ExecutionIDs: []string{"listed"}}
 	if !handleRunnerInventory(context.Background(), f.repos, reg, f.term, f.clock, slog.Default(), ev) {
 		t.Fatal("inventory crashed nothing")

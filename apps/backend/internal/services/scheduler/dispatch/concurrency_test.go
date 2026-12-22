@@ -11,12 +11,13 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
 	"github.com/runwisp/station-backend/internal/services/scheduler/timeouts"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 func TestDecide_ConcurrencySkip(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
-	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 	conc := atLimit()
 	pub := &fakePublisher{}
 	repo := &fakeRepo{}
@@ -49,7 +50,7 @@ func TestDecide_TaskCannotStartRunsSkips(t *testing.T) {
 		{domain.Task{ID: "t1", Enabled: true, DeletedAt: &time.Time{}}, domain.Execution{ID: "x1", TriggeredBy: domain.TriggerCodeManual}},
 	} {
 		clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-		reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+		reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 		conc := memstate.NewConcurrencyChecker(nil)
 		repo := &fakeRepo{}
 		d := newDispatcher(reg, conc, &fakePublisher{}, clk)
@@ -70,7 +71,7 @@ func TestDecide_DisabledTaskRunsManualAndRetry(t *testing.T) {
 		{ID: "x1", TriggeredBy: domain.TriggerCodeSchedule, RetryAttempt: 1},
 	} {
 		clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-		reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+		reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 		conc := memstate.NewConcurrencyChecker(nil)
 		repo := &fakeRepo{}
 		d := newDispatcher(reg, conc, &fakePublisher{}, clk)
@@ -85,7 +86,7 @@ func TestDecide_DisabledTaskRunsManualAndRetry(t *testing.T) {
 // skips of the same task coalesce (same kind, task, and end reason).
 func TestDecide_ConcurrencySkip_RaisesQueueFull(t *testing.T) {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 	pub := &fakePublisher{}
 	repo := &fakeRepo{}
 	d := newDispatcher(reg, atLimit(), pub, clk)
@@ -107,7 +108,7 @@ func TestDecide_ConcurrencySkip_RaisesQueueFull(t *testing.T) {
 // queue / terminate overflow is not a skip: no run.queue_full.
 func TestDecide_ConcurrencyQueue_DoesNotRaiseQueueFull(t *testing.T) {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 	pub := &fakePublisher{}
 	repo := &fakeRepo{}
 	d := newDispatcher(reg, atLimit(), pub, clk)
@@ -128,7 +129,7 @@ func TestDecide_ConcurrencyQueue_DoesNotRaiseQueueFull(t *testing.T) {
 func TestDecide_ConcurrencyTerminate(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
-	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 	conc := atLimit()
 	stops := &stopCapture{}
 	conn := "c1"
@@ -172,7 +173,7 @@ func TestDecide_ConcurrencyTerminate(t *testing.T) {
 func TestDecide_ConcurrencyQueueBackoff(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
-	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 	conc := atLimit()
 	pub := &fakePublisher{}
 	repo := &fakeRepo{}
@@ -206,7 +207,7 @@ func TestDecide_ConcurrencyQueueBackoff(t *testing.T) {
 // one per deferral.
 func TestDecide_QueueDeferralRecordsOneEvent(t *testing.T) {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 	repo := &fakeRepo{}
 	d := newDispatcher(reg, atLimit(), &fakePublisher{}, clk)
 	task := domain.Task{ID: "t1", Enabled: true, ConcurrencyLimit: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue}

@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 func TestProcessOrg_OfflineRunnerEscalates(t *testing.T) {
@@ -34,7 +35,7 @@ func TestProcessOrg_OfflineRunnerEscalates(t *testing.T) {
 		Triggers:   &memTriggers{},
 	}
 	disp := dispatch.New(dispatch.Deps{
-		Registry:    liveRegistry(), // empty
+		Registry:    testutil.LiveRegistry(), // empty
 		Concurrency: memstate.NewConcurrencyChecker(nil),
 		Publisher:   fakePublisher{},
 		Clock:       clk,
@@ -101,7 +102,7 @@ func TestDispatchPendings_TerminateTaskDoesNotStarveOthers(t *testing.T) {
 	conc := memstate.NewConcurrencyChecker(nil)
 	_, _ = conc.TryClaim(context.Background(), "org1", "r1", "taskA", 0, 1)
 	disp := dispatch.New(dispatch.Deps{
-		Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}, domain.RunnerConnection{ID: "c2", RunnerID: "r2"}),
+		Registry:    testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}, domain.RunnerConnection{ID: "c2", RunnerID: "r2"}),
 		Concurrency: conc,
 		Publisher:   fakePublisher{},
 		Clock:       clk,
@@ -159,7 +160,7 @@ func TestDispatchPendings_OfflineBacklogBulkDefersWithoutPerRowWork(t *testing.T
 		Inserter:   &memInserter{execs: execs},
 	}
 	disp := dispatch.New(dispatch.Deps{
-		Registry:    liveRegistry(), // runner offline
+		Registry:    testutil.LiveRegistry(), // runner offline
 		Concurrency: memstate.NewConcurrencyChecker(nil),
 		Publisher:   fakePublisher{},
 		Clock:       clk,
@@ -224,7 +225,7 @@ func TestProcessOrg_QueueCapStopsBacklogGrowth(t *testing.T) {
 		Inserter:   &memInserter{execs: execs},
 	}
 	disp := dispatch.New(dispatch.Deps{
-		Registry:    liveRegistry(), // runner offline
+		Registry:    testutil.LiveRegistry(), // runner offline
 		Concurrency: memstate.NewConcurrencyChecker(nil),
 		Publisher:   fakePublisher{},
 		Clock:       clk,

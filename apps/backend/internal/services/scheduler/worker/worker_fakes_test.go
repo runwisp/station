@@ -1,7 +1,6 @@
 package worker
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"sync"
@@ -9,24 +8,11 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/platform/memstate"
 )
 
 type fakePublisher struct{}
 
 func (fakePublisher) Publish(context.Context, string, any) error { return nil }
-
-// liveRegistry returns a registry with conns live; a conn without an org or
-// runner is org1's r1.
-func liveRegistry(conns ...domain.RunnerConnection) *memstate.ConnectionRegistry {
-	reg := memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{})
-	for _, c := range conns {
-		c.OrgID = cmp.Or(c.OrgID, "org1")
-		c.RunnerID = cmp.Or(c.RunnerID, "r1")
-		_ = reg.Register(context.Background(), c)
-	}
-	return reg
-}
 
 type memSchedules struct {
 	due      []domain.Schedule
@@ -132,16 +118,6 @@ func (c *capturePublisher) Publish(_ context.Context, topic string, payload any)
 	c.topics = append(c.topics, topic)
 	c.payloads = append(c.payloads, payload)
 	return c.err
-}
-
-type recordingArchives struct {
-	deletes [][]string
-	err     error
-}
-
-func (a *recordingArchives) Delete(_ context.Context, _ string, paths []string) error {
-	a.deletes = append(a.deletes, paths)
-	return a.err
 }
 
 // waitOpened reports whether f opened at least n org DBs within 5s.

@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // TestFireDueSchedules_ExactlyOnceAcrossConcurrentCycles is the
@@ -49,7 +50,7 @@ func TestFireDueSchedules_ExactlyOnceAcrossConcurrentCycles(t *testing.T) {
 			Publisher:   fakePublisher{},
 			Repos:       &memFactory{bundle: bundle},
 			Dispatcher: dispatch.New(dispatch.Deps{
-				Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
+				Registry:    testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}),
 				Concurrency: memstate.NewConcurrencyChecker(nil),
 				Publisher:   fakePublisher{},
 				Clock:       clk,
@@ -118,7 +119,7 @@ func TestFireDueSchedules_ExactlyOnceWhenCyclesDisagreeOnCatchUpCount(t *testing
 			Publisher:   fakePublisher{},
 			Repos:       &memFactory{bundle: bundle},
 			Dispatcher: dispatch.New(dispatch.Deps{
-				Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
+				Registry:    testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}),
 				Concurrency: memstate.NewConcurrencyChecker(nil),
 				Publisher:   fakePublisher{},
 				Clock:       clk,
@@ -196,7 +197,7 @@ func TestFireDueSchedules_JitterWithinWindow(t *testing.T) {
 			Publisher:   fakePublisher{},
 			Repos:       &memFactory{bundle: bundle},
 			Dispatcher: dispatch.New(dispatch.Deps{
-				Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
+				Registry:    testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}),
 				Concurrency: memstate.NewConcurrencyChecker(nil),
 				Publisher:   fakePublisher{},
 				Clock:       clk,
@@ -250,7 +251,7 @@ func TestFireDueSchedules_CatchUpPolicies(t *testing.T) {
 			Inserter:   &memInserter{execs: execs},
 		}
 		disp := dispatch.New(dispatch.Deps{
-			Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
+			Registry:    testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}),
 			Concurrency: memstate.NewConcurrencyChecker(nil),
 			Publisher:   fakePublisher{},
 			Clock:       clk,

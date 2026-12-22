@@ -10,6 +10,7 @@ import (
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 func newService() (*Service, *fakeRepoFor, *recordingPublisher) {
@@ -233,7 +234,7 @@ func TestDeleteTaskPublishesDelete(t *testing.T) {
 
 func TestDeleteTaskPurgesLogArchives(t *testing.T) {
 	svc, repo, _ := newService()
-	archives := &recordingArchives{}
+	archives := &testutil.Archives{}
 	svc.SetArchives(archives)
 	seedRunner(t, repo, "org-1", "r")
 	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "n", Kind: domain.KindTask})
@@ -249,15 +250,15 @@ func TestDeleteTaskPurgesLogArchives(t *testing.T) {
 	if err := svc.DeleteTask(context.Background(), "org-1", created.Task.ID); err != nil {
 		t.Fatal(err)
 	}
-	if len(archives.deletes) != 1 || len(archives.deletes[0]) != 1 || archives.deletes[0][0] != logPath {
-		t.Fatalf("log deletes = %+v, want one call for %s", archives.deletes, logPath)
+	if len(archives.Deletes) != 1 || len(archives.Deletes[0]) != 1 || archives.Deletes[0][0] != logPath {
+		t.Fatalf("log deletes = %+v, want one call for %s", archives.Deletes, logPath)
 	}
 }
 
 // A failed archive delete keeps the task, so a retry can finish the job.
 func TestDeleteTaskKeepsTaskWhenArchiveDeleteFails(t *testing.T) {
 	svc, repo, _ := newService()
-	svc.SetArchives(&recordingArchives{err: errors.New("disk gone")})
+	svc.SetArchives(&testutil.Archives{Err: errors.New("disk gone")})
 	seedRunner(t, repo, "org-1", "r")
 	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "n", Kind: domain.KindTask})
 	if err != nil {

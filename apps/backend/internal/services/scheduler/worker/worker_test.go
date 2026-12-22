@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 func TestProcessOrg_CronInsertsAndDispatches(t *testing.T) {
@@ -45,7 +46,7 @@ func TestProcessOrg_CronInsertsAndDispatches(t *testing.T) {
 		Inserter:   &memInserter{execs: execs},
 	}
 	disp := dispatch.New(dispatch.Deps{
-		Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
+		Registry:    testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}),
 		Concurrency: memstate.NewConcurrencyChecker(nil),
 		Publisher:   fakePublisher{},
 		Clock:       clk,
@@ -123,7 +124,7 @@ func testPausedTaskDoesNotFire(t *testing.T, task domain.Task, runner domain.Run
 		Inserter:   &memInserter{execs: execs},
 	}
 	disp := dispatch.New(dispatch.Deps{
-		Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
+		Registry:    testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}),
 		Concurrency: memstate.NewConcurrencyChecker(nil),
 		Publisher:   fakePublisher{},
 		Clock:       clk,
@@ -172,7 +173,7 @@ func TestProcessOrg_SeedsNewScheduleWithoutFiring(t *testing.T) {
 		Inserter:   &memInserter{execs: execs},
 	}
 	disp := dispatch.New(dispatch.Deps{
-		Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
+		Registry:    testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}),
 		Concurrency: memstate.NewConcurrencyChecker(nil),
 		Publisher:   fakePublisher{},
 		Clock:       clk,
@@ -231,7 +232,7 @@ func TestProcessOrg_FullSeedBatchRewakesSoon(t *testing.T) {
 		Concurrency: memstate.NewConcurrencyChecker(nil),
 		Publisher:   fakePublisher{},
 		Repos:       &memFactory{bundle: bundle},
-		Dispatcher:  dispatch.New(dispatch.Deps{Registry: liveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil), Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default()}),
+		Dispatcher:  dispatch.New(dispatch.Deps{Registry: testutil.LiveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil), Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default()}),
 		Cron:        cron.NewEvaluator(),
 		Clock:       clk,
 		Logger:      slog.Default(),

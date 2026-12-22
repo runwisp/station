@@ -14,6 +14,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/orgrepos"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 func newTestRunnerNotifier(raised *[]msg.NotificationRaisedEvent) *runnerNotifier {
@@ -94,15 +95,6 @@ func TestRunnerNotifier_NilIsNoop(t *testing.T) {
 
 // ---------- reconcileDisconnect wiring ----------
 
-// liveRegistry returns a registry with conns live.
-func liveRegistry(conns ...domain.RunnerConnection) *memstate.ConnectionRegistry {
-	reg := memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{})
-	for _, c := range conns {
-		_ = reg.Register(context.Background(), c)
-	}
-	return reg
-}
-
 type failingOpener struct{}
 
 func (failingOpener) Open(context.Context, string) (core.OrgDB, func(), error) {
@@ -117,14 +109,14 @@ func reconcileWith(reg *memstate.ConnectionRegistry, grace time.Duration, rn *ru
 func TestReconcileDisconnect_OfflineOnlyWhenStillGoneAfterGrace(t *testing.T) {
 	t.Run("no live connection raises offline", func(t *testing.T) {
 		var got []msg.NotificationRaisedEvent
-		reconcileWith(liveRegistry(), time.Millisecond, newTestRunnerNotifier(&got))
+		reconcileWith(testutil.LiveRegistry(), time.Millisecond, newTestRunnerNotifier(&got))
 		if len(got) != 1 || got[0].Kind != string(domain.KindRunnerOffline) {
 			t.Fatalf("raised = %+v", got)
 		}
 	})
 	t.Run("another cluster node still connected stays silent", func(t *testing.T) {
 		var got []msg.NotificationRaisedEvent
-		reg := liveRegistry(domain.RunnerConnection{ID: "c2", OrgID: "org1", RunnerID: "box-1"})
+		reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c2", OrgID: "org1", RunnerID: "box-1"})
 		reconcileWith(reg, time.Millisecond, newTestRunnerNotifier(&got))
 		if len(got) != 0 {
 			t.Fatalf("raised = %+v", got)
@@ -132,7 +124,7 @@ func TestReconcileDisconnect_OfflineOnlyWhenStillGoneAfterGrace(t *testing.T) {
 	})
 	t.Run("grace 0 has no liveness check so no alert", func(t *testing.T) {
 		var got []msg.NotificationRaisedEvent
-		reconcileWith(liveRegistry(), 0, newTestRunnerNotifier(&got))
+		reconcileWith(testutil.LiveRegistry(), 0, newTestRunnerNotifier(&got))
 		if len(got) != 0 {
 			t.Fatalf("raised = %+v", got)
 		}
@@ -163,7 +155,7 @@ func TestRunnerConnected_OnlineWithEmptyFlagStore(t *testing.T) {
 				t.Fatal(err)
 			}
 			var got []msg.NotificationRaisedEvent
-			reg := liveRegistry(domain.RunnerConnection{ID: "c-new", OrgID: dbtest.OrgID, RunnerID: "r1"})
+			reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c-new", OrgID: dbtest.OrgID, RunnerID: "r1"})
 			handleRunnerConnected(context.Background(), f.repos, reg, newTestRunnerNotifier(&got), 30*time.Second, f.clock, slog.Default(),
 				msg.RunnerConnectedEvent{OrgID: dbtest.OrgID, RunnerID: "r1", ConnectionID: "c-new"})
 			if tc.wantKind == "" {
@@ -213,7 +205,7 @@ func TestUnseenConnections_ClosedBeforeRestart(t *testing.T) {
 			var raised []msg.NotificationRaisedEvent
 			rn := newTestRunnerNotifier(&raised)
 			u := &unseenConnections{
-				repos: f.repos, reg: liveRegistry(), term: f.term, rn: rn,
+				repos: f.repos, reg: testutil.LiveRegistry(), term: f.term, rn: rn,
 				grace: 30 * time.Second, clock: f.clock, log: slog.Default(),
 			}
 			// A retried sweep (the worker reruns one that errored) must not

@@ -1,7 +1,6 @@
 package dispatch
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -13,18 +12,6 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 )
-
-// liveRegistry returns a registry with conns live; a conn without an org or
-// runner is org1's r1.
-func liveRegistry(conns ...domain.RunnerConnection) *memstate.ConnectionRegistry {
-	reg := memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{})
-	for _, c := range conns {
-		c.OrgID = cmp.Or(c.OrgID, "org1")
-		c.RunnerID = cmp.Or(c.RunnerID, "r1")
-		_ = reg.Register(context.Background(), c)
-	}
-	return reg
-}
 
 // one and two are concurrency limits for task literals.
 var one, two = 1, 2

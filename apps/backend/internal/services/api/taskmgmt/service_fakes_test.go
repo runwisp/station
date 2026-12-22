@@ -420,16 +420,6 @@ func (p *recordingPublisher) Publish(_ context.Context, topic string, payload an
 	return nil
 }
 
-type recordingArchives struct {
-	deletes [][]string
-	err     error
-}
-
-func (a *recordingArchives) Delete(_ context.Context, _ string, paths []string) error {
-	a.deletes = append(a.deletes, paths)
-	return a.err
-}
-
 func (r *fakeRepo) ListLogPathsByTask(_ context.Context, taskID string) ([]string, error) {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()

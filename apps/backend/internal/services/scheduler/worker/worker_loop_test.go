@@ -11,6 +11,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // TestNextWake_TransientErrorParksShort pins that a candidate query that errors
@@ -33,7 +34,7 @@ func TestNextWake_TransientErrorParksShort(t *testing.T) {
 		Wake: memstate.NewWakeIndex(), Concurrency: memstate.NewConcurrencyChecker(nil), Publisher: fakePublisher{},
 		Repos: &memFactory{bundle: bundle},
 		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry: liveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
+			Registry: testutil.LiveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
 			Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default(),
 		}),
 		Cron: cron.NewEvaluator(), Clock: clk, Logger: slog.Default(),
@@ -68,7 +69,7 @@ func TestTick_ProcessesClaimedOrgsConcurrently(t *testing.T) {
 		Publisher:   fakePublisher{},
 		Repos:       factory,
 		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry:    liveRegistry(),
+			Registry:    testutil.LiveRegistry(),
 			Concurrency: memstate.NewConcurrencyChecker(nil),
 			Publisher:   fakePublisher{},
 			Clock:       clk,
@@ -120,7 +121,7 @@ func TestRun_DrainsDueBacklogWithoutSleeping(t *testing.T) {
 		Publisher:   fakePublisher{},
 		Repos:       factory,
 		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry:    liveRegistry(),
+			Registry:    testutil.LiveRegistry(),
 			Concurrency: memstate.NewConcurrencyChecker(nil),
 			Publisher:   fakePublisher{},
 			Clock:       clk,
@@ -170,7 +171,7 @@ func TestRun_NudgeWakesIdleLoop(t *testing.T) {
 		Publisher:   fakePublisher{},
 		Repos:       factory,
 		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry:    liveRegistry(),
+			Registry:    testutil.LiveRegistry(),
 			Concurrency: memstate.NewConcurrencyChecker(nil),
 			Publisher:   fakePublisher{},
 			Clock:       clk,
@@ -234,7 +235,7 @@ func TestTick_ParksWithClaimLease(t *testing.T) {
 		Publisher:   fakePublisher{},
 		Repos:       &memFactory{bundle: bundle},
 		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry:    liveRegistry(),
+			Registry:    testutil.LiveRegistry(),
 			Concurrency: memstate.NewConcurrencyChecker(nil),
 			Publisher:   fakePublisher{},
 			Clock:       clk,

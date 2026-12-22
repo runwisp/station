@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
 	"github.com/runwisp/station-backend/internal/services/scheduler/timeouts"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 func TestProcessOrg_ExpiredRunningReaped(t *testing.T) {
@@ -30,7 +31,7 @@ func TestProcessOrg_ExpiredRunningReaped(t *testing.T) {
 		Triggers:   &memTriggers{},
 	}
 	disp := dispatch.New(dispatch.Deps{
-		Registry:    liveRegistry(),
+		Registry:    testutil.LiveRegistry(),
 		Concurrency: memstate.NewConcurrencyChecker(nil),
 		Publisher:   fakePublisher{},
 		Clock:       clk,
@@ -65,7 +66,7 @@ func newSweepWorker(clk timex.Clock, execs *memExecs, conns []domain.RunnerConne
 		Inserter:   &memInserter{execs: execs},
 	}
 	disp := dispatch.New(dispatch.Deps{
-		Registry:    liveRegistry(conns...),
+		Registry:    testutil.LiveRegistry(conns...),
 		Concurrency: memstate.NewConcurrencyChecker(nil),
 		Publisher:   fakePublisher{},
 		Clock:       clk,

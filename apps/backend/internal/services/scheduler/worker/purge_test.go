@@ -14,6 +14,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // A claimed org being deleted is purged instead of cycled: a failed purge is
@@ -91,13 +92,13 @@ func TestPurgeKeepsLogIndexInStep(t *testing.T) {
 		Wake:        memstate.NewWakeIndex(),
 		Concurrency: memstate.NewConcurrencyChecker(nil),
 		Publisher:   &capturePublisher{},
-		Archives:    &recordingArchives{},
+		Archives:    &testutil.Archives{},
 		Repos: &memFactory{bundle: OrgRepos{
 			Schedules: &memSchedules{}, Tasks: &memTasks{}, Runners: &memRunners{},
 			Executions: execs, Triggers: &memTriggers{}, Inserter: &memInserter{execs: execs},
 		}},
 		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry: liveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
+			Registry: testutil.LiveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
 			Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default(),
 		}),
 		Cron:  cron.NewEvaluator(),
@@ -133,9 +134,9 @@ func TestProcessOrg_PurgesSoftDeletedArchivesFirst(t *testing.T) {
 			Triggers:   &memTriggers{},
 			Inserter:   &memInserter{execs: execs},
 		}
-		archives := &recordingArchives{}
+		archives := &testutil.Archives{}
 		if failArchives {
-			archives.err = errors.New("disk gone")
+			archives.Err = errors.New("disk gone")
 		}
 		w := New(Deps{
 			Wake:        memstate.NewWakeIndex(),
@@ -144,7 +145,7 @@ func TestProcessOrg_PurgesSoftDeletedArchivesFirst(t *testing.T) {
 			Archives:    archives,
 			Repos:       &memFactory{bundle: bundle},
 			Dispatcher: dispatch.New(dispatch.Deps{
-				Registry: liveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
+				Registry: testutil.LiveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
 				Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default(),
 			}),
 			Cron:   cron.NewEvaluator(),
@@ -154,8 +155,8 @@ func TestProcessOrg_PurgesSoftDeletedArchivesFirst(t *testing.T) {
 		if _, err := w.processOrg(context.Background(), "org1"); err != nil {
 			t.Fatalf("ProcessOrg: %v", err)
 		}
-		if execs.purgeCalled != 1 || len(archives.deletes) != 1 || len(archives.deletes[0]) != 2 {
-			t.Fatalf("list calls = %d, archive deletes = %v", execs.purgeCalled, archives.deletes)
+		if execs.purgeCalled != 1 || len(archives.Deletes) != 1 || len(archives.Deletes[0]) != 2 {
+			t.Fatalf("list calls = %d, archive deletes = %v", execs.purgeCalled, archives.Deletes)
 		}
 		if want := map[bool]int{false: 2, true: 0}[failArchives]; len(execs.hardDeleted) != want {
 			t.Fatalf("failArchives=%v: hard-deleted %v, want %d rows", failArchives, execs.hardDeleted, want)
@@ -185,7 +186,7 @@ func TestProcessOrg_PurgeSoftDeletedErrorDoesNotFailCycle(t *testing.T) {
 		Publisher:   pub,
 		Repos:       &memFactory{bundle: bundle},
 		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry: liveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
+			Registry: testutil.LiveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
 			Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default(),
 		}),
 		Cron:   cron.NewEvaluator(),
@@ -227,7 +228,7 @@ func TestProcessOrg_PurgeSoftDeletedCappedParksShort(t *testing.T) {
 		Publisher:   &capturePublisher{},
 		Repos:       &memFactory{bundle: bundle},
 		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry: liveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
+			Registry: testutil.LiveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
 			Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default(),
 		}),
 		Cron:   cron.NewEvaluator(),

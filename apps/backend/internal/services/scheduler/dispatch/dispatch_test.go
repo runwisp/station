@@ -12,11 +12,12 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/offlinebackoff"
 	"github.com/runwisp/station-backend/internal/services/scheduler/timeouts"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 func TestDecide_Reap(t *testing.T) {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	reg := liveRegistry()
+	reg := testutil.LiveRegistry()
 	conc := memstate.NewConcurrencyChecker(nil)
 	pub := &fakePublisher{}
 	repo := &fakeRepo{}
@@ -38,7 +39,7 @@ func TestDecide_Reap(t *testing.T) {
 func TestDecide_OfflineRunner(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
-	reg := liveRegistry() // empty registry
+	reg := testutil.LiveRegistry() // empty registry
 	conc := memstate.NewConcurrencyChecker(nil)
 	pub := &fakePublisher{}
 	repo := &fakeRepo{}
@@ -70,7 +71,7 @@ func TestDecide_OfflineRunner(t *testing.T) {
 func TestDecide_Happy_MarkDispatched(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
-	reg := liveRegistry(
+	reg := testutil.LiveRegistry(
 		domain.RunnerConnection{ID: "c1"},
 	)
 	conc := memstate.NewConcurrencyChecker(nil)
@@ -128,7 +129,7 @@ func TestDecide_Happy_MarkDispatched(t *testing.T) {
 
 func TestDecide_Reap_UsesAbandonedReason(t *testing.T) {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	reg := liveRegistry()
+	reg := testutil.LiveRegistry()
 	conc := memstate.NewConcurrencyChecker(nil)
 	pub := &fakePublisher{}
 	repo := &fakeRepo{}
@@ -149,7 +150,7 @@ func TestDecide_Reap_RaisesAbandonedTerminalEvent(t *testing.T) {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	pub := &fakePublisher{}
 	repo := &fakeRepo{}
-	d := newDispatcher(liveRegistry(), memstate.NewConcurrencyChecker(nil), pub, clk)
+	d := newDispatcher(testutil.LiveRegistry(), memstate.NewConcurrencyChecker(nil), pub, clk)
 
 	exec := domain.Execution{ID: "x1", DispatchAttempts: offlinebackoff.MaxAttempts}
 	if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", exec, domain.Task{ID: "t1", Enabled: true, Name: "nightly"}, domain.Runner{ID: "r1"}, PostEffectsRepos{Tasks: repo, Triggers: repo}); err != nil {
@@ -167,7 +168,7 @@ func TestDecide_Reap_RaisesAbandonedTerminalEvent(t *testing.T) {
 func TestDecide_Happy_ArmsAckDeadline(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
-	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 	conc := memstate.NewConcurrencyChecker(nil)
 	repo := &fakeRepo{}
 	d := newDispatcher(reg, conc, &fakePublisher{}, clk)
@@ -205,7 +206,7 @@ func TestDecide_ContainerDeadlineAllowsBuild(t *testing.T) {
 		{ID: "t2", Enabled: true, Timeout: &timeout, Script: json.RawMessage(`{"type":"config"}`), ResolvedScript: json.RawMessage(`{"type":"container"}`)},
 	} {
 		repo := &fakeRepo{}
-		d := newDispatcher(liveRegistry(domain.RunnerConnection{ID: "c1"}), memstate.NewConcurrencyChecker(nil), &fakePublisher{}, timex.NewFakeAt(now))
+		d := newDispatcher(testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}), memstate.NewConcurrencyChecker(nil), &fakePublisher{}, timex.NewFakeAt(now))
 		if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{}); err != nil {
 			t.Fatalf("Decide: %v", err)
 		}
@@ -241,7 +242,7 @@ func TestDecide_LogStorageModes(t *testing.T) {
 			dp := &fakeDispatchPublisher{}
 			repo := &fakeRepo{}
 			d := New(Deps{
-				Registry:          liveRegistry(domain.RunnerConnection{ID: "c1"}),
+				Registry:          testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}),
 				Concurrency:       memstate.NewConcurrencyChecker(nil),
 				Publisher:         &fakePublisher{},
 				DispatchPublisher: dp,
