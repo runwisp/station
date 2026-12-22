@@ -7,9 +7,6 @@ export { default as EntityDetailHeader } from "./components/EntityDetailHeader.s
 export { default as PageTitle } from "./components/PageTitle.svelte";
 export { default as Sidebar } from "./components/Sidebar.svelte";
 export { default as OrganizationSelect } from "./components/OrganizationSelect.svelte";
-export { default as Wordmark } from "./components/Wordmark.svelte";
-export { default as SectionHeading } from "./components/SectionHeading.svelte";
-export { default as Eyebrow } from "./components/Eyebrow.svelte";
 
 // Auth
 export { default as Login } from "./components/Login.svelte";
@@ -69,14 +66,12 @@ export { default as RunsPage } from "./components/tasks/RunsPage.svelte";
 export { default as TaskRef } from "./components/tasks/TaskRef.svelte";
 export { default as TasksListPage } from "./components/tasks/TasksListPage.svelte";
 export { foldTaskRows } from "./components/tasks/task-rows.js";
-export { overrideLabel } from "./components/tasks/overrides.js";
 export { RunnerDrafts } from "./components/tasks/runner-drafts.svelte.js";
 export type { TaskEditFields } from "./components/tasks/task-detail-state.js";
 export type {
     NewTask,
     RunnerScope,
     SecretPatch,
-    SecretRef,
     Task,
     TaskCopy,
     TaskRow,

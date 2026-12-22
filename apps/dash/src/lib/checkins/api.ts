@@ -3,7 +3,7 @@ import { unwrap, unwrapVoid } from "#lib/api/errors.js";
 import type { operations } from "#lib/api/schema.js";
 import type { CheckInList, PingKey } from "./checkins.js";
 
-export type CheckInQuery = NonNullable<operations["check-ins-list"]["parameters"]["query"]>;
+type CheckInQuery = NonNullable<operations["check-ins-list"]["parameters"]["query"]>;
 
 export async function fetchCheckIns(orgId: string, query: CheckInQuery): Promise<CheckInList> {
     return unwrap(

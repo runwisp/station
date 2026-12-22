@@ -37,7 +37,7 @@ export interface Runner {
 export type RunnerCloseReason =
     "stopped" | "heartbeat-lost" | "token-expired" | "token-revoked" | "lost";
 
-export interface BackendCapability {
+interface BackendCapability {
     available: boolean;
     reason?: string;
 }

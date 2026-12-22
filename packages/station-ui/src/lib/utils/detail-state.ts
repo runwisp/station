@@ -5,7 +5,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 // Bump when a form's shape changes: drafts with another version are dropped.
 const DRAFT_VERSION = 1;
 
-export interface DraftPayload<TForm> {
+interface DraftPayload<TForm> {
     version: number;
     entityId: string;
     updatedAt: number;

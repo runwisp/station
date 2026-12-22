@@ -18,7 +18,7 @@ export interface NotifierInput {
 }
 
 /** Which page of a cursor-paged list to read. */
-export interface PageQuery {
+interface PageQuery {
     limit?: number;
     after?: string;
 }

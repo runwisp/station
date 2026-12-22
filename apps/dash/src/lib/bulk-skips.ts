@@ -1,7 +1,7 @@
 import { nameList, runNumber } from "@runwisp/station-common";
 
 /** One run's outcome in a bulk run operation, as the station answers it. */
-export interface BulkItem {
+interface BulkItem {
     runId: string;
     outcome: string;
     reason?: string;

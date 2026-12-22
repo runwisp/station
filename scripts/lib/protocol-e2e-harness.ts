@@ -23,7 +23,7 @@ import {
   sleep,
 } from "./dev-api-client.mjs";
 
-export const API_BASE = process.env.RUNWISP_API_BASE ?? "http://127.0.0.1:8787";
+const API_BASE = process.env.RUNWISP_API_BASE ?? "http://127.0.0.1:8787";
 const EMAIL = process.env.E2E_EMAIL ?? "dev@poppycake.eu";
 const PASSWORD = process.env.E2E_PASSWORD ?? "devdevdev";
 const STATION_CMD = process.env.E2E_STATION_CMD;

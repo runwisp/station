@@ -47,7 +47,7 @@ export function nameFrom(cmd: string): string {
     return name === "new" ? "new-job" : name;
 }
 
-export type TabLine = {
+type TabLine = {
     raw: string;
     bad?: boolean;
     job?: { cron: string; name: string; timezone: string };

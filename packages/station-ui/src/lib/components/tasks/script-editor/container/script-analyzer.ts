@@ -38,7 +38,7 @@ const RUNS_STRING =
  * a shell to run (`sh -c '...'`, see RUNS_STRING). Naive by design: not a shell
  * parser, it only has to be good enough for detection.
  */
-export function codeOnly(script: string): string {
+function codeOnly(script: string): string {
     let i = 0;
     const heredocs: { tag: string; dash: boolean }[] = [];
 

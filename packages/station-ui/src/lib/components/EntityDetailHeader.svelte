@@ -35,7 +35,7 @@
               variant?: StatusVariant;
           };
 
-    export interface Action {
+    interface Action {
         label: string;
         onClick: () => void | Promise<void>;
         loading?: boolean;
@@ -46,7 +46,7 @@
         dot?: boolean;
     }
 
-    export interface DropdownAction {
+    interface DropdownAction {
         label?: string;
         icon?: Component;
         onClick?: () => void;
@@ -57,7 +57,7 @@
         disabledReason?: string;
     }
 
-    export interface DeleteAction {
+    interface DeleteAction {
         label?: string;
         modalTitle: string;
         modalDescription: string;

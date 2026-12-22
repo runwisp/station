@@ -6,7 +6,7 @@ const STORAGE_KEY = "runwisp_pending_invite";
 // unrelated sign-in, so it only counts for the hour after it was saved.
 const MAX_AGE_MS = 60 * 60 * 1000;
 
-export interface PendingInvite {
+interface PendingInvite {
     token: string;
     // Known once the invite page has looked the token up; login and signup
     // prefill the form from them.

@@ -8,12 +8,12 @@
     import TokenField from "./TokenField.svelte";
     import { alreadyReported } from "@runwisp/station-common";
 
-    export interface RunnerCreationData {
+    interface RunnerCreationData {
         id: string;
         concurrencyLimit: number | null;
     }
 
-    export interface ConnectionInfo {
+    interface ConnectionInfo {
         token: string;
         /** When the token stops working. */
         expiresAt?: string;

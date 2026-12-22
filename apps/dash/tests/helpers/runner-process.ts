@@ -21,7 +21,7 @@ const DAEMON_DIR =
 export const RUNNER_BINARY = process.env.RUNWISP_BINARY ?? join(DAEMON_DIR, "apps/runwisp/runwisp");
 const DEFAULT_DEMO_TOML = join(DAEMON_DIR, "apps/runwisp/internal/demo/runwisp.toml");
 
-export interface RunnerOptions {
+interface RunnerOptions {
     /** Station URL the daemon dials for both REST + WS. */
     stationURL: string;
     /** `rwrun_…` token minted via the Station API. */

@@ -4,18 +4,18 @@
     import { Alert, AlertDialog, Avatar, Button, Input, Select } from "@runwisp/ui";
     import AuthCard from "./AuthCard.svelte";
 
-    export interface OnboardingUser {
+    interface OnboardingUser {
         name?: string;
         email?: string;
     }
 
-    export interface OnboardingOrganization {
+    interface OnboardingOrganization {
         id: string;
         name: string;
         memberCount?: number;
     }
 
-    export interface OnboardingInvite {
+    interface OnboardingInvite {
         id: string;
         orgId: string;
         orgName: string;

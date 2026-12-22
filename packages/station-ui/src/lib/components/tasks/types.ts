@@ -11,7 +11,7 @@ export type LogStorage = "inherit" | "archive" | "stream" | "runner";
 export type CatchUpPolicy = "latest" | "all" | "skip";
 
 /** Where a task is defined: the runner's runwisp.toml, or Station. */
-export type TaskSource = "toml" | "station";
+type TaskSource = "toml" | "station";
 
 /** A task is run-to-completion; a service is an always-on, daemon-supervised process. */
 export type TaskKind = "task" | "service";
@@ -20,14 +20,14 @@ export type ServiceRestartBackoff = "constant" | "linear" | "exponential";
 
 export type ServiceDesiredState = "running" | "stopped";
 /** Rollup health of a service (across all its instances). */
-export type ServiceState = "running" | "degraded" | "stopped" | "fatal";
+type ServiceState = "running" | "degraded" | "stopped" | "fatal";
 /** State of a single service instance. */
 export type ServiceInstanceState = "running" | "restarting" | "stopped" | "fatal";
 /** A control action the operator can apply to a service. */
 export type ServiceControlAction = "start" | "stop" | "restart";
 
 /** One supervised instance of a service, as reported by the daemon. */
-export interface ServiceInstanceStatus {
+interface ServiceInstanceStatus {
     index: number;
     state: ServiceInstanceState;
     pid?: number | null;
@@ -429,7 +429,7 @@ export interface RunEvent {
 }
 
 /** startedAt sorts by creation (queue) time; the station has no other run orders. */
-export type RunSortKey = "startedAt" | "duration";
+type RunSortKey = "startedAt" | "duration";
 
 export interface RunQuery {
     pageSize: number;

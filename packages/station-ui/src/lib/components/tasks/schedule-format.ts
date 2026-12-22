@@ -7,7 +7,7 @@ export function toTimestamp(value: number | Date | null | undefined): number | n
     return null;
 }
 
-export function toDate(value: number | Date | null | undefined): Date | null {
+function toDate(value: number | Date | null | undefined): Date | null {
     const ts = toTimestamp(value);
     return typeof ts === "number" ? new Date(ts) : null;
 }

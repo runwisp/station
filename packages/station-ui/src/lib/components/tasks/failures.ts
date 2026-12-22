@@ -5,7 +5,7 @@
 // matter without it; output patterns fail a run even on exit 0.
 
 /** Mirrors the daemon's model.DefaultFailureTokens. */
-export const DEFAULT_FAILURES = [
+const DEFAULT_FAILURES = [
     "failed",
     "timeout",
     "crashed",
@@ -15,7 +15,7 @@ export const DEFAULT_FAILURES = [
     "missed",
 ] as const;
 
-export interface FailureReason {
+interface FailureReason {
     value: string;
     label: string;
     description: string;
@@ -77,7 +77,7 @@ export const FAILURE_REASONS: FailureReason[] = [
 
 export type ExitRule = "any" | "codes" | "ignore";
 
-export interface FailureRules {
+interface FailureRules {
     /** Checked reasons, never `failed`. */
     reasons: string[];
     exit: ExitRule;
@@ -118,7 +118,7 @@ export function parseFailures(tokens: readonly string[] | null | undefined): Fai
     };
 }
 
-export const splitCodes = (codes: string) => codes.split(/[\s,]+/).filter(Boolean);
+const splitCodes = (codes: string) => codes.split(/[\s,]+/).filter(Boolean);
 
 /** The first exit-code token the daemon would reject, if any. */
 export function invalidCode(codes: string): string | undefined {

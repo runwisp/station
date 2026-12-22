@@ -14,7 +14,7 @@ export function canReadAudit(
     );
 }
 
-export interface AuditFilter {
+interface AuditFilter {
     action?: string;
     // Several: events on any of them (one task's copies on several runners).
     targetId?: string | string[];
