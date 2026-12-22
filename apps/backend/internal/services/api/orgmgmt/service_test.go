@@ -93,10 +93,11 @@ func TestCreateOrgProvisionFailureLeavesProvisioning(t *testing.T) {
 		t.Fatalf("CreateOrg err = %v, want ErrProvisioningFailed", err)
 	}
 
-	org, err := f.repo.GetOrganizationByName(context.Background(), "Acme")
-	if err != nil {
-		t.Fatalf("org row missing after failure: %v", err)
+	orgs := f.repo.orgsNamed("Acme")
+	if len(orgs) != 1 {
+		t.Fatalf("orgs named Acme after failure = %v, want 1", orgs)
 	}
+	org := orgs[0]
 	if org.Status != domain.OrgProvisioning {
 		t.Errorf("org status = %q, want %q", org.Status, domain.OrgProvisioning)
 	}
@@ -110,7 +111,7 @@ func TestCreateOrgProvisionFailureLeavesProvisioning(t *testing.T) {
 	}
 
 	// A provisioning org must not surface to the caller's listing.
-	listed, _ := f.repo.ListOrganizationsByUserID(context.Background(), sess.UserID)
+	listed := f.repo.activeOrgs(sess.UserID)
 	if len(listed) != 0 {
 		t.Errorf("ListOrgs returned a provisioning org: %v", listed)
 	}
@@ -127,10 +128,11 @@ func TestCreateOrgResumesHalfProvisioned(t *testing.T) {
 	if _, err := f.svc.CreateOrg(context.Background(), sess, "Acme"); !errors.Is(err, ErrProvisioningFailed) {
 		t.Fatalf("first CreateOrg err = %v, want ErrProvisioningFailed", err)
 	}
-	first, err := f.repo.GetOrganizationByName(context.Background(), "Acme")
-	if err != nil {
-		t.Fatalf("provisioning org missing: %v", err)
+	provisioning := f.repo.orgsNamed("Acme")
+	if len(provisioning) != 1 {
+		t.Fatalf("orgs named Acme after failure = %v, want 1", provisioning)
 	}
+	first := provisioning[0]
 
 	// Provisioning is now healthy; retry the same create.
 	f.provisioner.mu.Lock()
@@ -149,7 +151,7 @@ func TestCreateOrgResumesHalfProvisioned(t *testing.T) {
 	}
 
 	// Exactly one org exists for this name (no duplicate allocation).
-	if n, _ := f.repo.countOrganizationsByName(context.Background(), "Acme"); n != 1 {
+	if n := len(f.repo.orgsNamed("Acme")); n != 1 {
 		t.Errorf("orgs named Acme = %d, want 1", n)
 	}
 
@@ -165,7 +167,7 @@ func TestCreateOrgResumesHalfProvisioned(t *testing.T) {
 	if got := f.sessions.All()[sess.ID]; got.ActiveOrgID != resumed.ID {
 		t.Errorf("active org = %q, want %q", got.ActiveOrgID, resumed.ID)
 	}
-	listed, _ := f.repo.ListOrganizationsByUserID(context.Background(), sess.UserID)
+	listed := f.repo.activeOrgs(sess.UserID)
 	if len(listed) != 1 || listed[0].ID != resumed.ID {
 		t.Errorf("ListOrgs = %v, want [%q]", listed, resumed.ID)
 	}

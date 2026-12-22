@@ -90,8 +90,8 @@ func TestUpdateMemberRevokesAPITokensOnDemotion(t *testing.T) {
 		t.Fatalf("UpdateMember: %v", err)
 	}
 	// tasks.run is beyond Viewer and goes; tasks.read is still held and stays.
-	if _, ok := f.repo.apiTokens[reader.ID]; len(f.repo.apiTokens) != 1 || !ok {
-		t.Fatalf("tokens after demotion = %v, want only %s", f.repo.apiTokens, reader.ID)
+	if _, ok := f.repo.APITokens[reader.ID]; len(f.repo.APITokens) != 1 || !ok {
+		t.Fatalf("tokens after demotion = %v, want only %s", f.repo.APITokens, reader.ID)
 	}
 }
 
@@ -126,8 +126,8 @@ func TestUpdateRoleRevokesAPITokensOnReducedPermissions(t *testing.T) {
 	if _, err := f.svc.UpdateRole(context.Background(), f.fresh(owner), org.ID, dev.ID, dev.Name, dev.Description, []string{"tasks.read"}); err != nil {
 		t.Fatalf("UpdateRole: %v", err)
 	}
-	if _, ok := f.repo.apiTokens[reader.ID]; len(f.repo.apiTokens) != 1 || !ok {
-		t.Fatalf("tokens after role reduction = %v, want only %s", f.repo.apiTokens, reader.ID)
+	if _, ok := f.repo.APITokens[reader.ID]; len(f.repo.APITokens) != 1 || !ok {
+		t.Fatalf("tokens after role reduction = %v, want only %s", f.repo.APITokens, reader.ID)
 	}
 }
 
@@ -208,11 +208,11 @@ func TestOwnersRemovingEachOtherKeepOne(t *testing.T) {
 	alice := members[0]
 	bobUser := "bob"
 	bob := domain.Member{ID: "m-bob", OrgID: org.ID, UserID: &bobUser, Status: domain.MemberActive, Permissions: []string{"*"}}
-	f.repo.members[bob.ID] = bob
+	f.repo.Members[bob.ID] = bob
 
 	f.repo.beforeTx = func() {
 		f.repo.beforeTx = nil
-		delete(f.repo.members, bob.ID) // Alice removed Bob a moment ago.
+		delete(f.repo.Members, bob.ID) // Alice removed Bob a moment ago.
 	}
 	bobSess := core.Session{ID: "bob.x", UserID: bobUser, Permissions: []string{"*"}}
 	if err := f.svc.RemoveMember(ctx, bobSess, org.ID, alice.ID); !errors.Is(err, ErrLastOwner) {

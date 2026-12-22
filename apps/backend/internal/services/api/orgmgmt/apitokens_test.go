@@ -3,116 +3,12 @@ package orgmgmt
 import (
 	"context"
 	"errors"
-	"slices"
-	"sort"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
-	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 )
-
-func (r *fakeRepo) InsertAPIToken(_ context.Context, t domain.APIToken) (domain.APIToken, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.apiTokens[t.ID] = t
-	return t, nil
-}
-func (r *fakeRepo) ListAPITokensByOrg(_ context.Context, orgID string) ([]domain.APIToken, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var out []domain.APIToken
-	for _, t := range r.apiTokens {
-		if t.OrgID == orgID {
-			out = append(out, t)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out, nil
-}
-func (r *fakeRepo) GetAPITokenByHash(_ context.Context, hash string) (domain.APIToken, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, t := range r.apiTokens {
-		if t.Hash == hash {
-			return t, nil
-		}
-	}
-	return domain.APIToken{}, core.ErrNotFound
-}
-func (r *fakeRepo) UserOIDCStanding(_ context.Context, userID string) (bool, *time.Time, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	at, linked := r.oidcCheckedAt[userID]
-	return linked, at, nil
-}
-func (r *fakeRepo) TouchAPITokenLastUsed(_ context.Context, id string, at time.Time) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	t := r.apiTokens[id]
-	t.LastUsedAt = &at
-	r.apiTokens[id] = t
-	return nil
-}
-func (r *fakeRepo) GetAPIToken(_ context.Context, orgID, id string) (domain.APIToken, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if t, ok := r.apiTokens[id]; ok && t.OrgID == orgID {
-		return t, nil
-	}
-	return domain.APIToken{}, core.ErrNotFound
-}
-func (r *fakeRepo) DeleteAPIToken(_ context.Context, orgID, id string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if t, ok := r.apiTokens[id]; !ok || t.OrgID != orgID {
-		return core.ErrNotFound
-	}
-	delete(r.apiTokens, id)
-	return nil
-}
-func (r *fakeRepo) DeleteAPITokensByCreator(_ context.Context, orgID, userID string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for id, t := range r.apiTokens {
-		if t.OrgID == orgID && t.CreatedBy == userID {
-			delete(r.apiTokens, id)
-		}
-	}
-	return nil
-}
-
-func (r *fakeRepo) DeleteAPITokensByOrg(_ context.Context, orgID string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for id, t := range r.apiTokens {
-		if t.OrgID == orgID {
-			delete(r.apiTokens, id)
-		}
-	}
-	return nil
-}
-
-func (r *fakeRepo) DeleteAPITokensByCreatorAll(_ context.Context, userID string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for id, t := range r.apiTokens {
-		if t.CreatedBy == userID {
-			delete(r.apiTokens, id)
-		}
-	}
-	return nil
-}
-
-func (r *fakeRepo) DeleteUser(_ context.Context, id string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	delete(r.usersByEmail, r.users[id].Email)
-	delete(r.users, id)
-	return nil
-}
 
 // Someone else's token is only revoked by a session holding all its
 // permissions; one's own always.
@@ -166,15 +62,15 @@ func TestAPIToken_CreateAuthenticateRevoke(t *testing.T) {
 	}
 
 	// last_used_at is written at most once a minute.
-	first := *f.repo.apiTokens[tok.ID].LastUsedAt
+	first := *f.repo.APITokens[tok.ID].LastUsedAt
 	clock.Advance(10 * time.Second)
 	_, _, _ = f.svc.AuthenticateAPIToken(ctx, plain)
-	if !f.repo.apiTokens[tok.ID].LastUsedAt.Equal(first) {
+	if !f.repo.APITokens[tok.ID].LastUsedAt.Equal(first) {
 		t.Fatal("last_used_at rewritten within the throttle window")
 	}
 	clock.Advance(2 * time.Minute)
 	_, _, _ = f.svc.AuthenticateAPIToken(ctx, plain)
-	if f.repo.apiTokens[tok.ID].LastUsedAt.Equal(first) {
+	if f.repo.APITokens[tok.ID].LastUsedAt.Equal(first) {
 		t.Fatal("last_used_at not refreshed after the throttle window")
 	}
 
@@ -260,9 +156,9 @@ func TestAPIToken_PausedWithoutRecentSSO(t *testing.T) {
 	}
 
 	vouched := clock.Now()
-	f.repo.mu.Lock()
-	f.repo.oidcCheckedAt = map[string]*time.Time{sess.UserID: &vouched}
-	f.repo.mu.Unlock()
+	f.repo.Lock()
+	f.repo.OIDCCheckedAt = map[string]*time.Time{sess.UserID: &vouched}
+	f.repo.Unlock()
 	clock.Advance(29 * 24 * time.Hour)
 	if ok, err := works(); !ok || err != nil {
 		t.Fatalf("recently vouched: ok=%v err=%v", ok, err)
@@ -272,63 +168,17 @@ func TestAPIToken_PausedWithoutRecentSSO(t *testing.T) {
 		t.Fatalf("31 days without the provider: err=%v, want paused", err)
 	}
 
-	f.repo.mu.Lock()
-	f.repo.oidcCheckedAt[sess.UserID] = nil // the provider refused
-	f.repo.mu.Unlock()
+	f.repo.Lock()
+	f.repo.OIDCCheckedAt[sess.UserID] = nil // the provider refused
+	f.repo.Unlock()
 	if _, err := works(); !errors.Is(err, core.ErrAPITokenPaused) {
 		t.Fatalf("refused: err=%v, want paused", err)
 	}
 	now := clock.Now()
-	f.repo.mu.Lock()
-	f.repo.oidcCheckedAt[sess.UserID] = &now // signed in again
-	f.repo.mu.Unlock()
+	f.repo.Lock()
+	f.repo.OIDCCheckedAt[sess.UserID] = &now // signed in again
+	f.repo.Unlock()
 	if ok, err := works(); !ok || err != nil {
 		t.Fatalf("after signing in again: ok=%v err=%v", ok, err)
 	}
-}
-
-func (r *fakeRepo) ListAPITokenPage(ctx context.Context, orgID, after string, limit int) ([]domain.APIToken, error) {
-	all, _ := r.ListAPITokensByOrg(ctx, orgID)
-	slices.SortFunc(all, func(a, b domain.APIToken) int { return strings.Compare(b.ID, a.ID) })
-	var out []domain.APIToken
-	for _, t := range all {
-		if (after == "" || t.ID < after) && len(out) < limit {
-			out = append(out, t)
-		}
-	}
-	return out, nil
-}
-func (r *fakeRepo) CountAPITokens(ctx context.Context, orgID string, limit int) (int, error) {
-	rows, err := r.ListAPITokenPage(ctx, orgID, "", limit)
-	return len(rows), err
-}
-func (r *fakeRepo) CountLiveAPITokens(ctx context.Context, orgID string, now time.Time, limit int) (int, error) {
-	all, _ := r.ListAPITokensByOrg(ctx, orgID)
-	n := 0
-	for _, t := range all {
-		if (t.ExpiresAt == nil || t.ExpiresAt.After(now)) && n < limit {
-			n++
-		}
-	}
-	return n, nil
-}
-func (r *fakeRepo) ListAPITokensByCreator(ctx context.Context, orgID, userID string) ([]domain.APIToken, error) {
-	all, _ := r.ListAPITokensByOrg(ctx, orgID)
-	var out []domain.APIToken
-	for _, t := range all {
-		if t.CreatedBy == userID {
-			out = append(out, t)
-		}
-	}
-	return out, nil
-}
-func (r *fakeRepo) DeleteExpiredAPITokens(_ context.Context, orgID string, now time.Time) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for id, t := range r.apiTokens {
-		if t.OrgID == orgID && t.ExpiresAt != nil && !t.ExpiresAt.After(now) {
-			delete(r.apiTokens, id)
-		}
-	}
-	return nil
 }

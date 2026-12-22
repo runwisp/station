@@ -103,13 +103,13 @@ func TestMyInvitesIgnoreUnprovenEmail(t *testing.T) {
 	}
 	mallory, user := f.signupUser("newhire@x.com", "Mallory")
 	user.EmailVerifiedAt = nil
-	f.repo.users[user.ID] = user
+	f.repo.Users[user.ID] = user
 
 	if mine, _, _, err := f.svc.ListMyInvites(ctx, mallory, "", 50); err != nil || len(mine) != 0 {
 		t.Fatalf("ListMyInvites = %+v, %v; want none", mine, err)
 	}
 	var inviteID string
-	for _, m := range f.repo.members {
+	for _, m := range f.repo.Members {
 		if m.InvitedEmail != nil && *m.InvitedEmail == "newhire@x.com" {
 			inviteID = m.ID
 		}
@@ -204,9 +204,9 @@ func TestWithdrawnInviteLinksDie(t *testing.T) {
 	if err := f.svc.DeclineMyInvite(ctx, bob, invites[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	f.repo.mu.Lock()
-	defer f.repo.mu.Unlock()
-	if n := len(f.repo.verifications); n != 0 {
+	f.repo.Lock()
+	defer f.repo.Unlock()
+	if n := len(f.repo.Verifications); n != 0 {
 		t.Fatalf("%d invite links live after decline", n)
 	}
 }
@@ -241,7 +241,7 @@ func TestInvitesWithdrawnWithTheirSender(t *testing.T) {
 	}
 	for addr, want := range map[string]int{"keep@x.com": 1, "bob2@x.com": 0, "carol2@x.com": 0} {
 		got := 0
-		for _, m := range f.repo.members {
+		for _, m := range f.repo.Members {
 			if m.Status == domain.MemberInvited && m.InvitedEmail != nil && *m.InvitedEmail == addr {
 				got++
 			}

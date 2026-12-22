@@ -3,6 +3,9 @@ package orgmgmt
 import (
 	"context"
 	"errors"
+	"maps"
+	"math"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -14,9 +17,36 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/dashurl"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/platformfake"
 )
 
-// fakeSender records calls and stores tokens in fakeRepo.verifications via the
+// fakeRepo is a map-backed Repo. RunInTx is a no-op (no real isolation), which
+// is fine for service-level tests.
+type fakeRepo struct {
+	*platformfake.Repo
+	// beforeTx, when set, runs at the start of RunInTx: a write another
+	// request commits while this one is between its checks and its tx.
+	beforeTx func()
+}
+
+func (r *fakeRepo) RunInTx(_ context.Context, fn func(Repo) error) error {
+	if r.beforeTx != nil {
+		r.beforeTx()
+	}
+	return fn(r)
+}
+
+func (r *fakeRepo) orgsNamed(name string) []domain.Organization {
+	return slices.DeleteFunc(slices.Collect(maps.Values(r.Orgs)), func(o domain.Organization) bool { return o.Name != name })
+}
+
+// activeOrgs lists the provisioned orgs userID is an active member of.
+func (r *fakeRepo) activeOrgs(userID string) []domain.Organization {
+	orgs, _ := r.ListUserOrgPage(context.Background(), userID, "", "", "", math.MaxInt)
+	return slices.DeleteFunc(orgs, func(o domain.Organization) bool { return o.Status != domain.OrgActive })
+}
+
+// fakeSender records calls and stores tokens in fakeRepo.Verifications via the
 // real magiclink token flow. We cheat: use a real magiclink.Sender with a tiny
 // in-memory verifications repo, then pull tokens out.
 type fakeSender struct {
@@ -28,7 +58,7 @@ type fakeSender struct {
 
 func newFakeSender(repo *fakeRepo, clock timex.Clock) *fakeSender {
 	cfg := config.AuthConfig{SecretKey: "test", InviteTTL: 24 * time.Hour}
-	delegate := magiclink.NewSender(verifAdapter{repo: repo}, config.SMTPConfig{}, cfg, clock)
+	delegate := magiclink.NewSender(repo, config.SMTPConfig{}, cfg, clock)
 	return &fakeSender{delegate: delegate}
 }
 
@@ -66,58 +96,6 @@ func (s *fakeSender) lastToken() string {
 	return s.last
 }
 
-// verifAdapter bridges fakeRepo to magiclink.VerificationRepo.
-type verifAdapter struct {
-	repo *fakeRepo
-}
-
-func (a verifAdapter) InsertVerification(_ context.Context, v domain.Verification) (domain.Verification, error) {
-	a.repo.mu.Lock()
-	defer a.repo.mu.Unlock()
-	a.repo.verifications[v.ID] = v
-	return v, nil
-}
-
-func (a verifAdapter) GetVerificationByValue(_ context.Context, identifier, value string, now time.Time) (domain.Verification, error) {
-	a.repo.mu.Lock()
-	defer a.repo.mu.Unlock()
-	for _, v := range a.repo.verifications {
-		if v.Identifier == identifier && v.Value == value && v.ExpiresAt.After(now) {
-			return v, nil
-		}
-	}
-	return domain.Verification{}, core.ErrNotFound
-}
-
-func (a verifAdapter) DeleteVerification(_ context.Context, id string) error {
-	a.repo.mu.Lock()
-	defer a.repo.mu.Unlock()
-	delete(a.repo.verifications, id)
-	return nil
-}
-
-func (a verifAdapter) DeleteVerificationsByIdentifier(_ context.Context, identifier string) error {
-	a.repo.mu.Lock()
-	defer a.repo.mu.Unlock()
-	for id, v := range a.repo.verifications {
-		if v.Identifier == identifier {
-			delete(a.repo.verifications, id)
-		}
-	}
-	return nil
-}
-
-func (a verifAdapter) DeleteExpiredVerifications(_ context.Context, now time.Time) error {
-	a.repo.mu.Lock()
-	defer a.repo.mu.Unlock()
-	for id, v := range a.repo.verifications {
-		if !v.ExpiresAt.After(now) {
-			delete(a.repo.verifications, id)
-		}
-	}
-	return nil
-}
-
 // fakeProvisioner records provisioning calls.
 type fakeProvisioner struct {
 	mu    sync.Mutex
@@ -145,11 +123,11 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	repo := newFakeRepo()
+	repo := &fakeRepo{Repo: platformfake.New()}
 	clock := timex.System()
 	sender := newFakeSender(repo, clock)
 	sessions := testutil.NewSessions(nil)
-	repo.sessions = sessions
+	repo.Sessions = sessions
 	provisioner := &fakeProvisioner{}
 	cfg := config.AuthConfig{SecretKey: "test", InviteTTL: 24 * time.Hour}
 	svc := New(repo, sessions, sender, provisioner, nil, clock, cfg, dashurl.New("https://dash.local", nil, nil), nil)
@@ -167,7 +145,7 @@ func (f *fixture) signupUser(email, name string) (core.Session, domain.User) {
 	uid := "u-" + email
 	verifiedAt := time.Unix(0, 0).UTC()
 	user := domain.User{ID: uid, Name: name, Email: email, EmailVerifiedAt: &verifiedAt}
-	f.repo.addUser(user)
+	_, _ = f.repo.InsertUser(context.Background(), user)
 	sid, _ := f.sessions.Create(context.Background(), user, "", "1.2.3.4", "ua", nil)
 	sess, _, _ := f.sessions.Lookup(context.Background(), sid)
 	return sess, user

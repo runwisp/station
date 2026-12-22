@@ -40,7 +40,7 @@ func TestRoleAndAPITokenCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner = f.fresh(owner)
-	for i := len(f.repo.roles); i < maxOrgRoles; i++ {
+	for i := len(f.repo.Roles); i < maxOrgRoles; i++ {
 		if _, err := f.svc.CreateRole(ctx, owner, org.ID, fmt.Sprint("role", i), "", []string{"tasks.read"}); err != nil {
 			t.Fatal(err)
 		}
@@ -83,12 +83,12 @@ func TestMemberCap(t *testing.T) {
 	if _, err := f.svc.InviteMember(ctx, owner, org.ID, "pending@x.com", "", time.UTC, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	f.repo.mu.Lock()
-	for i := len(f.repo.members); i < maxOrgMembers; i++ {
+	f.repo.Lock()
+	for i := len(f.repo.Members); i < maxOrgMembers; i++ {
 		id := fmt.Sprint("filler", i)
-		f.repo.members[id] = domain.Member{ID: id, OrgID: org.ID, Status: domain.MemberActive}
+		f.repo.Members[id] = domain.Member{ID: id, OrgID: org.ID, Status: domain.MemberActive}
 	}
-	f.repo.mu.Unlock()
+	f.repo.Unlock()
 	if _, err := f.svc.InviteMember(ctx, owner, org.ID, "new@x.com", "", time.UTC, nil, nil); !errors.Is(err, ErrMemberLimit) {
 		t.Fatalf("invite past the cap: err = %v, want ErrMemberLimit", err)
 	}
