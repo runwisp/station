@@ -60,9 +60,7 @@ func registerList(api huma.API, deps Deps) {
 			last := tokens[len(tokens)-1]
 			out.Body.NextCursor = pagecursor.EncodeAt(tokenListSort, last.CreatedAt, last.Hash)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/auth/middleware"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/httpx"
 	"github.com/runwisp/station-backend/internal/rbac"
 )
 
@@ -73,10 +74,7 @@ func RegisterInbox(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &ListInboxOutput{}
-		out.Body.Notifications = make([]NotificationDTO, len(page.Notifications))
-		for i, n := range page.Notifications {
-			out.Body.Notifications[i] = toNotificationDTO(n)
-		}
+		out.Body.Notifications = httpx.MapSlice(page.Notifications, toNotificationDTO)
 		out.Body.UnreadCount = page.UnreadCount
 		out.Body.NextCursor = page.NextCursor
 		return out, nil

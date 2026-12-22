@@ -167,10 +167,7 @@ func (deps Deps) list(ctx context.Context, in *ListInput) (*ListOutput, error) {
 	}
 	out := &ListOutput{}
 	b := &out.Body
-	b.CheckIns = make([]CheckInDTO, len(l.Rows))
-	for i, r := range l.Rows {
-		b.CheckIns[i] = toCheckInDTO(r)
-	}
+	b.CheckIns = httpx.MapSlice(l.Rows, toCheckInDTO)
 	b.MachineCount, b.MachineMatches, b.DownMachineCount = l.Machines, l.Matches, l.DownTotal
 	b.DownMachines = make([]DownMachineDTO, len(l.Down))
 	for i, m := range l.Down {
@@ -183,7 +180,7 @@ func (deps Deps) list(ctx context.Context, in *ListInput) (*ListOutput, error) {
 		b.NextCursor = pagecursor.Encode(listSort, l.Next.Rank, l.Next.Name)
 	}
 	if after == nil {
-		b.SetTotal(l.Total)
+		b.SetTotal(&l.Total)
 	}
 	return out, nil
 }

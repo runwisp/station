@@ -61,9 +61,7 @@ func registerList(api huma.API, deps Deps) {
 		if more {
 			out.Body.NextCursor = pagecursor.Encode(roleListSort, roles[len(roles)-1].Name)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 }

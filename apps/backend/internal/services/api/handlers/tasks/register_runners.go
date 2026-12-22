@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/runwisp/station-backend/internal/auth/middleware"
+	"github.com/runwisp/station-backend/internal/platform/httpx"
 	"github.com/runwisp/station-backend/internal/services/api/taskmgmt"
 )
 
@@ -87,10 +88,7 @@ func registerUpdateRunners(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &UpdateTaskRunnersOutput{}
-		out.Body.Tasks = make([]TaskWithChildrenDTO, len(updated))
-		for i, c := range updated {
-			out.Body.Tasks[i] = toTaskWithChildrenDTO(c)
-		}
+		out.Body.Tasks = httpx.MapSlice(updated, toTaskWithChildrenDTO)
 		return out, nil
 	})
 }
@@ -136,10 +134,7 @@ func registerGetRunners(api huma.API, deps Deps) {
 			}
 		}
 		out := &GetTaskRunnersOutput{}
-		out.Body.Tasks = make([]TaskWithChildrenDTO, len(readable))
-		for i, c := range readable {
-			out.Body.Tasks[i] = toTaskWithChildrenDTO(c)
-		}
+		out.Body.Tasks = httpx.MapSlice(readable, toTaskWithChildrenDTO)
 		out.Body.Differs = taskmgmt.Differs(readable)
 		return out, nil
 	})

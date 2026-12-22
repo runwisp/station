@@ -52,16 +52,11 @@ func registerList(api huma.API, deps Deps) {
 			return nil, err
 		}
 		out := &ListMembersOutput{}
-		out.Body.Members = make([]MemberDTO, len(members))
-		for i, m := range members {
-			out.Body.Members[i] = toMemberDTO(m)
-		}
+		out.Body.Members = httpx.MapSlice(members, toMemberDTO)
 		if more {
 			out.Body.NextCursor = pagecursor.Encode(memberListSort, members[len(members)-1].Member.ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 }

@@ -55,16 +55,11 @@ func registerNotifierRoutes(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &ListNotifiersOutput{}
-		out.Body.Notifiers = make([]NotifierDTO, len(list))
-		for i, n := range list {
-			out.Body.Notifiers[i] = toNotifierDTO(n)
-		}
+		out.Body.Notifiers = httpx.MapSlice(list, toNotifierDTO)
 		if more {
 			out.Body.NextCursor = pagecursor.Encode(idListSort, list[len(list)-1].ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 
@@ -182,16 +177,11 @@ func registerRouteRoutes(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &ListRoutesOutput{}
-		out.Body.Routes = make([]RouteDTO, len(list))
-		for i, r := range list {
-			out.Body.Routes[i] = toRouteDTO(r)
-		}
+		out.Body.Routes = httpx.MapSlice(list, toRouteDTO)
 		if more {
 			out.Body.NextCursor = pagecursor.Encode(idListSort, list[len(list)-1].ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 

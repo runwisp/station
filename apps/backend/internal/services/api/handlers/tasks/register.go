@@ -124,9 +124,7 @@ func registerList(api huma.API, deps Deps) {
 				out.Body.Tasks[i].ServiceStatus = &dto
 			}
 		}
-		if page.Total != nil {
-			out.Body.SetTotal(*page.Total)
-		}
+		out.Body.SetTotal(page.Total)
 		if page.More {
 			last := page.Tasks[len(page.Tasks)-1]
 			k := last.ListKey()
@@ -170,10 +168,7 @@ func registerCreate(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		resp := &CreateTaskOutput{}
-		resp.Body.Tasks = make([]TaskWithChildrenDTO, len(out))
-		for i, t := range out {
-			resp.Body.Tasks[i] = toTaskWithChildrenDTO(t)
-		}
+		resp.Body.Tasks = httpx.MapSlice(out, toTaskWithChildrenDTO)
 		return resp, nil
 	})
 }

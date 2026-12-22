@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/auth/middleware"
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/httpx"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
 	runshandlers "github.com/runwisp/station-backend/internal/services/api/handlers/runs"
 	"github.com/runwisp/station-backend/internal/services/api/runnermgmt"
@@ -88,9 +89,7 @@ func registerList(api huma.API, deps Deps) {
 		if more {
 			out.Body.NextCursor = pagecursor.Encode(runnerListSort, runners[len(runners)-1].ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 }
@@ -232,17 +231,12 @@ func registerListConnections(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &ListConnectionsOutput{}
-		out.Body.Connections = make([]RunnerConnectionDTO, len(conns))
-		for i, c := range conns {
-			out.Body.Connections[i] = toRunnerConnectionDTO(c)
-		}
+		out.Body.Connections = httpx.MapSlice(conns, toRunnerConnectionDTO)
 		if more {
 			last := conns[len(conns)-1]
 			out.Body.NextCursor = pagecursor.EncodeAt(connectionListSort, last.ConnectedAt, last.ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 }
@@ -262,10 +256,7 @@ func registerListLiveConnections(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &ListLiveConnectionsOutput{}
-		out.Body.Connections = make([]LiveConnectionDTO, len(conns))
-		for i, c := range conns {
-			out.Body.Connections[i] = toLiveConnectionDTO(c)
-		}
+		out.Body.Connections = httpx.MapSlice(conns, toLiveConnectionDTO)
 		return out, nil
 	})
 }
@@ -285,10 +276,7 @@ func registerGetSystemStats(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &GetSystemStatsOutput{}
-		out.Body.Daemons = make([]SystemStatsDTO, len(stats))
-		for i, st := range stats {
-			out.Body.Daemons[i] = toSystemStatsDTO(st)
-		}
+		out.Body.Daemons = httpx.MapSlice(stats, toSystemStatsDTO)
 		return out, nil
 	})
 }

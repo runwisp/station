@@ -87,9 +87,7 @@ func ToRunListPage(ctx context.Context, p RunListParams, execs []domain.Executio
 	for i, e := range execs {
 		out.Executions[i] = ToRunDTO(e, liveness.Resolve(ctx, e))
 	}
-	if total != nil {
-		out.SetTotal(*total)
-	}
+	out.SetTotal(total)
 	if more {
 		k := execs[len(execs)-1].ListKey()
 		if p.Sort == domain.RunSortDuration {

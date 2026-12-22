@@ -105,10 +105,7 @@ func registerEvents(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &RunEventsOutput{}
-		out.Body.Events = make([]RunEventDTO, len(events))
-		for i, e := range events {
-			out.Body.Events[i] = toRunEventDTO(e)
-		}
+		out.Body.Events = httpx.MapSlice(events, toRunEventDTO)
 		return out, nil
 	})
 }

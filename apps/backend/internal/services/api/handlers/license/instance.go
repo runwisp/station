@@ -171,9 +171,7 @@ func registerInstance(api huma.API, deps Deps) {
 			last := orgs[len(orgs)-1]
 			out.Body.NextCursor = pagecursor.Encode(instanceOrgSort, last.Name, last.ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 
@@ -214,9 +212,7 @@ func registerInstance(api huma.API, deps Deps) {
 			last := users[len(users)-1]
 			out.Body.NextCursor = pagecursor.EncodeAt(instanceUserSort, last.CreatedAt, last.ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 }

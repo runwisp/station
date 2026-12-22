@@ -4,10 +4,11 @@ package taskshandlers
 import (
 	"cmp"
 	"encoding/json"
-	runnershandlers "github.com/runwisp/station-backend/internal/services/api/handlers/runners"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/httpx"
+	runnershandlers "github.com/runwisp/station-backend/internal/services/api/handlers/runners"
 	"github.com/runwisp/station-backend/internal/services/api/taskmgmt"
 )
 
@@ -278,10 +279,7 @@ func toTaskWithChildrenDTO(in taskmgmt.TaskWithChildren) TaskWithChildrenDTO {
 	out.Task.NextRunAt, out.Task.NextRunCron, out.Task.NextRunTimezone = rs.NextRunAt, rs.NextRunCron, rs.NextRunTimezone
 	out.Task.LastRunStatus, out.Task.LastRunAt, out.Task.LastRunDurationMs, out.Task.LastExecutionID =
 		rs.LastRunStatus, rs.LastRunAt, rs.LastRunDurationMs, rs.LastExecutionID
-	out.Schedules = make([]ScheduleDTO, len(in.Schedules))
-	for i, s := range in.Schedules {
-		out.Schedules[i] = toScheduleDTO(s)
-	}
+	out.Schedules = httpx.MapSlice(in.Schedules, toScheduleDTO)
 	out.Triggers = make([]TaskTriggerDTO, len(in.Triggers))
 	for i, tr := range in.Triggers {
 		out.Triggers[i] = toTriggerDTO(tr)
