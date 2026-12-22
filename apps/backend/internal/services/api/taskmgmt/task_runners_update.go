@@ -23,7 +23,7 @@ func (s *Service) UpdateTaskOnRunners(ctx context.Context, orgID, anchorID strin
 	if len(runnerIDs) > maxCreateRunners {
 		return nil, fmt.Errorf("%w: at most %d runners per request", ErrInvalid, maxCreateRunners)
 	}
-	if err := validateUpdate(in); err != nil {
+	if err := validateTaskFields(in); err != nil {
 		return nil, err
 	}
 	var err error

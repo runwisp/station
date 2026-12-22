@@ -160,7 +160,7 @@ func prepareCreate(in *CreateTaskInput) error {
 	if in.RestartPolicy == "" {
 		in.RestartPolicy = domain.RestartNever
 	}
-	if err := validateTaskFields(taskFields{
+	if err := validateTaskFields(UpdateTaskInput{
 		Description:         &in.Description,
 		Script:              &in.Script,
 		Env:                 &in.Env,

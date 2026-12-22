@@ -99,7 +99,7 @@ func TestValidateFailures(t *testing.T) {
 		{"+stopped", "-missed", "+30-35", "-output:x"},
 	}
 	for _, tokens := range ok {
-		if err := validateTaskFields(taskFields{Failures: &tokens}); err != nil {
+		if err := validateTaskFields(UpdateTaskInput{Failures: &tokens}); err != nil {
 			t.Errorf("%q: %v", tokens, err)
 		}
 	}
@@ -117,7 +117,7 @@ func TestValidateFailures(t *testing.T) {
 		{"failed", "+timeout"},
 	}
 	for _, tokens := range bad {
-		if err := validateTaskFields(taskFields{Failures: &tokens}); !errors.Is(err, ErrInvalidFailures) {
+		if err := validateTaskFields(UpdateTaskInput{Failures: &tokens}); !errors.Is(err, ErrInvalidFailures) {
 			t.Errorf("%q: err = %v, want ErrInvalidFailures", tokens, err)
 		}
 	}

@@ -15,7 +15,7 @@ import (
 // replace-all. RunnerID is immutable. Publishes events.schedule.{orgID}.*
 // when the schedule set changed.
 func (s *Service) UpdateTask(ctx context.Context, orgID, taskID string, in UpdateTaskInput) (TaskWithChildren, error) {
-	if err := validateUpdate(in); err != nil {
+	if err := validateTaskFields(in); err != nil {
 		return TaskWithChildren{}, err
 	}
 	var err error
@@ -37,31 +37,6 @@ func (s *Service) UpdateTask(ctx context.Context, orgID, taskID string, in Updat
 	}
 	s.afterUpdate(ctx, orgID, res)
 	return res.out, nil
-}
-
-// validateUpdate checks the fields an update sets, before any read.
-func validateUpdate(in UpdateTaskInput) error {
-	return validateTaskFields(taskFields{
-		Description:         in.Description,
-		Script:              in.Script,
-		Env:                 in.Env,
-		Distribution:        in.Distribution,
-		ConcurrencyBehavior: in.ConcurrencyBehavior,
-		RestartPolicy:       in.RestartPolicy,
-		RetryBackoff:        in.RetryBackoff,
-		CatchUp:             in.CatchUp,
-		MaxCatchUpRuns:      in.MaxCatchUpRuns,
-		Jitter:              in.Jitter,
-		Kind:                in.Kind,
-		Instances:           in.Instances,
-		RestartBackoff:      in.RestartBackoff,
-		RetentionRuns:       in.RetentionRuns,
-		RetentionInterval:   in.RetentionInterval,
-		Schedules:           in.Schedules,
-		Triggers:            in.Triggers,
-		InputDefinition:     in.InputDefinition,
-		Failures:            in.Failures,
-	})
 }
 
 // updateResult is what one task's update leaves for afterUpdate.
