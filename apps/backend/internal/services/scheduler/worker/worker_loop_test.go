@@ -21,7 +21,7 @@ func TestNextWake_TransientErrorParksShort(t *testing.T) {
 	bundle := testBundle(&memSchedules{}, &execs.memExecs)
 	bundle.Executions = execs
 	w := newTestWorker(clk, bundle)
-	got := w.nextWake(context.Background(), bundle, now, time.Time{})
+	got := w.nextWake(context.Background(), bundle, now, time.Time{}, false)
 	want := now.Add(WakeRetry)
 	if !got.Equal(want) {
 		t.Errorf("nextWake on transient error = %v, want short retry %v (not the ~1h idle horizon)", got, want)

@@ -45,11 +45,15 @@ func (w *Worker) syncConcurrency(ctx context.Context, orgID string, bundle OrgRe
 // still ahead is a candidate of its own: every org gets one timed wake at the
 // end of its grace, even with nothing else due.
 //
+// purgeLeft says this cycle's purge was capped or failed. The purge deadline is
+// then already past and would wake the org every MinRewake, so WakeRetry
+// replaces it; the other deadlines still count.
+//
 // A transient error on the candidate read must NOT silently drop a deadline:
 // doing so lets a needed reap drift to the FarFutureWake idle horizon (and
 // the seeder's add-if-missing won't pull an over-parked org back). Park short
 // instead so the org is reclaimed in seconds and re-evaluated.
-func (w *Worker) nextWake(ctx context.Context, bundle OrgRepos, now, reconcileAfter time.Time) time.Time {
+func (w *Worker) nextWake(ctx context.Context, bundle OrgRepos, now, reconcileAfter time.Time, purgeLeft bool) time.Time {
 	c, err := bundle.Executions.WakeCandidates(ctx)
 	if err != nil {
 		w.logger.Warn("worker: next-wake candidate query", "err", err)
@@ -59,6 +63,10 @@ func (w *Worker) nextWake(ctx context.Context, bundle OrgRepos, now, reconcileAf
 	if c.OldestDeletedAt != nil {
 		// purgeSoftDeleted's deadline: the oldest trashed row passes the grace.
 		at := c.OldestDeletedAt.Add(SoftDeleteGrace)
+		purge = &at
+	}
+	if purgeLeft {
+		at := now.Add(WakeRetry)
 		purge = &at
 	}
 	for _, t := range []**time.Time{&c.RunTimeout, &c.AckDeadline} {

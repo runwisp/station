@@ -171,11 +171,8 @@ func (w *Worker) reapExpired(ctx context.Context, orgID string, bundle OrgRepos,
 // cycle's pass picks up anything missed, archives included.
 //
 // Returns retry=true when past-grace rows may remain: the batch hit
-// MaxExpiredPerCycle, or the delete failed. Their purge deadline (the
-// nextWake candidate) is then already past, so nextWake would floor at
-// MinRewake; processOrg parks at WakeRetry instead, pacing a large backlog
-// (or a persistently failing delete) at one batch per WakeRetry, not per
-// second.
+// MaxExpiredPerCycle, or the delete failed. nextWake then paces a large backlog
+// (or a persistently failing delete) at one batch per WakeRetry.
 func (w *Worker) purgeSoftDeleted(ctx context.Context, orgID string, bundle OrgRepos, now time.Time) (retry bool) {
 	cutoff := now.Add(-SoftDeleteGrace).UnixMilli()
 	ids, paths, err := bundle.Executions.ListExpiredSoftDeleted(ctx, cutoff, MaxExpiredPerCycle)

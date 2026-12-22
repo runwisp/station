@@ -371,15 +371,13 @@ func (w *Worker) processOrg(ctx context.Context, orgID string) (time.Time, error
 
 	// Purge soft-deleted rows past their 7-day grace (retention-evicted
 	// or user-trashed alike) and their log archives. nextWake parks the
-	// org at the oldest trashed row's deadline. A capped or failed batch
-	// short-parks instead of re-waking every MinRewake on that past deadline.
-	if w.purgeSoftDeleted(ctx, orgID, bundle, now) || w.purgeTrashedTasks(ctx, orgID, bundle, now) {
-		return now.Add(WakeRetry), nil
-	}
+	// org at the oldest trashed row's deadline.
+	runsLeft := w.purgeSoftDeleted(ctx, orgID, bundle, now)
+	tasksLeft := w.purgeTrashedTasks(ctx, orgID, bundle, now)
 
 	// Compute the next wake. Held slots cap it at HeldSlotRewake so the next
 	// sync refreshes their counters' TTL before it lapses.
-	wake := w.nextWake(ctx, bundle, now, reconcileAt)
+	wake := w.nextWake(ctx, bundle, now, reconcileAt, runsLeft || tasksLeft)
 	if retry := now.Add(WakeRetry); sweepFailed && wake.After(retry) {
 		wake = retry
 	}

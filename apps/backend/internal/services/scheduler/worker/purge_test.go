@@ -157,7 +157,8 @@ func TestProcessOrg_PurgeSoftDeletedErrorDoesNotFailCycle(t *testing.T) {
 func TestProcessOrg_PurgeSoftDeletedCappedParksShort(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
-	execs := &memExecs{purgeTotal: MaxExpiredPerCycle}
+	expired, soon := now.Add(-2*SoftDeleteGrace), now.Add(5*time.Second)
+	execs := &memExecs{purgeTotal: MaxExpiredPerCycle, trashedAt: &expired}
 	w := newTestWorker(clk, testBundle(&memSchedules{}, execs))
 	next, err := w.processOrg(context.Background(), "org1")
 	if err != nil {
@@ -165,6 +166,12 @@ func TestProcessOrg_PurgeSoftDeletedCappedParksShort(t *testing.T) {
 	}
 	if want := now.Add(WakeRetry); !next.Equal(want) {
 		t.Fatalf("nextWake = %v, want %v (WakeRetry short-park on capped batch)", next, want)
+	}
+
+	// A deadline before that still wakes the org on time.
+	execs.ackDeadline = &soon
+	if next, _ = w.processOrg(context.Background(), "org1"); !next.Equal(soon) {
+		t.Fatalf("nextWake = %v, want the earlier deadline %v", next, soon)
 	}
 }
 
@@ -177,14 +184,14 @@ func TestNextWake_IdleAndTrash(t *testing.T) {
 	bundle := OrgRepos{Schedules: &memSchedules{}, Executions: execs}
 
 	w := newTestWorker(timex.NewFakeAt(now), bundle)
-	got := w.nextWake(context.Background(), bundle, now, time.Time{})
+	got := w.nextWake(context.Background(), bundle, now, time.Time{}, false)
 	if !got.Equal(now.Add(FarFutureWake)) {
 		t.Fatalf("idle: got %v; want %v", got, now.Add(FarFutureWake))
 	}
 
 	trashed := now.Add(-time.Hour)
 	execs.trashedAt = &trashed
-	got = w.nextWake(context.Background(), bundle, now, time.Time{})
+	got = w.nextWake(context.Background(), bundle, now, time.Time{}, false)
 	if want := trashed.Add(SoftDeleteGrace); !got.Equal(want) {
 		t.Fatalf("trash: got %v; want %v", got, want)
 	}
