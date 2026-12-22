@@ -10,6 +10,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/util"
 )
 
@@ -152,14 +153,7 @@ var ClearableFields = map[string]func(*domain.Task){
 	"failures": func(t *domain.Task) { t.Failures = nil },
 }
 
-// set overwrites *dst with *src when src is supplied.
-func set[T any](dst *T, src *T) {
-	if src != nil {
-		*dst = *src
-	}
-}
-
-// setPtr is set for an optional field: it stores a copy, never src itself.
+// setPtr is ptr.Set for an optional field: it stores a copy, never src itself.
 func setPtr[T any](dst **T, src *T) {
 	if src != nil {
 		*dst = copyPtr(src)
@@ -170,38 +164,38 @@ func setPtr[T any](dst **T, src *T) {
 // overwritten; runnerId is preserved, updated_at refreshed.
 func applyTaskPatch(existing domain.Task, in UpdateTaskInput, now time.Time) domain.Task {
 	patched := existing
-	set(&patched.Name, in.Name)
-	set(&patched.Group, in.Group)
-	set(&patched.Description, in.Description)
-	set(&patched.Distribution, in.Distribution)
+	ptr.Set(&patched.Name, in.Name)
+	ptr.Set(&patched.Group, in.Group)
+	ptr.Set(&patched.Description, in.Description)
+	ptr.Set(&patched.Distribution, in.Distribution)
 	setPtr(&patched.ConcurrencyLimit, in.ConcurrencyLimit)
-	set(&patched.ConcurrencyBehavior, in.ConcurrencyBehavior)
+	ptr.Set(&patched.ConcurrencyBehavior, in.ConcurrencyBehavior)
 	setPtr(&patched.MaxQueueSize, in.MaxQueueSize)
-	set(&patched.RestartPolicy, in.RestartPolicy)
+	ptr.Set(&patched.RestartPolicy, in.RestartPolicy)
 	setPtr(&patched.RetryDelay, in.RetryDelay)
 	setPtr(&patched.RetryBackoff, in.RetryBackoff)
 	setPtr(&patched.MaxRetries, in.MaxRetries)
 	setPtr(&patched.Timeout, in.Timeout)
-	set(&patched.Env, in.Env)
+	ptr.Set(&patched.Env, in.Env)
 	setPtr(&patched.GracefulStop, in.GracefulStop)
 	setPtr(&patched.LogMaxSize, in.LogMaxSize)
-	set(&patched.LogOnFull, in.LogOnFull)
-	set(&patched.LogStorage, in.LogStorage)
-	set(&patched.Failures, in.Failures)
-	set(&patched.CatchUp, in.CatchUp)
+	ptr.Set(&patched.LogOnFull, in.LogOnFull)
+	ptr.Set(&patched.LogStorage, in.LogStorage)
+	ptr.Set(&patched.Failures, in.Failures)
+	ptr.Set(&patched.CatchUp, in.CatchUp)
 	setPtr(&patched.MaxCatchUpRuns, in.MaxCatchUpRuns)
 	setPtr(&patched.Jitter, in.Jitter)
-	set(&patched.Kind, in.Kind)
+	ptr.Set(&patched.Kind, in.Kind)
 	setPtr(&patched.Instances, in.Instances)
-	set(&patched.Autostart, in.Autostart)
+	ptr.Set(&patched.Autostart, in.Autostart)
 	setPtr(&patched.RestartDelay, in.RestartDelay)
 	setPtr(&patched.RestartBackoff, in.RestartBackoff)
 	setPtr(&patched.BackoffResetAfter, in.BackoffResetAfter)
-	set(&patched.Priority, in.Priority)
-	set(&patched.Script, in.Script)
-	set(&patched.InputDefinition, in.InputDefinition)
-	set(&patched.InputValues, in.InputValues)
-	set(&patched.Enabled, in.Enabled)
+	ptr.Set(&patched.Priority, in.Priority)
+	ptr.Set(&patched.Script, in.Script)
+	ptr.Set(&patched.InputDefinition, in.InputDefinition)
+	ptr.Set(&patched.InputValues, in.InputValues)
+	ptr.Set(&patched.Enabled, in.Enabled)
 	setPtr(&patched.RetentionRuns, in.RetentionRuns)
 	setPtr(&patched.RetentionInterval, in.RetentionInterval)
 	// Seed desired_state only when a service still has none (e.g. a task just

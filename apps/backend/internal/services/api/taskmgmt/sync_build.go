@@ -3,6 +3,7 @@ package taskmgmt
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
@@ -34,8 +35,7 @@ func buildSyncedTask(in SyncTaskInput, prev domain.Task, runnerID string, syncID
 			RunnerID: runnerID,
 		}
 	}
-	set := overrideSet(t.OverriddenFields)
-	keep := func(key string) bool { _, ok := set[key]; return ok }
+	keep := func(key string) bool { return slices.Contains(t.OverriddenFields, key) }
 	// The TOML's failures never reach the station (the daemon classifies with
 	// them itself), so the TOML value is "none": a Station list survives only
 	// as an override. That also drops the list of a Station task a TOML task of
@@ -51,54 +51,28 @@ func buildSyncedTask(in SyncTaskInput, prev domain.Task, runnerID string, syncID
 	t.ComposeService = in.ComposeService
 	// Not overridable: the daemon enforces it whatever the station says.
 	t.NoManualTrigger = in.ManualTrigger != nil && !*in.ManualTrigger
-	if !keep(overrideGroup) {
-		t.Group = in.Group
-	}
-	if !keep(overrideDescription) {
-		t.Description = in.Description
-	}
-	if !keep(overrideDistribution) {
-		t.Distribution = in.Distribution
-	}
-	if !keep(overrideConcurrencyLimit) {
-		t.ConcurrencyLimit = copyPtr(in.ConcurrencyLimit)
-	}
-	if !keep(overrideConcurrencyBehavior) {
-		t.ConcurrencyBehavior = in.ConcurrencyBehavior
-	}
-	if !keep(overrideMaxQueueSize) {
-		t.MaxQueueSize = copyPtr(in.MaxQueueSize)
-	}
-	if !keep(overrideRestartPolicy) {
-		t.RestartPolicy = in.RestartPolicy
-	}
-	if !keep(overrideRetryDelay) {
-		t.RetryDelay = copyPtr(in.RetryDelay)
-	}
-	if !keep(overrideRetryBackoff) {
-		t.RetryBackoff = copyPtr(in.RetryBackoff)
-	}
-	if !keep(overrideMaxRetries) {
-		t.MaxRetries = copyPtr(in.MaxRetries)
-	}
-	if !keep(overrideTimeout) {
-		t.Timeout = copyPtr(in.Timeout)
-	}
+	overlay(keep(overrideGroup), &t.Group, in.Group)
+	overlay(keep(overrideDescription), &t.Description, in.Description)
+	overlay(keep(overrideDistribution), &t.Distribution, in.Distribution)
+	overlay(keep(overrideConcurrencyLimit), &t.ConcurrencyLimit, copyPtr(in.ConcurrencyLimit))
+	overlay(keep(overrideConcurrencyBehavior), &t.ConcurrencyBehavior, in.ConcurrencyBehavior)
+	overlay(keep(overrideMaxQueueSize), &t.MaxQueueSize, copyPtr(in.MaxQueueSize))
+	overlay(keep(overrideRestartPolicy), &t.RestartPolicy, in.RestartPolicy)
+	overlay(keep(overrideRetryDelay), &t.RetryDelay, copyPtr(in.RetryDelay))
+	overlay(keep(overrideRetryBackoff), &t.RetryBackoff, copyPtr(in.RetryBackoff))
+	overlay(keep(overrideMaxRetries), &t.MaxRetries, copyPtr(in.MaxRetries))
+	overlay(keep(overrideTimeout), &t.Timeout, copyPtr(in.Timeout))
 	if !keep(overrideEnv) {
 		// Station secrets live only under the env override.
 		t.Env, t.Secrets = in.Env, nil
 	}
 	t.TOMLSecretNames = in.SecretNames
-	if !keep(overrideGracefulStop) {
-		t.GracefulStop = copyPtr(in.GracefulStop)
-	}
+	overlay(keep(overrideGracefulStop), &t.GracefulStop, copyPtr(in.GracefulStop))
 	if !keep(overrideLogMaxSize) && in.LogMaxSize != nil {
 		v := *in.LogMaxSize
 		t.LogMaxSize = &v
 	}
-	if !keep(overrideLogOnFull) {
-		t.LogOnFull = in.LogOnFull
-	}
+	overlay(keep(overrideLogOnFull), &t.LogOnFull, in.LogOnFull)
 	if !keep(overridePriority) && in.Priority != nil {
 		t.Priority = *in.Priority
 	}
@@ -148,6 +122,13 @@ func buildSyncedTask(in SyncTaskInput, prev domain.Task, runnerID string, syncID
 	return t
 }
 
+// overlay sets *dst to the snapshot's v unless the operator pinned the field.
+func overlay[T any](pinned bool, dst *T, v T) {
+	if !pinned {
+		*dst = v
+	}
+}
+
 // overlayServiceSyncFields overlays the always-on service knobs from a sync
 // snapshot, honoring per-field overrides like buildSyncedTask. Kind is
 // structural (only a service-aware daemon sets it) and always overlaid; the
@@ -164,21 +145,13 @@ func overlayServiceSyncFields(t *domain.Task, in SyncTaskInput, keep func(string
 		return
 	}
 	t.Kind = in.Kind
-	if !keep(overrideInstances) {
-		t.Instances = copyPtr(in.Instances)
-	}
+	overlay(keep(overrideInstances), &t.Instances, copyPtr(in.Instances))
 	if !keep(overrideAutostart) && in.Autostart != nil {
 		t.Autostart = *in.Autostart
 	}
-	if !keep(overrideRestartDelay) {
-		t.RestartDelay = copyPtr(in.RestartDelay)
-	}
-	if !keep(overrideRestartBackoff) {
-		t.RestartBackoff = copyPtr(in.RestartBackoff)
-	}
-	if !keep(overrideBackoffResetAfter) {
-		t.BackoffResetAfter = copyPtr(in.BackoffResetAfter)
-	}
+	overlay(keep(overrideRestartDelay), &t.RestartDelay, copyPtr(in.RestartDelay))
+	overlay(keep(overrideRestartBackoff), &t.RestartBackoff, copyPtr(in.RestartBackoff))
+	overlay(keep(overrideBackoffResetAfter), &t.BackoffResetAfter, copyPtr(in.BackoffResetAfter))
 	if t.DesiredState == "" {
 		t.DesiredState = initialDesiredState(t.Kind, t.Autostart)
 	}

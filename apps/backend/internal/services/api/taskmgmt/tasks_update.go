@@ -8,7 +8,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // UpdateTask applies a partial patch + (optional) full schedule/trigger
@@ -198,11 +198,7 @@ func updateTriggers(ctx context.Context, tx Repo, taskID string, in UpdateTaskIn
 func (s *Service) afterUpdate(ctx context.Context, orgID string, res updateResult) {
 	out := res.out
 	if res.schedulesChange {
-		subj := msg.TopicScheduleUpsert(orgID)
-		if !res.afterHasSched {
-			subj = msg.TopicScheduleDelete(orgID)
-		}
-		s.publishSchedule(ctx, subj, msg.ScheduleEvent{OrgID: orgID, TaskID: out.Task.ID})
+		s.publishSchedule(ctx, orgID, out.Task.ID, res.afterHasSched)
 	} else if res.concurrencyChange {
 		s.bumpWake(ctx, orgID)
 	}
@@ -219,6 +215,5 @@ func (s *Service) afterUpdate(ctx context.Context, orgID string, res updateResul
 // concurrency slot (and so must hand queued executions a fresh decision).
 func concurrencyChanged(before, after domain.Task) bool {
 	return before.ConcurrencyBehavior != after.ConcurrencyBehavior ||
-		(before.ConcurrencyLimit == nil) != (after.ConcurrencyLimit == nil) ||
-		(before.ConcurrencyLimit != nil && *before.ConcurrencyLimit != *after.ConcurrencyLimit)
+		!ptr.Equal(before.ConcurrencyLimit, after.ConcurrencyLimit)
 }

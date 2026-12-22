@@ -19,3 +19,15 @@ func NilIfZero[T comparable](v T) *T {
 	}
 	return &v
 }
+
+// Equal reports whether a and b are both nil or point at equal values.
+func Equal[T comparable](a, b *T) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+
+// Set overwrites *dst with *src, when src is supplied.
+func Set[T any](dst *T, src *T) {
+	if src != nil {
+		*dst = *src
+	}
+}

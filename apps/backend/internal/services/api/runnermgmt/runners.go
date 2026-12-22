@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // CreateRunnerInput is the user-facing payload for CreateRunner.
@@ -184,8 +185,7 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 // concurrencyChanged reports whether a runner edit changed its shared
 // concurrency ceiling.
 func concurrencyChanged(before, after domain.Runner) bool {
-	return (before.ConcurrencyLimit == nil) != (after.ConcurrencyLimit == nil) ||
-		(before.ConcurrencyLimit != nil && *before.ConcurrencyLimit != *after.ConcurrencyLimit)
+	return !ptr.Equal(before.ConcurrencyLimit, after.ConcurrencyLimit)
 }
 
 // GetRunner reads a runner by ID.

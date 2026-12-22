@@ -8,6 +8,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/auth/middleware"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // OrgRetentionInput is GET /api/v1/orgs/{orgId}/settings/retention.
@@ -75,7 +76,7 @@ func registerOrgRetention(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, err
 		}
-		if !ptrEqual(cur.AuditDays, v.AuditDays) {
+		if !ptr.Equal(cur.AuditDays, v.AuditDays) {
 			// Shortening the retention deletes events at the next write, so
 			// it is the audit log's own permission, not a settings change.
 			sess, ok := middleware.SessionFromContext(ctx)
@@ -91,8 +92,4 @@ func registerOrgRetention(api huma.API, deps Deps) {
 		}
 		return out(v), nil
 	})
-}
-
-func ptrEqual(a, b *int) bool {
-	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }

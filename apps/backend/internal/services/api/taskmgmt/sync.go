@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
@@ -162,11 +161,7 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 // entries, and the removal of station declarations a TOML service adopted.
 func (s *Service) publishSyncResult(ctx context.Context, orgID, runnerID string, res syncResult) {
 	for _, ev := range res.schedules {
-		subj := msg.TopicScheduleUpsert(orgID)
-		if !ev.hasNow {
-			subj = msg.TopicScheduleDelete(orgID)
-		}
-		s.publishSchedule(ctx, subj, msg.ScheduleEvent{OrgID: orgID, TaskID: ev.taskID})
+		s.publishSchedule(ctx, orgID, ev.taskID, ev.hasNow)
 	}
 	// The trash purge is a wake deadline of the org (deleted_at + grace), and an
 	// idle org may be parked indefinitely: wake it so its next park includes the

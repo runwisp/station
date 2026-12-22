@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/msg"
 )
 
 // DeleteTask removes a task. FK cascades drop schedules, triggers, and
@@ -41,7 +40,7 @@ func (s *Service) DeleteTask(ctx context.Context, orgID, taskID string) error {
 	}); err != nil {
 		return err
 	}
-	s.publishSchedule(ctx, msg.TopicScheduleDelete(orgID), msg.ScheduleEvent{OrgID: orgID, TaskID: taskID})
+	s.publishSchedule(ctx, orgID, taskID, false)
 	// Tear a deleted service down on the runner so its instances don't outlive
 	// the task definition. Best-effort like the other publishes: a daemon that
 	// misses it is sent another when its next hello names the service

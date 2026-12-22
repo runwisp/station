@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/cron"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // maxLate bounds a delay set by hand.
@@ -223,18 +224,10 @@ func (s *Service) Put(ctx context.Context, orgID, name string, in Settings) (Row
 // Patch changes some of a check-in's settings.
 func (s *Service) Patch(ctx context.Context, orgID, name string, in Edit) (Row, error) {
 	return s.save(ctx, orgID, name, false, func(cur *Settings) *Settings {
-		if in.Cron != nil {
-			cur.Cron = *in.Cron
-		}
-		if in.Timezone != nil {
-			cur.Timezone = *in.Timezone
-		}
-		if in.Late != nil {
-			cur.Late = *in.Late
-		}
-		if in.Disabled != nil {
-			cur.Disabled = *in.Disabled
-		}
+		ptr.Set(&cur.Cron, in.Cron)
+		ptr.Set(&cur.Timezone, in.Timezone)
+		ptr.Set(&cur.Late, in.Late)
+		ptr.Set(&cur.Disabled, in.Disabled)
 		return cur
 	})
 }

@@ -5,11 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/msg"
 )
 
 // Canonical override field keys. Each names a field buildSyncedTask overlays
@@ -209,46 +208,16 @@ func mustJSON(v any) json.RawMessage {
 
 // hasOverride reports whether key is in the task's override set.
 func hasOverride(t domain.Task, key string) bool {
-	for _, f := range t.OverriddenFields {
-		if f == key {
-			return true
-		}
-	}
-	return false
-}
-
-// overrideSet indexes a field-key slice for O(1) membership tests.
-func overrideSet(fields []string) map[string]struct{} {
-	if len(fields) == 0 {
-		return nil
-	}
-	set := make(map[string]struct{}, len(fields))
-	for _, f := range fields {
-		set[f] = struct{}{}
-	}
-	return set
+	return slices.Contains(t.OverriddenFields, key)
 }
 
 // unionOverrides merges add into existing, de-duplicating and sorting so the
 // stored JSON array is deterministic (stable diffs, stable test assertions).
 // Returns nil when the result is empty so the column stays NULL.
 func unionOverrides(existing, add []string) []string {
-	set := make(map[string]struct{}, len(existing)+len(add))
-	for _, f := range existing {
-		set[f] = struct{}{}
-	}
-	for _, f := range add {
-		set[f] = struct{}{}
-	}
-	if len(set) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(set))
-	for f := range set {
-		out = append(out, f)
-	}
-	sort.Strings(out)
-	return out
+	out := slices.Concat(existing, add)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // removeOverrides drops remove from existing. An empty remove clears every key
@@ -257,18 +226,11 @@ func removeOverrides(existing, remove []string) []string {
 	if len(remove) == 0 {
 		return nil
 	}
-	drop := overrideSet(remove)
-	var out []string
-	for _, f := range existing {
-		if _, gone := drop[f]; gone {
-			continue
-		}
-		out = append(out, f)
-	}
+	out := slices.DeleteFunc(slices.Clone(existing), func(f string) bool { return slices.Contains(remove, f) })
 	if len(out) == 0 {
 		return nil
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -328,11 +290,7 @@ func (s *Service) ClearTaskOverrides(ctx context.Context, orgID, taskID string, 
 		return TaskWithChildren{}, err
 	}
 	if schedulesChange {
-		subj := msg.TopicScheduleUpsert(orgID)
-		if len(out.Schedules) == 0 {
-			subj = msg.TopicScheduleDelete(orgID)
-		}
-		s.publishSchedule(ctx, subj, msg.ScheduleEvent{OrgID: orgID, TaskID: taskID})
+		s.publishSchedule(ctx, orgID, taskID, len(out.Schedules) > 0)
 	} else if concurrencyChange {
 		s.bumpWake(ctx, orgID)
 	}
