@@ -1,7 +1,5 @@
 package notifydelivery
 
-import "context"
-
 // coalesceDecision is the outcome of an outbound coalescing check.
 type coalesceDecision struct {
 	deliver bool
@@ -17,19 +15,14 @@ type coalesceDecision struct {
 // silently drop them), so a tail repeat that never reaches everyN is simply not
 // delivered to outbound channels. The in-app inbox still records every
 // occurrence, so nothing is lost from the persisted record.
-func (c *Consumer) decideOutbound(ctx context.Context, orgID, notifierID, fingerprint string) (coalesceDecision, error) {
-	key := notifyCoalesceKey(orgID, notifierID+"|"+fingerprint)
-	n, err := c.coalescer.Coalesce(ctx, key, c.window)
-	if err != nil {
-		return coalesceDecision{}, err
-	}
-	count := int(n)
+func (c *Consumer) decideOutbound(orgID, notifierID, fingerprint string) coalesceDecision {
+	count := int(c.dedup.Coalesce(notifyCoalesceKey(orgID, notifierID+"|"+fingerprint), c.window))
 	switch {
 	case count == 1:
-		return coalesceDecision{deliver: true, count: 1}, nil
+		return coalesceDecision{deliver: true, count: 1}
 	case c.everyN > 1 && count%c.everyN == 0:
-		return coalesceDecision{deliver: true, count: count}, nil
+		return coalesceDecision{deliver: true, count: count}
 	default:
-		return coalesceDecision{deliver: false}, nil
+		return coalesceDecision{deliver: false}
 	}
 }

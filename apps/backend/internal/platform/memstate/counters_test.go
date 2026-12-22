@@ -165,51 +165,50 @@ func TestRunnerAuthCacheTTL(t *testing.T) {
 }
 
 func TestNotifyDedup(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	d := NewNotifyDedup(clk.now)
 
-	if n, _ := d.Coalesce(ctx, "k", time.Minute); n != 1 {
+	if n := d.Coalesce("k", time.Minute); n != 1 {
 		t.Fatalf("first coalesce = %d want 1", n)
 	}
-	if n, _ := d.Coalesce(ctx, "k", time.Minute); n != 2 {
+	if n := d.Coalesce("k", time.Minute); n != 2 {
 		t.Fatalf("second coalesce = %d want 2", n)
 	}
 	clk.advance(2 * time.Minute) // window lapses → resets
-	if n, _ := d.Coalesce(ctx, "k", time.Minute); n != 1 {
+	if n := d.Coalesce("k", time.Minute); n != 1 {
 		t.Fatalf("coalesce after window = %d want 1", n)
 	}
 
-	if was, _ := d.WasSent(ctx, "s"); was {
+	if d.WasSent("s") {
 		t.Fatal("sent marker should be absent")
 	}
-	_ = d.MarkSent(ctx, "s", time.Minute)
-	if was, _ := d.WasSent(ctx, "s"); !was {
+	d.MarkSent("s", time.Minute)
+	if !d.WasSent("s") {
 		t.Fatal("sent marker should be present")
 	}
 	clk.advance(2 * time.Minute)
-	if was, _ := d.WasSent(ctx, "s"); was {
+	if d.WasSent("s") {
 		t.Fatal("sent marker should have expired")
 	}
 
-	if ok, _ := d.ClaimSent(ctx, "c", time.Hour); !ok {
+	if !d.ClaimSent("c", time.Hour) {
 		t.Fatal("first claim should win")
 	}
-	if ok, _ := d.ClaimSent(ctx, "c", time.Hour); ok {
+	if d.ClaimSent("c", time.Hour) {
 		t.Fatal("second claim of a live marker should lose")
 	}
-	if was, _ := d.ClearSent(ctx, "c"); !was {
+	if !d.ClearSent("c") {
 		t.Fatal("clearing a live marker should report it existed")
 	}
-	if was, _ := d.WasSent(ctx, "c"); was {
+	if d.WasSent("c") {
 		t.Fatal("cleared marker should be absent")
 	}
-	if was, err := d.ClearSent(ctx, "never-set"); err != nil || was {
-		t.Fatalf("clearing an absent marker must be a no-op: was=%v err=%v", was, err)
+	if d.ClearSent("never-set") {
+		t.Fatal("clearing an absent marker must be a no-op")
 	}
-	_ = d.MarkSent(ctx, "e", time.Minute)
+	d.MarkSent("e", time.Minute)
 	clk.advance(2 * time.Minute)
-	if ok, _ := d.ClaimSent(ctx, "e", time.Hour); !ok {
+	if !d.ClaimSent("e", time.Hour) {
 		t.Fatal("an expired marker should be claimable")
 	}
 }
@@ -264,20 +263,19 @@ func TestIdempotencySweepsExpired(t *testing.T) {
 // TestNotifyDedupSweepsExpired: per-execution markers and coalesce keys are
 // reclaimed by the write-path sweep, but not more than once per sweepEvery.
 func TestNotifyDedupSweepsExpired(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	d := NewNotifyDedup(clk.now)
 	for i := range 20 {
-		_ = d.MarkSent(ctx, fmt.Sprint("exec-", i), 10*time.Second)
-		_, _ = d.Coalesce(ctx, fmt.Sprint("fp-", i), 10*time.Second)
+		d.MarkSent(fmt.Sprint("exec-", i), 10*time.Second)
+		d.Coalesce(fmt.Sprint("fp-", i), 10*time.Second)
 	}
 	clk.advance(30 * time.Second) // expired, but the last sweep was < sweepEvery ago
-	_ = d.MarkSent(ctx, "a", time.Hour)
+	d.MarkSent("a", time.Hour)
 	if len(d.sent) != 21 {
 		t.Fatalf("sweep ran before sweepEvery: %d sent markers", len(d.sent))
 	}
 	clk.advance(sweepEvery)
-	if ok, _ := d.ClaimSent(ctx, "b", time.Hour); !ok {
+	if !d.ClaimSent("b", time.Hour) {
 		t.Fatal("claim should win")
 	}
 	if len(d.sent) != 2 || len(d.coalesce) != 0 {

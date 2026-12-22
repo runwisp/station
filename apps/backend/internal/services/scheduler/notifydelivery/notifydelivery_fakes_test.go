@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/dashurl"
+	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/platform/wire"
 	"github.com/runwisp/station-backend/internal/testutil/pubrec"
@@ -20,28 +20,6 @@ import (
 // marshalRaised encodes a raised event with the wire codec Handle decodes with.
 func marshalRaised(ev msg.NotificationRaisedEvent) ([]byte, error) {
 	return wire.Encode(ev)
-}
-
-// fakeCoalescer is an in-memory counter stand-in for the notify dedup store's coalescer.
-type fakeCoalescer struct {
-	mu     sync.Mutex
-	counts map[string]int64
-}
-
-func newFakeCoalescer() *fakeCoalescer { return &fakeCoalescer{counts: map[string]int64{}} }
-
-func (f *fakeCoalescer) Coalesce(_ context.Context, key string, _ time.Duration) (int64, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.counts[key]++
-	return f.counts[key], nil
-}
-
-// reset clears the window for key, emulating TTL expiry.
-func (f *fakeCoalescer) reset(key string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	delete(f.counts, key)
 }
 
 // fakeDeliverer records outbound deliveries and can be made to fail.
@@ -61,27 +39,6 @@ func (d *fakeDeliverer) Deliver(_ context.Context, _ string, n domain.Notifier, 
 }
 
 var errTestSend = errors.New("send failed")
-
-// fakeSentStore is a stand-in for the notify dedup store's per-sink markers.
-type fakeSentStore struct {
-	mu   sync.Mutex
-	keys map[string]bool
-}
-
-func newFakeSentStore() *fakeSentStore { return &fakeSentStore{keys: map[string]bool{}} }
-
-func (s *fakeSentStore) WasSent(_ context.Context, key string) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.keys[key], nil
-}
-
-func (s *fakeSentStore) MarkSent(_ context.Context, key string, _ time.Duration) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.keys[key] = true
-	return nil
-}
 
 // --- fakes for the handle()/in-app flow ---
 
@@ -164,9 +121,8 @@ func newTestConsumer(t *testing.T, repo *fakeRepo) (*Consumer, *pubrec.Publisher
 	ids := 0
 	c := New(Deps{
 		Repos:     fakeRepoFor{repo},
-		Coalescer: newFakeCoalescer(),
+		Dedup:     memstate.NewNotifyDedup(nil),
 		Deliverer: del,
-		Sent:      newFakeSentStore(),
 		Publisher: pub,
 		Clock:     timex.NewFakeAt(time.Unix(1700000000, 0)),
 		DashURL:   dashurl.New("https://dash.example.com", nil, nil),
@@ -190,8 +146,8 @@ func raised(status string) msg.NotificationRaisedEvent {
 }
 
 // newOutboundConsumer builds a consumer wired to a single webhook notifier plus
-// the supplied coalescer / deliverer / sent store, for the redelivery tests.
-func newOutboundConsumer(t *testing.T, coal *fakeCoalescer, del *fakeDeliverer, sent SentStore) *Consumer {
+// the supplied dedup store and deliverer, for the redelivery tests.
+func newOutboundConsumer(t *testing.T, dedup *memstate.NotifyDedup, del *fakeDeliverer) *Consumer {
 	t.Helper()
 	repo := &fakeRepo{
 		routes:    []domain.NotificationRoute{{Enabled: true, NotifierIDs: []string{"slack1"}}},
@@ -199,9 +155,8 @@ func newOutboundConsumer(t *testing.T, coal *fakeCoalescer, del *fakeDeliverer, 
 	}
 	return New(Deps{
 		Repos:     fakeRepoFor{repo},
-		Coalescer: coal,
+		Dedup:     dedup,
 		Deliverer: del,
-		Sent:      sent,
 		Clock:     timex.NewFakeAt(time.Unix(1700000000, 0)),
 		DashURL:   dashurl.New("https://dash.example.com", nil, nil),
 		Window:    time.Minute,

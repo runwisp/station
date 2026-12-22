@@ -127,7 +127,6 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.SchedulerConfig, i
 		raise: term.Raise,
 		flags: in.Stores.NotifyDedup,
 		clock: clock,
-		log:   logger,
 	}
 	unseen := &unseenConnections{
 		repos: repoFactory, reg: registry, term: term, rn: rn,
@@ -217,9 +216,8 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.SchedulerConfig, i
 	notifyConsumer := notifydelivery.New(notifydelivery.Deps{
 		Repos:     orgrepo.NewFor[notifydelivery.Repo](in.OrgOpener, mx),
 		Box:       notifyBox,
-		Coalescer: in.Stores.NotifyDedup,
+		Dedup:     in.Stores.NotifyDedup,
 		Deliverer: notifySender,
-		Sent:      in.Stores.NotifyDedup,
 		Publisher: publisher,
 		Clock:     clock,
 		Logger:    logger,

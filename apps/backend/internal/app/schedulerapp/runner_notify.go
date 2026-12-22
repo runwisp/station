@@ -2,7 +2,6 @@ package schedulerapp
 
 import (
 	"context"
-	"log/slog"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
@@ -31,7 +30,6 @@ type runnerNotifier struct {
 	// offline) and exactly one clears (online).
 	flags *memstate.NotifyDedup
 	clock timex.Clock
-	log   *slog.Logger
 }
 
 // offline raises runner.offline for a disconnect the caller has already
@@ -47,12 +45,7 @@ func (n *runnerNotifier) offline(ctx context.Context, ev msg.RunnerDisconnectedE
 	key := notifydelivery.RunnerOfflineKey(ev.OrgID, ev.RunnerID)
 	// Claim first: a lost notification beats a notification storm if the
 	// publish below is retried by a redelivered disconnect event.
-	claimed, err := n.flags.ClaimSent(ctx, key, outageFlagTTL)
-	if err != nil {
-		n.log.Warn("runner offline: claim flag", "orgId", ev.OrgID, "runnerId", ev.RunnerID, "err", err)
-		return
-	}
-	if !claimed {
+	if !n.flags.ClaimSent(key, outageFlagTTL) {
 		return
 	}
 	// No detail: the title says it all, and a sentence restating it is noise.
@@ -76,11 +69,7 @@ func (n *runnerNotifier) online(ctx context.Context, ev msg.RunnerConnectedEvent
 		return
 	}
 	key := notifydelivery.RunnerOfflineKey(ev.OrgID, ev.RunnerID)
-	was, err := n.flags.ClearSent(ctx, key)
-	if err != nil {
-		// The flag may still be set: the next connect retries the pairing.
-		n.log.Warn("runner online: clear flag", "orgId", ev.OrgID, "runnerId", ev.RunnerID, "err", err)
-	}
+	was := n.flags.ClearSent(key)
 	if !was && !outage {
 		return
 	}
