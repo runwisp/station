@@ -5,7 +5,8 @@ import "strings"
 // defaultFailureReasons mirrors the daemon's model.DefaultFailureTokens: the
 // end reasons that count as a failure when a task's `failures` list is unset.
 var defaultFailureReasons = []string{
-	"failed", "timeout", "crashed", "log_overflow", "start_failed", "unhealthy", "container_down", "missed",
+	"failed", "timeout", "crashed", "log_overflow", "start_failed", "unhealthy", "container_down",
+	"agent_failed", "missed", "needs_input",
 }
 
 // FailsOn reports whether the task's `failures` list counts a run that ended

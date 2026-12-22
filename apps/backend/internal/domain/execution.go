@@ -143,6 +143,12 @@ const (
 	// EndReasonContainerDown: a compose_service run whose container was not
 	// running (status err).
 	EndReasonContainerDown EndReason = "container_down"
+	// EndReasonAgentFailed: the run's AI agent couldn't do its work (status
+	// err).
+	EndReasonAgentFailed EndReason = "agent-failed"
+	// EndReasonNeedsInput: the run's AI agent asked for permission and nobody
+	// answered in time (status err). Never retried: it would only ask again.
+	EndReasonNeedsInput EndReason = "needs-input"
 	// EndReasonDaemonStopped: still running when the daemon shut down
 	// (status stopped).
 	EndReasonDaemonStopped EndReason = "daemon-stopped"

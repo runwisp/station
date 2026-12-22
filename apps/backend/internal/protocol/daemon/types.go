@@ -54,6 +54,10 @@ const (
 	TypeLogSearchHits = "log:search:hits"
 	TypeUploadRequest = "upload:request"
 
+	// usage
+	TypeUsageSubscribe = "usage:subscribe"
+	TypeUsageChunks    = "usage:chunks"
+
 	// services
 	TypeServiceApply   = "service:apply"
 	TypeServiceControl = "service:control"
@@ -77,6 +81,7 @@ var DaemonToStationTypes = []string{
 	TypeLogSearchHits,
 	TypeUploadRequest,
 	TypeServiceStatus,
+	TypeUsageChunks,
 }
 
 // FeatureSecrets is the feature RunOptions.Secrets and `${NAME}` references

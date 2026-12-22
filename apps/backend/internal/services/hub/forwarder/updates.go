@@ -153,6 +153,8 @@ var reasonEndReason = map[daemon.EndReason]domain.EndReason{
 	daemon.EndReasonUnhealthy:     domain.EndReasonUnhealthy,
 	daemon.EndReasonContainerDown: domain.EndReasonContainerDown,
 	daemon.EndReasonDaemonStopped: domain.EndReasonDaemonStopped,
+	daemon.EndReasonAgentFailed:   domain.EndReasonAgentFailed,
+	daemon.EndReasonNeedsInput:    domain.EndReasonNeedsInput,
 	daemon.EndReasonMissed:        domain.EndReasonMissed,
 	daemon.EndReasonDstSkipped:    domain.EndReasonDSTSkipped,
 }
