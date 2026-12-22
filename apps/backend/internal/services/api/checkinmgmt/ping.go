@@ -163,7 +163,7 @@ func record(ctx context.Context, tx Repo, h domain.CheckInHost) (pinged, error) 
 	c, err := tx.GetCheckIn(ctx, h.CheckIn)
 	if errors.Is(err, core.ErrNotFound) {
 		c = domain.CheckIn{Name: h.CheckIn}
-		_, err = create(ctx, tx, c, now)
+		err = create(ctx, tx, c, now)
 	}
 	if err != nil {
 		return out, err

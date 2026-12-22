@@ -61,17 +61,17 @@ func (in Settings) of(name string) domain.CheckIn {
 	return domain.CheckIn{Name: name, Cron: in.Cron, Timezone: in.Timezone, Late: in.Late, Disabled: in.Disabled}
 }
 
-// create stores a new check-in within the org's limit; false when the name is
-// taken.
-func create(ctx context.Context, tx Repo, c domain.CheckIn, now time.Time) (bool, error) {
+// create stores a new check-in within the org's limit.
+func create(ctx context.Context, tx Repo, c domain.CheckIn, now time.Time) error {
 	n, err := tx.CountCheckIns(ctx)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if n >= maxCheckIns {
-		return false, fmt.Errorf("%w: at most %d per organization", ErrLimit, maxCheckIns)
+		return fmt.Errorf("%w: at most %d per organization", ErrLimit, maxCheckIns)
 	}
-	return tx.CreateCheckIn(ctx, c, now)
+	_, err = tx.CreateCheckIn(ctx, c, now)
+	return err
 }
 
 // change stores c's new settings and what they mean for its machines, and
@@ -182,7 +182,7 @@ func (s *Service) Create(ctx context.Context, orgID string, in map[string]Settin
 			for _, c := range cs {
 				prev, err := tx.GetCheckIn(ctx, c.Name)
 				if errors.Is(err, core.ErrNotFound) {
-					if _, err = create(ctx, tx, c, now); err == nil {
+					if err = create(ctx, tx, c, now); err == nil {
 						created = append(created, c.Name)
 					}
 				} else if err == nil && prev.Cron == "" && c.Cron != "" {
@@ -260,7 +260,7 @@ func (s *Service) save(ctx context.Context, orgID, name string, upsert bool, edi
 			action, soonest = "check_in.update", nil
 			if missing {
 				action = "check_in.create"
-				_, err = create(ctx, tx, set.of(name), now)
+				err = create(ctx, tx, set.of(name), now)
 			} else {
 				soonest, err = change(ctx, tx, prev, set.of(name), now)
 			}

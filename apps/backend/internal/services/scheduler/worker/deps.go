@@ -34,7 +34,6 @@ type ExecutionRepo interface {
 	dispatch.ExecutionRepo
 
 	GetExecutionByID(ctx context.Context, id string) (domain.Execution, error)
-	InsertExecutionPending(ctx context.Context, exec domain.Execution) (domain.Execution, error)
 	ListPendingDue(ctx context.Context, now time.Time, limit int) ([]domain.Execution, error)
 	ListRunningExpired(ctx context.Context, now time.Time, limit int) ([]domain.Execution, error)
 	ListAckExpired(ctx context.Context, now time.Time, limit int) ([]domain.Execution, error)

@@ -212,24 +212,6 @@ func InviteLink(dashURL, token string) string {
 	return dashURL + "/invite/" + url.PathEscape(token)
 }
 
-// VerifyOrgInvite validates fullToken against (orgID, email) and the stored
-// verifications row, returning the row (single-use; caller is responsible for
-// calling DeleteVerification once the membership has been activated). The
-// identifier in the row is OrgInviteIdentifier(orgID, email).
-func (s *Sender) VerifyOrgInvite(ctx context.Context, orgID, email, fullToken string) (domain.Verification, error) {
-	now := s.clock.Now().UTC()
-	identifier := OrgInviteIdentifier(orgID, email)
-
-	row, err := s.repo.GetVerificationByValue(ctx, identifier, TokenHash(fullToken), now)
-	if err != nil {
-		return domain.Verification{}, fmt.Errorf("magiclink: verify invite: lookup: %w", err)
-	}
-	if err := verify([]byte(s.auth.SecretKey), identifier, fullToken, row.ExpiresAt, now); err != nil {
-		return domain.Verification{}, err
-	}
-	return row, nil
-}
-
 // VerifyTokenForIdentifier checks the HMAC of fullToken against identifier,
 // using the row's expiresAt. It does not touch the database. Useful when the
 // caller has already loaded the verifications row by token-prefix lookup

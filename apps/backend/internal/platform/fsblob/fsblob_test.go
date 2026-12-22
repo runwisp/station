@@ -149,21 +149,15 @@ func TestPutIsAbsoluteGetIsRelative(t *testing.T) {
 		t.Fatalf("PUT url %q is not absolute under publicBase", putURL)
 	}
 
-	getByOrg, err := s.LogGetURL(ctx, "org1", "exe1", time.Hour)
-	if err != nil {
-		t.Fatalf("LogGetURL: %v", err)
-	}
-	getByKey, err := s.PresignGetByKey(ctx, s.Key("org1", "exe1"), time.Hour)
+	got, err := s.PresignGetByKey(ctx, s.Key("org1", "exe1"), time.Hour)
 	if err != nil {
 		t.Fatalf("PresignGetByKey: %v", err)
 	}
-	for name, got := range map[string]string{"LogGetURL": getByOrg, "PresignGetByKey": getByKey} {
-		if !strings.HasPrefix(got, URLPathPrefix) {
-			t.Errorf("%s = %q, want a path starting with %q", name, got, URLPathPrefix)
-		}
-		if strings.Contains(got, "http://test") {
-			t.Errorf("%s = %q leaks publicBase; must be origin-relative", name, got)
-		}
+	if !strings.HasPrefix(got, URLPathPrefix) {
+		t.Errorf("GET url %q, want a path starting with %q", got, URLPathPrefix)
+	}
+	if strings.Contains(got, "http://test") {
+		t.Errorf("GET url %q leaks publicBase; must be origin-relative", got)
 	}
 }
 
@@ -187,7 +181,7 @@ func TestRejectsTamperedSignatureAndMethod(t *testing.T) {
 	ctx := context.Background()
 
 	// A GET URL replayed as a PUT must fail (method is bound into the MAC).
-	getURL, _ := s.LogGetURL(ctx, "org1", "exe1", time.Hour)
+	getURL, _ := s.PresignGetByKey(ctx, s.Key("org1", "exe1"), time.Hour)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, reqFromSignedURL(t, http.MethodPut, getURL, strings.NewReader("x")))
 	if rec.Code != http.StatusForbidden {

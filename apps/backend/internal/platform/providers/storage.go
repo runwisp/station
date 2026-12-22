@@ -16,7 +16,6 @@ import (
 type LogStore interface {
 	Key(orgID, executionID string) string
 	LogPutURL(ctx context.Context, orgID, executionID string, ttl time.Duration) (string, error)
-	LogGetURL(ctx context.Context, orgID, executionID string, ttl time.Duration) (string, error)
 	PresignGetByKey(ctx context.Context, key string, ttl time.Duration) (string, error)
 	// PresignPutByKey signs a PUT URL for an explicit key (the streamed-log
 	// chunks, see logobject.ChunkKey). Like LogPutURL it may be path-only; the

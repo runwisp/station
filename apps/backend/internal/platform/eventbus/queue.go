@@ -193,13 +193,6 @@ func (q *workQueue) claim(filterTokens []string, batch int) []claimed {
 	return out
 }
 
-// claimCount returns how many times claim() has run (test-only probe).
-func (q *workQueue) claimCount() int64 {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	return q.claims
-}
-
 // ack removes an acknowledged message from the queue.
 func (q *workQueue) ack(seq int64) {
 	q.mu.Lock()

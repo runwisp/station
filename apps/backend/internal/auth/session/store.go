@@ -184,22 +184,6 @@ func (s *DBStore) OIDC(ctx context.Context, token string) (refreshToken *string,
 	return rows[0].OidcRefreshToken, time.UnixMilli(*rows[0].OidcRevalidateAt).UTC(), true, nil
 }
 
-// Touch slides the session's expiry forward from now, unconditionally, unlike
-// Lookup's own refresh, which is throttled to TouchEvery.
-func (s *DBStore) Touch(ctx context.Context, token string) error {
-	userID, suffix, ok := ParseToken(token)
-	if !ok {
-		return fmt.Errorf("session: touch: malformed token")
-	}
-	now := s.now().UTC()
-	return s.q.TouchSession(ctx, platformsqlc.TouchSessionParams{
-		UpdatedAt: now.UnixMilli(),
-		ExpiresAt: now.Add(TTL).UnixMilli(),
-		ID:        suffix,
-		UserID:    userID,
-	})
-}
-
 // Revoke deletes a single session.
 func (s *DBStore) Revoke(ctx context.Context, token string) error {
 	userID, suffix, ok := ParseToken(token)

@@ -23,13 +23,12 @@ import (
 // Sentinel errors returned by runnermgmt operations. Handlers map them to
 // HTTP status codes; tests assert via errors.Is.
 var (
-	ErrRunnerNotFound       = errors.New("runnermgmt: runner not found")
-	ErrTokenNotFound        = errors.New("runnermgmt: runner token not found")
-	ErrInvalidExpiresInDays = errors.New("runnermgmt: invalid expiresInDays")
-	ErrRunnerAlreadyExists  = errors.New("runnermgmt: runner already exists")
-	ErrRunnerLimit          = errors.New("runnermgmt: too many runners")
-	ErrTokenLimit           = errors.New("runnermgmt: too many runner tokens")
-	ErrInvalidEnv           = errors.New("runnermgmt: invalid env")
+	ErrRunnerNotFound      = errors.New("runnermgmt: runner not found")
+	ErrTokenNotFound       = errors.New("runnermgmt: runner token not found")
+	ErrRunnerAlreadyExists = errors.New("runnermgmt: runner already exists")
+	ErrRunnerLimit         = errors.New("runnermgmt: too many runners")
+	ErrTokenLimit          = errors.New("runnermgmt: too many runner tokens")
+	ErrInvalidEnv          = errors.New("runnermgmt: invalid env")
 )
 
 // Bounds on an org's runners and on one runner's unexpired tokens, far above

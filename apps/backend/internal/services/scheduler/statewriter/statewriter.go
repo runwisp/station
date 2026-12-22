@@ -37,7 +37,6 @@ type ExecutionRepo interface {
 
 	GetExecutionByID(ctx context.Context, id string) (domain.Execution, error)
 	FindPendingRetryChild(ctx context.Context, parentID string) (domain.Execution, error)
-	InsertExecutionPending(ctx context.Context, exec domain.Execution) (domain.Execution, error)
 	// runnerID ("" skips the check) scopes ack/running to the execution's
 	// own runner: another runner's frame must not move it.
 	MarkExecutionAcked(ctx context.Context, id, runnerID string, ackedAt, updatedAt time.Time) (int64, error)
