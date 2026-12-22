@@ -110,7 +110,7 @@ func seedCapableRunner(t *testing.T, repo *fakeRepoFor, runnerID string, contain
 	t.Helper()
 	r, _, _ := repo.Open(context.Background(), "org-1")
 	reason := "docker backend unavailable"
-	r.(*fakeRepo).s.runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true, Capabilities: &domain.RunnerCapabilities{
+	r.(*fakeRepo).Runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true, Capabilities: &domain.RunnerCapabilities{
 		Shell:     domain.BackendCapability{Available: true},
 		Container: domain.BackendCapability{Available: container, Reason: &reason},
 	}}

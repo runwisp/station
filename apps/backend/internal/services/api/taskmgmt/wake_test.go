@@ -39,17 +39,17 @@ func TestScheduleChangesBumpWake(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, _, _ := repo.Open(ctx, "org-1")
-	store := r.(*fakeRepo).s
-	if testutil.Bumped(wake, "org-1") || len(store.rewound) != 0 {
-		t.Fatalf("no-op edit bumped the wake or rewound %v", store.rewound)
+	store := r.(*fakeRepo)
+	if testutil.Bumped(wake, "org-1") || len(store.Rewound) != 0 {
+		t.Fatalf("no-op edit bumped the wake or rewound %v", store.Rewound)
 	}
 
 	limit := 3
 	if _, err := svc.UpdateTask(ctx, "org-1", created.Task.ID, UpdateTaskInput{ConcurrencyLimit: &limit}); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(store.rewound, []string{"r"}) || !testutil.Bumped(wake, "org-1") {
-		t.Fatalf("concurrency edit: rewound=%v, want a bump too", store.rewound)
+	if !slices.Equal(store.Rewound, []string{"r"}) || !testutil.Bumped(wake, "org-1") {
+		t.Fatalf("concurrency edit: rewound=%v, want a bump too", store.Rewound)
 	}
 
 	if err := svc.DeleteTask(ctx, "org-1", created.Task.ID); err != nil {

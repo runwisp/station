@@ -25,7 +25,7 @@ func newService() (*Service, *fakeRepoFor, *pubrec.Publisher) {
 func seedRunner(t *testing.T, repo *fakeRepoFor, orgID, runnerID string) {
 	t.Helper()
 	r, _, _ := repo.Open(context.Background(), orgID)
-	r.(*fakeRepo).s.runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true}
+	r.(*fakeRepo).Runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true}
 }
 
 func TestCreateTaskMinimal(t *testing.T) {
@@ -239,7 +239,7 @@ func TestDeleteTaskPurgesLogArchives(t *testing.T) {
 	}
 	logPath := "org-1/r/e1.log"
 	r, _, _ := repo.Open(context.Background(), "org-1")
-	r.(*fakeRepo).s.executions[created.Task.ID] = []domain.Execution{
+	r.(*fakeRepo).Executions[created.Task.ID] = []domain.Execution{
 		{ID: "e1", TaskID: created.Task.ID, LogPath: &logPath},
 		{ID: "e2", TaskID: created.Task.ID},
 	}
@@ -262,7 +262,7 @@ func TestDeleteTaskKeepsTaskWhenArchiveDeleteFails(t *testing.T) {
 	}
 	logPath := "org-1/r/e1.log"
 	r, _, _ := repo.Open(context.Background(), "org-1")
-	r.(*fakeRepo).s.executions[created.Task.ID] = []domain.Execution{{ID: "e1", TaskID: created.Task.ID, LogPath: &logPath}}
+	r.(*fakeRepo).Executions[created.Task.ID] = []domain.Execution{{ID: "e1", TaskID: created.Task.ID, LogPath: &logPath}}
 	if err := svc.DeleteTask(context.Background(), "org-1", created.Task.ID); err == nil {
 		t.Fatal("delete succeeded although its archives couldn't be deleted")
 	}

@@ -50,10 +50,10 @@ func newHarness(t *testing.T) *harness {
 
 func (h *harness) seedRunner(orgID, runnerID string) {
 	repo, _, _ := h.repo.Open(context.Background(), orgID)
-	store := repo.(*fakeRepo).s
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	store.runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true}
+	store := repo.(*fakeRepo)
+	store.Lock()
+	defer store.Unlock()
+	store.Runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true}
 }
 
 func (h *harness) authedClient(t *testing.T, orgID string, perms ...string) *http.Client {
@@ -358,7 +358,7 @@ func TestCreateTaskRefusesAScriptItCantRun(t *testing.T) {
 	h.seedRunner("org-1", "docker-box")
 	repo, _, _ := h.repo.Open(context.Background(), "org-1")
 	reason := "docker backend unavailable"
-	repo.(*fakeRepo).s.runners["bare-metal"] = domain.Runner{ID: "bare-metal", Enabled: true, Capabilities: &domain.RunnerCapabilities{
+	repo.(*fakeRepo).Runners["bare-metal"] = domain.Runner{ID: "bare-metal", Enabled: true, Capabilities: &domain.RunnerCapabilities{
 		Container: domain.BackendCapability{Reason: &reason},
 	}}
 	c := h.authedClient(t, "org-1", "*")
