@@ -64,6 +64,16 @@ function liveLine(line: { stream: string; text: string; truncated?: boolean }): 
     return line.truncated ? `${text} [cut off]` : text;
 }
 
+/** Adds lines the runner sent to the state; returns them formatted. */
+function addLines(state: LogState, lines: Pick<SseLine, "n" | "stream" | "text" | "truncated">[]) {
+    const slice: LogSlice = {};
+    for (const line of lines) {
+        slice[line.n] = liveLine(line);
+        state.add(line.n, slice[line.n]);
+    }
+    return slice;
+}
+
 interface LogStreamCallbacks {
     onNewLines?: (slice: LogEvent) => void;
     onData?: (frame: { lineCount: number; final: boolean }) => void;
@@ -134,14 +144,14 @@ class LogStreamManager {
         // retry() must not reopen a stream that was stopped on purpose (the
         // run ended, or the page moved to another run).
         this.currentTarget = null;
-        if (this.retryTimer) {
-            clearTimeout(this.retryTimer);
-            this.retryTimer = null;
-        }
-        if (this.es) {
-            this.es.close();
-            this.es = null;
-        }
+        this.disconnect();
+    }
+
+    private disconnect() {
+        if (this.retryTimer) clearTimeout(this.retryTimer);
+        this.retryTimer = null;
+        this.es?.close();
+        this.es = null;
     }
 
     /**
@@ -153,14 +163,7 @@ class LogStreamManager {
     retry(): boolean {
         const t = this.currentTarget;
         if (!t) return false;
-        if (this.retryTimer) {
-            clearTimeout(this.retryTimer);
-            this.retryTimer = null;
-        }
-        if (this.es) {
-            this.es.close();
-            this.es = null;
-        }
+        this.disconnect();
         this.currentKey = `${t.orgId}/${t.runnerId}/${t.runId}`;
         this.retryCount = 0;
         this.sawTerminal = false;
@@ -189,12 +192,7 @@ class LogStreamManager {
             // defeat proxy idle timeouts; drop it.
             if (frame.lines.length === 0 && !frame.final) return;
 
-            const slice: LogSlice = {};
-            for (const line of frame.lines) {
-                const formatted = liveLine(line);
-                this.state.add(line.n, formatted);
-                slice[line.n] = formatted;
-            }
+            const slice = addLines(this.state, frame.lines);
             if (frame.final) {
                 this.state.finished = true;
             }
@@ -321,9 +319,7 @@ export function createRunLogStreaming(callbacks: LogStreamCallbacks) {
         if (res.error || !res.data || target !== t) return undefined;
 
         const lines = res.data.lines ?? [];
-        for (const line of lines) {
-            state.add(line.n, liveLine(line));
-        }
+        addLines(state, lines);
         // Rotated-away guard: when the daemon no longer has the start of the
         // requested range, raise firstAvailableLine so the LogCache treats
         // the gap as complete and the fetcher stops re-requesting it.
@@ -413,13 +409,7 @@ export function createRunLogStreaming(callbacks: LogStreamCallbacks) {
         if (res.error || !res.data) {
             throw new Error(`logs failed: ${res.response.status}`);
         }
-        const lines = res.data.lines ?? [];
-        const slice: LogSlice = {};
-        for (const line of lines) {
-            const formatted = liveLine(line);
-            state.add(line.n, formatted);
-            slice[line.n] = formatted;
-        }
+        const slice = addLines(state, res.data.lines ?? []);
         state.finished = true;
         callbacks.onNewLines?.(state.event(slice));
         callbacks.onFinished?.();
