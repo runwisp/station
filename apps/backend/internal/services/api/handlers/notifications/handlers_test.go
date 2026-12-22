@@ -5,140 +5,24 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
-	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/orgfake"
 
-	"github.com/runwisp/station-backend/internal/core"
-	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/api/notifymgmt"
 	"github.com/runwisp/station-backend/internal/services/api/router"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
-// fakeRepo is a map-backed notifymgmt.Repo shared by every org (tests use one).
-type fakeRepo struct {
-	mu        sync.Mutex
-	notifiers map[string]domain.Notifier
-	routes    map[string]domain.NotificationRoute
-}
+// oneOrg opens the same repo for every org (tests use one).
+type oneOrg struct{ repo notifymgmt.Repo }
 
-func (f *fakeRepo) Open(context.Context, string) (notifymgmt.Repo, func(), error) {
-	return f, func() {}, nil
-}
-
-func (f *fakeRepo) InsertNotifier(_ context.Context, n domain.Notifier) (domain.Notifier, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.notifiers[n.ID] = n
-	return n, nil
-}
-func (f *fakeRepo) UpdateNotifier(_ context.Context, n domain.Notifier) (domain.Notifier, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if _, ok := f.notifiers[n.ID]; !ok {
-		return domain.Notifier{}, core.ErrNotFound
-	}
-	f.notifiers[n.ID] = n
-	return n, nil
-}
-func (f *fakeRepo) GetNotifierByID(_ context.Context, id string) (domain.Notifier, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	n, ok := f.notifiers[id]
-	if !ok {
-		return domain.Notifier{}, core.ErrNotFound
-	}
-	return n, nil
-}
-func (f *fakeRepo) ListNotifiers(context.Context) ([]domain.Notifier, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := make([]domain.Notifier, 0, len(f.notifiers))
-	for _, n := range f.notifiers {
-		out = append(out, n)
-	}
-	return out, nil
-}
-func (f *fakeRepo) DeleteNotifier(_ context.Context, id string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if _, ok := f.notifiers[id]; !ok {
-		return core.ErrNotFound
-	}
-	delete(f.notifiers, id)
-	return nil
-}
-func (f *fakeRepo) InsertNotificationRoute(_ context.Context, r domain.NotificationRoute) (domain.NotificationRoute, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.routes[r.ID] = r
-	return r, nil
-}
-func (f *fakeRepo) UpdateNotificationRoute(_ context.Context, r domain.NotificationRoute) (domain.NotificationRoute, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if _, ok := f.routes[r.ID]; !ok {
-		return domain.NotificationRoute{}, core.ErrNotFound
-	}
-	f.routes[r.ID] = r
-	return r, nil
-}
-func (f *fakeRepo) GetNotificationRouteByID(_ context.Context, id string) (domain.NotificationRoute, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	r, ok := f.routes[id]
-	if !ok {
-		return domain.NotificationRoute{}, core.ErrNotFound
-	}
-	return r, nil
-}
-func (f *fakeRepo) ListNotificationRoutes(context.Context) ([]domain.NotificationRoute, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := make([]domain.NotificationRoute, 0, len(f.routes))
-	for _, r := range f.routes {
-		out = append(out, r)
-	}
-	return out, nil
-}
-func (f *fakeRepo) DeleteNotificationRoute(_ context.Context, id string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if _, ok := f.routes[id]; !ok {
-		return core.ErrNotFound
-	}
-	delete(f.routes, id)
-	return nil
-}
-
-// The inbox surface is not exercised here.
-func (f *fakeRepo) ListNotificationMutes(context.Context) ([]domain.NotificationMute, error) {
-	return nil, nil
-}
-func (f *fakeRepo) SetNotificationMute(context.Context, domain.NotificationMute, bool, time.Time) error {
-	return nil
-}
-func (f *fakeRepo) ListNotifications(context.Context, string, *domain.NotificationScope, domain.NotificationFilter, int, string) ([]domain.Notification, error) {
-	return nil, nil
-}
-func (f *fakeRepo) CountUnreadNotifications(context.Context, string, *domain.NotificationScope) (int64, error) {
-	return 0, nil
-}
-func (f *fakeRepo) MarkNotificationRead(context.Context, string, *domain.NotificationScope, string, time.Time) error {
-	return nil
-}
-func (f *fakeRepo) MarkNotificationUnread(context.Context, string, *domain.NotificationScope, string) error {
-	return nil
-}
-func (f *fakeRepo) MarkAllNotificationsRead(context.Context, string, *domain.NotificationScope, time.Time) error {
-	return nil
+func (o oneOrg) Open(context.Context, string) (notifymgmt.Repo, func(), error) {
+	return o.repo, func() {}, nil
 }
 
 // ---------- harness ----------
@@ -157,13 +41,12 @@ func newHarness(t *testing.T, boxKey []byte) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo := &fakeRepo{notifiers: map[string]domain.Notifier{}, routes: map[string]domain.NotificationRoute{}}
 	sessions := testutil.NewSessions(nil)
 	cfg := config.APIConfig{}
 	cfg.Auth = config.AuthConfig{CookieName: "runwisp_session"}
 	mux, _ := router.New(router.Deps{
 		Sessions:   sessions,
-		NotifyMgmt: notifymgmt.New(repo, box, nil, timex.System()),
+		NotifyMgmt: notifymgmt.New(oneOrg{orgfake.NewNotifyRepo()}, box, nil, timex.System()),
 	}, cfg)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -346,32 +229,4 @@ func TestNotificationPermissions(t *testing.T) {
 	if got := do(t, http.DefaultClient, "GET", base+"/notifiers", nil, nil); got != http.StatusUnauthorized {
 		t.Errorf("anonymous list status = %d, want 401", got)
 	}
-}
-
-// pageByID mirrors the id-order keyset pages of the real repo.
-func pageByID[T any](all []T, id func(T) string, after string, limit int) []T {
-	slices.SortFunc(all, func(a, b T) int { return strings.Compare(id(a), id(b)) })
-	var out []T
-	for _, v := range all {
-		if id(v) > after && len(out) < limit {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-func (f *fakeRepo) ListNotifierPage(ctx context.Context, after string, limit int) ([]domain.Notifier, error) {
-	all, _ := f.ListNotifiers(ctx)
-	return pageByID(all, func(n domain.Notifier) string { return n.ID }, after, limit), nil
-}
-func (f *fakeRepo) CountNotifiers(ctx context.Context, limit int) (int, error) {
-	rows, err := f.ListNotifierPage(ctx, "", limit)
-	return len(rows), err
-}
-func (f *fakeRepo) ListNotificationRoutePage(ctx context.Context, after string, limit int) ([]domain.NotificationRoute, error) {
-	all, _ := f.ListNotificationRoutes(ctx)
-	return pageByID(all, func(r domain.NotificationRoute) string { return r.ID }, after, limit), nil
-}
-func (f *fakeRepo) CountNotificationRoutes(ctx context.Context, limit int) (int, error) {
-	rows, err := f.ListNotificationRoutePage(ctx, "", limit)
-	return len(rows), err
 }

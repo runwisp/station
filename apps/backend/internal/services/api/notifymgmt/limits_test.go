@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/runwisp/station-backend/internal/testutil/orgfake"
 )
 
 // An org holds at most maxOrgNotifiers channels and maxOrgRoutes rules.
 func TestNotifierAndRouteCounts(t *testing.T) {
-	svc := newService(t, newFakeRepo())
+	svc := newService(t, orgfake.NewNotifyRepo())
 	ctx := context.Background()
 	in := CreateNotifierInput{OrgID: "o", Type: "inapp", Enabled: true}
 	n, err := svc.CreateNotifier(ctx, in)

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/runwisp/station-backend/internal/testutil/orgfake"
+
 	"github.com/runwisp/station-backend/internal/platform/secretbox"
 )
 
@@ -21,7 +23,7 @@ func newService(t *testing.T, repo Repo) *Service {
 }
 
 func TestCreateNotifierSealsSecretsAndHidesValues(t *testing.T) {
-	repo := newFakeRepo()
+	repo := orgfake.NewNotifyRepo()
 	svc := newService(t, repo)
 	ctx := context.Background()
 
@@ -45,14 +47,14 @@ func TestCreateNotifierSealsSecretsAndHidesValues(t *testing.T) {
 		t.Fatalf("config channel = %q", n.Config["channel"])
 	}
 	// Stored row must have a sealed (non-plaintext) blob.
-	stored := repo.notifiers[n.ID]
+	stored := repo.Notifiers[n.ID]
 	if stored.SecretEnc == "" || stored.SecretEnc == "https://hooks.slack.com/secret" {
 		t.Fatalf("stored SecretEnc not sealed: %q", stored.SecretEnc)
 	}
 }
 
 func TestCreateNotifierMissingRequiredField(t *testing.T) {
-	svc := newService(t, newFakeRepo())
+	svc := newService(t, orgfake.NewNotifyRepo())
 	_, err := svc.CreateNotifier(context.Background(), CreateNotifierInput{
 		OrgID:  "org1",
 		Type:   "slack",
@@ -64,7 +66,7 @@ func TestCreateNotifierMissingRequiredField(t *testing.T) {
 }
 
 func TestCreateNotifierNtfyTopic(t *testing.T) {
-	svc := newService(t, newFakeRepo())
+	svc := newService(t, orgfake.NewNotifyRepo())
 	create := func(topic string) error {
 		_, err := svc.CreateNotifier(context.Background(), CreateNotifierInput{
 			OrgID: "org1", Type: "ntfy", Fields: map[string]string{"topic": topic},
@@ -80,7 +82,7 @@ func TestCreateNotifierNtfyTopic(t *testing.T) {
 }
 
 func TestCreateNotifierRejectsNonHTTPURL(t *testing.T) {
-	svc := newService(t, newFakeRepo())
+	svc := newService(t, orgfake.NewNotifyRepo())
 	create := func(u string) error {
 		_, err := svc.CreateNotifier(context.Background(), CreateNotifierInput{
 			OrgID: "org1", Type: "webhook", Fields: map[string]string{"url": u},
@@ -98,7 +100,7 @@ func TestCreateNotifierRejectsNonHTTPURL(t *testing.T) {
 }
 
 func TestCreateNotifierRejectsPrivateAddress(t *testing.T) {
-	svc := newService(t, newFakeRepo())
+	svc := newService(t, orgfake.NewNotifyRepo())
 	create := func(typ, field, u string) error {
 		fields := map[string]string{field: u}
 		if typ == "gotify" {
@@ -123,7 +125,7 @@ func TestCreateNotifierRejectsPrivateAddress(t *testing.T) {
 }
 
 func TestCreateNotifierUnknownType(t *testing.T) {
-	svc := newService(t, newFakeRepo())
+	svc := newService(t, orgfake.NewNotifyRepo())
 	_, err := svc.CreateNotifier(context.Background(), CreateNotifierInput{OrgID: "o", Type: "pager"})
 	if !errors.Is(err, ErrInvalidType) {
 		t.Fatalf("err = %v, want ErrInvalidType", err)
@@ -131,7 +133,7 @@ func TestCreateNotifierUnknownType(t *testing.T) {
 }
 
 func TestUpdateNotifierPreservesSecretWhenOmitted(t *testing.T) {
-	repo := newFakeRepo()
+	repo := orgfake.NewNotifyRepo()
 	svc := newService(t, repo)
 	ctx := context.Background()
 
@@ -142,7 +144,7 @@ func TestUpdateNotifierPreservesSecretWhenOmitted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	sealedBefore := repo.notifiers[created.ID].SecretEnc
+	sealedBefore := repo.Notifiers[created.ID].SecretEnc
 
 	// Update without supplying bot_token: it must be preserved.
 	updated, err := svc.UpdateNotifier(ctx, UpdateNotifierInput{
@@ -163,7 +165,7 @@ func TestUpdateNotifierPreservesSecretWhenOmitted(t *testing.T) {
 	}
 	// The sealed blob changes (re-encrypted) but must still decrypt to the token.
 	box := svc.box
-	pt, err := box.Open(repo.notifiers[created.ID].SecretEnc)
+	pt, err := box.Open(repo.Notifiers[created.ID].SecretEnc)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -173,7 +175,7 @@ func TestUpdateNotifierPreservesSecretWhenOmitted(t *testing.T) {
 }
 
 func TestWebhookHeadersAreSecret(t *testing.T) {
-	repo := newFakeRepo()
+	repo := orgfake.NewNotifyRepo()
 	svc := newService(t, repo)
 	ctx := context.Background()
 	const url = "https://hooks.example.com/x"
@@ -199,7 +201,7 @@ func TestWebhookHeadersAreSecret(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("update: %v", err)
 	}
-	got, err := svc.openSecrets(repo.notifiers[created.ID].SecretEnc)
+	got, err := svc.openSecrets(repo.Notifiers[created.ID].SecretEnc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +213,7 @@ func TestWebhookHeadersAreSecret(t *testing.T) {
 // Pointing a channel somewhere else needs its stored secrets entered again:
 // otherwise an admin who can't read them could send them to their own server.
 func TestUpdateNotifierDestinationChangeNeedsSecrets(t *testing.T) {
-	repo := newFakeRepo()
+	repo := orgfake.NewNotifyRepo()
 	svc := newService(t, repo)
 	ctx := context.Background()
 
