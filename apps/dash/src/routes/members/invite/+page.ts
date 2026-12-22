@@ -1,8 +1,6 @@
 import { redirect } from "@sveltejs/kit";
-import { apiClient } from "#lib/api/client.js";
-import { unwrap } from "#lib/api/errors.js";
-import { toMemberRole } from "#lib/api/mappers.js";
 import { can, forbiddenHref } from "#lib/auth/permissions.js";
+import { fetchAllRoles } from "#lib/list-pages.js";
 import type { MemberRole } from "@runwisp/station-ui";
 import type { PageLoad } from "./$types";
 
@@ -15,11 +13,7 @@ export const load: PageLoad = async ({ parent }) => {
     if (!can(user.permissions, "members.manage.invite"))
         redirect(307, forbiddenHref("members.manage.invite"));
     try {
-        const res = await apiClient.GET("/api/v1/orgs/{orgId}/roles", {
-            // An org has at most 100 roles, so one page of 200 holds them all.
-            params: { path: { orgId }, query: { limit: 200 } },
-        });
-        return { ...empty, availableRoles: (unwrap(res).roles ?? []).map(toMemberRole) };
+        return { ...empty, availableRoles: await fetchAllRoles(orgId) };
     } catch (err) {
         // The form still works without them; the page says why they're missing.
         return { ...empty, rolesError: err };

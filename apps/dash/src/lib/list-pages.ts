@@ -9,6 +9,7 @@ import { runListParams } from "#lib/run-query.js";
 import {
     foldTaskRows,
     type ApiToken,
+    type MemberRole,
     type MembersListPage,
     type RunQuery,
 } from "@runwisp/station-ui";
@@ -138,11 +139,22 @@ export async function fetchRunnerList(orgId: string, query: TableQuery, after: s
     return { ...res, runners: res.runners.map(toRunnerListItem) };
 }
 
+/** Every role of the org, to pick from. */
+export async function fetchAllRoles(orgId: string): Promise<MemberRole[]> {
+    const res = unwrap(
+        await apiClient.GET("/api/v1/orgs/{orgId}/roles", {
+            // An org has at most 100 roles, so one page of 200 holds them all.
+            params: { path: { orgId }, query: { limit: 200 } },
+        }),
+    );
+    return (res.roles ?? []).map(toMemberRole);
+}
+
 export type MembersListRow = ComponentProps<typeof MembersListPage>["members"][number];
 
 export async function fetchMemberList(orgId: string, query: TableQuery, after: string | undefined) {
     const role = String(query.values.role ?? "");
-    const [membersRes, rolesRes] = await Promise.all([
+    const [membersRes, availableRoles] = await Promise.all([
         apiClient
             .GET("/api/v1/orgs/{orgId}/members", {
                 params: {
@@ -156,12 +168,7 @@ export async function fetchMemberList(orgId: string, query: TableQuery, after: s
                 },
             })
             .then(unwrap),
-        apiClient
-            .GET("/api/v1/orgs/{orgId}/roles", {
-                // An org has at most 100 roles, so one page of 200 holds them all.
-                params: { path: { orgId }, query: { limit: 200 } },
-            })
-            .then(unwrap),
+        fetchAllRoles(orgId),
     ]);
     const members: MembersListRow[] = membersRes.members.map((m) => ({
         id: m.id,
@@ -181,7 +188,7 @@ export async function fetchMemberList(orgId: string, query: TableQuery, after: s
               }
             : null,
     }));
-    return { ...membersRes, members, availableRoles: (rolesRes.roles ?? []).map(toMemberRole) };
+    return { ...membersRes, members, availableRoles };
 }
 
 export async function fetchRoleList(orgId: string, query: TableQuery, after: string | undefined) {
