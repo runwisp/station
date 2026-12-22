@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"sync"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
@@ -110,13 +109,7 @@ func (s *Service) Replay(ctx context.Context, in Input) (Page, error) {
 	subCtx, cancelSub := context.WithCancel(ctx)
 	defer cancelSub()
 
-	var (
-		mu      sync.Mutex
-		page    Page
-		refusal string
-	)
-	done := make(chan struct{})
-	var doneOnce sync.Once
+	replies := make(chan msg.LogReplayChunkEvent, 1)
 
 	err = s.bus.Subscribe(subCtx, msg.TopicExecutionLogResponse(requestID), "", func(m core.InboundMessage) {
 		var ev msg.LogReplayChunkEvent
@@ -124,10 +117,10 @@ func (s *Service) Replay(ctx context.Context, in Input) (Page, error) {
 			s.logger.Warn("logreplay: bad chunk", "requestId", requestID, "err", derr)
 			return
 		}
-		mu.Lock()
-		page, refusal = Page{Lines: ev.Lines, Final: ev.Final}, ev.Error
-		mu.Unlock()
-		doneOnce.Do(func() { close(done) })
+		select {
+		case replies <- ev:
+		default: // answered already
+		}
 	})
 	if err != nil {
 		return Page{}, fmt.Errorf("logreplay: subscribe: %w", err)
@@ -145,20 +138,15 @@ func (s *Service) Replay(ctx context.Context, in Input) (Page, error) {
 		return Page{}, fmt.Errorf("logreplay: publish: %w", perr)
 	}
 
-	timer := time.NewTimer(s.timeout)
-	defer timer.Stop()
 	select {
-	case <-done:
-	case <-timer.C:
+	case ev := <-replies:
+		if ev.Error != "" {
+			return Page{}, fmt.Errorf("%w: %s", ErrRefused, ev.Error)
+		}
+		return Page{Lines: ev.Lines, Final: ev.Final}, nil
+	case <-time.After(s.timeout):
 		return Page{}, fmt.Errorf("%w within %s", ErrNoReply, s.timeout)
 	case <-ctx.Done():
 		return Page{}, ctx.Err()
 	}
-
-	mu.Lock()
-	defer mu.Unlock()
-	if refusal != "" {
-		return Page{}, fmt.Errorf("%w: %s", ErrRefused, refusal)
-	}
-	return page, nil
 }
