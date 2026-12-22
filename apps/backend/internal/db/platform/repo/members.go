@@ -9,6 +9,7 @@ import (
 
 	platformsqlc "github.com/runwisp/station-backend/internal/db/platform/sqlc"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // InsertMember writes a new membership row, JSON-encoding the roles +
@@ -252,10 +253,7 @@ func toDomainMember(row platformsqlc.Member) (domain.Member, error) {
 }
 
 func encodeStringSliceJSON(s []string) (string, error) {
-	if s == nil {
-		s = []string{}
-	}
-	b, err := json.Marshal(s)
+	b, err := json.Marshal(ptr.OrEmpty(s))
 	if err != nil {
 		return "", err
 	}

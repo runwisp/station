@@ -9,6 +9,7 @@ import (
 
 	orgsqlc "github.com/runwisp/station-backend/internal/db/org/sqlc"
 	"github.com/runwisp/station-backend/internal/logindex"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // The log index tables (024_log_index.sql). A run's row is inserted with its
@@ -21,10 +22,7 @@ var errLostClaim = errors.New("orgrepo: log index rows changed")
 
 // idsJSON encodes ids as the JSON array the *_json query arguments take.
 func idsJSON(ids []string) string {
-	if ids == nil {
-		ids = []string{}
-	}
-	b, _ := json.Marshal(ids) // a []string always encodes
+	b, _ := json.Marshal(ptr.OrEmpty(ids)) // a []string always encodes
 	return string(b)
 }
 

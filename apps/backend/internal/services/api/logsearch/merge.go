@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // An org-wide search streams three events: a SourceEvent whenever a source
@@ -162,12 +163,7 @@ func (m *Merger) Hits(source, runnerID string, hits []Hit) {
 			continue
 		}
 		m.seen[k] = struct{}{}
-		if h.Before == nil {
-			h.Before = []msg.LogLine{}
-		}
-		if h.After == nil {
-			h.After = []msg.LogLine{}
-		}
+		h.Before, h.After = ptr.OrEmpty(h.Before), ptr.OrEmpty(h.After)
 		kept = append(kept, h)
 	}
 	if len(kept) > 0 {

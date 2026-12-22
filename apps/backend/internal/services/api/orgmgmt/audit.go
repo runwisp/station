@@ -7,6 +7,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // SetAudit wires the audit log organization, member, role and API token
@@ -53,7 +54,7 @@ func grantDetails(roles []domain.Role, roleIDs, perms []string) map[string]any {
 		}
 		names = append(names, name)
 	}
-	return map[string]any{"roles": names, "permissions": defaultStringSlice(perms)}
+	return map[string]any{"roles": names, "permissions": ptr.OrEmpty(perms)}
 }
 
 // UserNames resolves user ids to display names (the name, else the email).

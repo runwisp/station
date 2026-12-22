@@ -13,6 +13,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/buildinfo"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	authsvc "github.com/runwisp/station-backend/internal/services/api/auth"
 )
 
@@ -159,10 +160,6 @@ func meBody(me authsvc.MeResult, instance InstanceDTO) MeOutputBody {
 	instance.HasPassword = me.User.PasswordHash != nil
 	instance.SSOLinked = me.SSOLinked
 	instance.Operator = me.Operator
-	perms := me.Permissions
-	if perms == nil {
-		perms = []string{}
-	}
 	var (
 		active   *OrgDTO
 		activeID *string
@@ -175,7 +172,7 @@ func meBody(me authsvc.MeResult, instance InstanceDTO) MeOutputBody {
 		User:        userToDTO(me.User),
 		ActiveOrgID: activeID,
 		ActiveOrg:   active,
-		Permissions: perms,
+		Permissions: ptr.OrEmpty(me.Permissions),
 		Version:     buildinfo.Version,
 		Instance:    instance,
 	}

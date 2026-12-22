@@ -155,9 +155,9 @@ design is probably wrong.
   metrics, audit actions). Backend internals, the database and the daemon
   protocol call it an *execution*; the REST DTOs map between the two. A
   *runner* is a runner. Don't introduce other synonyms ("history", "job").
-- **DTO slice fields**: initialize to `[]T{}`, never leave them `nil`. Go
-  marshals a nil slice as JSON `null`, and the dashboard expects an array (see
-  the `if x == nil { x = []T{} }` guards in `handlers/*/dto.go`).
+- **DTO slice fields**: initialize to `[]T{}` or wrap in `ptr.OrEmpty`, never
+  leave them `nil`: Go marshals a nil slice as JSON `null`, and the dashboard
+  expects an array.
 - **Behaviour-preserving refactors**: keep them small (about 400 changed
   lines at most) and independently revertable. A behaviour change is its
   own, clearly labelled commit. If you find a bug in the middle of a cleanup,

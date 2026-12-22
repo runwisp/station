@@ -9,6 +9,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/rbac"
 	"github.com/runwisp/station-backend/internal/util"
 )
@@ -86,7 +87,7 @@ func (s *Service) CreateRole(ctx context.Context, sess core.Session, orgID, name
 		OrgID:       orgID,
 		Name:        name,
 		Description: description,
-		Permissions: defaultStringSlice(perms),
+		Permissions: ptr.OrEmpty(perms),
 		UpdatedAt:   now,
 	}
 	created, err := s.repo.InsertRole(ctx, role)
@@ -138,7 +139,7 @@ func (s *Service) UpdateRole(ctx context.Context, sess core.Session, orgID, role
 	now := s.clock.Now().UTC()
 	role.Name = name
 	role.Description = description
-	role.Permissions = defaultStringSlice(perms)
+	role.Permissions = ptr.OrEmpty(perms)
 	role.UpdatedAt = now
 
 	// Snapshot the affected members and the role set before the write. The

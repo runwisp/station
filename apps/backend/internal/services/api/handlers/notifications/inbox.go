@@ -10,6 +10,7 @@ import (
 	"github.com/runwisp/station-backend/internal/auth/middleware"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/httpx"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/rbac"
 )
 
@@ -33,10 +34,6 @@ type NotificationDTO struct {
 }
 
 func toNotificationDTO(n domain.Notification) NotificationDTO {
-	occ := n.Occurrences
-	if occ == nil {
-		occ = []time.Time{}
-	}
 	return NotificationDTO{
 		ID:             n.ID,
 		Fingerprint:    n.Fingerprint,
@@ -49,7 +46,7 @@ func toNotificationDTO(n domain.Notification) NotificationDTO {
 		Title:          n.Title,
 		Body:           n.Body,
 		Count:          n.Count,
-		Occurrences:    occ,
+		Occurrences:    ptr.OrEmpty(n.Occurrences),
 		CreatedAt:      n.CreatedAt,
 		LastOccurredAt: n.LastOccurredAt,
 		ReadAt:         n.ReadAt,

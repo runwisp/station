@@ -7,6 +7,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	runshandlers "github.com/runwisp/station-backend/internal/services/api/handlers/runs"
 )
 
@@ -117,15 +118,11 @@ func toCapabilitiesDTO(c *domain.RunnerCapabilities) *CapabilitiesDTO {
 }
 
 func toRunnerDTO(r domain.Runner) RunnerDTO {
-	names := r.TaskNames
-	if names == nil {
-		names = []string{}
-	}
 	return RunnerDTO{
 		ID:               r.ID,
 		Enabled:          r.Enabled,
 		ConcurrencyLimit: r.ConcurrencyLimit,
-		TaskNames:        names,
+		TaskNames:        ptr.OrEmpty(r.TaskNames),
 		UpdatedAt:        r.UpdatedAt,
 		StationDispatch:  r.StationDispatch,
 		Capabilities:     toCapabilitiesDTO(r.Capabilities),

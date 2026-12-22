@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/rbac"
 	"github.com/runwisp/station-backend/internal/util"
 )
@@ -161,8 +162,8 @@ func (s *Service) InviteMember(ctx context.Context, sess core.Session, orgID, em
 	row := domain.Member{
 		OrgID:        orgID,
 		InvitedEmail: &emailCopy,
-		Roles:        defaultStringSlice(roleIDs),
-		Permissions:  defaultStringSlice(perms),
+		Roles:        ptr.OrEmpty(roleIDs),
+		Permissions:  ptr.OrEmpty(perms),
 		Status:       domain.MemberInvited,
 		UpdatedAt:    now,
 	}
@@ -243,8 +244,8 @@ func (s *Service) UpdateMember(ctx context.Context, sess core.Session, orgID, me
 	}
 
 	next := target
-	next.Roles = defaultStringSlice(roleIDs)
-	next.Permissions = defaultStringSlice(perms)
+	next.Roles = ptr.OrEmpty(roleIDs)
+	next.Permissions = ptr.OrEmpty(perms)
 	next.UpdatedAt = s.clock.Now().UTC()
 	newPerms := rbac.ResolvePermissions(next, roles)
 	if err := requireHeld(sess, newPerms); err != nil {
@@ -440,11 +441,4 @@ func (s *Service) activateInvite(ctx context.Context, sess core.Session, member 
 	}
 	s.recordMember(ctx, "member.join", updated, nil)
 	return org, nil
-}
-
-func defaultStringSlice(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/rbac"
 	"github.com/runwisp/station-backend/internal/util"
 )
@@ -113,15 +114,10 @@ func (s *Service) Me(ctx context.Context, sess core.Session) (MeResult, error) {
 		}
 	}
 
-	perms := sess.Permissions
-	if perms == nil {
-		perms = []string{}
-	}
-
 	return MeResult{
 		User:        user,
 		ActiveOrg:   active,
-		Permissions: perms,
+		Permissions: ptr.OrEmpty(sess.Permissions),
 		Operator:    s.isOperator(ctx, sess),
 		SSOLinked:   s.SSOLinked(user),
 	}, nil

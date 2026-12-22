@@ -8,6 +8,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/httpx"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	runnershandlers "github.com/runwisp/station-backend/internal/services/api/handlers/runners"
 	"github.com/runwisp/station-backend/internal/services/api/taskmgmt"
 )
@@ -158,12 +159,6 @@ func toTaskDTO(t domain.Task) TaskDTO {
 		v := string(*t.RestartBackoff)
 		restartBackoff = &v
 	}
-	// Marshal as [] not null: the dashboard expects an array (see the DTO slice
-	// convention in AGENTS.md).
-	overridden := t.OverriddenFields
-	if overridden == nil {
-		overridden = []string{}
-	}
 	return TaskDTO{
 		Kind:                string(t.Kind),
 		Instances:           t.Instances,
@@ -201,7 +196,7 @@ func toTaskDTO(t domain.Task) TaskDTO {
 		Script:              taskmgmt.StationScript(t),
 		ResolvedScript:      t.ResolvedScript,
 		Sync:                t.Sync,
-		OverriddenFields:    overridden,
+		OverriddenFields:    ptr.OrEmpty(t.OverriddenFields),
 		TOMLValues:          taskmgmt.TOMLValues(t),
 		Enabled:             t.Enabled,
 		ManualTrigger:       !t.NoManualTrigger,

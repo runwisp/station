@@ -1,5 +1,6 @@
 // Package ptr converts between optional (pointer) and plain values. Taking a
-// value's address needs no helper: use new(v).
+// value's address needs no helper: use new(v). OrEmpty does the same for
+// slices, whose nil is JSON null.
 package ptr
 
 // Deref is *p, or T's zero value when p is nil.
@@ -30,4 +31,13 @@ func Set[T any](dst *T, src *T) {
 	if src != nil {
 		*dst = *src
 	}
+}
+
+// OrEmpty is s, or an empty slice when s is nil: an API client gets [] where
+// it expects an array, never null.
+func OrEmpty[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
 }
