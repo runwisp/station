@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Check-ins watch jobs that run outside RunWisp (crontab, systemd timers, Kubernetes CronJobs, Windows tasks): paste a crontab, put the changed lines back, and Station alerts when a job fails or doesn't run on time, on any of its machines. A machine that stops pinging raises one alert, not one per job
 - Secrets: lock a task or runner variable and its value is encrypted, never shown again and printed as `[redacted]` in run logs (daemon 1.14.0 or newer)
 - Variables that look like credentials lock themselves, and pasting a `.env` into the variables editor adds its rows
 - HTTP tasks fill `${NAME}` in the URL, headers and body from the run's variables and secrets

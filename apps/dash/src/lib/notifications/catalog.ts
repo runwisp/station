@@ -264,6 +264,23 @@ export const NOTIFICATION_KINDS: { value: string; label: string; phrase: string 
         label: "Runner token expiring",
         phrase: "a runner's token is about to expire",
     },
+    { value: "checkin.failed", label: "Check-in failed", phrase: "a check-in fails" },
+    { value: "checkin.missed", label: "Check-in missed", phrase: "a check-in misses a ping" },
+    {
+        value: "checkin.recovered",
+        label: "Check-in back on time",
+        phrase: "a check-in is back on time",
+    },
+    {
+        value: "checkin.machine_missed",
+        label: "Machine stopped pinging",
+        phrase: "a machine stops pinging its check-ins",
+    },
+    {
+        value: "checkin.machine_recovered",
+        label: "Machine pinging again",
+        phrase: "a machine is pinging again",
+    },
 ];
 
 // Everything that went wrong, and the all-clears that follow it: the
@@ -282,10 +299,21 @@ export const FAILURE_KINDS = [
     "service.fatal",
     "service.degraded",
     "service.recovered",
+    "checkin.failed",
+    "checkin.missed",
+    "checkin.recovered",
+    "checkin.machine_missed",
+    "checkin.machine_recovered",
 ];
 
 // The all-clears: one arriving marks its task's or runner's failures read.
-export const RECOVERY_KINDS = ["run.recovered", "service.recovered", "runner.online"];
+export const RECOVERY_KINDS = [
+    "run.recovered",
+    "service.recovered",
+    "runner.online",
+    "checkin.recovered",
+    "checkin.machine_recovered",
+];
 
 /** Whether kinds is exactly the Failures set, in any order. */
 export function isFailureKinds(kinds: string[]): boolean {

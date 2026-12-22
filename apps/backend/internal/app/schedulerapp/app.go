@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"time"
 
 	orgrepo "github.com/runwisp/station-backend/internal/db/org/repo"
 
@@ -59,6 +60,9 @@ type Infra struct {
 	// LogIndex decides which orgs' archived logs are indexed; nil allows
 	// every org.
 	LogIndex core.LogIndexGate
+	// Downtime is the last time the station was down, up to now; zero times
+	// when it wasn't. A check-in due then isn't missed. Nil: never down.
+	Downtime func(now time.Time) (from, until time.Time)
 }
 
 // Run assembles Scheduler against in and serves until ctx is done.
@@ -176,6 +180,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.SchedulerConfig, i
 		SweepUnseenConnections: unseen.sweep,
 		PurgeOrg:               purger.PurgeIfPending,
 		LogIndexCheck:          indexer.Check,
+		Downtime:               in.Downtime,
 	})
 	go func() {
 		if err := w.Run(ctx); err != nil {

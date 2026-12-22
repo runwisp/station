@@ -13,6 +13,7 @@ import (
 //	phases_schedule.go   cron schedules → pending executions (seed / fire / catch-up)
 //	phases_dispatch.go   pending executions → runners (liveness, offline defer)
 //	phases_reconcile.go  ack/stop/run timeouts → re-dispatch or terminalize
+//	phases_checkins.go   check-in machines past their deadline → missed
 //
 // processOrg in worker.go drives them in order.
 
@@ -79,7 +80,7 @@ func EarliestWake(ctx context.Context, bundle OrgRepos, now, reconcileAfter time
 	if reconcileAfter.After(now) {
 		best = reconcileAfter
 	}
-	for _, t := range []*time.Time{c.NextRunAt, c.DispatchAfter, c.RunTimeout, c.AckDeadline, purge} {
+	for _, t := range []*time.Time{c.NextRunAt, c.DispatchAfter, c.RunTimeout, c.AckDeadline, purge, c.CheckinDue} {
 		if t != nil && t.Before(best) {
 			best = *t
 		}

@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check-ins wireframe</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: #222; background: #e9e9e9; padding-bottom: 48px; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button { background: #fff; border: 1px solid #8a8a8a; border-radius: 4px; padding: 5px 10px; cursor: pointer; }
+  button:hover { background: #f1f1f1; }
+  button:disabled { color: #767676; border-color: #ccc; background: #f6f6f6; cursor: default; }
+  :focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+  h1:focus { outline: 0; }
+  button.primary { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+  button.primary:disabled { background: #9aa7c7; border-color: #9aa7c7; color: #fff; }
+  button.danger { border: 2px solid #222; font-weight: 600; }
+  button.on { background: #333; border-color: #333; color: #fff; }
+  button.link { border: 0; background: none; padding: 0; text-decoration: underline; text-align: left; }
+  input, select, textarea { border: 1px solid #8a8a8a; border-radius: 4px; padding: 5px 8px; background: #fff; max-width: 100%; }
+  [aria-invalid=true] { border: 2px solid #222; }
+  .err { font-weight: 600; }
+  .seg { display: inline-flex; flex-wrap: wrap; }
+  .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 4px 4px 0; }
+
+  /* wireframe controls and notes: yellow, not part of the product */
+  #wf { background: #fff7d6; border-bottom: 1px solid #d8c77a; padding: 8px 16px; display: flex; gap: 8px 18px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+  #wf b { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin-right: 6px; }
+  #wf button { padding: 3px 8px; }
+  .sim { background: #fff7d6; border: 1px dashed #a8923a; }
+  .note { background: #fff7d6; border: 1px dashed #c9b65c; border-radius: 4px; padding: 5px 9px; font-size: 12.5px; margin: 10px 0; }
+  body.nonotes .note { display: none; }
+
+  #app { display: flex; max-width: 1200px; margin: 16px auto; background: #fff; border: 1px solid #bbb; min-height: 640px; }
+  nav { width: 190px; border-right: 1px solid #ccc; padding: 14px 0; flex: none; background: #f6f6f6; }
+  nav button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: 6px 16px; color: #555; }
+  nav button.cur { background: #ddd; color: #000; font-weight: 600; }
+  nav small { display: block; padding: 4px 16px; color: #666; text-transform: uppercase; font-size: 11px; }
+  nav small ~ small { margin-top: 10px; }
+  main { flex: 1; padding: 20px 24px; min-width: 0; }
+  h1 { font-size: 20px; margin: 0; overflow-wrap: anywhere; }
+  h2 { font-size: 15px; margin: 0 0 6px; }
+  .head { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .sp { flex: 1; }
+  .muted { color: #666; }
+  .bar { display: flex; gap: 8px 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: #666; font-weight: 500; padding: 6px 8px; border-bottom: 1px solid #bbb; }
+  td { padding: 8px; border-bottom: 1px solid #e3e3e3; }
+  td.end { width: 1%; white-space: nowrap; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: #f4f4f4; }
+  tr.bad td { background: #f0f0f0; }
+  tr.bad td:first-child, .alert { box-shadow: inset 4px 0 0 #222; }
+  .name { font-weight: 600; text-decoration: none !important; overflow-wrap: anywhere; }
+  .name:hover { background: none; text-decoration: underline !important; }
+  .st { white-space: nowrap; color: #555; }
+  .st.failed, .st.missed { font-weight: 600; color: #222; }
+  .alert { background: #f0f0f0; padding: 10px 14px 10px 18px; margin-bottom: 10px; }
+  .alert .bar, .hero .bar { margin: 8px 0 0; }
+  .hero { border: 2px solid #222; padding: 12px 14px; margin-bottom: 14px; }
+  .hero h2 { font-size: 16px; margin-bottom: 4px; }
+  .soft { border: 1px solid #bbb; padding: 8px 14px; margin-bottom: 14px; display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; }
+  .box { border: 1px solid #bbb; padding: 12px 14px; margin-bottom: 14px; }
+  .empty { text-align: center; padding: 70px 20px; }
+  .skel i { display: block; height: 12px; margin: 5px 0; background: #e4e4e4; border-radius: 3px; }
+
+  .tl { display: grid; grid-template-columns: minmax(70px, max-content) 1fr max-content; gap: 7px 14px; align-items: center; }
+  .strip { display: flex; gap: 2px; }
+  .strip i { flex: 1; min-width: 0; height: 16px; background: #cfcfcf; }
+  .strip i.x { background: #222; }
+  .strip i.f { background: repeating-linear-gradient(45deg, #222 0 2px, #fff 2px 4px); box-shadow: inset 0 0 0 1px #222; }
+  .strip i.n { background: none; box-shadow: inset 0 0 0 1px #ddd; }
+  .strip i.l { background: none; box-shadow: inset 0 0 0 1px #222; }
+  .agg { display: flex; gap: 3px; align-items: flex-end; height: 84px; border-bottom: 1px solid #8a8a8a; }
+  .agg > * { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; font-size: 12px; }
+  .agg i { display: block; background: #222; }
+  .agg button[aria-pressed=true] { background: #ddd; }
+  .axis { display: flex; justify-content: space-between; font-size: 12px; color: #666; margin-top: 3px; }
+  .legend { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 12px; color: #555; margin-top: 10px; }
+  .legend .strip { display: inline-flex; width: 12px; vertical-align: -3px; margin-right: 4px; }
+
+  .tabs { display: flex; gap: 18px; border-bottom: 1px solid #bbb; margin: 14px 0; overflow-x: auto; scrollbar-width: none; }
+  .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 0; background: none; white-space: nowrap; }
+  .tabs button:focus-visible { outline-offset: -2px; }
+  .tabs button.on { border-color: #1d4ed8; color: #1d4ed8; font-weight: 600; }
+  .code { border: 1px solid #bbb; margin-bottom: 14px; }
+  .code .top { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-bottom: 1px solid #bbb; }
+  pre, textarea, .key { font: 12.5px/1.6 ui-monospace, monospace; }
+  pre { background: #f4f4f4; padding: 12px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  pre b { background: #dedede; font-weight: 600; }
+  textarea { display: block; width: 100%; resize: vertical; margin: 4px 0 14px; white-space: pre; overflow-x: auto; }
+  .form { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: center; max-width: 760px; margin-bottom: 14px; }
+  .val { display: flex; gap: 8px 10px; flex-wrap: wrap; align-items: center; min-width: 0; }
+  .num { width: 64px; }
+  .unit { display: none; }
+  .pulse { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #777; animation: p 1.2s infinite; margin-right: 6px; }
+  @keyframes p { 50% { opacity: .2; } }
+  @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+
+  .mw { position: relative; display: inline-block; }
+  .menu { position: absolute; right: 0; top: calc(100% + 4px); background: #fff; border: 1px solid #8a8a8a; box-shadow: 0 2px 6px #0002; z-index: 5; min-width: 170px; }
+  .menu button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; padding: 8px 12px; white-space: nowrap; }
+  .menu button + button { border-top: 1px solid #ddd; }
+  dialog { border: 1px solid #8a8a8a; padding: 18px 20px; width: 460px; max-width: calc(100% - 32px); color: inherit; }
+  dialog::backdrop { background: #0005; }
+  dialog .bar.act { justify-content: flex-end; margin: 16px 0 0; }
+  .key { background: #f1f1f1; border: 1px solid #bbb; padding: 6px 8px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+  #log { position: fixed; left: 0; right: 0; bottom: 0; background: #222; color: #ddd; font: 12px/1.5 ui-monospace, monospace; padding: 6px 14px; max-height: 30px; width: 100%; overflow: hidden; border: 0; border-radius: 0; text-align: left; z-index: 20; }
+  #log.open { max-height: 160px; overflow: auto; }
+  #log span { display: none; }
+  #log span:last-child { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #log.open span { display: block; white-space: normal; }
+
+  @media (max-width: 760px) {
+    #app { display: block; margin: 0; border: 0; }
+    nav { width: auto; display: flex; overflow-x: auto; scrollbar-width: none; border: 0; border-bottom: 1px solid #ccc; padding: 0; }
+    nav small { display: none; }
+    nav button { width: auto; white-space: nowrap; padding: 10px 12px; }
+    main { padding: 14px; }
+    .form { grid-template-columns: 1fr; gap: 4px; }
+    .form .val { margin-bottom: 10px; }
+    /* a list row becomes two lines: name + status, then the rest */
+    .cards tr:first-child { display: none; }
+    .cards tr { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 9px 44px 9px 12px; border-bottom: 1px solid #e3e3e3; position: relative; }
+    .cards tr.bad { background: #f0f0f0; box-shadow: inset 4px 0 0 #222; }
+    .cards td:empty { display: none; }
+    .cards td { padding: 0; border: 0; background: none !important; box-shadow: none !important; width: auto; }
+    .cards td:first-child { flex: 1 1 calc(100% - 172px); }
+    .cards td:nth-child(2) { flex: 0 0 160px; text-align: right; }
+    .cards td:nth-child(2):has(.val) { flex: 1 1 100%; text-align: left; margin-top: 8px; }
+    .unit { display: inline; }
+    .cards td.end { position: absolute; right: 4px; top: 9px; }
+    .strip { gap: 1px; }
+    .tl { gap: 7px 8px; }
+    .agg { gap: 1px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="wf">
+  <span><b>Org shape</b><span class="seg" data-set="shape">
+    <button data-v="empty">None yet</button>
+    <button data-v="fleet">1 job, 14 machines</button>
+    <button data-v="big">1 job, 400 machines</button>
+    <button data-v="matrix">Many jobs × many machines</button>
+    <button data-v="single">1 job per machine</button>
+    <button data-v="server">Many jobs, 1 machine</button>
+  </span></span>
+  <span><b>State</b><span class="seg" data-set="health">
+    <button data-v="ok">All on time</button>
+    <button data-v="bad">Trouble</button>
+    <button data-v="loading">Loading</button>
+    <button data-v="error">Can't load</button>
+  </span></span>
+  <span><b>Role</b><span class="seg" data-set="role">
+    <button data-v="admin">Can edit</button>
+    <button data-v="viewer">Read only</button>
+  </span></span>
+  <label><input type="checkbox" id="notes" checked> design notes</label>
+</div>
+
+<div id="app">
+  <nav aria-label="Main">
+    <small>Operations</small>
+    <button data-nav="overview">Overview</button><button data-nav="" data-act="Runners (not part of this wireframe)">Runners</button>
+    <button data-nav="" data-act="Tasks &amp; services (not part of this wireframe)">Tasks &amp; services</button>
+    <button data-nav="list">Check-ins</button>
+    <button data-nav="" data-act="Runs (not part of this wireframe)">Runs</button>
+    <small>Organization</small>
+    <button data-nav="" data-act="Members (not part of this wireframe)">Members</button><button data-nav="" data-act="Roles (not part of this wireframe)">Roles</button>
+    <button data-nav="inbox">Notifications</button><button data-nav="" data-act="Settings (not part of this wireframe)">Settings</button>
+  </nav>
+  <main id="main"></main>
+</div>
+<dialog id="modal" aria-labelledby="mt"></dialog>
+<button id="log" aria-label="Action log"><span><b>Action log</b> · says what each click would do (click to expand)</span></button>
+
+<script>
+/* ---------- time and cron ----------
+   The whole wireframe runs on one frozen clock. Every status, "5 h ago", bar
+   and alert is computed from a schedule plus when a machine went quiet, so
+   two screens can't disagree. UTC getters stand in for local time. */
+const MIN = 6e4, HOUR = 60 * MIN, DAY = 24 * HOUR;
+const NOW = Date.UTC(2026, 11, 18, 12, 14); // Friday
+const at = (d, h, m = 0) => Date.UTC(2026, 11, d, h, m);
+const DOW = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MACRO = { "@hourly": "0 * * * *", "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@weekly": "0 0 * * 0", "@monthly": "0 0 1 * *", "@yearly": "0 0 1 1 *", "@annually": "0 0 1 1 *" };
+const p2 = n => String(n).padStart(2, "0");
+
+function cronField(f, lo, hi, names) {
+  const out = new Set(), num = s => { const i = names ? names.findIndex(n => n.slice(0, 3).toLowerCase() === s.toLowerCase()) : -1; return i >= 0 ? i + (lo === 1 ? 1 : 0) : /^\d+$/.test(s) ? +s : NaN; };
+  for (const part of f.split(",")) {
+    const [r, step = "1", extra] = part.split("/");
+    let [a, b] = r === "*" ? [lo, hi] : r.split("-").map(num);
+    if (b === undefined) b = part.includes("/") ? hi : a;
+    if (extra !== undefined || !/^[1-9]\d*$/.test(step) || !(a >= lo && b <= hi && a <= b)) return null;
+    for (let i = a; i <= b; i += +step) out.add(i);
+  }
+  return out;
+}
+function parseCron(s) {
+  const f = (MACRO[s] || s).trim().split(/\s+/);
+  if (f.length !== 5) return null;
+  const [m, h, d, mo, w] = [cronField(f[0], 0, 59), cronField(f[1], 0, 23), cronField(f[2], 1, 31), cronField(f[3], 1, 12, MON), cronField(f[4], 0, 7, DOW)];
+  if (!m || !h || !d || !mo || !w) return null;
+  if (w.has(7)) w.add(0);
+  const day = t => { const D = new Date(t), a = d.has(D.getUTCDate()), b = w.has(D.getUTCDay()); return mo.has(D.getUTCMonth() + 1) && (f[2][0] !== "*" && f[4][0] !== "*" ? a || b : a && b); };
+  return { m, h, day };
+}
+const every = s => { const x = /^@every (\d+)$/.exec(s); return x && +x[1] * MIN; };
+const cache = {};
+/** The last n times a schedule was due, oldest first. */
+function due(s, n, before = NOW) {
+  const key = s + n + before;
+  if (cache[key]) return cache[key];
+  const out = [], e = every(s);
+  if (e) { for (let i = 0; i < n; i++) out.unshift(before - e * (i + .3)); return cache[key] = out; }
+  const c = parseCron(s);
+  for (let d = Math.floor(before / DAY) * DAY, k = 0; c && out.length < n && k < 4000; d -= DAY, k++) {
+    if (!c.day(d)) continue;
+    for (let h = 23; h >= 0; h--) if (c.h.has(h)) for (let m = 59; m >= 0; m--) {
+      const t = d + h * HOUR + m * MIN;
+      if (c.m.has(m) && t <= before && out.length < n) out.unshift(t);
+    }
+  }
+  return cache[key] = out;
+}
+/** The next time a schedule is due. */
+function nextDue(s) {
+  if (every(s)) return NOW + every(s);
+  for (let d = 1; d < 1500; d++) { const t = due(s, 1, NOW + d * DAY / 4)[0]; if (t > NOW) return due(s, 400, t).find(x => x > NOW); }
+}
+const span = m => m % 1440 === 0 ? [m / 1440, "days"] : m % 60 === 0 ? [m / 60, "hours"] : [m, "minutes"];
+const say = m => { const [n, u] = span(m); return `${n} ${n === 1 ? u.slice(0, -1) : u}`; };
+function describe(s) {
+  if (every(s)) return `Every ${say(every(s) / MIN)}`;
+  const c = parseCron(s), f = (MACRO[s] || s).trim().split(/\s+/);
+  if (!c) return s;
+  const [m, h, d, mo, w] = f, n = /^\d+$/, rest = d + mo + w === "***";
+  if (rest && h === "*" && m === "*") return "Every minute";
+  if (rest && h === "*" && /^\*\/\d+$/.test(m)) return `Every ${m.slice(2)} minutes`;
+  if (rest && h === "*" && n.test(m)) return `Every hour at :${p2(m)}`;
+  if (rest && /^\*\/\d+$/.test(h) && n.test(m)) return `Every ${h.slice(2)} hours at :${p2(m)}`;
+  if (!n.test(m) || !n.test(h)) return f.join(" ");
+  const t = ` at ${p2(h)}:${p2(m)}`;
+  if (rest) return "Every day" + t;
+  if (d + mo === "**" && n.test(w)) return DOW[w % 7] + t;
+  if (d + mo === "**" && w.toLowerCase().replace("mon", 1).replace("fri", 5) === "1-5") return "Weekdays" + t;
+  if (n.test(d) && w === "*") return (mo === "*" ? `Day ${d} of every month` : `${[...cronField(mo, 1, 12, MON)].map(x => MON[x - 1]).join(", ")} ${d}`) + t;
+  return f.join(" ");
+}
+const ago = t => { const m = Math.round((NOW - t) / MIN); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`; };
+const inText = t => clock(t).replace(/^[YT]/, x => x.toLowerCase());
+const lasted = m => [Math.floor(m / 60) && `${Math.floor(m / 60)} h`, m % 60 && `${m % 60} min`].filter(Boolean).join(" ");
+const clock = t => { const D = new Date(t), days = Math.floor(NOW / DAY) - Math.floor(t / DAY), hm = `${p2(D.getUTCHours())}:${p2(D.getUTCMinutes())}`; return days === 0 ? `Today ${hm}` : days === 1 ? `Yesterday ${hm}` : days === -1 ? `Tomorrow ${hm}` : `${MON[D.getUTCMonth()]} ${D.getUTCDate()}, ${hm}`; };
+
+/* ---------- data ---------- */
+const ORIGIN = "https://station.example.com", PAGE = 25;
+const EXAMPLE = "0 3 * * * /usr/local/bin/nightly-backup.sh";
+const HOME = { view: "list", cur: "", machine: "", tab: "pings", adding: "", q: "", page: 0, slot: 0, rows: 10, old: false, menu: "", draft: null };
+const SETUP = { cronText: EXAMPLE, names: {}, name: "nightly-backup", copied: false, arrived: false };
+const S = { shape: "matrix", health: "bad", role: "admin", kind: "cron", modal: "", ...HOME, ...SETUP };
+// What the reviewer changed by clicking; a new org shape starts clean.
+let E; const reset = () => E = { off: {}, removed: {}, deleted: {}, set: {}, added: [], rotated: false }; reset();
+const can = () => S.role === "admin", key = () => E.rotated ? "rwping_b81e04" : "rwping_7f3a9c";
+
+const LABEL = { ok: "On time", late: "Late", missed: "Missed", failed: "Failed", off: "Disabled", connected: "Connected", nosched: "No schedule", waiting: "No pings yet" };
+const MARK = { ok: "●", late: "▲", missed: "✕", failed: "!", off: "‖", connected: "○", nosched: "○", waiting: "○" };
+const RANK = { failed: 0, missed: 1, late: 2, nosched: 3, waiting: 4, connected: 5, ok: 6, off: 7 };
+const isBad = s => s === "failed" || s === "missed";
+
+/* A check-in is one name. hosts: one entry per machine that pings it; host ""
+   when pings don't name one. Trouble is only ever: quiet (stopped at that
+   time), fail (its last ping reported an error), slow (this one isn't in) or
+   took (it came this many minutes after it was due). test: it has only pinged
+   away from the schedule, at that time, so nothing is expected from it.
+   rhythm: no schedule set, but this is when pings keep coming. */
+function seed() {
+  const names = (p, n) => Array.from({ length: n }, (_, i) => p + (i + 1));
+  const ci = (name, cron, hosts, more) => ({ name, cron, hosts: hosts.map(h => typeof h === "string" ? { host: h } : h), ...more });
+  const mark = (hosts, bad) => hosts.map(h => ({ host: h, ...bad[h] }));
+  switch (S.shape) {
+    case "empty": return [];
+    case "fleet": return [
+      ci("backup-db", "0 3 * * *", [...mark(names("web-", 14), { "web-7": { quiet: at(16, 10) }, "web-12": { fail: 2 } }), ...(S.health === "bad" ? [{ host: "web-15", since: at(6, 0), quiet: at(6, 12) }] : []), { host: "laptop", test: at(14, 16, 20) }]),
+      ci("cert-renew", "0 3 * * 1", [""]),
+      ci("log-ship", "", names("web-", 14), { rhythm: "10 * * * *" }),
+    ];
+    case "big": return [
+      ci("backup-db", "0 3 * * *", mark(names("web-", 400), { "web-7": { quiet: at(16, 10) }, "web-388": { quiet: at(16, 10) }, "web-212": { fail: 2 } })),
+      ci("cert-renew", "0 3 * * 1", [""]),
+    ];
+    case "matrix": return [
+      ["backup", "0 3 * * *"], ["logrotate", "0 0 * * *", { "db-1": { fail: 1 } }], ["cert-renew", "0 3 * * 1"], ["metrics-flush", "*/5 * * * *"],
+      ["apt-update", "30 6 * * *"], ["queue-prune", "10 * * * *", { "db-5": { slow: true } }], ["vacuum", "0 4 * * 0", {}, { off: true }],
+    ].map(([n, c, bad, more]) => ci(n, c, mark(names("db-", 5), { ...bad, "db-3": { quiet: at(18, 7, 2) } }), more));
+    case "single": return [
+      ci("nightly-export", "0 1 * * 1-5", ["erp-1"]), ci("invoice-sync", "10 * * * *", [{ host: "billing", slow: true }]),
+      ci("offsite-backup", "0 3 * * *", [{ host: "nas", quiet: at(16, 10) }]), ci("dns-update", "*/5 * * * *", [{ host: "rpi", fail: 7 }]),
+      ci("report-mail", "0 7 * * 1", ["crm-vm"]), ci("leader-cleanup", "20 * * * *", [""]),
+      ci("weekly-audit", "0 5 * * 3", [{ host: "audit-vm", test: at(17, 16, 40) }]), ci("photo-backup", "0 3 * * *", [{ host: "media", took: 130 }]), ci("quarterly-report", "0 6 1 1,4,7,10 *", []),
+    ];
+    default: return "api-cache archive-mail artifacts-prune avatars-sync backup-db backup-files billing-close blog-build cert-renew crash-digest currency-rates dead-links disk-report docker-prune exports-purge feed-import geoip-update git-mirror image-resize index-rebuild invoice-pdf ldap-sync log-archive mail-queue map-tiles metrics-roll news-digest offsite-copy password-expiry price-import report-weekly sessions-gc sitemap smart-test snapshot-prune stock-sync tag-counts thumbs-clean translations-pull trash-empty usage-report webhooks-retry"
+      .split(" ").map((n, i) => ci(n, ["0 3 * * *", "10 * * * *", "30 6 * * *", "*/5 * * * *", "0 4 * * 0", "45 2 * * 1-5"][i % 6], [{ host: "app-1", ...(n === "feed-import" ? { fail: 1 } : n === "backup-db" ? { quiet: at(16, 10) } : {}) }]));
+  }
+}
+const beat = c => c.cron || c.rhythm || "";
+/** How late a ping may be: set by hand, or a tenth of the gap between two (1 minute to 1 hour). */
+const lateBy = c => c.late || (([a, b]) => Math.min(60, Math.max(1, Math.round((b - a) / MIN / 10))) || 60)(due(beat(c) || "0 3 * * *", 2));
+
+function hostState(c, x) {
+  const slots = due(beat(c), 30), g = lateBy(c) * MIN;
+  if (x.test || !slots.length) return { ...x, cells: slots.map(() => "n"), state: "connected", seen: x.test || NOW, from: 0 };
+  if (x.took * MIN > g) return { ...x, cells: slots.map((_, i) => i === slots.length - 1 ? "l" : ""), state: "ok", seen: slots.at(-1) + x.took * MIN, from: 0, over: x.took };
+  const cells = slots.map((t, i) => {
+    if (t < (x.since || 0)) return "n";
+    const last = i === slots.length - 1;
+    if ((x.quiet && t > x.quiet) || (x.slow && last)) return NOW <= t + g ? "l" : "x";
+    return x.fail && last ? "f" : "";
+  });
+  const last = cells.at(-1), first = cells.findIndex(v => v === "x");
+  const state = first >= 0 && (last === "x" || last === "l") ? "missed" : last === "l" ? "late" : last === "f" ? "failed" : "ok";
+  const seen = x.since === NOW ? NOW : x.quiet ? due(c.cron, 1, x.quiet)[0] : state === "late" ? slots.at(-2) : slots.at(-1);
+  // since when it needs attention: the first missed ping running out of time, or the failed ping
+  const from = state === "missed" ? (x.quiet ? due(c.cron, 400).find(t => t > x.quiet) : slots[first]) + g : state === "failed" ? slots.at(-1) : 0;
+  return { ...x, cells, state, seen, from };
+}
+
+let memo; // one computation per render
+function data() {
+  if (memo) return memo;
+  const ok = S.health !== "bad";
+  const all = seed().map(c => ({ ...c, off: c.off || false, hosts: c.hosts.map(x => ok ? { host: x.host, since: x.since, test: x.test } : x) }));
+  for (const a of E.added) { const c = all.find(x => x.name === a.name); c ? c.hosts.push(...a.hosts.filter(h => !c.hosts.some(x => x.host === h.host))) : all.push({ ...a, hosts: [...a.hosts] }); }
+  return memo = all.filter(c => !E.deleted[c.name]).map(c => {
+    c = { ...c, ...E.set[c.name], off: E.off[c.name] ?? c.off };
+    c.hosts = c.hosts.filter(x => !E.removed[c.name + "|" + x.host]).map(x => hostState(c, x));
+    c.special = c.off ? "off" : !c.hosts.length ? "waiting" : !c.cron ? "nosched" : c.hosts.every(x => x.test) ? "connected" : "";
+    return c;
+  });
+}
+/* A machine is down when at least two of its check-ins were missed and nothing
+   it was due to send since its last ping has come. Waiting for ALL of them to
+   be missed would let one weekly job hide a dead machine for a week. */
+function down() {
+  const by = {};
+  data().filter(c => !c.special).forEach(c => c.hosts.forEach(x => x.host && (by[x.host] ||= []).push(x)));
+  return Object.entries(by).flatMap(([m, xs]) => {
+    const missed = xs.filter(x => x.state === "missed"), seen = Math.max(...xs.map(x => x.seen));
+    return missed.length > 1 && missed.every(x => x.from > seen) ? [{ m, seen, missed: missed.length, of: xs.length, from: missed.map(x => x.from).sort()[1] }] : [];
+  });
+}
+/** The one place a check-in's status comes from: list, page and overview all ask here. */
+function judge(c, only) {
+  const dead = new Set(down().map(d => d.m)), hs = only ? c.hosts.filter(x => x.host === only) : c.hosts;
+  const quiet = only ? [] : hs.filter(x => x.state === "missed" && dead.has(x.host));
+  const live = hs.filter(x => !quiet.includes(x) && (!x.test || only)).sort((a, b) => RANK[a.state] - RANK[b.state]);
+  const bad = c.special ? [] : live.filter(x => isBad(x.state));
+  return { hs, live, quiet, bad, s: c.special || live[0]?.state || "ok" };
+}
+
+/* ---------- small pieces ---------- */
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+const note = t => `<div class="note">${t}</div>`;
+/** "Failed", or for several machines "1 failed, 2 missed". */
+const stOf = (j, multi) => {
+  const n = s => j.bad.filter(x => x.state === s).length;
+  return multi && j.bad.length ? `<span class="st ${j.s}"><span aria-hidden="true">${MARK[j.s]}</span> ${["failed", "missed"].filter(n).map(s => `${n(s)} ${s}`).join(", ")}</span>` : st(j.s);
+};
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const names = (xs, n = 3) => xs.slice(0, n).join(", ") + (xs.length > n ? ` +${xs.length - n}` : "");
+const st = s => `<span class="st ${s}"><span aria-hidden="true">${MARK[s]}</span> ${LABEL[s]}</span>`;
+/** A control: what it does here (verb + argument) and what the log says it would do in the product. */
+const btn = (label, verb, arg, act, more = "") => `<button data-do="${verb}" data-arg="${esc(arg)}" data-act="${esc(act)}" ${more}>${label}</button>`;
+const menu = (id, label, items) => `<span class="mw">${btn("⋯", "menu", id, `${label} → menu`, `aria-label="${esc(label)}" aria-expanded="${S.menu === id}"`)}${S.menu === id ? `<span class="menu">${items.join("")}</span>` : ""}</span>`;
+const crumb = h1 => `${btn("Check-ins", "go", "list", "Back → Check-ins", 'class="link"')} <span aria-hidden="true">/</span> <h1 tabindex="-1">${h1}</h1>`;
+const actions = c => [
+  c.off ? btn("Enable", "enable", c.name, `Enable ${c.name} → alerts on again`) : btn("Disable", "disable", c.name, `Disable ${c.name} → no alerts until it's enabled; pings are still recorded. Reversible, so no confirm`),
+  btn("Delete check-in", "modal", "delete:" + c.name, "Delete check-in → AlertDialog")];
+const newBtn = () => can() ? btn("New check-in", "setup", "", "New check-in → the setup page", 'class="primary"') : "";
+
+/* ---------- list ---------- */
+function list() {
+  const keyMenu = can() ? menu("list", "More actions", [btn("Ping key", "modal", "key", "Ping key → shows the key, with Copy and Rotate")]) : "";
+  const head = `<div class="head"><h1 tabindex="-1">Check-ins</h1><span class="sp"></span>`;
+  if (S.health === "loading") return `${head}${newBtn()}${keyMenu}</div><div aria-busy="true" aria-label="Loading">
+    <div class="bar"><input disabled aria-label="Search"></div><table class="skel">${"<tr><td><i></i></td><td><i></i></td><td><i></i></td><td><i></i></td></tr>".repeat(7)}</table></div>
+    ${note("Same frame as the loaded page, so nothing jumps when the rows arrive.")}`;
+  if (S.health === "error") return `${head}</div><div class="empty" role="alert"><h2>Couldn't load check-ins</h2>${btn("Try again", "health", "bad", "Try again → GET the list")}</div>`;
+  const all = data();
+  if (!all.length) return `${head}</div><div class="empty"><h2>No check-ins</h2>${newBtn()}</div>`;
+
+  const dead = down(), q = S.q.toLowerCase().trim(), machines = [...new Set(all.flatMap(c => c.hosts.map(x => x.host).filter(Boolean)))];
+  const rows = all.map(c => ({ c, ...judge(c, S.machine) }))
+    .filter(r => (!S.machine || r.hs.length) && (!S.old || r.c.hosts.length) && (!q || r.c.name.includes(q) || r.c.hosts.some(x => x.host.includes(q))))
+    .sort((a, b) => RANK[a.s] - RANK[b.s] || a.c.name.localeCompare(b.c.name));
+  const pages = Math.ceil(rows.length / PAGE), page = Math.min(S.page, Math.max(0, pages - 1)), from = page * PAGE;
+  const col = !S.machine && machines.length > 1; // one machine: the column would repeat itself
+
+  const cell = r => {
+    const on = r.hs.filter(x => !x.test), n = on.length || r.hs.length; // a test doesn't count as one of its machines
+    if (n < 2) return n ? esc((on[0] || r.hs[0]).host) || `<span class="muted">Not named</span>` : "";
+    const t = r.c.special ? [] : r.live.filter(x => x.state !== "ok");
+    return (t.length ? `<b>${names(t.map(x => x.host))}</b> <span class="muted">of ${n}</span>` : `${n}<span class="unit"> machines</span>`) + (r.quiet.length && !r.c.special ? ` <span class="muted">· ${names(r.quiet.map(x => x.host))} down</span>` : "");
+  };
+  const banners = dead.filter(d => !S.machine || d.m === S.machine).map(d => `<div class="alert" role="status">
+      <b>✕ ${d.m} stopped pinging</b> · last ping ${ago(d.seen)} · ${d.missed} of ${plural(d.of, "check-in")} missed so far${S.shape === "matrix" ? ` · ${btn("runner prod-db", "", "", `Runner prod-db → its page; its daemon runs on ${d.m}`, 'class="link"')} is offline too` : ""}
+      <div class="bar">${S.machine ? "" : btn("Show its check-ins", "machine", d.m, `Show its check-ins → the list filtered to ${d.m}`)}
+        ${can() ? btn(`Remove ${d.m}`, "remove", d.m, `Remove ${d.m} → no longer expected in any check-in; its history stays and it's back if it pings again. Reversible, so no confirm`) : ""}</div></div>`).join("");
+  const old = E.rotated && !S.old ? `<div class="alert"><b>${plural(machines.length, "machine")} still ${machines.length === 1 ? "pings" : "ping"} with the old key</b> · it stops working on Dec 25
+      <div class="bar">${btn("Show them", "old", "1", "Show them → check-ins whose last ping used the old key")}</div></div>` : "";
+  const hits = q && col ? machines.filter(m => m.includes(q)).slice(0, 5) : [];
+
+  return `${head}${newBtn()}${keyMenu}</div>${old}${banners}
+    ${banners && !S.machine ? note("<b>One cause, one line.</b> A machine is down once two of its check-ins are missed and nothing has come since its last ping. The rows below then show only trouble with its own cause. Jobs that weren't due yet stay On time: they haven't been missed.") : ""}
+    <div class="bar"><input id="q" type="search" placeholder="Search" value="${esc(S.q)}" aria-label="Search check-ins and machines">
+      ${hits.map(m => btn(m, "machine", m, `${m} → only this machine's check-ins`)).join("")}
+      ${S.machine ? btn(`${S.machine} ✕`, "machine", "", "Clear the machine filter", `class="on" aria-label="Clear filter ${S.machine}"`) : ""}
+      ${S.old ? btn("Old key ✕", "old", "", "Clear the old key filter", 'class="on" aria-label="Clear filter Old key"') : ""}</div>
+    ${rows.length ? `<table class="cards"><tr><th>Check-in</th><th>Status</th>${col ? "<th>Machines</th>" : ""}<th>Schedule</th><th>Last ping</th>${can() ? "<th></th>" : ""}</tr>
+    ${rows.slice(from, from + PAGE).map(r => `<tr class="row ${isBad(r.s) ? "bad" : ""}" data-row>
+        <td>${btn(r.c.name, "open", r.c.name, `${r.c.name} → its page${S.machine ? `, on ${S.machine}` : ""}`, 'class="link name"')}</td>
+        <td>${stOf(r, r.hs.length > 1)}</td>
+        ${col ? `<td>${cell(r)}</td>` : ""}
+        <td class="muted">${describe(r.c.cron)}</td>
+        <td class="muted">${r.hs.length ? ago(r.bad.length ? r.live[0].seen : Math.max(...r.hs.map(x => x.seen))) : ""}</td>
+        ${can() ? `<td class="end">${menu("row:" + r.c.name, `Actions for ${r.c.name}`, actions(r.c))}</td>` : ""}</tr>`).join("")}</table>`
+      : `<div class="empty"><h2>No check-ins match</h2>${btn("Clear search", "clear", "", "Clear search")}</div>`}
+    ${pages > 1 ? `<div class="bar" style="margin-top:10px"><span class="muted">${from + 1}–${Math.min(from + PAGE, rows.length)} of ${rows.length}</span><span class="sp"></span>
+      ${btn("Previous", "page", page - 1, "Previous page", page ? "" : "disabled")}${btn("Next", "page", page + 1, "Next page", page < pages - 1 ? "" : "disabled")}</div>` : ""}
+    ${note("What needs attention comes first. <b>Late</b> is still inside its allowed delay, so it isn't marked and doesn't alert. A row names only the machines in trouble, so 5 and 400 read the same. With one machine the column goes away. Search takes machine names too.")}`;
+}
+
+/* ---------- check-in page ---------- */
+function detail() {
+  if (S.health === "loading" || S.health === "error") return list();
+  const c = data().find(x => x.name === S.cur);
+  if (!c) return `<div class="head">${crumb(esc(S.cur))}</div><div class="empty"><h2>This check-in doesn't exist</h2>${btn("All check-ins", "go", "list", "All check-ins → the list")}</div>`;
+  const whole = judge(c), multi = c.hosts.length > 1, pick = c.hosts.some(x => x.host === S.machine) ? S.machine : "", v = pick ? judge(c, pick) : whole;
+  const tab = (id, label) => `<button role="tab" aria-selected="${S.tab === id}" class="${S.tab === id ? "on" : ""}" data-do="tab" data-arg="${id}" data-act="Tab ${label}">${label}</button>`;
+  return `<div class="head">${crumb(c.name)}
+      ${stOf(whole, multi)}
+      <span class="muted">${describe(c.cron)}${!multi && c.hosts[0]?.host ? ` · ${c.hosts[0].host}` : ""}</span><span class="sp"></span>
+      ${can() && c.special !== "waiting" ? btn("Add machine", "setup", c.name, `Add machine → the setup page for ${c.name}`) : ""}
+      ${can() ? menu("detail", "More actions", actions(c)) : ""}</div>
+    ${c.special === "waiting" ? hero(c, v) : `<div class="tabs" role="tablist">${tab("pings", "Pings")}${tab("settings", "Settings")}</div>
+    ${S.tab === "settings" ? settings(c) : `
+      ${pick && multi ? `<div class="bar">${btn(`${pick} ✕`, "pick", "", "Clear → every machine", `class="on" aria-label="Clear filter ${pick}"`)}</div>` : ""}
+      ${hero(c, v)}${strips(c, v, pick)}${pings(c, v)}`}`}`;
+}
+
+function hero(c, v) {
+  if (c.special === "waiting") return `<div class="soft"><span><span class="pulse"></span>Waiting for the first ping</span></div>${can() ? snippet([{ name: c.name, cron: c.cron }], "ping") + testPing([c]) : ""}
+    ${note("Set up but never pinged, so the page's job is still setup. Nothing is expected and nothing alerts before the first ping.")}`;
+  if (c.special === "off") return `<div class="soft"><span><b>‖ Disabled</b> · no alerts</span><span class="sp"></span>${can() ? btn("Enable", "enable", c.name, "Enable → alerts on again") : ""}</div>`;
+  if (c.special === "nosched") return `<div class="soft"><span><b>○ No schedule</b> · ${c.rhythm ? `pings come ${describe(c.rhythm).replace("E", "e")}` : "only failures alert"}</span><span class="sp"></span>
+      ${can() ? (c.rhythm ? btn(`Expect ${describe(c.rhythm).replace("E", "e")}`, "expect", c.name, "Expect → saves that schedule; a missed ping alerts from now on", 'class="primary"') : "") + btn("Set schedule", "sched", "", "Set schedule → Settings") : ""}</div>
+    ${note("<b>Station suggests, you decide.</b> This name was never set up here, it just started pinging, so only failures alert. Once pings keep a steady rhythm the page offers it as the schedule. Odd ones, like the first tests, don't change the offer, and nothing is expected until someone accepts it.")}`;
+  if (c.special === "connected") return `<div class="soft"><span><b>○ Connected</b> · first scheduled ping due ${inText(nextDue(c.cron))}</span></div>
+    ${note("<b>A test is only a test.</b> A ping away from the schedule proves Station receives it and nothing more: it doesn't count as a run, move the schedule or change the allowed delay. If nothing comes at the first scheduled time, that alerts, so a crontab that was never saved is caught.")}`;
+  const over = v.hs.find(x => x.over);
+  if (over) { const h = Math.ceil(over.over * 1.2 / 60); return `<div class="soft"><span>Last ping came ${lasted(over.over)} after ${clock(due(c.cron, 1)[0]).slice(-5)} · alerted at ${clock(due(c.cron, 1)[0] + lateBy(c) * MIN).slice(-5)}</span><span class="sp"></span>${can() ? btn(`Allow ${h} hours`, "allow", `${c.name}:${h}`, `Allow ${h} hours → sets Alert when late by`, 'class="primary"') : ""}</div>
+    ${note("The ping comes when the job ends, so a long job looks late the first time. The fix is offered here instead of being guessed from the first ping, which was probably a test.")}`; }
+  const multi = c.hosts.length > 1, bad = v.bad, missed = bad.filter(x => x.state === "missed").map(x => x.host);
+  const quiet = v.quiet.map(x => `<div class="soft"><span><b>✕ ${x.host}</b> stopped pinging · last ping ${ago(down().find(d => d.m === x.host).seen)}</span><span class="sp"></span>${btn("Show its check-ins", "machine", x.host, `Show its check-ins → the list filtered to ${x.host}`)}</div>`).join("");
+  if (!bad.length) return quiet;
+  const why = x => x.state === "failed" ? `exit code ${x.fail}, ${ago(x.seen)}` : `no ping since ${inText(x.seen)}`;
+  const one = bad.length === 1 && bad[0];
+  return `<div class="hero"><h2>${MARK[bad[0].state]} ${one ? LABEL[one.state] + (multi ? ` on ${one.host}` : "") : `${bad.length} machines need attention`}</h2>
+      ${one ? `<div>${why(one)[0].toUpperCase() + why(one).slice(1)}</div>` : bad.slice(0, 5).map(x => `<div><b>${x.host}</b> · ${why(x)}</div>`).join("")}
+      ${bad.length > 5 ? `<div class="muted">+${bad.length - 5} more</div>` : ""}
+      ${can() && missed.length ? `<div class="bar">
+        ${multi ? btn(`Remove ${missed.length === 1 ? missed[0] : `${missed.length} missed machines`}`, "removeHere", missed.join(), `Remove ${names(missed)} → no longer expected here; history stays, and it's back if it pings again. Reversible, so no confirm`) : ""}
+</div>` : ""}</div>${quiet}`;
+}
+
+/* Up to 20 machines: a strip each, and the name filters to it. More: a count
+   per expected ping, drawn to scale. */
+function strips(c, v, pick) {
+  if (["nosched", "connected"].includes(c.special) || !v.hs.length || v.hs.every(x => x.since === NOW)) return "";
+  const slots = due(c.cron, 30), axis = `<div class="axis"><span>${clock(slots[0])}</span><span>${clock(slots.at(-1))}</span></div>`;
+  const order = [...v.hs].sort((a, b) => RANK[a.state] - RANK[b.state]);
+  if (order.length > 20) {
+    const n = slots.map((_, i) => order.filter(x => x.cells[i] === "x" || x.cells[i] === "f").length), max = Math.max(1, ...n);
+    return `<div class="bar"><input id="find" list="ms" placeholder="Find a machine" aria-label="Find a machine"><datalist id="ms">${c.hosts.map(x => `<option value="${x.host}">`).join("")}</datalist></div>
+      <div class="box"><h2>Machines that missed or failed</h2><div class="agg">${n.map((k, i) => k ? `<button data-do="slot" data-arg="${slots[i]}" data-act="Column → the pings due ${clock(slots[i])}" aria-pressed="${S.slot === slots[i]}" aria-label="${clock(slots[i])}: ${k} of ${order.length}">${k}<i style="height:${Math.round(60 * k / max)}px"></i></button>` : `<span title="${clock(slots[i])}: 0"></span>`).join("")}</div>${axis}</div>
+      ${note("Above 20 machines the page counts trouble per expected ping instead of drawing 400 healthy strips. A column filters the pings below.")}`;
+  }
+  const word = { "": "on time", x: "missed", f: "failed", l: "late", n: "" };
+  const used = ["", "x", "f", "l"].filter(k => order.some(x => x.cells.includes(k)));
+  return `<div class="box"><div class="tl">${order.map(x => `${x.host && c.hosts.length > 1 && !pick ? btn(x.host, "pick", x.host, `${x.host} → the page shows only this machine`, 'class="link"') : `<span>${x.host || "Last 30"}</span>`}
+      ${x.test ? `<span class="muted">Not on schedule yet</span>` : `<span class="strip" role="img" aria-label="${["x", "f"].map(k => `${x.cells.filter(z => z === k).length} ${word[k]}`).join(", ")} of the last ${x.cells.filter(z => z !== "n").length}">${x.cells.map((k, i) => `<i class="${k}" title="${clock(slots[i])}${word[k] && ": " + word[k]}"></i>`).join("")}</span>`}
+      <span class="muted">${ago(x.seen)}</span>`).join("")}<span></span>${axis}<span></span></div>
+    ${used.length > 1 ? `<div class="legend">${used.map(k => `<span><span class="strip"><i class="${k}"></i></span>${word[k][0].toUpperCase() + word[k].slice(1)}</span>`).join("")}</div>` : ""}</div>
+    ${order.some(x => x.test) ? note("<b>laptop</b> only sent a test, so nothing is expected from it and it never alerts. A machine joins with its first ping on schedule. One that never does drops off after a week.") : ""}`;
+}
+
+function pings(c, v) {
+  const slots = due(beat(c), 30), multi = v.hs.length > 1, rows = [];
+  const rank = { x: 0, f: 0, "": 1 };
+  if (!S.slot) v.hs.filter(x => x.test || x.since === NOW).forEach(x => rows.push([x.test || NOW, x, x.test ? "t" : ""]));
+  for (let i = slots.length - 1; i >= 0; i--) {
+    if (S.slot && slots[i] !== S.slot) continue;
+    v.hs.filter(x => x.cells[i] in rank || x.over && x.cells[i] === "l").sort((a, b) => rank[a.cells[i]] - rank[b.cells[i]]).forEach(x => rows.push([x.cells[i] === "l" ? x.seen : slots[i], x, x.cells[i]]));
+  }
+  rows.sort((a, b) => b[0] - a[0]);
+  return `${S.slot ? `<div class="bar">${btn(`${clock(S.slot)} ✕`, "slot", "0", "Clear → every ping", 'class="on"')}</div>` : ""}
+    <table><tr><th>Time</th>${multi ? "<th>Machine</th>" : ""}<th>Result</th></tr>
+      ${rows.slice(0, S.rows).map(([t, x, k]) => `<tr><td>${clock(t)}</td>${multi ? `<td>${x.host}</td>` : ""}<td>${k === "f" ? `<b>! Exit code ${x.fail}</b>` : k === "x" ? "<b>✕ Missed</b>" : `● Success${k === "l" ? ` <span class="muted">· ${lasted(x.over)} late</span>` : k === "t" && c.cron ? ` <span class="muted">· off schedule</span>` : ""}`}</td></tr>`).join("")}</table>
+    ${rows.length > S.rows ? `<div class="bar" style="margin-top:8px">${btn("Older", "older", "", "Older → the next page of pings")}</div>` : ""}`;
+}
+
+/* Settings: a draft exists only while something differs; that's when Save shows. */
+const UNITS = { minutes: 1, hours: 60, days: 1440 };
+function saved(c) {
+  const e = every(c.cron || ""), [n, u] = span(e ? e / MIN : 1440), [ln, lu] = span(c.late || lateBy(c));
+  return { mode: !c.cron ? "none" : e ? "every" : "cron", cron: e || !c.cron ? c.rhythm || "0 3 * * *" : c.cron, n: String(n), unit: u, late: c.late ? "fixed" : "auto", ln: String(ln), lu };
+}
+const whole = s => /^[1-9]\d{0,3}$/.test(s);
+const opt = (v, cur, label = v) => `<option value="${v}" ${v === cur ? "selected" : ""}>${label}</option>`;
+const dur = (d, n, u, ok, label, ro) => `<input class="num" data-d="${n}" value="${esc(d[n])}" inputmode="numeric" aria-label="${label}" aria-invalid="${!ok}" ${ro}><select data-d="${u}" aria-label="${label} unit" ${ro}>${Object.keys(UNITS).map(x => opt(x, d[u])).join("")}</select>${ok ? "" : `<span class="err">Enter a whole number</span>`}`;
+const schedOk = d => d.mode === "cron" ? !!parseCron(d.cron) : d.mode !== "every" || whole(d.n);
+const cronOf = d => d.mode === "none" ? "" : d.mode === "cron" ? d.cron.trim() : `@every ${d.n * UNITS[d.unit]}`;
+/** The schedule control, the same in Settings and on the setup page. */
+const schedule = (d, ro) => `<select id="mode" data-d="mode" aria-label="Schedule" ${ro}>${opt("every", d.mode, "Every")}${opt("cron", d.mode, "At set times")}${opt("none", d.mode, "No schedule")}</select>
+  ${d.mode === "cron" ? `<input data-d="cron" value="${esc(d.cron)}" aria-label="Cron expression" aria-invalid="${!schedOk(d)}" ${ro}><span class="${schedOk(d) ? "muted" : "err"}">${schedOk(d) ? `${describe(d.cron)} · Europe/Bratislava` : "Not a cron expression"}</span>` : d.mode === "every" ? dur(d, "n", "unit", schedOk(d), "Interval", ro) : ""}`;
+function settings(c) {
+  const base = saved(c), d = S.draft || base, ro = can() ? "" : "disabled";
+  const okL = d.late === "auto" || whole(d.ln);
+  const dirty = S.draft && JSON.stringify(d) !== JSON.stringify(base);
+  return `<div class="form">
+      <label for="mode">Schedule</label><div class="val">${schedule(d, ro)}</div>
+      ${d.mode === "none" ? "" : `<label for="late">Alert when late by</label><div class="val">
+        <select id="late" data-d="late" ${ro}>${opt("auto", d.late, `Auto (${say(lateBy({ ...c, late: 0 }))})`)}${opt("fixed", d.late, "Set time")}</select>${d.late === "fixed" ? dur(d, "ln", "lu", okL, "Allowed delay", ro) : ""}</div>`}
+      <span>Notify</span><div class="val">#ops-alerts, on-call email ${can() ? btn("Edit rules", "", "", "Edit rules → the notification rules for this check-in", 'class="link"') : ""}</div></div>
+    ${dirty ? `<div class="bar">${btn("Save", "save", c.name, "Save → PATCH the check-in; leaving with unsaved edits asks first", `class="primary" ${schedOk(d) && okL ? "" : "disabled"}`)}${btn("Discard", "discard", "", "Discard → back to the saved values")}</div>` : ""}
+    ${note("The schedule is what the crontab said or what someone chose. Pings never change it. If they settle at another time, the Pings tab offers the new schedule.")}`;
+}
+
+/* ---------- setup ---------- */
+const slug = s => s.toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60);
+/** A job's name from its command: the script or program that does the work, not the interpreter. */
+function nameFrom(cmd) {
+  const words = cmd.split(/&&|;|\|/).map(s => s.trim()).filter(s => s && !/^(cd|export|source|\.)\s/.test(s))[0]?.split(/\s+/) || [];
+  const skip = /^(root|www-data|sudo|nice|ionice|flock|timeout|env|bash|sh|zsh|php\d*|python[\d.]*|perl|ruby|node|docker|exec|run|-.*|\d+|.*=.*)$/;
+  const w = words.find(x => !skip.test(x.split("/").pop()) && !/\.lock$/.test(x)) || words[0] || "job";
+  const base = w.split("/").pop().replace(/\.(sh|py|php|pl|rb|js|ts|bash)$/, "");
+  const sub = words[words.indexOf(w) + 1];
+  return slug(/^(artisan|console|manage|rake|npm|bun|make|restic|borg|certbot|apt|apt-get)$/.test(base) && /^[a-z][\w:-]*$/.test(sub || "") ? `${base}-${sub}` : base) || "job";
+}
+/** Reads a pasted crontab. Comments, variables, @reboot and lines that already ping pass through untouched. */
+function parseTab(text) {
+  const used = {};
+  return text.split("\n").map(raw => {
+    const line = raw.trim();
+    if (!line || line[0] === "#" || /^\w+\s*=/.test(line) || /\/ping\/rwping_/.test(line) || /^@reboot\s/.test(line)) return { raw };
+    const m = /^(@\w+|\S+\s+\S+\s+\S+\s+\S+\s+\S+)\s+(\S.*)$/.exec(line);
+    if (!m || !parseCron(m[1])) return { raw, bad: true };
+    let name = nameFrom(m[2]); used[name] = (used[name] || 0) + 1;
+    if (used[name] > 1) name += `-${used[name]}`;
+    return { raw, cron: MACRO[m[1]] || m[1].replace(/\s+/g, " "), name };
+  });
+}
+const url = name => `${ORIGIN}/ping/${key()}/${name}`;
+const curl = name => `curl -fsS -m 10 --retry 5 ${url(name)} -d exit=$? -d machine=$(hostname)`;
+const KINDS = { cron: "Crontab", shell: "Shell script", systemd: "systemd", k8s: "Kubernetes", ps: "PowerShell", url: "Just the URL" };
+
+/** Outside a crontab nothing says when the job runs, so the setup page asks, starting from the usual answer. */
+const fresh = () => ({ mode: S.kind === "k8s" ? "cron" : "every", cron: "0 3 * * *", n: "1", unit: "days" });
+/** People test first, so the test is part of setup: one harmless line to run right away, for every job at once. */
+function testPing(js) {
+  const ns = js.map(j => j.name), u = url(ns.length > 1 ? `{${ns}}` : ns[0]);
+  const code = S.kind === "ps" ? `Invoke-RestMethod -Method Post ${u} -Body @{ machine = $env:COMPUTERNAME }` : S.kind === "url" ? u : S.kind === "k8s" ? `kubectl create job --from=cronjob/${ns[0]} ${ns[0]}-test` : `curl -fsS "${u}" -d machine=$(hostname)`;
+  return `<div class="code"><div class="top"><span class="muted">${S.kind === "k8s" ? "Run it once now" : S.kind === "url" ? "Test it in a browser" : "Test it from the server"}</span><span class="sp"></span>${btn("Copy", "copyTest", "", "Copy → the test line to the clipboard")}</div><pre id="test">${esc(code)}</pre></div>`;
+}
+/** The setup page's jobs: what was pasted, with any names the user changed. */
+function jobs() {
+  if (S.kind !== "cron") return { lines: [], jobs: [{ i: 0, name: S.adding || S.name, cron: cronOf(S.draft || fresh()) }] };
+  const lines = parseTab(S.cronText); let js = lines.flatMap((l, i) => l.cron ? [{ i, name: S.names[i] ?? l.name, cron: l.cron }] : []);
+  if (S.adding) js = js.filter(j => j.name === S.adding).slice(0, 1).concat(js).slice(0, 1).map(j => ({ ...j, name: S.adding }));
+  return { lines, jobs: js };
+}
+/** The code to copy. mode "ping" is only our part, for a page that doesn't know the user's command. */
+function snippet(js, mode) {
+  const n = js[0]?.name || "", add = s => `<b>${esc(s)}</b>`, kind = mode && S.kind === "cron" ? "end" : S.kind;
+  const [where, code] = {
+    cron: () => ["Put it back with crontab -e", jobs().lines.map((l, i) => { const j = js.find(x => x.i === i); return esc(l.raw.trimEnd().replace(j ? /[\s;]+$/ : /$^/, "")) + (j ? add(`; ${curl(j.name)}`) : ""); }).join("\n").trimEnd()],
+    end: () => ["Add to the end of the crontab line", add(`; ${curl(n)}`)],
+    shell: () => ["Near the top of the script", add(`trap '${curl(n)}' EXIT`)],
+    systemd: () => [`systemctl edit ${n}.service`, add(`[Service]\nExecStopPost=/usr/bin/curl -fsS -m 10 --retry 5 ${url(n)} -d exit=\${EXIT_STATUS} -d machine=%H`)],
+    k8s: () => ["First line of the container's script", add(`trap 'curl -fsS -m 10 --retry 5 ${url(n)} -d exit=$?' EXIT`)],
+    ps: () => ["Last line of the script", add(`Invoke-RestMethod -Method Post ${url(n)} -Body @{ exit = [int](-not $?); machine = $env:COMPUTERNAME }`)],
+    url: () => ["Call it when the job ends", add(`${url(n)}?exit=0`)],
+  }[kind]();
+  return `<div class="tabs" role="tablist">${Object.entries(KINDS).map(([k, l]) => `<button role="tab" aria-selected="${S.kind === k}" class="${S.kind === k ? "on" : ""}" data-do="kind" data-arg="${k}" data-act="${l} → the same ping for ${l}">${l}</button>`).join("")}</div>
+    ${mode ? "" : "%INPUT%"}
+    <div class="code"><div class="top"><span class="muted">${where}</span><span class="sp"></span>${btn(S.copied ? "Copied" : "Copy", "copy", "", mode ? "Copy → to the clipboard" : "Copy → to the clipboard, and the check-ins are saved as No pings yet (names and schedules only)", `class="primary" ${js.length && js.every(j => j.name) && (mode || S.kind === "cron" || S.adding || schedOk(S.draft || fresh())) ? "" : "disabled"}`)}</div><pre id="code">${code}</pre></div>`;
+}
+function setup() {
+  const { lines, jobs: js } = jobs(), have = data(), bad = lines.findIndex(l => l.bad), seen = {};
+  const err = S.kind !== "cron" ? "" : bad >= 0 ? `Line ${bad + 1} isn't a crontab line` : js.length ? "" : "No jobs in this crontab";
+  const input = S.kind === "cron" ? `<label for="tab">Paste from crontab -l</label>${err ? ` <span class="err" id="taberr">${err}</span>` : ""}
+      <textarea id="tab" rows="${Math.min(10, Math.max(2, lines.length + 1))}" spellcheck="false" autocapitalize="off" aria-invalid="${!!err}" aria-describedby="taberr">${esc(S.cronText)}</textarea>` : "";
+  const status = j => S.arrived ? `<b>● Connected</b> <span class="muted">from ${S.machineNew}${j.cron && !every(j.cron) ? ` · first due ${inText(nextDue(j.cron))}` : ""}</span>` : S.copied ? `<span class="muted"><span class="pulse"></span>Waiting for a ping</span>`
+    : !j.name ? `<span class="err">Enter a name</span>` : seen[j.name]++ ? `<span class="err">Name used twice</span>` : !S.adding && have.some(c => c.name === j.name) ? `<span class="muted">Joins the existing ${j.name}</span>` : "";
+  js.forEach(j => seen[j.name] = 0);
+  return `<div class="head">${crumb(S.adding ? `Add a machine to ${S.adding}` : "New check-in")}</div>
+    ${snippet(js).replace("%INPUT%", () => input)}
+    ${S.copied ? testPing(js) : ""}
+    ${js.length ? `<table class="cards"><tr><th>Name</th><th>Schedule</th><th></th></tr>${js.map(j => `<tr><td>${S.adding ? `<b>${j.name}</b>` : `<input data-name="${j.i}" value="${esc(j.name)}" aria-label="Name" aria-invalid="${!j.name}" ${S.copied ? "disabled" : ""}>`}</td>
+      <td class="muted">${S.adding ? describe(have.find(c => c.name === S.adding)?.cron || "") : S.kind === "cron" ? describe(j.cron) : `<div class="val">${schedule(S.draft || fresh(), S.copied ? "disabled" : "")}</div>`}</td><td>${status(j)} ${S.arrived ? btn("Open", "open", j.name, `Open → ${j.name}`) : ""}</td></tr>`).join("")}</table>` : ""}
+    ${S.copied && !S.arrived ? `<div class="bar" style="margin-top:12px"><button class="sim" data-do="arrive" data-act="(wireframe only) the first ping arrives">Wireframe: simulate the ping</button></div>` : ""}
+    ${S.kind === "cron" ? note(`<b>Paste one line or the whole crontab.</b> Each job gets its ping, name and schedule; comments, variables and lines that already ping stay as they are. It's read in the browser, and only names and schedules are sent, since crontabs hold passwords. <button class="sim" data-do="demo" data-act="(wireframe only) paste a whole crontab">Try a whole crontab</button>`) : ""}
+    ${S.copied ? note("<b>Testing is part of setup.</b> Everyone sends a ping by hand first, and the crontab line can't be run as it is, so there's one line that can. Several jobs are tested with one command. The rows below it turn to Connected as pings land.") : S.kind === "cron" ? "" : note("Only a crontab says when a job runs. Everywhere else the schedule is chosen here, starting at once a day. It's never worked out from the first pings, which are usually tests.")}
+    ${S.kind === "k8s" ? note("No machine name: pod names change on every run. The trap keeps the job's own exit code, so Kubernetes still sees a failure.") : ""}
+    ${note("<b>Upsert.</b> The name in the URL is the check-in. Copy saves it as No pings yet, so a line that never made it to the server shows up in the list. A ping with a new name creates one too, so the same line can go to every machine with Ansible or a base image: each one appears by itself under its own name.")}`;
+}
+
+/* ---------- overview, notifications ---------- */
+function attention() {
+  const out = down().map(d => ({ t: `<b>${d.m}</b> stopped pinging`, sub: `${d.missed} check-ins missed`, ev: "checkin.machine_missed", at: d.from, go: ["machine", d.m] }));
+  data().forEach(c => { const { bad } = judge(c); for (const s of ["failed", "missed"]) {
+    const xs = bad.filter(x => x.state === s), hs = xs.map(x => x.host).filter(Boolean);
+    if (xs.length) out.push({ t: `<b>${c.name}</b> ${s === "failed" ? "failed" : "didn't ping"}`, sub: hs.length ? `on ${names(hs)}` : "", ev: "checkin." + s, at: Math.max(...xs.map(x => x.from)), go: ["open", c.name] });
+  } });
+  return out.sort((a, b) => b.at - a.at);
+}
+const item = x => `${btn(x.t, ...x.go, "→ its page", 'class="link" style="text-decoration:none"')} <span class="muted">${x.sub}</span>`;
+const busy = h1 => S.health === "loading" ? `<div class="head"><h1 tabindex="-1">${h1}</h1></div><table class="skel" aria-busy="true">${"<tr><td><i></i></td><td><i></i></td></tr>".repeat(5)}</table>` : S.health === "error" ? `<div class="head"><h1 tabindex="-1">${h1}</h1></div><div class="empty" role="alert"><h2>Couldn't load ${h1.toLowerCase()}</h2>${btn("Try again", "health", "bad", "Try again")}</div>` : "";
+const overview = () => busy("Overview") || `<div class="head"><h1 tabindex="-1">Overview</h1></div><h2>Needs attention</h2>
+    <table><tr class="row bad" data-row><td>${btn("<b>nightly-build</b> failed", "", "", "(existing) Failed run → the run", 'class="link" style="text-decoration:none"')} <span class="muted">run 812 on ci</span></td><td class="muted end">12 min ago</td></tr>
+      ${attention().map(x => `<tr class="row bad" data-row><td>${item(x)}</td><td class="muted end">${ago(x.at)}</td></tr>`).join("")}</table>
+    ${note("Check-ins join the existing Needs attention list, next to failed runs and offline runners. Late, Connected, No schedule and Disabled never appear here.")}`;
+const inbox = () => busy("Notifications") || `<div class="head"><h1 tabindex="-1">Notifications</h1></div>
+    ${attention().length ? `<table class="cards"><tr><th>Event</th><th>Kind</th><th>When</th></tr>${attention().map(x => `<tr class="row" data-row><td>${item(x)}</td><td class="muted"><code>${x.ev}</code></td><td class="muted">${clock(x.at)}</td></tr>`).join("")}</table>` : `<div class="empty"><h2>No notifications</h2></div>`}
+    ${note("<b>One alert per cause.</b> Machines that miss the same check-in together are one <code>checkin.missed</code>. If a machine turns out to be down, <code>checkin.machine_missed</code> takes the place of its earlier alert. <code>checkin.recovered</code> clears them.")}
+    ${note("Pings due while Station itself was down aren't counted as missed: nobody was there to take them. An upgrade doesn't set off every check-in.")}`;
+
+/* ---------- dialogs ---------- */
+function modal() {
+  const [k, arg] = S.modal.split(":");
+  if (k === "key") return `<h2 id="mt">Ping key</h2><div class="bar"><span class="key">${key()}</span>${btn("Copy", "copyKey", "", "Copy → the key to the clipboard")}</div>
+    <div class="muted">Expires Dec 18, 2028${E.rotated ? ". The old key works until Dec 25." : ""}</div>
+    <div class="bar act">${E.rotated ? "" : btn("Rotate key", "modal", "rotate", "Rotate key → confirm first")}${btn("Close", "modal", "", "Close")}</div>
+    ${note("It can only send pings, so it's safe in a crontab. 30 days before it expires, the list shows the same banner as after a rotation.")}`;
+  if (k === "rotate") return `<h2 id="mt">Rotate the ping key?</h2><div>The old key keeps working until Dec 25. Machines still using it after that can't ping.</div>
+    <div class="bar act">${btn("Cancel", "modal", "key", "Cancel")}${btn("Rotate key", "rotate", "", "Rotate key → a new key; the list shows which machines still use the old one", 'class="primary"')}</div>`;
+  if (k === "delete") return `<h2 id="mt">Delete ${esc(arg)}?</h2><div>Its ping history is deleted too. If a machine still pings it, it comes back empty.</div>
+    <div class="bar act">${btn("Cancel", "modal", "", "Cancel")}${btn("Delete check-in", "delete", arg, "Delete check-in → DELETE, back to the list", 'class="danger"')}</div>`;
+  return "";
+}
+
+/* ---------- glue ---------- */
+const $ = s => document.querySelector(s), main = $("#main"), dlg = $("#modal"), logEl = $("#log");
+const VIEWS = { list, detail, setup, overview, inbox };
+const log = t => { logEl.insertAdjacentHTML("beforeend", `<span>› ${esc(t)}</span>`); logEl.scrollTop = logEl.scrollHeight; };
+const ref = e => !e || !main.contains(e) ? "" : e.id ? "#" + e.id : e.dataset.do !== undefined ? `[data-do="${e.dataset.do}"][data-arg="${CSS.escape(e.dataset.arg || "")}"]` : e.dataset.d ? `[data-d="${e.dataset.d}"]` : e.dataset.name ? `[data-name="${e.dataset.name}"]` : "";
+
+function render() {
+  memo = null;
+  const a = document.activeElement, back = ref(a), pos = a?.selectionStart, end = a?.selectionEnd;
+  main.innerHTML = VIEWS[S.view]();
+  const f = back && main.querySelector(back);
+  if (f) { f.focus({ preventScroll: true }); if (pos != null && f.setSelectionRange) f.setSelectionRange(pos, end); }
+  if (S.modal) { dlg.innerHTML = modal(); if (!dlg.open) dlg.showModal(); } else if (dlg.open) dlg.close();
+  document.querySelectorAll("nav button").forEach(n => { const on = n.dataset.nav === S.view || (n.dataset.nav === "list" && ["detail", "setup"].includes(S.view)); n.classList.toggle("cur", on); on ? n.setAttribute("aria-current", "page") : n.removeAttribute("aria-current"); });
+  document.querySelectorAll("[data-set]").forEach(g => g.querySelectorAll("button").forEach(b => { const on = S[g.dataset.set] === b.dataset.v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }));
+  const nav = $("nav"), cur = $("nav .cur"); if (cur) nav.scrollLeft = cur.offsetLeft - 90;
+  const h = "#" + new URLSearchParams(LINK.flatMap(k => S[k] && S[k] !== DEFAULT[k] ? [[k, S[k]]] : []));
+  if (h !== (location.hash || "#")) window.history[moved ? "pushState" : "replaceState"](null, "", h === "#" ? location.pathname : h);
+  if (moved) { scrollTo(0, 0); main.querySelector("h1")?.focus({ preventScroll: true }); if (S.view === "setup") $("#tab")?.select(); }
+  moved = false;
+}
+// The address carries what's on screen, so Back works and a state can be shared.
+const LINK = ["shape", "health", "role", "view", "cur", "machine", "tab", "kind", "adding"], DEFAULT = { ...S };
+let moved = false;
+const go = (view, more = {}) => { Object.assign(S, HOME, { view }, more); moved = true; };
+function fromUrl() {
+  const p = new URLSearchParams(location.hash.slice(1)), shape = S.shape;
+  Object.assign(S, HOME, SETUP, { modal: "" }, Object.fromEntries(LINK.map(k => [k, p.get(k) || DEFAULT[k]])));
+  if (!VIEWS[S.view]) S.view = "list";
+  if (!KINDS[S.kind]) S.kind = "cron";
+  if (shape !== S.shape) reset();
+  render();
+}
+const copy = t => navigator.clipboard?.writeText(t).catch(() => log("Clipboard blocked by the browser"));
+const DO = {
+  "": () => {}, go: v => go(v), open: n => go("detail", { cur: n, machine: S.machine }), machine: m => go("list", { machine: m }),
+  setup: n => { Object.assign(S, SETUP); go("setup", { adding: n }); if (n) S.cronText = `${data().find(c => c.name === n)?.cron || "0 3 * * *"} /usr/local/bin/${n}.sh`; },
+  menu: (id, was) => S.menu = was === id ? "" : id, modal: m => S.modal = m, page: p => { S.page = +p; scrollTo(0, 0); }, old: v => S.old = !!v, clear: () => S.q = "",
+  health: v => S.health = v, tab: t => { S.tab = t; S.draft = null; }, pick: m => Object.assign(S, { machine: m, slot: 0, rows: 10 }), slot: t => Object.assign(S, { slot: S.slot === +t ? 0 : +t, rows: 10 }), older: () => S.rows += 10,
+  sched: () => { S.tab = "settings"; S.draft = { ...saved(data().find(c => c.name === S.cur)), mode: "cron" }; },
+  expect: n => E.set[n] = { ...E.set[n], cron: data().find(c => c.name === n).rhythm }, allow: a => { const [n, h] = a.split(":"); E.set[n] = { ...E.set[n], late: h * 60 }; },
+  disable: n => E.off[n] = true, enable: n => E.off[n] = false,
+  remove: m => { data().forEach(c => E.removed[c.name + "|" + m] = true); S.machine = ""; },
+  removeHere: ms => { ms.split(",").forEach(m => E.removed[S.cur + "|" + m] = true); if (ms.split(",").includes(S.machine)) S.machine = ""; },
+  delete: n => { E.deleted[n] = true; E.added = E.added.filter(a => a.name !== n); S.modal = ""; go("list"); },
+  rotate: () => { E.rotated = true; S.modal = "key"; }, copyKey: () => copy(key()), copyTest: () => copy($("#test").textContent),
+  save: n => { const d = S.draft; E.set[n] = { late: d.late === "fixed" ? d.ln * UNITS[d.lu] : 0, cron: cronOf(d) }; S.draft = null; },
+  discard: () => S.draft = null, kind: k => { Object.assign(S, { kind: k, copied: false, arrived: false }); },
+  demo: () => Object.assign(S, { names: {}, copied: false, arrived: false, cronText: "MAILTO=ops@example.com\n\n# backups\n0 3 * * * /usr/local/bin/backup-db.sh\n30 3 * * 0 /usr/local/bin/backup-files.sh --full >> /var/log/backup.log 2>&1\n\n*/5 * * * * cd /srv/app && php artisan queue:prune\n10 * * * * /usr/bin/python3 /opt/sync/feed_import.py\n@daily certbot renew -q" }),
+  copy: () => { copy($("#code").textContent); S.copied = true; if (S.view === "setup" && !S.adding) save([]); setTimeout(() => { if (S.view === "detail") { S.copied = false; render(); } }, 1500); },
+  arrive: () => { const c = data().find(x => x.name === S.adding), last = c?.hosts.at(-1)?.host || ""; S.machineNew = last ? last.replace(/\d*$/, n => +(n || 1) + 1) : S.kind === "k8s" ? "" : "web-1"; S.arrived = true; save([{ host: S.machineNew }]); S.machineNew ||= "the cluster"; },
+};
+function save(hosts) {
+  for (const j of jobs().jobs) {
+    // on an interval any ping counts; at set times one sent by hand is a test
+    const cron = S.adding ? data().find(c => c.name === j.name)?.cron : j.cron, hs = hosts.map(h => ({ ...h, [every(cron || "") ? "since" : "test"]: NOW }));
+    const a = E.added.find(x => x.name === j.name); delete E.deleted[j.name];
+    if (a) a.hosts = hs; else E.added.push({ name: j.name, cron: j.cron, hosts: hs });
+  }
+}
+
+document.addEventListener("click", e => {
+  if (e.target.closest("#log")) return logEl.classList.toggle("open");
+  const row = e.target.closest("[data-row]"), t = e.target.closest("button") || (row && !getSelection().toString() && !e.target.closest(".mw") && row.querySelector("button")), was = S.menu;
+  S.menu = "";
+  if (!t) { if (was) render(); return; }
+  if (t.disabled) return;
+  const d = t.dataset, set = t.closest("[data-set]")?.dataset.set;
+  if (d.act) log(d.act);
+  if (set) { S[set] = d.v; if (set === "shape") { reset(); go("list"); } }
+  else if (d.nav) go(d.nav);
+  else if (d.do !== undefined) DO[d.do](d.arg || "", was);
+  render();
+  if (S.menu) main.querySelector(".menu button")?.focus();
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && S.menu) { const id = S.menu; S.menu = ""; render(); main.querySelector(`[data-do=menu][data-arg="${CSS.escape(id)}"]`)?.focus(); }
+  const tabs = e.target.closest?.("[role=tablist]"), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (tabs && step) { const b = [...tabs.children]; b[(b.indexOf(e.target) + step + b.length) % b.length].focus(); document.activeElement.click(); }
+});
+dlg.addEventListener("close", () => { if (S.modal) { S.modal = ""; render(); } if (document.activeElement === document.body) main.querySelector("[data-do=menu], h1")?.focus(); });
+document.addEventListener("input", e => {
+  const t = e.target, v = t.value;
+  if (t.id === "notes") return document.body.classList.toggle("nonotes", !t.checked);
+  if (t.id === "find") { if (data().find(c => c.name === S.cur)?.hosts.some(x => x.host === v)) { DO.pick(v); render(); } return; }
+  if (t.id === "q") Object.assign(S, { q: v, page: 0 });
+  else if (t.id === "tab") Object.assign(S, { cronText: v, names: {}, copied: false, arrived: false });
+  else if (t.dataset.name) S.kind === "cron" ? S.names[t.dataset.name] = slug(v) : S.name = slug(v);
+  else if (t.dataset.d) S.draft = { ...(S.draft || (S.view === "setup" ? fresh() : saved(data().find(c => c.name === S.cur)))), [t.dataset.d]: v };
+  else return;
+  render();
+});
+addEventListener("popstate", fromUrl);
+
+// Self-check: the parts of this file with real logic. Silent unless something is wrong.
+const eq = (a, b) => console.assert(JSON.stringify(a) === JSON.stringify(b), "wireframe self-check", a, b);
+eq(["0 3 * * *", "*/5 * * * *", "0 3 * * 1", "0 1 * * 1-5", "0 6 1 1,4 *", "@daily", "@every 90"].map(describe), ["Every day at 03:00", "Every 5 minutes", "Mondays at 03:00", "Weekdays at 01:00", "Jan, Apr 1 at 06:00", "Every day at 00:00", "Every 90 minutes"]);
+eq(["61 * * * *", "* * *", "5-1 * * * *", "x * * * *"].map(parseCron), [null, null, null, null]);
+eq(["0 3 * * *", "0 5 * * 3", "*/5 * * * *", "0 6 1 1,4,7,10 *"].map(nextDue).map(clock), ["Tomorrow 03:00", "Dec 23, 05:00", "Today 12:15", "Jan 1, 06:00"]);
+eq(due("0 3 * * 1-5", 6).map(clock)[0], "Dec 11, 03:00");
+eq(["/usr/bin/python3 /opt/x/feed_import.py --all", "cd /srv && php artisan queue:prune", "root /usr/sbin/logrotate /etc/l.conf", "certbot renew -q"].map(nameFrom), ["feed_import", "artisan-queue-prune", "logrotate", "certbot-renew"]);
+eq(parseTab("A=1\n# x\n0 3 * * * a.sh\n0 4 * * * a.sh\nnope").map(l => l.name || !!l.bad), [false, false, "a", "a-2", true]);
+fromUrl();
+</script>
+</body>
+</html>

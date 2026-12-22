@@ -6,8 +6,8 @@ export const DEFAULT_ORG_ROLES = [
   },
   {
     name: "Developer",
-    description: "Sees everything; creates and edits tasks and runners",
-    permissions: ["*.read", "tasks.*", "runners.*"],
+    description: "Sees everything; creates and edits tasks, runners and check-ins",
+    permissions: ["*.read", "tasks.*", "runners.*", "checkins.*"],
   },
   {
     name: "Operator",
@@ -90,6 +90,22 @@ export const SYSTEM_PERMISSIONS = [
   },
   { id: "runners.manage.restart", label: "Restart daemons", group: "Runners" },
   { id: "runners.manage.upgrade", label: "Upgrade daemons", group: "Runners" },
+  { id: "checkins.read", label: "View check-ins", group: "Check-ins" },
+  {
+    id: "checkins.manage.edit",
+    label: "Set up, edit and disable check-ins",
+    group: "Check-ins",
+  },
+  {
+    id: "checkins.manage.delete",
+    label: "Delete check-ins",
+    group: "Check-ins",
+  },
+  {
+    id: "checkins.manage.key",
+    label: "Rotate the ping key",
+    group: "Check-ins",
+  },
   {
     id: "notifications.read",
     label: "View notifications",
@@ -113,6 +129,7 @@ export const PARENT_LABELS: Record<string, string> = {
   "tasks.manage": "Manage tasks",
   "tasks.run": "Control runs",
   "runners.manage": "Manage runners",
+  "checkins.manage": "Manage check-ins",
   "notifications.manage": "Manage notifications",
 };
 

@@ -38,6 +38,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/webui"
 	"github.com/runwisp/station-backend/internal/services/api/auditlog"
 	authsvc "github.com/runwisp/station-backend/internal/services/api/auth"
+	"github.com/runwisp/station-backend/internal/services/api/checkinmgmt"
 	"github.com/runwisp/station-backend/internal/services/api/dispatchmgmt"
 	"github.com/runwisp/station-backend/internal/services/api/instancemgmt"
 	"github.com/runwisp/station-backend/internal/services/api/logreplay"
@@ -221,6 +222,8 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	taskService.SetArchives(archives)
 	taskService.SetDefaultLogStorage(cfg.LogStorage.Default)
 	notifyService.SetAudit(audit)
+	checkInService := checkinmgmt.New(checkinmgmt.NewAdapter(in.OrgOpener, mx), in.MQ.QueuePublisher, in.Stores.Wake, clock, logger)
+	checkInService.SetAudit(audit)
 	notifyService.SetAllowPrivate(cfg.Notify.AllowPrivate)
 	notifyService.SetTestLimiter(rateLimiter)
 	dispatchService := dispatchmgmt.New(dispatchmgmt.Deps{
@@ -329,6 +332,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 		TaskMgmt:                taskService,
 		DispatchMgmt:            dispatchService,
 		NotifyMgmt:              notifyService,
+		CheckIns:                checkInService,
 		Audit:                   audit,
 		LogReplay:               logReplay,
 		LogSearch:               logSearch,

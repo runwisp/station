@@ -91,6 +91,9 @@ All under `/api/v1/orgs/{orgId}`:
 | `GET /runners`, `POST /runners` | List and create runners. |
 | `PATCH /runners/{runnerId}` | Change a runner; `env` replaces its [variables](runners.md#runner-variables), `{}` removes them. |
 | `POST /runners/{runnerId}/tokens` | Create a runner token. |
+| `GET /check-ins` | List [check-ins](check-ins.md), the ones that need attention first. |
+| `PUT /check-ins/{name}`, `PATCH /check-ins/{name}`, `DELETE /check-ins/{name}` | Create or replace, change, delete a check-in. |
+| `GET /check-ins/{name}/pings` | Its pings, newest first; `bad=true` for failed and missed ones only. |
 
 ## Conventions
 

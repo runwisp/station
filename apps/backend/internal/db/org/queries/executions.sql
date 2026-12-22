@@ -159,6 +159,7 @@ LIMIT sqlc.arg('limit')::bigint;
 --   run_timeout       soonest dispatched/running overall deadline
 --   ack_deadline      soonest armed ack/stop deadline
 --   oldest_deleted_at oldest trashed run or task (the worker adds the purge grace)
+--   checkin_due       soonest check-in deadline (idx_checkin_hosts_due)
 SELECT
     (SELECT COALESCE(MIN(next_run_at), -1) FROM schedules
      WHERE org_id = sqlc.arg(org_id)::text AND enabled = 1 AND next_run_at IS NOT NULL)::bigint AS next_run_at,
@@ -176,7 +177,9 @@ SELECT
         UNION ALL
         SELECT MIN(deleted_at) FROM tasks
         WHERE org_id = sqlc.arg(org_id)::text AND deleted_at IS NOT NULL
-     ) trashed)::bigint AS oldest_deleted_at;
+     ) trashed)::bigint AS oldest_deleted_at,
+    (SELECT COALESCE(MIN(due_at), -1) FROM checkin_hosts
+     WHERE org_id = sqlc.arg(org_id)::text AND due_at IS NOT NULL)::bigint AS checkin_due;
 
 -- name: LatestExecutionByTask :many
 -- Newest execution of each listed task (a task-list page; ids_json is a JSON

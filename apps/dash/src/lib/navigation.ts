@@ -1,6 +1,7 @@
 import {
     Bell,
     HardDrive,
+    HeartPulse,
     LayoutDashboard,
     ListTodo,
     Play,
@@ -54,6 +55,13 @@ export function makeNavigation(
                     icon: ListTodo,
                     active: pathname.startsWith("/tasks") && !runFromRuns,
                     requiredPermission: "tasks.read",
+                },
+                {
+                    label: "Check-ins",
+                    href: "/check-ins",
+                    icon: HeartPulse,
+                    active: pathname.startsWith("/check-ins"),
+                    requiredPermission: "checkins.read",
                 },
                 {
                     label: "Runs",
@@ -128,6 +136,7 @@ const routeTitles: Record<string, string> = {
     "/profile": "Profile",
     "/logs/search": "Log search",
     "/tasks/new": "New task",
+    "/check-ins/new": "New check-in",
     "/settings/notifications": "Notifications",
     "/settings/api-tokens": "API tokens",
     "/notifications": "Notifications",

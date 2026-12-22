@@ -114,6 +114,22 @@ type OrgRepos struct {
 	// Connections is not used by the worker itself, only by the runner
 	// connect/disconnect handlers that share the bundle.
 	Connections RunnerConnectionRepo
+	// CheckIns turns overdue check-in machines missed. Optional; nil skips.
+	CheckIns CheckInRepo
+}
+
+// CheckInRepo is the check-ins surface: the machines past their deadline,
+// moving them to the next, and what their missed pings alert about.
+type CheckInRepo interface {
+	// RunInTx may run fn more than once (a retried serialization failure).
+	RunInTx(ctx context.Context, fn func(CheckInRepo) error) error
+	ListDueCheckInHosts(ctx context.Context, now time.Time, limit int) ([]domain.CheckInHost, error)
+	CheckInsByName(ctx context.Context, names []string) ([]domain.CheckIn, error)
+	AdvanceCheckInHost(ctx context.Context, h domain.CheckInHost, missed bool, expected, due *time.Time) (bool, error)
+	MarkMachinesDown(ctx context.Context, hosts []string) ([]domain.DownCheckIn, error)
+	MarkCheckInHostsAlerted(ctx context.Context, name string, hosts []string) error
+	CountCheckInHosts(ctx context.Context, name string) (stored, joined, alerted int, err error)
+	ResolveNotifications(ctx context.Context, taskID, runnerID, taskName string, kinds []string, at time.Time) error
 }
 
 // OrgSettingsRepo reads the org-wide preferences dispatch needs.
@@ -163,6 +179,9 @@ type Deps struct {
 	// index rows cascaded with them, so the index repacks the shards that
 	// lost too many. Nil skips it.
 	LogIndexCheck func(orgID string)
+	// Downtime is the last time the station was down, up to now; zero times
+	// when it wasn't. A check-in due then isn't missed. Nil: never down.
+	Downtime func(now time.Time) (from, until time.Time)
 	// Tunables. Zero values fall back to package defaults.
 	SleepIdle        time.Duration // default 5s
 	ClaimMax         int           // default 1

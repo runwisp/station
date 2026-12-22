@@ -34,4 +34,6 @@ type WakeCandidates struct {
 	// OldestDeletedAt is the oldest trashed row's deleted_at; the purge is due
 	// once the soft-delete grace has passed on top of it.
 	OldestDeletedAt *time.Time
+	// CheckinDue is the soonest check-in machine whose ping turns missed.
+	CheckinDue *time.Time
 }

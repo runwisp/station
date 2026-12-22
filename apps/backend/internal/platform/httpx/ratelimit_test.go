@@ -106,8 +106,8 @@ func TestRateLimitKeysIPv6ByPrefix(t *testing.T) {
 		"not-an-ip":            "not-an-ip",
 		"fe80::1%eth0":         "fe80::/64",
 	} {
-		if got := rateLimitKey(ip); got != want {
-			t.Errorf("rateLimitKey(%q) = %q, want %q", ip, got, want)
+		if got := RateLimitKey(ip); got != want {
+			t.Errorf("RateLimitKey(%q) = %q, want %q", ip, got, want)
 		}
 	}
 }

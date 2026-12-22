@@ -49,7 +49,7 @@ const SoftDeleteGrace = 7 * 24 * time.Hour
 // FarFutureWake parks an org with no deadline at all: an idle org costs no
 // DB reads until an event bumps it. That holds only while every time-based
 // duty of processOrg is a wake candidate in EarliestWake (schedules, pending
-// dispatch_after, run/ack deadlines, trash purge) and every state change that
+// dispatch_after, run/ack deadlines, trash purge, check-in deadlines) and every state change that
 // creates one bumps the wake (enqueue, schedule/task/runner edits, runner
 // connect/disconnect, terminal reports, bulk trash). A new periodic duty must
 // add its own candidate rather than rely on a periodic idle pass.
@@ -100,6 +100,7 @@ type Worker struct {
 	purgeOrg         func(ctx context.Context, orgID string) (bool, error)
 	logIndexCheck    func(orgID string)
 	firstCycles      *memstate.FirstCycles
+	downtime         func(now time.Time) (from, until time.Time)
 	// nudgeCh interrupts the idle sleep when an event (enqueue insert, runner
 	// connect, terminal slot release) made an org due NOW. Buffered cap 1: a
 	// nudge while one is pending coalesces. The wake index stays the source of
@@ -162,6 +163,7 @@ func New(d Deps) *Worker {
 		purgeOrg:         d.PurgeOrg,
 		logIndexCheck:    d.LogIndexCheck,
 		firstCycles:      d.FirstCycles,
+		downtime:         d.Downtime,
 		nudgeCh:          make(chan struct{}, 1),
 	}
 }
@@ -362,6 +364,11 @@ func (w *Worker) processOrg(ctx context.Context, orgID string) (time.Time, error
 		if err := w.reapExpired(ctx, orgID, bundle, now); err != nil {
 			w.logger.Error("worker: reap", "orgId", orgID, "err", err)
 		}
+	}
+
+	// Check-in machines whose ping didn't come in time.
+	if err := w.missCheckIns(ctx, orgID, bundle, now); err != nil {
+		w.logger.Error("worker: check-ins", "orgId", orgID, "err", err)
 	}
 
 	// Purge soft-deleted rows past their 7-day grace (retention-evicted

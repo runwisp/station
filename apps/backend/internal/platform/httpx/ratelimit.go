@@ -46,7 +46,7 @@ func RateLimitByPath(store RateLimiter, keyFn func(*http.Request) string, rules 
 				next.ServeHTTP(w, r)
 				return
 			}
-			allowed, retryAfter, err := store.Allow(r.Context(), rateLimitKey(keyFn(r)), rule.Bucket, rule.Limit, rule.Window)
+			allowed, retryAfter, err := store.Allow(r.Context(), RateLimitKey(keyFn(r)), rule.Bucket, rule.Limit, rule.Window)
 			if err != nil {
 				if logger != nil {
 					logger.Warn("rate-limit check failed; allowing", "bucket", rule.Bucket, "err", err)
@@ -68,12 +68,12 @@ func RateLimitByPath(store RateLimiter, keyFn func(*http.Request) string, rules 
 	}
 }
 
-// rateLimitKey buckets a client address for rate limiting: an IPv4 address as
+// RateLimitKey buckets a client address for rate limiting: an IPv4 address as
 // is, an IPv6 address by its /64. A single IPv6 host usually holds a whole /64
 // (SLAAC, privacy addresses), so keying by the full address would let one
 // client rotate through 2^64 fresh buckets. Anything unparseable passes
 // through unchanged.
-func rateLimitKey(ip string) string {
+func RateLimitKey(ip string) string {
 	a, err := netip.ParseAddr(ip)
 	if err != nil || a.Unmap().Is4() {
 		return ip

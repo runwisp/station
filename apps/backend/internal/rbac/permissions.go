@@ -38,6 +38,10 @@ var SystemPermissions = []domain.Permission{
 	{ID: "runners.manage.tokens", Label: "Create and revoke runner tokens", Group: "Runners"},
 	{ID: "runners.manage.restart", Label: "Restart daemons", Group: "Runners"},
 	{ID: "runners.manage.upgrade", Label: "Upgrade daemons", Group: "Runners"},
+	{ID: "checkins.read", Label: "View check-ins", Group: "Check-ins"},
+	{ID: "checkins.manage.edit", Label: "Set up, edit and disable check-ins", Group: "Check-ins"},
+	{ID: "checkins.manage.delete", Label: "Delete check-ins", Group: "Check-ins"},
+	{ID: "checkins.manage.key", Label: "Rotate the ping key", Group: "Check-ins"},
 	{ID: "notifications.read", Label: "View notifications", Group: "Notifications"},
 	{ID: "notifications.manage.channels", Label: "Manage notification channels", Group: "Notifications"},
 	{ID: "notifications.manage.rules", Label: "Manage routing rules", Group: "Notifications"},
@@ -51,6 +55,7 @@ var ParentLabels = map[string]string{
 	"tasks.manage":         "Manage tasks",
 	"tasks.run":            "Control runs",
 	"runners.manage":       "Manage runners",
+	"checkins.manage":      "Manage check-ins",
 	"notifications.manage": "Manage notifications",
 }
 

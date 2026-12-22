@@ -24,6 +24,46 @@ type AuditEvent struct {
 	ActorIp     *string
 }
 
+type Checkin struct {
+	OrgID     string
+	Name      string
+	Cron      string
+	Timezone  string
+	LateMs    int64
+	Disabled  bool
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type CheckinHost struct {
+	OrgID        string
+	Checkin      string
+	Host         string
+	FirstPingAt  int64
+	LastPingAt   int64
+	LastExitCode int64
+	LastLateMs   int64
+	Joined       bool
+	ExpectedAt   *int64
+	DueAt        *int64
+	MissedAt     *int64
+	LastMissedAt *int64
+	Alerted      bool
+	Down         bool
+	Removed      bool
+	OldKey       bool
+}
+
+type CheckinPing struct {
+	OrgID       string
+	Checkin     string
+	Host        string
+	At          int64
+	ExitCode    *int64
+	LateMs      int64
+	OffSchedule bool
+}
+
 type Execution struct {
 	OrgID                       string
 	ID                          string
@@ -160,6 +200,9 @@ type OrgSetting struct {
 	LogStorage         *string
 	RetentionRuns      *int64
 	AuditRetentionDays *int64
+	PingKey            *string
+	PingKeyOld         *string
+	PingKeyOldUntil    *int64
 }
 
 type Runner struct {

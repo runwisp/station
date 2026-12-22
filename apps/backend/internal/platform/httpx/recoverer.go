@@ -23,7 +23,7 @@ func Recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
 						"panic", v,
 						"stack", string(debug.Stack()),
 						"method", r.Method,
-						"path", r.URL.Path,
+						"path", loggedPath(r.URL.Path),
 					)
 					w.WriteHeader(http.StatusInternalServerError)
 				}
