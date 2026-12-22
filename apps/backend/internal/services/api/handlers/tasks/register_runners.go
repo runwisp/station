@@ -66,7 +66,7 @@ func registerUpdateRunners(api huma.API, deps Deps) {
 			if !ok {
 				return nil, prefixRunner(runnerID, huma.Error404NotFound("Task not found."))
 			}
-			if !middleware.Permitted(ctx, nil, nil, sess, "tasks.manage.edit", copyParam(taskID, runnerID)) {
+			if !middleware.Permitted(ctx, nil, nil, sess, "tasks.manage.edit", middleware.PathIDs(taskID, runnerID)) {
 				return nil, huma.Error403Forbidden("You can't edit this task on runner " + runnerID + ".")
 			}
 		}
@@ -93,19 +93,6 @@ func registerUpdateRunners(api huma.API, deps Deps) {
 	})
 }
 
-// copyParam resolves a permission's path params for one copy of a task.
-func copyParam(taskID, runnerID string) func(string) string {
-	return func(name string) string {
-		switch name {
-		case "taskId":
-			return taskID
-		case "runnerId":
-			return runnerID
-		}
-		return ""
-	}
-}
-
 func registerGetRunners(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "tasks-get-runners",
@@ -129,7 +116,7 @@ func registerGetRunners(api huma.API, deps Deps) {
 		// as grants can be per task or per runner.
 		readable := copies[:1]
 		for _, c := range copies[1:] {
-			if middleware.Permitted(ctx, nil, nil, sess, "tasks.read", copyParam(c.Task.ID, c.Task.RunnerID)) {
+			if middleware.Permitted(ctx, nil, nil, sess, "tasks.read", middleware.PathIDs(c.Task.ID, c.Task.RunnerID)) {
 				readable = append(readable, c)
 			}
 		}

@@ -127,16 +127,7 @@ func registerDispatch(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *DispatchInput) (*DispatchOutput, error) {
 		if len(in.Body.InputValues) > 0 {
 			sess, _ := middleware.SessionFromContext(ctx)
-			param := func(name string) string {
-				switch name {
-				case "runnerId":
-					return in.RunnerID
-				case "taskId":
-					return in.TaskID
-				}
-				return ""
-			}
-			if !middleware.Permitted(ctx, nil, deps.Service, sess, permInputs, param) {
+			if !middleware.Permitted(ctx, nil, deps.Service, sess, permInputs, middleware.PathIDs(in.TaskID, in.RunnerID)) {
 				return nil, huma.Error403Forbidden("You can start this task only with its default input values. Choosing them needs: " + rbac.PermissionLabel(permInputs))
 			}
 		}

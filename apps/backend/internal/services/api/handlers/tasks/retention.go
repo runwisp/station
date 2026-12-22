@@ -80,7 +80,7 @@ func registerOrgRetention(api huma.API, deps Deps) {
 			// Shortening the retention deletes events at the next write, so
 			// it is the audit log's own permission, not a settings change.
 			sess, ok := middleware.SessionFromContext(ctx)
-			if !ok || !middleware.Permitted(ctx, nil, nil, sess, "org.manage.audit", func(string) string { return "" }) {
+			if !ok || !middleware.Permitted(ctx, nil, nil, sess, "org.manage.audit", middleware.PathIDs("", "")) {
 				return nil, huma.Error403Forbidden("Changing how long audit events are kept also needs permission to manage the audit log.")
 			}
 			if d := v.AuditDays; d != nil && *d != 0 && (deps.AuditRetentionDefault == 0 || domain.AuditDaysDuration(*d) < deps.AuditRetentionDefault) {

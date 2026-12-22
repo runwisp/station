@@ -159,7 +159,7 @@ func registerCreate(api huma.API, deps Deps) {
 		}
 		if src := input.CopySecretsFrom; src != "" {
 			sess, ok := middleware.SessionFromContext(ctx)
-			if !ok || !middleware.Permitted(ctx, deps.Service, nil, sess, "tasks.manage.edit", copyParam(src, "")) {
+			if !ok || !middleware.Permitted(ctx, deps.Service, nil, sess, "tasks.manage.edit", middleware.PathIDs(src, "")) {
 				return nil, huma.Error403Forbidden("You can't edit task " + src + ", so you can't copy its secrets.")
 			}
 		}
@@ -260,13 +260,7 @@ func requireRunnableTargets(ctx context.Context, deps Deps, orgID, sourceTaskID 
 			continue
 		}
 		target := tr.TargetTaskID
-		param := func(name string) string {
-			if name == "taskId" {
-				return target
-			}
-			return ""
-		}
-		if !middleware.Permitted(ctx, deps.Service, nil, sess, "tasks.run.start", param) {
+		if !middleware.Permitted(ctx, deps.Service, nil, sess, "tasks.run.start", middleware.PathIDs(target, "")) {
 			return huma.Error403Forbidden("You can't run task " + target + ", so you can't make it a trigger target.")
 		}
 	}

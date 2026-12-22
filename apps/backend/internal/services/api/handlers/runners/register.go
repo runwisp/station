@@ -170,13 +170,7 @@ func registerUpdate(api huma.API, deps Deps) {
 		// they are a task edit there too.
 		if in.Body.Env != nil || in.Body.Secrets != nil {
 			sess, ok := middleware.SessionFromContext(ctx)
-			param := func(name string) string {
-				if name == "runnerId" {
-					return in.RunnerID
-				}
-				return ""
-			}
-			if !ok || !middleware.Permitted(ctx, nil, nil, sess, "tasks.manage.edit", param) {
+			if !ok || !middleware.Permitted(ctx, nil, nil, sess, "tasks.manage.edit", middleware.PathIDs("", in.RunnerID)) {
 				return nil, huma.Error403Forbidden("Setting a runner's variables also needs permission to edit its tasks.")
 			}
 		}

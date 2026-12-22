@@ -37,13 +37,7 @@ func registerControlService(api huma.API, deps Deps) {
 			return nil, huma.Error422UnprocessableEntity("Unknown service action: " + in.Body.Action)
 		}
 		sess, _ := middleware.SessionFromContext(ctx)
-		param := func(name string) string {
-			if name == "taskId" {
-				return in.TaskID
-			}
-			return ""
-		}
-		if !middleware.Permitted(ctx, deps.Service, nil, sess, perm, param) {
+		if !middleware.Permitted(ctx, deps.Service, nil, sess, perm, middleware.PathIDs(in.TaskID, "")) {
 			return nil, huma.Error403Forbidden("You don't have permission to do this. It needs: " + rbac.PermissionLabel(perm))
 		}
 		cmd, err := deps.Service.ControlService(ctx, in.OrgID, in.TaskID, in.Body.Action)

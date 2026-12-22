@@ -71,13 +71,7 @@ func (h *SearchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, id := range req.Tasks {
-			taskParam := func(name string) string {
-				if name == "taskId" {
-					return id
-				}
-				return ""
-			}
-			if !middleware.Permitted(r.Context(), nil, nil, sess, permissionLogsRead, taskParam) {
+			if !middleware.Permitted(r.Context(), nil, nil, sess, permissionLogsRead, middleware.PathIDs(id, "")) {
 				writeJSONError(w, http.StatusForbidden, "missing permission: "+permissionLogsRead+" on task "+id)
 				return
 			}

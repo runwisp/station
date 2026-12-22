@@ -272,12 +272,7 @@ func taskByNamePermitted(ctx context.Context, runs ExecutionTasks, sess core.Ses
 }
 
 func hasScopedGrant(granted []string, group string) bool {
-	for _, p := range granted {
-		if strings.HasPrefix(p, group+".[") {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(granted, func(p string) bool { return strings.HasPrefix(p, group+".[") })
 }
 
 // runnerTaskPermitted reports whether a "runners.[<id>].tasks.verb" grant
@@ -286,7 +281,7 @@ func hasScopedGrant(granted []string, group string) bool {
 // another runner) or else from {taskId}'s owning runner. The lookup only runs
 // for callers that hold a runner-scoped task grant at all.
 func runnerTaskPermitted(ctx context.Context, tasks TaskRunners, granted []string, orgID, required string, param func(string) string) bool {
-	if !hasRunnerTaskGrant(granted) {
+	if !slices.ContainsFunc(granted, rbac.IsRunnerTaskPermission) {
 		return false
 	}
 	runnerID := param("runnerId")
@@ -307,13 +302,18 @@ func runnerTaskPermitted(ctx context.Context, tasks TaskRunners, granted []strin
 	return rbac.HasPermission(granted, rbac.RunnerTaskPermission(runnerID, required))
 }
 
-func hasRunnerTaskGrant(granted []string) bool {
-	for _, p := range granted {
-		if rbac.IsRunnerTaskPermission(p) {
-			return true
+// PathIDs is Permitted's param for a check on a task and a runner that don't
+// come from the route's own path; "" leaves one out.
+func PathIDs(taskID, runnerID string) func(string) string {
+	return func(name string) string {
+		switch name {
+		case "taskId":
+			return taskID
+		case "runnerId":
+			return runnerID
 		}
+		return ""
 	}
-	return false
 }
 
 // permitted reports whether granted satisfies the required permission, either
