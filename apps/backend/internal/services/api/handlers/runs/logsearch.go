@@ -216,7 +216,7 @@ func runTaskLogSearch(ctx context.Context, deps Deps, in *TaskLogSearchInput) (*
 // nothing for it (still running, or the log stays on the runner); the caller
 // then asks the daemon, which deletes its local copy once it has uploaded one.
 func searchStored(ctx context.Context, deps Deps, in logsearch.Input) (logsearch.Result, bool, error) {
-	res, err := deps.Service.SearchStoredLog(ctx, dispatchmgmt.LogDownloadInput{
+	res, err := deps.Service.SearchStoredLog(ctx, dispatchmgmt.RunRef{
 		OrgID: in.OrgID, RunnerID: in.RunnerID, ExecutionID: in.ExecutionID,
 	}, dispatchmgmt.StoredLogSearch{
 		Query: in.Query, Regex: in.Regex, CaseSensitive: in.CaseSensitive,

@@ -90,8 +90,8 @@ func resolveTask(ctx context.Context, repo Repo, runnerID, ref string) (domain.T
 	return t, err
 }
 
-// ExecutionEventsInput captures the route parameters for the timeline read.
-type ExecutionEventsInput struct {
+// RunRef names one run by its route parameters.
+type RunRef struct {
 	OrgID       string
 	RunnerID    string
 	ExecutionID string
@@ -100,7 +100,7 @@ type ExecutionEventsInput struct {
 // ExecutionEvents returns the per-execution timeline (oldest-first) after
 // validating the execution belongs to the runner: same ownership check as
 // the other runner-scoped reads.
-func (s *Service) ExecutionEvents(ctx context.Context, in ExecutionEventsInput) ([]domain.ExecutionEvent, error) {
+func (s *Service) ExecutionEvents(ctx context.Context, in RunRef) ([]domain.ExecutionEvent, error) {
 	return core.Query(ctx, s.repo, in.OrgID, func(repo Repo) ([]domain.ExecutionEvent, error) {
 		exec, err := requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
 		if err != nil {
@@ -214,18 +214,11 @@ func fillHours(first time.Time, counted []domain.ExecutionHour) []domain.Executi
 	return hours
 }
 
-// LogDownloadInput captures the route parameters for a log download.
-type LogDownloadInput struct {
-	OrgID       string
-	RunnerID    string
-	ExecutionID string
-}
-
 // LogDownload validates ownership and returns a signed storage GET URL the
 // caller redirects to. Only terminal executions with an archive resolve;
 // everything else (including a streamed run left with only its chunks, see
 // LogParts) surfaces ErrLogNotAvailable.
-func (s *Service) LogDownload(ctx context.Context, in LogDownloadInput) (string, error) {
+func (s *Service) LogDownload(ctx context.Context, in RunRef) (string, error) {
 	if s.urlIssuer == nil {
 		return "", fmt.Errorf("dispatchmgmt: url issuer not configured")
 	}
@@ -246,7 +239,7 @@ func (s *Service) LogDownload(ctx context.Context, in LogDownloadInput) (string,
 // terminalLogPath validates ownership and returns the stored log_path of a
 // terminal execution and the absolute line its archive starts at,
 // ErrLogNotAvailable when it has none or still runs.
-func (s *Service) terminalLogPath(ctx context.Context, in LogDownloadInput) (string, int64, error) {
+func (s *Service) terminalLogPath(ctx context.Context, in RunRef) (string, int64, error) {
 	exec, err := core.Query(ctx, s.repo, in.OrgID, func(repo Repo) (domain.Execution, error) {
 		return requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
 	})

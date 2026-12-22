@@ -96,7 +96,7 @@ func registerEvents(api huma.API, deps Deps) {
 		Tags:        []string{"runs"},
 		Metadata:    middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *RunEventsInput) (*RunEventsOutput, error) {
-		events, err := deps.Service.ExecutionEvents(ctx, dispatchmgmt.ExecutionEventsInput{
+		events, err := deps.Service.ExecutionEvents(ctx, dispatchmgmt.RunRef{
 			OrgID:       in.OrgID,
 			RunnerID:    in.RunnerID,
 			ExecutionID: in.ExecutionID,
@@ -193,7 +193,7 @@ func registerLogDownload(api huma.API, deps Deps) {
 		DefaultStatus: http.StatusFound,
 		Metadata:      middleware.Needs("logs.read"),
 	}, func(ctx context.Context, in *LogDownloadInput) (*LogDownloadOutput, error) {
-		url, err := deps.Service.LogDownload(ctx, dispatchmgmt.LogDownloadInput{
+		url, err := deps.Service.LogDownload(ctx, dispatchmgmt.RunRef{
 			OrgID:       in.OrgID,
 			RunnerID:    in.RunnerID,
 			ExecutionID: in.ExecutionID,
@@ -215,7 +215,7 @@ func registerLogParts(api huma.API, deps Deps) {
 		Tags:        []string{"runs"},
 		Metadata:    middleware.Needs("logs.read"),
 	}, func(ctx context.Context, in *LogDownloadInput) (*LogPartsOutput, error) {
-		parts, firstLine, err := deps.Service.LogParts(ctx, dispatchmgmt.LogDownloadInput{
+		parts, firstLine, err := deps.Service.LogParts(ctx, dispatchmgmt.RunRef{
 			OrgID:       in.OrgID,
 			RunnerID:    in.RunnerID,
 			ExecutionID: in.ExecutionID,

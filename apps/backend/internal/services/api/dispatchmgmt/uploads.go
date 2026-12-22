@@ -196,7 +196,7 @@ func uploadRefusalCode(err error) string {
 // are the log, starting at the absolute line also returned.
 // ErrLogNotAvailable when nothing is stored (the log stayed on the runner, or
 // nothing was uploaded).
-func (s *Service) LogParts(ctx context.Context, in LogDownloadInput) ([]string, int64, error) {
+func (s *Service) LogParts(ctx context.Context, in RunRef) ([]string, int64, error) {
 	if s.urlIssuer == nil {
 		return nil, 0, ErrLogNotAvailable
 	}
