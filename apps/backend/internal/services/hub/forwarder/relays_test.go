@@ -11,6 +11,7 @@ import (
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/wire"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // fakeAPI answers relayed requests by topic.
@@ -27,7 +28,7 @@ func (a fakeAPI) Request(_ context.Context, topic string, data []byte, _ time.Du
 }
 
 func relayForwarder(sender *fakeSender, api fakeAPI) *Forwarder {
-	return New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Requester: api, Logger: slog.New(slog.DiscardHandler)})
+	return New(Deps{QueuePublisher: &pubrec.Publisher{}, Sender: sender, Publisher: &pubrec.Publisher{}, Requester: api, Logger: slog.New(slog.DiscardHandler)})
 }
 
 // decodeResult decodes a reply's data into into and returns its refusal.
@@ -160,7 +161,7 @@ func TestTasksSync_RefusedAndUnavailable(t *testing.T) {
 	}
 
 	// No API to ask: unavailable, try again later.
-	f = New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: slog.New(slog.DiscardHandler)})
+	f = New(Deps{QueuePublisher: &pubrec.Publisher{}, Sender: sender, Publisher: &pubrec.Publisher{}, Logger: slog.New(slog.DiscardHandler)})
 	_ = f.OnInbound(frame(daemon.TypeTasksSync, "c-1", daemon.TasksSync{Hash: "h"}))
 	if res := decodeResult(t, sender.waitReply(t), nil); res == nil || res.Code != daemon.ErrorCodeUnavailable || !res.Retryable {
 		t.Fatalf("result = %+v", res)

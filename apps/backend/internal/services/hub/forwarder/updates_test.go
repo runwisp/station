@@ -15,21 +15,22 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 	"github.com/runwisp/station-backend/internal/services/hub/wsserver"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func finished(reason daemon.EndReason, isFailure *bool) daemon.ExecutionUpdate {
 	return daemon.ExecutionUpdate{Seq: 7, ExecutionID: "exe-1", Status: daemon.ExecutionStatusFinished, Reason: reason, IsFailure: isFailure}
 }
 
-func onlyEvent(t *testing.T, pub *recPublisher) msg.ExecutionUpdateEvent {
+func onlyEvent(t *testing.T, pub *pubrec.Publisher) msg.ExecutionUpdateEvent {
 	t.Helper()
-	calls := pub.snapshot()
+	calls := pub.Events()
 	if len(calls) == 0 {
 		t.Fatal("nothing published")
 	}
-	ev, ok := calls[0].payload.(msg.ExecutionUpdateEvent)
+	ev, ok := calls[0].Payload.(msg.ExecutionUpdateEvent)
 	if !ok {
-		t.Fatalf("payload %T", calls[0].payload)
+		t.Fatalf("payload %T", calls[0].Payload)
 	}
 	return ev
 }
@@ -61,7 +62,7 @@ func TestExecutionUpdate_ReasonMapping(t *testing.T) {
 		{"brand_new_reason", nil, domain.ExecutionStatusErr},
 	}
 	for _, tc := range cases {
-		pub := &recPublisher{}
+		pub := &pubrec.Publisher{}
 		f := newForwarder(newSender(nil), pub)
 		if err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", finished(tc.reason, tc.isFailure))); !errors.Is(err, wsserver.ErrAwaitApply) {
 			t.Fatalf("%s: %v", tc.reason, err)
@@ -90,7 +91,7 @@ func TestExecutionUpdate_EndReason(t *testing.T) {
 		"brand_new_reason": "",
 	}
 	for reason, want := range cases {
-		pub := &recPublisher{}
+		pub := &pubrec.Publisher{}
 		f := newForwarder(newSender(nil), pub)
 		_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", finished(reason, new(true))))
 		if got := onlyEvent(t, pub).EndReason; got != string(want) {
@@ -100,8 +101,8 @@ func TestExecutionUpdate_EndReason(t *testing.T) {
 }
 
 func TestExecutionUpdate_FinishedCarriesReport(t *testing.T) {
-	pub := &recPublisher{}
-	queue := &recPublisher{}
+	pub := &pubrec.Publisher{}
+	queue := &pubrec.Publisher{}
 	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: slog.New(slog.DiscardHandler)})
 	start, end := time.Unix(100, 0).UTC(), time.Unix(160, 0).UTC()
 	up := finished("failed", new(true))
@@ -120,11 +121,11 @@ func TestExecutionUpdate_FinishedCarriesReport(t *testing.T) {
 		ev.LogSize != 99 || *ev.LogChunks != 2 || ev.LogFirstLine != 120_000 || ev.RunnerID != "rnr-1" {
 		t.Fatalf("event = %+v", ev)
 	}
-	calls := queue.snapshot()
-	if len(calls) != 1 || calls[0].topic != msg.TopicExecutionReport("org-1") {
+	calls := queue.Events()
+	if len(calls) != 1 || calls[0].Topic != msg.TopicExecutionReport("org-1") {
 		t.Fatalf("queued = %+v", calls)
 	}
-	if q, _ := calls[0].payload.(msg.ExecutionUpdateEvent); q.ConnectionID != "c-1" || q.Seq != 7 {
+	if q, _ := calls[0].Payload.(msg.ExecutionUpdateEvent); q.ConnectionID != "c-1" || q.Seq != 7 {
 		t.Fatalf("queued report names %q/%d, want c-1/7", q.ConnectionID, q.Seq)
 	}
 }
@@ -132,14 +133,14 @@ func TestExecutionUpdate_FinishedCarriesReport(t *testing.T) {
 // An update without a seq is never sent by a real daemon, so it reaches
 // neither path to the state writer every org shares.
 func TestExecutionUpdate_UnsequencedDropped(t *testing.T) {
-	pub, queue := &recPublisher{}, &recPublisher{}
+	pub, queue := &pubrec.Publisher{}, &pubrec.Publisher{}
 	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: slog.New(slog.DiscardHandler)})
 	up := finished("succeeded", new(false))
 	up.Seq = 0
 	if err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up)); err != nil {
 		t.Fatalf("err = %v, want nil", err)
 	}
-	if n := len(pub.snapshot()) + len(queue.snapshot()); n != 0 {
+	if n := len(pub.Events()) + len(queue.Events()); n != 0 {
 		t.Fatalf("published %d times", n)
 	}
 }
@@ -148,17 +149,17 @@ func TestExecutionUpdate_UnsequencedDropped(t *testing.T) {
 // writer's shared mailbox still has room for other orgs; its sequenced
 // updates still reach the queue.
 func TestExecutionUpdate_BestEffortBudgetPerOrg(t *testing.T) {
-	pub, queue := &recPublisher{}, &recPublisher{}
+	pub, queue := &pubrec.Publisher{}, &pubrec.Publisher{}
 	clk := timex.NewFake()
 	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: slog.New(slog.DiscardHandler), Clock: clk})
 	running := daemon.ExecutionUpdate{Seq: 1, ExecutionID: "exe-1", Status: daemon.ExecutionStatusRunning}
 	for range updatesPerSecond + 10 {
 		_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", running))
 	}
-	if n := len(pub.snapshot()); n != updatesPerSecond {
+	if n := len(pub.Events()); n != updatesPerSecond {
 		t.Fatalf("published %d best-effort, want %d", n, updatesPerSecond)
 	}
-	if n := len(queue.snapshot()); n != updatesPerSecond+10 {
+	if n := len(queue.Events()); n != updatesPerSecond+10 {
 		t.Fatalf("queued %d, want every update", n)
 	}
 	other := frame(daemon.TypeExecutionUpdate, "c-2", running)
@@ -166,7 +167,7 @@ func TestExecutionUpdate_BestEffortBudgetPerOrg(t *testing.T) {
 	_ = f.OnInbound(other)
 	clk.Advance(time.Second)
 	_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", running))
-	if n := len(pub.snapshot()); n != updatesPerSecond+2 {
+	if n := len(pub.Events()); n != updatesPerSecond+2 {
 		t.Fatalf("published %d, want another org's and the next second's too", n)
 	}
 }
@@ -174,7 +175,7 @@ func TestExecutionUpdate_BestEffortBudgetPerOrg(t *testing.T) {
 // The log key is a trust boundary: one outside this execution's own key is
 // dropped with its size and chunks, and the execution still finishes.
 func TestExecutionUpdate_RejectsForeignLogKey(t *testing.T) {
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	f := newForwarder(newSender(nil), pub)
 	up := finished("succeeded", new(false))
 	up.Log = &daemon.LogArchive{Key: logobject.LogObjectKey("org-2", "exe-1", time.Now()), Bytes: 99, Chunks: new(2)}
@@ -187,8 +188,8 @@ func TestExecutionUpdate_RejectsForeignLogKey(t *testing.T) {
 // A running update waits on the queue publish: its failure fails the
 // hand-off, so the update is not acked and the daemon resends it.
 func TestExecutionUpdate_HandOffFailure(t *testing.T) {
-	queue := &recPublisher{err: errors.New("queue down")}
-	f := New(Deps{Sender: newSender(nil), Publisher: &recPublisher{}, QueuePublisher: queue, Logger: slog.New(slog.DiscardHandler)})
+	queue := &pubrec.Publisher{Err: errors.New("queue down")}
+	f := New(Deps{Sender: newSender(nil), Publisher: &pubrec.Publisher{}, QueuePublisher: queue, Logger: slog.New(slog.DiscardHandler)})
 	err := f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", daemon.ExecutionUpdate{
 		Seq: 2, ExecutionID: "exe-1", Status: daemon.ExecutionStatusRunning,
 	}))
@@ -199,7 +200,7 @@ func TestExecutionUpdate_HandOffFailure(t *testing.T) {
 
 // Updates that can never apply are handed off (acked) all the same.
 func TestExecutionUpdate_UnapplicableAcked(t *testing.T) {
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	f := newForwarder(newSender(nil), pub)
 	for _, data := range []any{
 		"not an object",
@@ -215,35 +216,35 @@ func TestExecutionUpdate_UnapplicableAcked(t *testing.T) {
 			t.Fatalf("%v: %v", data, err)
 		}
 	}
-	if n := len(pub.snapshot()); n != 0 {
+	if n := len(pub.Events()); n != 0 {
 		t.Fatalf("published %d events for unusable updates", n)
 	}
 }
 
 func TestHello_PublishesInventory(t *testing.T) {
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	f := newForwarder(newSender(nil), pub)
 	_ = f.OnInbound(frame(daemon.TypeHello, "c-1", daemon.Hello{InstallID: "i", Executions: []daemon.InventoryEntry{
 		{ExecutionID: "exe-1", Status: daemon.ExecutionStatusRunning},
 		{ExecutionID: "exe-2", Status: daemon.ExecutionStatusFinished},
 	}, Services: []string{"svc-1"}}))
-	calls := pub.snapshot()
-	ev, ok := calls[0].payload.(msg.RunnerInventoryEvent)
-	if len(calls) != 1 || !ok || calls[0].topic != msg.TopicRunnerInventory("org-1", "rnr-1") ||
+	calls := pub.Events()
+	ev, ok := calls[0].Payload.(msg.RunnerInventoryEvent)
+	if len(calls) != 1 || !ok || calls[0].Topic != msg.TopicRunnerInventory("org-1", "rnr-1") ||
 		ev.ConnectionID != "c-1" || len(ev.ExecutionIDs) != 2 || len(ev.Services) != 1 || ev.Services[0] != "svc-1" {
 		t.Fatalf("published %+v", calls)
 	}
 	// An empty inventory is still published: it crashes what the daemon lost.
-	pub = &recPublisher{}
+	pub = &pubrec.Publisher{}
 	f = newForwarder(newSender(nil), pub)
 	_ = f.OnInbound(frame(daemon.TypeHello, "c-1", daemon.Hello{InstallID: "i"}))
-	if ev := pub.snapshot()[0].payload.(msg.RunnerInventoryEvent); ev.ExecutionIDs == nil {
+	if ev := pub.Events()[0].Payload.(msg.RunnerInventoryEvent); ev.ExecutionIDs == nil {
 		t.Fatal("nil execution ids")
 	}
 }
 
 func TestOnInbound_UnknownTypeUnhandled(t *testing.T) {
-	f := newForwarder(newSender(nil), &recPublisher{})
+	f := newForwarder(newSender(nil), &pubrec.Publisher{})
 	if err := f.OnInbound(frame("future:thing", "c-1", nil)); !errors.Is(err, wsserver.ErrUnhandled) {
 		t.Fatalf("err = %v", err)
 	}
@@ -268,8 +269,8 @@ func TestEveryEndReasonMapped(t *testing.T) {
 // A run killed by a signal has no exit code: the update's ExitCode stays nil,
 // so nothing reports one (not -1, not 0).
 func TestExecutionUpdate_SignalKilledHasNoExitCode(t *testing.T) {
-	pub := &recPublisher{}
-	queue := &recPublisher{}
+	pub := &pubrec.Publisher{}
+	queue := &pubrec.Publisher{}
 	f := New(Deps{Sender: newSender(nil), Publisher: pub, QueuePublisher: queue, Logger: slog.New(slog.DiscardHandler)})
 	up := finished("stopped", new(true))
 	up.Signal = "SIGKILL"
@@ -288,7 +289,7 @@ func TestExecutionUpdate_SignalKilledHasNoExitCode(t *testing.T) {
 // The best-effort copy names its connection too, so the state writer can
 // tell a late running report from a connection it gave up on.
 func TestExecutionUpdate_BestEffortCopyNamesConnection(t *testing.T) {
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	f := newForwarder(newSender(nil), pub)
 	up := daemon.ExecutionUpdate{Seq: 3, ExecutionID: "exe-1", Status: daemon.ExecutionStatusRunning}
 	_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-1", up))
@@ -304,7 +305,7 @@ func TestExecutionUpdate_SignalValidated(t *testing.T) {
 		"SIGKILL": "SIGKILL", "SIGRTMIN+3": "SIGRTMIN+3", "kill": "", "SIG": "",
 		"SIG\nKILL": "", "SIG" + strings.Repeat("A", 30): "",
 	} {
-		pub := &recPublisher{}
+		pub := &pubrec.Publisher{}
 		f := newForwarder(newSender(nil), pub)
 		up := finished("failed", new(true))
 		up.Signal = sig
@@ -328,7 +329,7 @@ func TestExecutionUpdate_LogKeyMustBeTheArchive(t *testing.T) {
 		logobject.LogObjectKey("org-1", "exe-2", at): false,
 		logobject.LogObjectKey("org-2", "exe-1", at): false,
 	} {
-		pub := &recPublisher{}
+		pub := &pubrec.Publisher{}
 		f := newForwarder(newSender(nil), pub)
 		up := finished("succeeded", new(false))
 		up.Log = &daemon.LogArchive{Key: key, Bytes: 10}

@@ -8,6 +8,7 @@ import (
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 	"github.com/runwisp/station-backend/internal/services/hub/wsserver"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // Restart goes to every daemon of the runner that can restart itself; each
@@ -22,7 +23,7 @@ func TestAgentRestart_ResultPerDaemon(t *testing.T) {
 		}
 		return okResult(nil), nil
 	}
-	f := newForwarder(sender, &recPublisher{})
+	f := newForwarder(sender, &pubrec.Publisher{})
 
 	reply := f.agentCommand(msg.RunnerAgentRequest{OrgID: "org-1", RunnerID: "rnr-1", Action: msg.RunnerAgentRestart})
 	byConn := map[string]msg.DaemonResult{}
@@ -42,7 +43,7 @@ func TestAgentUpgrade_SendsVersion(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
 	sender.grant("c-1", domain.FeatureAgentUpgrade)
 	sender.answer = func(sentCommand) (json.RawMessage, error) { return okResult(nil), nil }
-	f := newForwarder(sender, &recPublisher{})
+	f := newForwarder(sender, &pubrec.Publisher{})
 
 	reply := f.agentCommand(msg.RunnerAgentRequest{OrgID: "org-1", RunnerID: "rnr-1", Action: msg.RunnerAgentUpgrade, Version: "v1.10.2"})
 	cmds := sender.sent(daemon.TypeAgentUpgrade)
@@ -52,7 +53,7 @@ func TestAgentUpgrade_SendsVersion(t *testing.T) {
 }
 
 func TestAgentCommand_OfflineRunner(t *testing.T) {
-	f := newForwarder(newSender(map[string][]string{}), &recPublisher{})
+	f := newForwarder(newSender(map[string][]string{}), &pubrec.Publisher{})
 	reply := f.agentCommand(msg.RunnerAgentRequest{OrgID: "org-1", RunnerID: "rnr-1", Action: msg.RunnerAgentRestart})
 	if reply.Results == nil || len(reply.Results) != 0 {
 		t.Fatalf("reply = %+v", reply)
@@ -63,7 +64,7 @@ func TestAgentCommand_NoAnswer(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
 	sender.grant("c-1", domain.FeatureAgentRestart)
 	sender.answer = func(sentCommand) (json.RawMessage, error) { return nil, wsserver.ErrConnectionClosed }
-	f := newForwarder(sender, &recPublisher{})
+	f := newForwarder(sender, &pubrec.Publisher{})
 	reply := f.agentCommand(msg.RunnerAgentRequest{OrgID: "org-1", RunnerID: "rnr-1", Action: msg.RunnerAgentRestart})
 	if reply.Results[0].Code != msg.DaemonResultNoAnswer {
 		t.Fatalf("reply = %+v", reply)

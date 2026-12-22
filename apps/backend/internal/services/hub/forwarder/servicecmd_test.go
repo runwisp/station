@@ -12,12 +12,13 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/eventbus"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func TestServiceApply_Mapped(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1", "c-2"}})
 	sender.grant("c-1", "exec.shell")
-	f := newForwarder(sender, &recPublisher{})
+	f := newForwarder(sender, &pubrec.Publisher{})
 
 	f.handleServiceApply(msg.ServiceApplyCmd{
 		OrgID: "org-1", RunnerID: "rnr-1", Service: domain.ServiceRef{TaskID: "tsk-7"},
@@ -44,7 +45,7 @@ func TestServiceApply_Mapped(t *testing.T) {
 // options means none are sent.
 func TestServiceApply_NoSpecNoOptions(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
-	f := newForwarder(sender, &recPublisher{})
+	f := newForwarder(sender, &pubrec.Publisher{})
 	f.handleServiceApply(msg.ServiceApplyCmd{OrgID: "org-1", RunnerID: "rnr-1", Service: domain.ServiceRef{TaskName: "web"}, Instances: 1, Script: json.RawMessage("null")})
 	cmds := sender.sent(daemon.TypeServiceApply)
 	a := cmds[0].cmd.Data.(daemon.ServiceApply)
@@ -92,7 +93,7 @@ func TestServiceApply_LogUploadFollowsLogStorage(t *testing.T) {
 func TestServiceControl_TargetsAndActions(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1", "c-2"}})
 	sender.answer = func(c sentCommand) (json.RawMessage, error) { return okResult(nil), nil }
-	f := newForwarder(sender, &recPublisher{})
+	f := newForwarder(sender, &pubrec.Publisher{})
 
 	reply := msg.DaemonResultsReply{}
 	if c, ok := f.serviceControl(msg.ServiceControlCmd{OrgID: "org-1", RunnerID: "rnr-1", Service: domain.ServiceRef{TaskID: "t"}, Action: "restart"}); ok {
@@ -120,7 +121,7 @@ func TestServiceControl_TargetsAndActions(t *testing.T) {
 }
 
 func TestServiceAlert_Published(t *testing.T) {
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	f := newForwarder(newSender(nil), pub)
 	_ = f.OnInbound(frame(daemon.TypeServiceStatus, "c-1", daemon.ServiceStatus{
 		TaskID: "01HXYZ", State: daemon.ServiceStateFatal,
@@ -129,9 +130,9 @@ func TestServiceAlert_Published(t *testing.T) {
 			{Instance: 1, State: daemon.ServiceInstanceStateFatal, RestartCount: 5, LastExitCode: new(3)},
 		},
 	}))
-	calls := pub.snapshot()
-	ev, ok := calls[0].payload.(msg.ServiceAlertEvent)
-	if len(calls) != 1 || !ok || calls[0].topic != msg.TopicServiceAlert("org-1") ||
+	calls := pub.Events()
+	ev, ok := calls[0].Payload.(msg.ServiceAlertEvent)
+	if len(calls) != 1 || !ok || calls[0].Topic != msg.TopicServiceAlert("org-1") ||
 		ev.Service != (domain.ServiceRef{TaskID: "01HXYZ"}) || ev.State != "fatal" || *ev.LastExitCode != 3 {
 		t.Fatalf("published %+v", calls)
 	}
@@ -143,7 +144,7 @@ func TestServiceApply_WaitsOutFullBuffer(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
 	sender.full = 2
 	clock := timex.NewFake()
-	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: slog.New(slog.DiscardHandler), Clock: clock})
+	f := New(Deps{QueuePublisher: &pubrec.Publisher{}, Sender: sender, Publisher: &pubrec.Publisher{}, Logger: slog.New(slog.DiscardHandler), Clock: clock})
 	done := make(chan struct{})
 	go func() {
 		f.handleServiceApply(msg.ServiceApplyCmd{OrgID: "org-1", RunnerID: "rnr-1", Service: domain.ServiceRef{TaskName: "web"}, Instances: 1})
@@ -169,7 +170,7 @@ func TestServiceCommands_QueuedInOrder(t *testing.T) {
 	defer bus.Close()
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
 	sender.onCommand = func() { time.Sleep(100 * time.Microsecond) }
-	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: slog.New(slog.DiscardHandler)})
+	f := New(Deps{QueuePublisher: &pubrec.Publisher{}, Sender: sender, Publisher: &pubrec.Publisher{}, Logger: slog.New(slog.DiscardHandler)})
 	if err := f.SubscribeServiceCommands(t.Context(), bus, bus); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +203,7 @@ func TestServiceCommands_ApplyThenControlInOrder(t *testing.T) {
 	defer bus.Close()
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
 	sender.onCommand = func() { time.Sleep(100 * time.Microsecond) }
-	f := New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: &recPublisher{}, Logger: slog.New(slog.DiscardHandler)})
+	f := New(Deps{QueuePublisher: &pubrec.Publisher{}, Sender: sender, Publisher: &pubrec.Publisher{}, Logger: slog.New(slog.DiscardHandler)})
 	if err := f.SubscribeServiceCommands(t.Context(), bus, bus); err != nil {
 		t.Fatal(err)
 	}

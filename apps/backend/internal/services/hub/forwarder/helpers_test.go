@@ -1,7 +1,6 @@
 package forwarder
 
 import (
-	"context"
 	"encoding/json"
 	"log/slog"
 	"strconv"
@@ -12,31 +11,8 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 	"github.com/runwisp/station-backend/internal/services/hub/wsserver"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
-
-type recordedPublish struct {
-	topic   string
-	payload any
-}
-
-type recPublisher struct {
-	mu    sync.Mutex
-	calls []recordedPublish
-	err   error
-}
-
-func (p *recPublisher) Publish(_ context.Context, topic string, payload any) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.calls = append(p.calls, recordedPublish{topic: topic, payload: payload})
-	return p.err
-}
-
-func (p *recPublisher) snapshot() []recordedPublish {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]recordedPublish(nil), p.calls...)
-}
 
 // sentCommand is one Command the forwarder sent.
 type sentCommand struct {
@@ -216,8 +192,8 @@ func (s *fakeSender) waitReply(t *testing.T) reply {
 	return reply{}
 }
 
-func newForwarder(sender wsserver.Sender, pub *recPublisher) *Forwarder {
-	return New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: pub, Logger: slog.New(slog.DiscardHandler), Clock: timex.NewFake()})
+func newForwarder(sender wsserver.Sender, pub *pubrec.Publisher) *Forwarder {
+	return New(Deps{QueuePublisher: &pubrec.Publisher{}, Sender: sender, Publisher: pub, Logger: slog.New(slog.DiscardHandler), Clock: timex.NewFake()})
 }
 
 func frame(typ, connID string, data any) wsserver.InboundFrame {

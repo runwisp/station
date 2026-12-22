@@ -10,6 +10,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 	"github.com/runwisp/station-backend/internal/services/hub/wsserver"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func listen(viewer string) msg.LogListenCmd {
@@ -20,10 +21,10 @@ func stop(viewer string) msg.LogStopCmd {
 	return msg.LogStopCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-A", ViewerID: viewer}
 }
 
-func viewerForwarder(sender *fakeSender) (*Forwarder, *timex.FakeClock, *recPublisher) {
+func viewerForwarder(sender *fakeSender) (*Forwarder, *timex.FakeClock, *pubrec.Publisher) {
 	clk := timex.NewFake()
-	pub := &recPublisher{}
-	return New(Deps{QueuePublisher: &recPublisher{}, Sender: sender, Publisher: pub, Logger: slog.New(slog.DiscardHandler), Clock: clk}), clk, pub
+	pub := &pubrec.Publisher{}
+	return New(Deps{QueuePublisher: &pubrec.Publisher{}, Sender: sender, Publisher: pub, Logger: slog.New(slog.DiscardHandler), Clock: clk}), clk, pub
 }
 
 // The first viewer opens one following subscription from its position; a
@@ -48,9 +49,9 @@ func TestViewers_SubscribeLifecycle(t *testing.T) {
 		Lines: []daemon.LogLine{{N: 40, Stream: daemon.LogStreamStderr, Text: "a"}, {N: 41, Stream: "future", Text: "b"}},
 		Gap:   &daemon.LogGap{From: 10, To: 20},
 	}))
-	calls := pub.snapshot()
-	ev, ok := calls[0].payload.(msg.ExecutionLogEvent)
-	if len(calls) != 1 || !ok || calls[0].topic != msg.TopicExecutionLog || len(ev.Lines) != 2 ||
+	calls := pub.Events()
+	ev, ok := calls[0].Payload.(msg.ExecutionLogEvent)
+	if len(calls) != 1 || !ok || calls[0].Topic != msg.TopicExecutionLog || len(ev.Lines) != 2 ||
 		ev.Lines[0].Stream != "stderr" || ev.Lines[1].Stream != "stdout" {
 		t.Fatalf("published %+v", calls)
 	}
@@ -152,7 +153,7 @@ func TestViewers_OfflineRunnerTracksNothing(t *testing.T) {
 // daemon that reported it, not the newest one.
 func TestLogRouting_OwningConnection(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-new", "c-old"}})
-	f := newForwarder(sender, &recPublisher{})
+	f := newForwarder(sender, &pubrec.Publisher{})
 
 	_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-old", daemon.ExecutionUpdate{
 		Seq: 1, ExecutionID: "exe-9", Status: daemon.ExecutionStatusRunning}))
@@ -179,7 +180,7 @@ func TestLogRouting_OwningConnection(t *testing.T) {
 func TestLogRouting_FinishedRunUsesRecordedDaemon(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-new", "c-old"}})
 	sender.fps = map[string]string{"c-new": "fp-new", "c-old": "fp-old"}
-	f := newForwarder(sender, &recPublisher{})
+	f := newForwarder(sender, &pubrec.Publisher{})
 	_ = f.OnInbound(frame(daemon.TypeExecutionUpdate, "c-old", finished("succeeded", new(false))))
 	ran := msg.RunDaemon{ConnectionID: "c-old", Fingerprint: "fp-old"}
 	replay := msg.LogReplayCmd{OrgID: "org-1", RunnerID: "rnr-1", ExecutionID: "exe-1", RequestID: "r", Daemon: ran}
