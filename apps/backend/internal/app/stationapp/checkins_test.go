@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/checkin"
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/db/dbtest"
+	orgrepo "github.com/runwisp/station-backend/internal/db/org/repo"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/cron"
@@ -63,7 +64,7 @@ type checkInRig struct {
 func newCheckInRig(t *testing.T, start time.Time) *checkInRig {
 	r := &checkInRig{t: t, db: dbtest.Org(t), clock: &idleClock{FakeClock: timex.NewFakeAt(start)}, notes: &raised{}}
 	wake := memstate.NewWakeIndex()
-	r.svc = checkinmgmt.New(checkinmgmt.NewAdapter(oneDB{r.db}, nil), r.notes, wake, r.clock, nil)
+	r.svc = checkinmgmt.New(orgrepo.NewFor[checkinmgmt.Repo](oneDB{r.db}, nil), r.notes, wake, r.clock, nil)
 	r.worker = worker.New(worker.Deps{
 		Wake: wake, Concurrency: memstate.NewConcurrencyChecker(nil), Publisher: r.notes,
 		Repos: orgrepos.New(orgrepos.Deps{Opener: oneDB{r.db}, Clock: r.clock}), Cron: cron.NewEvaluator(), Clock: r.clock,

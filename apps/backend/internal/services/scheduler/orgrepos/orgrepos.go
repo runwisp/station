@@ -82,15 +82,8 @@ func (f *Factory) Open(ctx context.Context, orgID string) (worker.OrgRepos, func
 		Routes:      r,
 		Settings:    r,
 		Connections: r,
-		CheckIns:    checkInRepo{r},
+		CheckIns:    orgrepo.InTx[worker.CheckInRepo]{Repo: r},
 	}, release, nil
-}
-
-// checkInRepo bridges RunInTx's closure type; the rest is inherited.
-type checkInRepo struct{ *orgrepo.Repo }
-
-func (r checkInRepo) RunInTx(ctx context.Context, fn func(worker.CheckInRepo) error) error {
-	return r.Repo.RunInTx(ctx, func(tx *orgrepo.Repo) error { return fn(checkInRepo{tx}) })
 }
 
 // OpenWriter returns the executions, tasks, triggers repos plus a retention

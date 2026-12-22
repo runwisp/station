@@ -207,7 +207,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	liveRegistry := in.Stores.LiveRegistry
 	runnerService := runnermgmt.New(orgrepo.NewFor[runnermgmt.Repo](in.OrgOpener, mx), eventsPub, liveRegistry, liveRegistry, runnerAuthCache, in.Stores.Wake, clock)
 	runnerService.SetTokenKeys(runnerKeys)
-	taskService := taskmgmt.New(taskmgmt.NewAdapter(in.OrgOpener, mx), eventsPub, in.Stores.Wake, liveRegistry, clock, logger)
+	taskService := taskmgmt.New(orgrepo.NewFor[taskmgmt.Repo](in.OrgOpener, mx), eventsPub, in.Stores.Wake, liveRegistry, clock, logger)
 	// Every management service records its changes in the audit log (licensed only).
 	audit := auditlog.New(orgrepo.NewFor[auditlog.Repo](in.OrgOpener, mx), in.License, cfg.AuditRetention, clock, logger)
 	orgService.SetAudit(audit)
@@ -222,7 +222,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	taskService.SetArchives(archives)
 	taskService.SetDefaultLogStorage(cfg.LogStorage.Default)
 	notifyService.SetAudit(audit)
-	checkInService := checkinmgmt.New(checkinmgmt.NewAdapter(in.OrgOpener, mx), in.MQ.QueuePublisher, in.Stores.Wake, clock, logger)
+	checkInService := checkinmgmt.New(orgrepo.NewFor[checkinmgmt.Repo](in.OrgOpener, mx), in.MQ.QueuePublisher, in.Stores.Wake, clock, logger)
 	checkInService.SetAudit(audit)
 	notifyService.SetAllowPrivate(cfg.Notify.AllowPrivate)
 	notifyService.SetTestLimiter(rateLimiter)

@@ -27,42 +27,32 @@ type Store interface {
 }
 
 // Adapter is the production Store over the org tables.
-type Adapter struct{ orgrepo.Opener }
+type Adapter struct{ orgrepo.For[*orgrepo.Repo] }
 
 // NewAdapter wires the Store to a per-org DB opener. reg may be nil.
 func NewAdapter(opener core.OrgDBOpener, reg *metrics.Registry) *Adapter {
-	return &Adapter{orgrepo.NewOpener(opener, reg)}
+	return &Adapter{orgrepo.NewFor[*orgrepo.Repo](opener, reg)}
 }
 
 func (a *Adapter) RunnerIDs(ctx context.Context, orgID string) ([]string, error) {
-	return withRepo(ctx, a, orgID, func(r *orgrepo.Repo) ([]string, error) { return r.RunnerIDs(ctx) })
+	return core.Query(ctx, a, orgID, func(r *orgrepo.Repo) ([]string, error) { return r.RunnerIDs(ctx) })
 }
 
 func (a *Adapter) Tasks(ctx context.Context, orgID string, ids []string) ([]domain.Task, error) {
-	return withRepo(ctx, a, orgID, func(r *orgrepo.Repo) ([]domain.Task, error) {
+	return core.Query(ctx, a, orgID, func(r *orgrepo.Repo) ([]domain.Task, error) {
 		return r.ListTaskPage(ctx, domain.TaskListFilter{Scope: &domain.TaskScope{TaskIDs: ids}, Limit: len(ids)})
 	})
 }
 
 func (a *Adapter) RunTasks(ctx context.Context, orgID string, runIDs []string) (map[string]domain.RunTask, error) {
-	return withRepo(ctx, a, orgID, func(r *orgrepo.Repo) (map[string]domain.RunTask, error) { return r.RunTasks(ctx, runIDs) })
+	return core.Query(ctx, a, orgID, func(r *orgrepo.Repo) (map[string]domain.RunTask, error) { return r.RunTasks(ctx, runIDs) })
 }
 
 func (a *Adapter) LogIndex(ctx context.Context, orgID string, fromDay, toDay time.Time) ([]logindex.Shard, [][]byte, error) {
-	r, release, err := a.OpenRepo(ctx, orgID)
+	r, release, err := a.Open(ctx, orgID)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer release()
 	return r.LogIndexForSearch(ctx, fromDay, toDay)
-}
-
-func withRepo[T any](ctx context.Context, a *Adapter, orgID string, fn func(*orgrepo.Repo) (T, error)) (T, error) {
-	r, release, err := a.OpenRepo(ctx, orgID)
-	if err != nil {
-		var zero T
-		return zero, err
-	}
-	defer release()
-	return fn(r)
 }
