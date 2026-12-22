@@ -14,6 +14,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/platform/httpx"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 type purgeRepo struct {
@@ -32,19 +33,11 @@ func (r *purgeRepo) InsertAuditEvent(_ context.Context, e domain.AuditEvent, pur
 
 func (r *purgeRepo) Open(context.Context, string) (Repo, func(), error) { return r, func() {}, nil }
 
-// kindLicense is a license of one kind.
-type kindLicense struct {
-	core.License
-	kind string
-}
-
-func (l kindLicense) Status() core.LicenseStatus { return core.LicenseStatus{Kind: l.kind} }
-
-var pro = kindLicense{kind: "pro"}
+var pro = &testutil.License{Kind: "pro"}
 
 // Without a license in force nothing is recorded and List refuses.
 func TestUnlicensedRecordsNothing(t *testing.T) {
-	for _, lic := range []core.License{nil, kindLicense{kind: "community"}} {
+	for _, lic := range []core.License{nil, &testutil.License{Kind: "community"}} {
 		repo := &purgeRepo{}
 		svc := New(repo, lic, 0, timex.System(), nil)
 		svc.Record(context.Background(), "org-1", domain.AuditEntry{Action: "x"})

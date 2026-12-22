@@ -62,6 +62,15 @@ func (s *Sessions) UpdateActiveOrg(context.Context, string, string, []string) er
 
 var _ core.SessionStore = (*Sessions)(nil)
 
+// License is a license of Kind, "community" being none in force. A test may
+// switch Kind, as a key lapsing or arriving would. It takes no keys.
+type License struct {
+	core.License
+	Kind string
+}
+
+func (l *License) Status() core.LicenseStatus { return core.LicenseStatus{Kind: l.Kind} }
+
 // PageExecutions is the keyset page of all (already in list order) that f's
 // cursor and limit select.
 func PageExecutions(all []domain.Execution, f domain.ExecutionListFilter) []domain.Execution {

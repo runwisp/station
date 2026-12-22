@@ -389,8 +389,3 @@ func (f *fullRepo) CountUserOrgs(ctx context.Context, userID, q string, limit in
 	rows, err := f.ListUserOrgPage(ctx, userID, q, "", "", limit)
 	return len(rows), err
 }
-
-// proLicense has a Pro license in force, which custom roles need.
-type proLicense struct{ core.License }
-
-func (proLicense) Status() core.LicenseStatus { return core.LicenseStatus{Kind: "pro"} }

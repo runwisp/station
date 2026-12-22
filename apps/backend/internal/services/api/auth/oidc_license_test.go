@@ -7,25 +7,17 @@ import (
 	"time"
 
 	"github.com/runwisp/station-backend/internal/auth/password"
-	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/config"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
-
-// testLicense is a license whose kind a test switches, as a key lapsing or
-// arriving would.
-type testLicense struct{ kind string }
-
-func (l *testLicense) Status() core.LicenseStatus           { return core.LicenseStatus{Kind: l.kind} }
-func (l *testLicense) SetKey(context.Context, string) error { return nil }
-func (l *testLicense) Move(context.Context) error           { return nil }
 
 // newEnterpriseEnv is an oidcEnv whose provider counts as an enterprise one,
 // under a license that starts as Community.
-func newEnterpriseEnv(t *testing.T, access AccessPolicy) (*oidcEnv, *testLicense) {
+func newEnterpriseEnv(t *testing.T, access AccessPolicy) (*oidcEnv, *testutil.License) {
 	t.Helper()
 	e := newOIDCEnv(t, access)
-	lic := &testLicense{kind: "community"}
+	lic := &testutil.License{Kind: "community"}
 	e.svc.oidc.Enterprise, e.svc.oidc.License = true, lic
 	return e, lic
 }
@@ -42,7 +34,7 @@ func TestEnterpriseSSOPausedWithoutLicense(t *testing.T) {
 	}
 
 	// Any key other than Community unlocks it.
-	lic.kind = "early_access"
+	lic.Kind = "early_access"
 	if info := e.svc.OIDCInfo(ctx); info.NeedsLicense {
 		t.Errorf("info = %+v with a key", info)
 	}
@@ -56,7 +48,7 @@ func TestEnterpriseSSOPausedWithoutLicense(t *testing.T) {
 		t.Fatal(err)
 	}
 	state, code := e.idp.authorize(authURL, verified("sub-1", "alice@example.com"))
-	lic.kind = "community"
+	lic.Kind = "community"
 	if _, err := e.svc.FinishOIDC(ctx, cookie, state, code, "", ""); !errors.Is(err, ErrOIDCNeedsLicense) {
 		t.Fatalf("callback after the key lapsed: err = %v", err)
 	}
@@ -99,7 +91,7 @@ func TestEnterpriseSSOPausedOperatorKeepsPassword(t *testing.T) {
 	}
 
 	// With a key the usual rules are back.
-	lic.kind = "pro"
+	lic.Kind = "pro"
 	if _, err := e.svc.Login(ctx, "op@example.com", "correct horse battery", "", "", ""); !errors.Is(err, ErrPasswordLoginDisabled) {
 		t.Errorf("operator password login with a key: err = %v, want ErrPasswordLoginDisabled", err)
 	}

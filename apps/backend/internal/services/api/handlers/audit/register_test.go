@@ -19,14 +19,7 @@ import (
 	"github.com/runwisp/station-backend/internal/services/api/router"
 )
 
-type kindLicense struct {
-	core.License
-	kind string
-}
-
-func (l kindLicense) Status() core.LicenseStatus { return core.LicenseStatus{Kind: l.kind} }
-
-var pro = kindLicense{kind: "pro"}
+var pro = &testutil.License{Kind: "pro"}
 
 // repo serves events newest first, honoring the cursor and limit.
 type repo struct{ events []domain.AuditEvent }

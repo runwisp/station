@@ -13,6 +13,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/platform/dashurl"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // fakeSender records calls and stores tokens in fakeRepo.verifications via the
@@ -222,7 +223,7 @@ func newFixture(t *testing.T) *fixture {
 	provisioner := &fakeProvisioner{}
 	cfg := config.AuthConfig{SecretKey: "test", InviteTTL: 24 * time.Hour}
 	svc := New(repo, sessions, sender, provisioner, nil, clock, cfg, dashurl.New("https://dash.local", nil, nil), nil)
-	svc.SetLicense(kindLicense("pro"))
+	svc.SetLicense(&testutil.License{Kind: "pro"})
 	return &fixture{svc: svc, repo: repo, sender: sender, sessions: sessions, provisioner: provisioner, clock: clock}
 }
 
