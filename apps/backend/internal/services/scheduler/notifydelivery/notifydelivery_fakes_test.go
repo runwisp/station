@@ -14,6 +14,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/dashurl"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/platform/wire"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // marshalRaised encodes a raised event with the wire codec Handle decodes with.
@@ -156,21 +157,9 @@ func (f fakeRepoFor) Open(context.Context, string) (Repo, func(), error) {
 	return f.repo, func() {}, nil
 }
 
-type capturedPublish struct {
-	topic   string
-	payload any
-}
-
-type fakePublisher struct{ published []capturedPublish }
-
-func (p *fakePublisher) Publish(_ context.Context, topic string, payload any) error {
-	p.published = append(p.published, capturedPublish{topic, payload})
-	return nil
-}
-
-func newTestConsumer(t *testing.T, repo *fakeRepo) (*Consumer, *fakePublisher, *fakeDeliverer) {
+func newTestConsumer(t *testing.T, repo *fakeRepo) (*Consumer, *pubrec.Publisher, *fakeDeliverer) {
 	t.Helper()
-	pub := &fakePublisher{}
+	pub := &pubrec.Publisher{}
 	del := &fakeDeliverer{}
 	ids := 0
 	c := New(Deps{

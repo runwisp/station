@@ -199,12 +199,12 @@ func TestHandleInAppInsertAndInboxEvent(t *testing.T) {
 	if row.Kind != string(domain.KindRunFailed) || row.Count != 1 || row.TaskName != "web" || row.RunnerID != "box-1" {
 		t.Fatalf("row = %+v", row)
 	}
-	if len(pub.published) != 1 || pub.published[0].topic != msg.TopicNotificationInbox("org1") {
-		t.Fatalf("published = %+v", pub.published)
+	if len(pub.Events()) != 1 || pub.Events()[0].Topic != msg.TopicNotificationInbox("org1") {
+		t.Fatalf("published = %+v", pub.Events())
 	}
-	ev, ok := pub.published[0].payload.(msg.NotificationInboxEvent)
+	ev, ok := pub.Events()[0].Payload.(msg.NotificationInboxEvent)
 	if !ok || ev.Count != 1 || ev.RunnerID != "box-1" {
-		t.Fatalf("inbox event = %+v (ok=%v)", pub.published[0].payload, ok)
+		t.Fatalf("inbox event = %+v (ok=%v)", pub.Events()[0].Payload, ok)
 	}
 }
 

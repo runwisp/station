@@ -7,6 +7,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func TestHandle_RunningUpdate_MarksRunning(t *testing.T) {
@@ -194,7 +195,7 @@ func TestHandle_StoppingPendingEndsWithoutDaemon(t *testing.T) {
 	trs := &testTriggerRepo{rows: []domain.TaskTrigger{
 		{SourceTaskID: "task1", TargetTaskID: "task2", Condition: domain.TaskTriggerAlways},
 	}}
-	stops, alerts, updates := &recPub{}, &recPub{}, &recPub{}
+	stops, alerts, updates := &pubrec.Publisher{}, &pubrec.Publisher{}, &pubrec.Publisher{}
 	w := newStopWriter(exec, tasks, trs, stops, alerts, updates)
 
 	if err := w.handle(context.Background(), msg.ExecutionUpdateEvent{
@@ -205,19 +206,19 @@ func TestHandle_StoppingPendingEndsWithoutDaemon(t *testing.T) {
 	if exec.parent.Status != domain.ExecutionStatusStopped || len(exec.skipped) != 1 || exec.skipped[0].reason != domain.EndReasonManualStop {
 		t.Fatalf("status=%s skipped=%+v, want stopped/manual-stop", exec.parent.Status, exec.skipped)
 	}
-	if len(stops.payloads) != 0 || len(exec.stopping) != 0 {
-		t.Errorf("pending stop reached the runner: stops=%+v stopping=%v", stops.payloads, exec.stopping)
+	if len(stops.Events()) != 0 || len(exec.stopping) != 0 {
+		t.Errorf("pending stop reached the runner: stops=%+v stopping=%v", stops.Events(), exec.stopping)
 	}
-	if len(exec.inserted) != 0 || len(alerts.payloads) != 0 {
-		t.Errorf("pending stop ran post-effects: inserted=%+v alerts=%+v", exec.inserted, alerts.payloads)
+	if len(exec.inserted) != 0 || len(alerts.Events()) != 0 {
+		t.Errorf("pending stop ran post-effects: inserted=%+v alerts=%+v", exec.inserted, alerts.Events())
 	}
 	if !exec.hasEvent(domain.ExecutionEventTerminal) {
 		t.Errorf("missing terminal timeline event: %+v", exec.events)
 	}
-	if len(updates.payloads) != 1 {
-		t.Fatalf("synthesized updates=%+v want 1", updates.payloads)
+	if len(updates.Events()) != 1 {
+		t.Fatalf("synthesized updates=%+v want 1", updates.Events())
 	}
-	if ev := updates.payloads[0].(msg.ExecutionUpdateEvent); ev.Status != string(domain.ExecutionStatusStopped) || !ev.Reconciled {
+	if ev := updates.Events()[0].Payload.(msg.ExecutionUpdateEvent); ev.Status != string(domain.ExecutionStatusStopped) || !ev.Reconciled {
 		t.Errorf("synthesized update=%+v want stopped/reconciled", ev)
 	}
 }
@@ -231,8 +232,8 @@ func TestHandle_StoppingAfterDispatchSendsStop(t *testing.T) {
 	exec := &testExecRepo{parent: domain.Execution{
 		ID: "p1", TaskID: "task1", RunnerID: "r1", Status: domain.ExecutionStatusDispatched, RunnerConnectionID: &conn,
 	}}
-	stops := &recPub{}
-	w := newStopWriter(exec, &multiTaskRepo{}, &testTriggerRepo{}, stops, &recPub{}, &recPub{})
+	stops := &pubrec.Publisher{}
+	w := newStopWriter(exec, &multiTaskRepo{}, &testTriggerRepo{}, stops, &pubrec.Publisher{}, &pubrec.Publisher{})
 	ev := msg.ExecutionUpdateEvent{OrgID: "org1", ExecutionID: "p1", Status: string(domain.ExecutionStatusStopping), EndReason: "user-cancelled"}
 	for range 2 {
 		if err := w.handle(context.Background(), ev); err != nil {
@@ -242,10 +243,10 @@ func TestHandle_StoppingAfterDispatchSendsStop(t *testing.T) {
 	if exec.parent.Status != domain.ExecutionStatusStopping || len(exec.stopping) != 1 {
 		t.Fatalf("status=%s stopping=%v, want one stopping transition", exec.parent.Status, exec.stopping)
 	}
-	if len(stops.payloads) != 1 {
-		t.Fatalf("stop cmds=%+v want 1", stops.payloads)
+	if len(stops.Events()) != 1 {
+		t.Fatalf("stop cmds=%+v want 1", stops.Events())
 	}
-	cmd := stops.payloads[0].(msg.ExecutionStopCmd)
+	cmd := stops.Events()[0].Payload.(msg.ExecutionStopCmd)
 	if cmd.ExecutionID != "p1" || cmd.RunnerID != "r1" || cmd.ConnectionID != conn || cmd.Reason != "user-cancelled" {
 		t.Errorf("stop cmd=%+v", cmd)
 	}

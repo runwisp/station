@@ -11,6 +11,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func TestDecide_FanOut_Happy(t *testing.T) {
@@ -22,7 +23,7 @@ func TestDecide_FanOut_Happy(t *testing.T) {
 		domain.RunnerConnection{ID: "c3"},
 	)
 	conc := memstate.NewConcurrencyChecker(nil)
-	pub := &fakePublisher{}
+	pub := &pubrec.Publisher{}
 	dp := &fakeDispatchPublisher{}
 	repo := &fakeRepo{}
 	d := newDispatcherWithQueue(reg, conc, pub, dp, clk)
@@ -83,7 +84,7 @@ func TestDecide_FanOut_PartialClaimFailure(t *testing.T) {
 	// The task's limit of two lets the parent and the first sibling claim;
 	// the third claim fails.
 	conc := memstate.NewConcurrencyChecker(nil)
-	pub := &fakePublisher{}
+	pub := &pubrec.Publisher{}
 	dp := &fakeDispatchPublisher{}
 	repo := &fakeRepo{}
 	d := newDispatcherWithQueue(reg, conc, pub, dp, clk)
@@ -113,7 +114,7 @@ func TestDecide_FanOut_InsertFailureReleasesSlot(t *testing.T) {
 		domain.RunnerConnection{ID: "c2"},
 	)
 	conc := memstate.NewConcurrencyChecker(nil)
-	pub := &fakePublisher{}
+	pub := &pubrec.Publisher{}
 	dp := &fakeDispatchPublisher{}
 	repo := &fakeRepo{insertErr: errors.New("disk full")}
 	d := newDispatcherWithQueue(reg, conc, pub, dp, clk)
@@ -136,7 +137,7 @@ func TestDecide_FanOut_RetryRunsOnce(t *testing.T) {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
 	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}, domain.RunnerConnection{ID: "c2"}, domain.RunnerConnection{ID: "c3"})
 	repo := &fakeRepo{}
-	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, &fakeDispatchPublisher{}, clk)
+	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &pubrec.Publisher{}, &fakeDispatchPublisher{}, clk)
 
 	parent := "x0"
 	exec := domain.Execution{ID: "x1", Script: []byte(`{}`), RetryOfExecutionID: &parent, RetryAttempt: 1}
@@ -157,7 +158,7 @@ func TestDecide_LoadBalanced_DoesNotFanOut(t *testing.T) {
 		domain.RunnerConnection{ID: "c2"},
 	)
 	conc := memstate.NewConcurrencyChecker(nil)
-	pub := &fakePublisher{}
+	pub := &pubrec.Publisher{}
 	dp := &fakeDispatchPublisher{}
 	repo := &fakeRepo{}
 	d := newDispatcherWithQueue(reg, conc, pub, dp, clk)
@@ -178,7 +179,7 @@ func TestDecide_LoadBalanced_SpreadsOverConnections(t *testing.T) {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
 	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}, domain.RunnerConnection{ID: "c2"})
 	dp := &fakeDispatchPublisher{}
-	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, dp, clk)
+	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &pubrec.Publisher{}, dp, clk)
 	task := domain.Task{ID: "t1", Enabled: true, Distribution: domain.DistributionLoadBalanced}
 	for i := range 20 {
 		repo := &fakeRepo{}
@@ -207,7 +208,7 @@ func TestRedispatchUnacked_RepublishesToNewestConn(t *testing.T) {
 	)
 	dp := &fakeDispatchPublisher{}
 	repo := &fakeRepo{}
-	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, dp, clk)
+	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &pubrec.Publisher{}, dp, clk)
 
 	exec := domain.Execution{ID: "x1", Status: domain.ExecutionStatusDispatched, AckAttempts: 1}
 	handled, err := d.RedispatchUnacked(context.Background(), repo, "org1", exec, domain.Task{ID: "t1", Enabled: true}, domain.Runner{ID: "r1"})
@@ -232,7 +233,7 @@ func TestRedispatchUnacked_NoConnection(t *testing.T) {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	reg := testutil.LiveRegistry() // offline
 	repo := &fakeRepo{}
-	d := newDispatcher(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, clk)
+	d := newDispatcher(reg, memstate.NewConcurrencyChecker(nil), &pubrec.Publisher{}, clk)
 
 	handled, err := d.RedispatchUnacked(context.Background(), repo, "org1",
 		domain.Execution{ID: "x1", Status: domain.ExecutionStatusDispatched}, domain.Task{ID: "t1", Enabled: true}, domain.Runner{ID: "r1"})
@@ -252,7 +253,7 @@ func TestRedispatchUnacked_RowMovedOn(t *testing.T) {
 	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 	dp := &fakeDispatchPublisher{}
 	repo := &fakeRepo{redispatchNoRows: true} // acked/terminalized concurrently
-	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, dp, clk)
+	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &pubrec.Publisher{}, dp, clk)
 
 	handled, err := d.RedispatchUnacked(context.Background(), repo, "org1",
 		domain.Execution{ID: "x1", Status: domain.ExecutionStatusDispatched}, domain.Task{ID: "t1", Enabled: true}, domain.Runner{ID: "r1"})
@@ -280,7 +281,7 @@ func TestRedispatchUnacked_StaysOnItsInstall(t *testing.T) {
 	)
 	dp := &fakeDispatchPublisher{}
 	repo := &fakeRepo{}
-	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, dp, clk)
+	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &pubrec.Publisher{}, dp, clk)
 
 	exec := domain.Execution{ID: "x1", Status: domain.ExecutionStatusDispatched, RunnerConnectionFingerprint: &a}
 	handled, err := d.RedispatchUnacked(context.Background(), repo, "org1", exec, domain.Task{ID: "t1", Enabled: true}, domain.Runner{ID: "r1"})
@@ -300,7 +301,7 @@ func TestRedispatchUnacked_InstallOffline(t *testing.T) {
 	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c-b", Fingerprint: &b})
 	dp := &fakeDispatchPublisher{}
 	repo := &fakeRepo{}
-	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &fakePublisher{}, dp, clk)
+	d := newDispatcherWithQueue(reg, memstate.NewConcurrencyChecker(nil), &pubrec.Publisher{}, dp, clk)
 
 	exec := domain.Execution{ID: "x1", Status: domain.ExecutionStatusDispatched, RunnerConnectionFingerprint: &a}
 	handled, err := d.RedispatchUnacked(context.Background(), repo, "org1", exec, domain.Task{ID: "t1", Enabled: true}, domain.Runner{ID: "r1"})

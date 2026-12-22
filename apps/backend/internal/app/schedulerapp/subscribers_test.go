@@ -18,15 +18,12 @@ import (
 	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
 	"github.com/runwisp/station-backend/internal/services/scheduler/worker"
 	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func TestMain(m *testing.M) { dbtest.Main(m) }
 
 // ---------- handleEnqueue fakes ----------
-
-type enqPublisher struct{}
-
-func (enqPublisher) Publish(context.Context, string, any) error { return nil }
 
 // enqExecs embeds the interface so only the methods handleEnqueue touches
 // need stubbing; anything else panics, which is the failure we want.
@@ -299,7 +296,7 @@ func newLiveFixture(t *testing.T) liveFixture {
 	return liveFixture{
 		db:    db,
 		repos: orgrepos.New(orgrepos.Deps{Opener: dbOpener{db}, Clock: clock, Logger: slog.Default()}),
-		term:  terminalize.New(terminalize.Deps{Concurrency: memstate.NewConcurrencyChecker(nil), Publisher: enqPublisher{}, Clock: clock}),
+		term:  terminalize.New(terminalize.Deps{Concurrency: memstate.NewConcurrencyChecker(nil), Publisher: &pubrec.Publisher{}, Clock: clock}),
 		clock: clock,
 	}
 }

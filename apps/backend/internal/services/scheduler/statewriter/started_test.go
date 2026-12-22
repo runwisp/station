@@ -11,18 +11,10 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
-type raisedCapture struct{ events []msg.NotificationRaisedEvent }
-
-func (r *raisedCapture) Publish(_ context.Context, _ string, payload any) error {
-	if ev, ok := payload.(msg.NotificationRaisedEvent); ok {
-		r.events = append(r.events, ev)
-	}
-	return nil
-}
-
-func newWriterWithNotifier(f *customFactory, n *raisedCapture) *Writer {
+func newWriterWithNotifier(f *customFactory, n *pubrec.Publisher) *Writer {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	return New(Deps{
 		Repos:        f,
@@ -46,7 +38,7 @@ func TestHandle_RunningUpdate_RaisesRunStartedOnce(t *testing.T) {
 		parent: domain.Execution{ID: "p1", TaskID: "task1", RunnerID: "r1", Status: domain.ExecutionStatusDispatched},
 	}
 	tasks := &multiTaskRepo{tasks: map[string]domain.Task{"task1": {ID: "task1", Name: "nightly", RunnerID: "r1"}}}
-	n := &raisedCapture{}
+	n := &pubrec.Publisher{}
 	w := newWriterWithNotifier(&customFactory{exec: exec, task: tasks, trigger: &testTriggerRepo{}}, n)
 
 	if err := w.handle(context.Background(), runningUpdate()); err != nil {
@@ -55,10 +47,10 @@ func TestHandle_RunningUpdate_RaisesRunStartedOnce(t *testing.T) {
 	if err := w.handle(context.Background(), runningUpdate()); err != nil {
 		t.Fatalf("handle repeat: %v", err)
 	}
-	if len(n.events) != 1 {
-		t.Fatalf("raised %d events, want exactly 1 run.started: %+v", len(n.events), n.events)
+	if raised := pubrec.Payloads[msg.NotificationRaisedEvent](n); len(raised) != 1 {
+		t.Fatalf("raised %d events, want exactly 1 run.started: %+v", len(raised), raised)
 	}
-	got := n.events[0]
+	got := pubrec.Payloads[msg.NotificationRaisedEvent](n)[0]
 	if got.Kind != string(domain.KindRunStarted) || got.TaskName != "nightly" || got.TaskID != "task1" ||
 		got.ExecutionID != "p1" || got.RunnerID != "r1" || got.OrgID != "org1" {
 		t.Errorf("event = %+v", got)
@@ -73,13 +65,13 @@ func TestHandle_RunningUpdate_RunStartedSurvivesDeletedTask(t *testing.T) {
 	exec := &testExecRepo{
 		parent: domain.Execution{ID: "p1", TaskID: "gone", RunnerID: "r1", Status: domain.ExecutionStatusDispatched},
 	}
-	n := &raisedCapture{}
+	n := &pubrec.Publisher{}
 	w := newWriterWithNotifier(&customFactory{exec: exec, task: &multiTaskRepo{}, trigger: &testTriggerRepo{}}, n)
 	if err := w.handle(context.Background(), runningUpdate()); err != nil {
 		t.Fatalf("handle: %v", err)
 	}
-	if len(n.events) != 1 || n.events[0].TaskName != "" {
-		t.Fatalf("events = %+v", n.events)
+	if raised := pubrec.Payloads[msg.NotificationRaisedEvent](n); len(raised) != 1 || raised[0].TaskName != "" {
+		t.Fatalf("events = %+v", raised)
 	}
 }
 
@@ -87,7 +79,7 @@ func TestHandle_RunningUpdate_RunStartedSurvivesDeletedTask(t *testing.T) {
 // its execution + task reads, and a terminal skips the publish.
 func TestHandle_NoRoutesRaisesNothing(t *testing.T) {
 	tasks := &multiTaskRepo{tasks: map[string]domain.Task{"task1": {ID: "task1", RunnerID: "r1"}}, noRoutes: true}
-	n := &raisedCapture{}
+	n := &pubrec.Publisher{}
 	running := &testExecRepo{
 		parent: domain.Execution{ID: "p1", TaskID: "task1", RunnerID: "r1", Status: domain.ExecutionStatusDispatched},
 	}
@@ -111,7 +103,7 @@ func TestHandle_NoRoutesRaisesNothing(t *testing.T) {
 	if len(finished.terminal) != 1 {
 		t.Fatalf("terminal not applied: %v", finished.terminal)
 	}
-	if len(n.events) != 0 {
-		t.Fatalf("raised %+v without routes", n.events)
+	if raised := pubrec.Payloads[msg.NotificationRaisedEvent](n); len(raised) != 0 {
+		t.Fatalf("raised %+v without routes", raised)
 	}
 }

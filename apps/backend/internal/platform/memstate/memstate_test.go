@@ -3,12 +3,14 @@ package memstate
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/msg"
 
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // testClock is a manually-advanced clock for deterministic TTL tests.
@@ -130,7 +132,7 @@ func TestIdempotencyBeginReplayInflight(t *testing.T) {
 func TestConnectionRegistryRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	clk := newClock()
-	pub := &capturePublisher{}
+	pub := &pubrec.Publisher{}
 	reg := NewConnectionRegistry(ConnRegistryDeps{Publisher: pub, TTL: time.Minute, Now: clk.now})
 
 	conn := domain.RunnerConnection{ID: "c1", OrgID: "o", RunnerID: "r", ConnectedAt: clk.now()}
@@ -184,34 +186,14 @@ func TestConnectionRegistryRoundTrip(t *testing.T) {
 
 	// Unregister publishes a disconnected event and removes the record.
 	_ = reg.Unregister(ctx, "o", "r", "c1", "token-revoked")
-	if !pub.has("events.runner.") {
+	if !slices.ContainsFunc(pub.Events(), func(e pubrec.Event) bool { return strings.HasPrefix(e.Topic, "events.runner.") }) {
 		t.Fatal("expected runner events published")
 	}
-	ev, ok := pub.payloads[len(pub.payloads)-1].(msg.RunnerDisconnectedEvent)
+	last := pub.Events()[len(pub.Events())-1].Payload
+	ev, ok := last.(msg.RunnerDisconnectedEvent)
 	if !ok || ev.Reason != "token-revoked" {
-		t.Fatalf("disconnected event = %#v, want reason token-revoked", pub.payloads[len(pub.payloads)-1])
+		t.Fatalf("disconnected event = %#v, want reason token-revoked", last)
 	}
-}
-
-// capturePublisher records published topics for assertions.
-type capturePublisher struct {
-	topics   []string
-	payloads []any
-}
-
-func (p *capturePublisher) Publish(_ context.Context, topic string, payload any) error {
-	p.topics = append(p.topics, topic)
-	p.payloads = append(p.payloads, payload)
-	return nil
-}
-
-func (p *capturePublisher) has(prefix string) bool {
-	for _, s := range p.topics {
-		if len(s) >= len(prefix) && s[:len(prefix)] == prefix {
-			return true
-		}
-	}
-	return false
 }
 
 // TestLiveMachinesCountsClonesSharingAFingerprint: cloned machines carry the
@@ -220,7 +202,7 @@ func (p *capturePublisher) has(prefix string) bool {
 func TestLiveMachinesCountsClonesSharingAFingerprint(t *testing.T) {
 	ctx := context.Background()
 	clk := newClock()
-	reg := NewConnectionRegistry(ConnRegistryDeps{Publisher: &capturePublisher{}, TTL: time.Minute, Now: clk.now})
+	reg := NewConnectionRegistry(ConnRegistryDeps{Publisher: &pubrec.Publisher{}, TTL: time.Minute, Now: clk.now})
 	fp := "baked"
 	for _, c := range []domain.RunnerConnection{
 		{ID: "c1", OrgID: "o", RunnerID: "r", Fingerprint: &fp},
