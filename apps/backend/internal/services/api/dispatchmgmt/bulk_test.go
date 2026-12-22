@@ -2,6 +2,7 @@ package dispatchmgmt
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/runwisp/station-backend/internal/testutil"
 
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 )
@@ -155,5 +157,58 @@ func TestBulkRerunDisabledTask(t *testing.T) {
 	res, err := svc.BulkRerun(context.Background(), "org1", []string{"e1"}, nil)
 	if err != nil || res[0].Outcome != BulkOutcomeOK || pub.enqueues != 1 {
 		t.Fatalf("rerun of a disabled task: %+v, %v, enqueues=%d", res, err, pub.enqueues)
+	}
+}
+
+// flakyPublisher refuses the second command.
+type flakyPublisher struct{ calls int }
+
+func (p *flakyPublisher) publish() error {
+	if p.calls++; p.calls == 2 {
+		return errors.New("queue full")
+	}
+	return nil
+}
+func (p *flakyPublisher) PublishEnqueueCmd(context.Context, string, msg.ExecutionEnqueueCmd) error {
+	return p.publish()
+}
+func (p *flakyPublisher) PublishReport(context.Context, string, msg.ExecutionUpdateEvent) error {
+	return p.publish()
+}
+
+// One run's failure leaves the others' results and audit event in place.
+func TestBulkPartialFailure(t *testing.T) {
+	exec := domain.Execution{TaskID: "task1", RunnerID: "r1"}
+	repo := &fakeRepo{
+		runner: domain.Runner{ID: "r1", Enabled: true},
+		task:   domain.Task{ID: "task1", RunnerID: "r1", Enabled: true},
+		exec:   &exec,
+	}
+	audit := &auditRecorder{}
+	pub := &flakyPublisher{}
+	svc := New(Deps{Repo: fakeRepoFor{repo: repo}, Publisher: pub, Audit: audit,
+		Clock: timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))})
+	ctx := context.Background()
+
+	for _, op := range []struct {
+		status domain.ExecutionStatus
+		run    func(ids []string) ([]BulkItemResult, error)
+	}{
+		{domain.ExecutionStatusOK, func(ids []string) ([]BulkItemResult, error) { return svc.BulkRerun(ctx, "org1", ids, nil) }},
+		{domain.ExecutionStatusRunning, func(ids []string) ([]BulkItemResult, error) { return svc.BulkCancel(ctx, "org1", ids) }},
+	} {
+		exec.Status, pub.calls, audit.entries = op.status, 0, nil
+		res, err := op.run([]string{"e1", "e2", "e3"})
+		if err != nil || len(res) != 3 || res[0].Outcome != BulkOutcomeOK || res[2].Outcome != BulkOutcomeOK ||
+			res[1].Outcome != BulkOutcomeSkipped || res[1].ExecutionID != "e2" || res[1].Reason == "" || res[1].NewExecutionID != "" {
+			t.Fatalf("%s: %+v, %v", op.status, res, err)
+		}
+		if len(audit.entries) != 1 || !slices.Equal(audit.entries[0].Details["runIds"].([]string), []string{"e1", "e3"}) {
+			t.Fatalf("%s: audit = %+v", op.status, audit.entries)
+		}
+		pub.calls = 1
+		if _, err := op.run([]string{"e1"}); err == nil {
+			t.Fatalf("%s: a bulk operation that changed nothing reported no error", op.status)
+		}
 	}
 }

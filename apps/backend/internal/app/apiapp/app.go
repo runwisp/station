@@ -236,6 +236,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 		Clock:             clock,
 		Audit:             audit,
 		Live:              liveRegistry,
+		Logger:            logger,
 	})
 
 	authResponder := runnerauth.New(runnerauth.Deps{

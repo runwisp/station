@@ -9,11 +9,13 @@
 package dispatchmgmt
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -116,6 +118,7 @@ type Service struct {
 
 	searchMu sync.Mutex
 	searches map[string]chan struct{} // org -> its stored-log scan slots (logsearch.go)
+	logger   *slog.Logger
 }
 
 // Deps groups Service constructor arguments.
@@ -137,7 +140,8 @@ type Deps struct {
 	Audit core.AuditRecorder
 	// Live (optional) is the live registry: a run no connected daemon of
 	// its runner can run is refused up front.
-	Live core.LiveConnectionLister
+	Live   core.LiveConnectionLister
+	Logger *slog.Logger
 }
 
 // New constructs a Service.
@@ -152,6 +156,7 @@ func New(d Deps) *Service {
 		clock:             d.Clock,
 		audit:             d.Audit,
 		live:              d.Live,
+		logger:            cmp.Or(d.Logger, slog.Default()),
 	}
 }
 
