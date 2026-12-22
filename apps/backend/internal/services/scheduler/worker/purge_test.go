@@ -177,7 +177,7 @@ func TestProcessOrg_PurgeSoftDeletedCappedParksShort(t *testing.T) {
 
 // TestNextWake_IdleAndTrash: an org with no deadline parks at the far
 // future (no periodic idle pass), and a trashed row pulls the park in to the
-// instant its grace lapses so purgeSoftDeleted runs on time.
+// instant its grace lapses so purge runs on time.
 func TestNextWake_IdleAndTrash(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	execs := &memExecs{}

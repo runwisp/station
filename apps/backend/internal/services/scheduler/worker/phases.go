@@ -61,7 +61,7 @@ func (w *Worker) nextWake(ctx context.Context, bundle OrgRepos, now, reconcileAf
 	}
 	var purge *time.Time
 	if c.OldestDeletedAt != nil {
-		// purgeSoftDeleted's deadline: the oldest trashed row passes the grace.
+		// purge's deadline: the oldest trashed row passes the grace.
 		at := c.OldestDeletedAt.Add(SoftDeleteGrace)
 		purge = &at
 	}

@@ -39,11 +39,11 @@ const (
 )
 
 // SoftDeleteGrace is how long a soft-deleted execution (retention-evicted or
-// user-trashed: one unified trash) stays restorable before purgeSoftDeleted
+// user-trashed: one unified trash) stays restorable before purge
 // hard-deletes it and its log archive. A task its runner's runwisp.toml
-// dropped stays in the trash just as long (purgeTrashedTasks).
+// dropped stays in the trash just as long.
 //
-// Read by both purgeSoftDeleted and its wake candidate (nextWake); if it
+// Read by both purge and its wake candidate (nextWake); if it
 // ever becomes configurable, both sites must read the same value.
 const SoftDeleteGrace = 7 * 24 * time.Hour
 
@@ -372,8 +372,8 @@ func (w *Worker) processOrg(ctx context.Context, orgID string) (time.Time, error
 	// Purge soft-deleted rows past their 7-day grace (retention-evicted
 	// or user-trashed alike) and their log archives. nextWake parks the
 	// org at the oldest trashed row's deadline.
-	runsLeft := w.purgeSoftDeleted(ctx, orgID, bundle, now)
-	tasksLeft := w.purgeTrashedTasks(ctx, orgID, bundle, now)
+	runsLeft := w.purge(ctx, orgID, "runs", now, bundle.Executions.ListExpiredSoftDeleted, bundle.Executions.HardDeleteExecutionsByIDs)
+	tasksLeft := w.purge(ctx, orgID, "tasks", now, bundle.Tasks.ListExpiredTrashedTasks, bundle.Tasks.HardDeleteTrashedTasks)
 
 	// Compute the next wake. Held slots cap it at HeldSlotRewake so the next
 	// sync refreshes their counters' TTL before it lapses.

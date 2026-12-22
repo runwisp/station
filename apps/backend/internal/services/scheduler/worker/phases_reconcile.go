@@ -109,8 +109,6 @@ func (w *Worker) awaitReconnect(ctx context.Context, bundle OrgRepos, orgID stri
 	return true // rows == 0: acked, started or ended meanwhile
 }
 
-// lookupTaskRunner fetches the task+runner pair needed to rebuild a dispatch
-// cmd. Missing rows WARN-log and report !ok so the caller terminalizes.
 // orgLogStorage reads the org's log storage setting for dispatch ("" = the
 // deployment default). A failed read falls back to the default too: logging
 // beats blocking the dispatch.
@@ -126,6 +124,8 @@ func (w *Worker) orgLogStorage(ctx context.Context, orgID string, bundle OrgRepo
 	return mode
 }
 
+// lookupTaskRunner fetches the task+runner pair needed to rebuild a dispatch
+// cmd. Missing rows WARN-log and report !ok so the caller terminalizes.
 func (w *Worker) lookupTaskRunner(ctx context.Context, bundle OrgRepos, exec domain.Execution) (domain.Task, domain.Runner, bool) {
 	task, err := bundle.Tasks.GetTaskByID(ctx, exec.TaskID)
 	if err != nil {
@@ -165,19 +165,24 @@ func (w *Worker) reapExpired(ctx context.Context, orgID string, bundle OrgRepos,
 	return nil
 }
 
-// purgeSoftDeleted hard-deletes soft-deleted executions (retention-evicted
-// or user-trashed alike: one unified trash) past SoftDeleteGrace, deleting
-// their log archives first. Errors WARN-log and the cycle continues; the next
-// cycle's pass picks up anything missed, archives included.
+// purge hard-deletes trashed rows past SoftDeleteGrace, deleting their log
+// archives first: executions (retention-evicted or user-trashed alike: one
+// unified trash), and the tasks their runner's runwisp.toml dropped (the
+// cascade takes their runs). Errors WARN-log and the cycle continues; the next
+// pass picks up anything missed, archives included.
 //
 // Returns retry=true when past-grace rows may remain: the batch hit
 // MaxExpiredPerCycle, or the delete failed. nextWake then paces a large backlog
 // (or a persistently failing delete) at one batch per WakeRetry.
-func (w *Worker) purgeSoftDeleted(ctx context.Context, orgID string, bundle OrgRepos, now time.Time) (retry bool) {
+func (w *Worker) purge(ctx context.Context, orgID, what string, now time.Time,
+	list func(ctx context.Context, cutoff int64, limit int) (ids, paths []string, err error),
+	hardDelete func(ctx context.Context, ids []string, cutoff int64) error,
+) (retry bool) {
+	logger := w.logger.With("orgId", orgID, "what", what)
 	cutoff := now.Add(-SoftDeleteGrace).UnixMilli()
-	ids, paths, err := bundle.Executions.ListExpiredSoftDeleted(ctx, cutoff, MaxExpiredPerCycle)
+	ids, paths, err := list(ctx, cutoff, MaxExpiredPerCycle)
 	if err != nil {
-		w.logger.Warn("worker: list soft-deleted", "orgId", orgID, "err", err)
+		logger.Warn("worker: list trashed", "err", err)
 		return true
 	}
 	if len(ids) == 0 {
@@ -185,17 +190,16 @@ func (w *Worker) purgeSoftDeleted(ctx context.Context, orgID string, bundle OrgR
 	}
 	retry = len(ids) >= MaxExpiredPerCycle
 	if retry {
-		w.logger.Warn("worker: purge soft-deleted capped, more may remain",
-			"orgId", orgID, "count", len(ids))
+		logger.Warn("worker: purge capped, more may remain", "count", len(ids))
 	}
 	// Archives first: the rows are the only record of them, so a failed
 	// delete keeps the rows for the next pass instead of orphaning the files.
 	if err := w.archives.Delete(ctx, orgID, paths); err != nil {
-		w.logger.Warn("worker: delete soft-deleted archives", "orgId", orgID, "count", len(paths), "err", err)
+		logger.Warn("worker: delete trashed archives", "count", len(paths), "err", err)
 		return true
 	}
-	if err := bundle.Executions.HardDeleteExecutionsByIDs(ctx, ids, cutoff); err != nil {
-		w.logger.Warn("worker: purge soft-deleted", "orgId", orgID, "err", err)
+	if err := hardDelete(ctx, ids, cutoff); err != nil {
+		logger.Warn("worker: purge trashed", "err", err)
 		return true
 	}
 	// The runs' log index rows went with them: have the index repack the
@@ -223,30 +227,4 @@ func (w *Worker) runPostEffects(ctx context.Context, bundle OrgRepos, orgID stri
 		Inserter: bundle.Inserter,
 		Routes:   bundle.Routes,
 	}, orgID, exec, task, term)
-}
-
-// purgeTrashedTasks hard-deletes tasks their runner's runwisp.toml dropped
-// once they have sat in the trash past SoftDeleteGrace, deleting their runs'
-// log archives first (the cascade drops the only record of them). Same
-// retry contract as purgeSoftDeleted, whose wake candidate covers both.
-func (w *Worker) purgeTrashedTasks(ctx context.Context, orgID string, bundle OrgRepos, now time.Time) (retry bool) {
-	cutoff := now.Add(-SoftDeleteGrace).UnixMilli()
-	ids, paths, err := bundle.Tasks.ListExpiredTrashedTasks(ctx, cutoff, MaxExpiredPerCycle)
-	if err != nil {
-		w.logger.Warn("worker: list trashed tasks", "orgId", orgID, "err", err)
-		return true
-	}
-	if len(ids) == 0 {
-		return false
-	}
-	if err := w.archives.Delete(ctx, orgID, paths); err != nil {
-		w.logger.Warn("worker: delete trashed tasks' archives", "orgId", orgID, "count", len(paths), "err", err)
-		return true
-	}
-	if err := bundle.Tasks.HardDeleteTrashedTasks(ctx, ids, cutoff); err != nil {
-		w.logger.Warn("worker: purge trashed tasks", "orgId", orgID, "err", err)
-		return true
-	}
-	w.logIndexCheck(orgID)
-	return len(ids) >= MaxExpiredPerCycle
 }

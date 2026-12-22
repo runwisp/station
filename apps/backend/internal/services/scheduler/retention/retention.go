@@ -4,7 +4,7 @@
 // columns, or the org's default run count when the task sets neither: the
 // org's override, else the station-wide one). Soft-deleted rows keep their log archive and appear in the trash
 // view until the worker's 7-day hard-delete sweep
-// (internal/services/scheduler/worker.purgeSoftDeleted) reaps them, archives
+// (internal/services/scheduler/worker.Worker.purge) reaps them, archives
 // first. Restoring a
 // retention-evicted row does not stick the way restoring a user-trashed row
 // is: the same retention_runs cutoff re-evicts it on the task's next
