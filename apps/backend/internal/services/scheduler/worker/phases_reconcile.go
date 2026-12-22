@@ -172,7 +172,7 @@ func (w *Worker) reapExpired(ctx context.Context, orgID string, bundle OrgRepos,
 //
 // Returns retry=true when past-grace rows may remain: the batch hit
 // MaxExpiredPerCycle, or the delete failed. Their purge deadline (the
-// EarliestWake candidate) is then already past, so nextWake would floor at
+// nextWake candidate) is then already past, so nextWake would floor at
 // MinRewake; processOrg parks at WakeRetry instead, pacing a large backlog
 // (or a persistently failing delete) at one batch per WakeRetry, not per
 // second.

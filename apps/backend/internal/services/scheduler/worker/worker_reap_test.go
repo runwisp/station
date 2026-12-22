@@ -159,7 +159,7 @@ func TestProcessOrg_FirstCycleGrace(t *testing.T) {
 	if end := now.Add(w.disconnectGrace); !wake.Equal(end) {
 		t.Errorf("wake = %v, want the end of the grace %v", wake, end)
 	}
-	idle, _ := EarliestWake(context.Background(), OrgRepos{Executions: &memExecs{}}, now, now.Add(w.disconnectGrace), nil)
+	idle := w.nextWake(context.Background(), OrgRepos{Executions: &memExecs{}}, now, now.Add(w.disconnectGrace))
 	if !idle.Equal(now.Add(w.disconnectGrace)) {
 		t.Errorf("idle org wake = %v, want the end of the grace", idle)
 	}

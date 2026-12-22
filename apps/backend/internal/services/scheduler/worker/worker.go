@@ -43,13 +43,13 @@ const (
 // hard-deletes it and its log archive. A task its runner's runwisp.toml
 // dropped stays in the trash just as long (purgeTrashedTasks).
 //
-// Read by both purgeSoftDeleted and its wake candidate (EarliestWake); if it
+// Read by both purgeSoftDeleted and its wake candidate (nextWake); if it
 // ever becomes configurable, both sites must read the same value.
 const SoftDeleteGrace = 7 * 24 * time.Hour
 
 // FarFutureWake parks an org with no deadline at all: an idle org costs no
 // DB reads until an event bumps it. That holds only while every time-based
-// duty of processOrg is a wake candidate in EarliestWake (schedules, pending
+// duty of processOrg is a wake candidate in nextWake (schedules, pending
 // dispatch_after, run/ack deadlines, trash purge, check-in deadlines) and every state change that
 // creates one bumps the wake (enqueue, schedule/task/runner edits, runner
 // connect/disconnect, terminal reports, bulk trash). A new periodic duty must
@@ -370,7 +370,7 @@ func (w *Worker) processOrg(ctx context.Context, orgID string) (time.Time, error
 	}
 
 	// Purge soft-deleted rows past their 7-day grace (retention-evicted
-	// or user-trashed alike) and their log archives. EarliestWake parks the
+	// or user-trashed alike) and their log archives. nextWake parks the
 	// org at the oldest trashed row's deadline. A capped or failed batch
 	// short-parks instead of re-waking every MinRewake on that past deadline.
 	if w.purgeSoftDeleted(ctx, orgID, bundle, now) || w.purgeTrashedTasks(ctx, orgID, bundle, now) {
@@ -379,17 +379,15 @@ func (w *Worker) processOrg(ctx context.Context, orgID string) (time.Time, error
 
 	// Compute the next wake. Held slots cap it at HeldSlotRewake so the next
 	// sync refreshes their counters' TTL before it lapses.
-	wake, err := w.nextWake(ctx, bundle, now, reconcileAt)
+	wake := w.nextWake(ctx, bundle, now, reconcileAt)
 	if retry := now.Add(WakeRetry); sweepFailed && wake.After(retry) {
 		wake = retry
 	}
-	if held && err == nil {
-		if limit := now.Add(HeldSlotRewake); wake.After(limit) {
-			wake = limit
-		}
+	if limit := now.Add(HeldSlotRewake); held && wake.After(limit) {
+		wake = limit
 	}
 	if limit := now.Add(MinRewake); moreToSeed && wake.After(limit) {
 		wake = limit
 	}
-	return wake, err
+	return wake, nil
 }

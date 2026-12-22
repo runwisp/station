@@ -1,10 +1,8 @@
 package worker
 
 import (
-	"cmp"
 	"context"
 	"fmt"
-	"log/slog"
 	"time"
 )
 
@@ -38,14 +36,8 @@ func (w *Worker) syncConcurrency(ctx context.Context, orgID string, bundle OrgRe
 	return held, w.concurrency.Sync(ctx, orgID, runners, tasks)
 }
 
-func (w *Worker) nextWake(ctx context.Context, bundle OrgRepos, now, reconcileAt time.Time) (time.Time, error) {
-	return EarliestWake(ctx, bundle, now, reconcileAt, w.logger)
-}
-
-// EarliestWake computes an org's next wake instant from its wake candidates,
-// or FarFutureWake when it has none. It is exported as the single source of
-// truth for which deadlines count, so any caller computing an org's wake agrees
-// with the worker's per-cycle re-park (nextWake).
+// nextWake computes an org's next wake instant from its wake candidates, or
+// FarFutureWake when it has none.
 //
 // reconcileAfter is the org's reconcile point (its first cycle + the
 // disconnect grace, see memstate.FirstCycles). Run and ack deadlines are not acted on
@@ -57,12 +49,11 @@ func (w *Worker) nextWake(ctx context.Context, bundle OrgRepos, now, reconcileAt
 // doing so lets a needed reap drift to the FarFutureWake idle horizon (and
 // the seeder's add-if-missing won't pull an over-parked org back). Park short
 // instead so the org is reclaimed in seconds and re-evaluated.
-func EarliestWake(ctx context.Context, bundle OrgRepos, now, reconcileAfter time.Time, logger *slog.Logger) (time.Time, error) {
-	logger = cmp.Or(logger, slog.Default())
+func (w *Worker) nextWake(ctx context.Context, bundle OrgRepos, now, reconcileAfter time.Time) time.Time {
 	c, err := bundle.Executions.WakeCandidates(ctx)
 	if err != nil {
-		logger.Warn("worker: next-wake candidate query", "err", err)
-		return now.Add(WakeRetry), nil
+		w.logger.Warn("worker: next-wake candidate query", "err", err)
+		return now.Add(WakeRetry)
 	}
 	var purge *time.Time
 	if c.OldestDeletedAt != nil {
@@ -87,5 +78,5 @@ func EarliestWake(ctx context.Context, bundle OrgRepos, now, reconcileAfter time
 	if floor := now.Add(MinRewake); best.Before(floor) {
 		best = floor
 	}
-	return best, nil
+	return best
 }
