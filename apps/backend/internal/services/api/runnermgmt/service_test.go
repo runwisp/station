@@ -207,8 +207,8 @@ func TestListConnectionsReconcilesOrphans(t *testing.T) {
 	old := now.Add(-time.Hour)
 	recent := now.Add(-time.Minute)
 	stamped := now.Add(-30 * time.Minute)
-	store := repo.stores["org-1"]
-	store.connections["r"] = []domain.RunnerConnection{
+	store := repo.Get("org-1")
+	store.Connections["r"] = []domain.RunnerConnection{
 		// Orphan: open for an hour, no live record: the station stopped with it.
 		{ID: "conn-orphan", RunnerID: "r", ConnectedAt: old},
 		// Genuinely live: open and present in the registry.
@@ -240,7 +240,7 @@ func TestListConnectionsReconcilesOrphans(t *testing.T) {
 		t.Fatalf("closed row stamp changed: %v", got)
 	}
 	// The stamp must be persisted, not just projected onto the response.
-	for _, c := range store.connections["r"] {
+	for _, c := range store.Connections["r"] {
 		if c.ID == "conn-orphan" && c.DisconnectedAt == nil {
 			t.Fatal("orphan stamp not persisted to the store")
 		}
@@ -255,7 +255,7 @@ func TestListConnectionsNoLiveRegistryLeavesRows(t *testing.T) {
 	if _, err := svc.CreateRunner(ctx, "org-1", CreateRunnerInput{ID: "r"}); err != nil {
 		t.Fatal(err)
 	}
-	repo.stores["org-1"].connections["r"] = []domain.RunnerConnection{
+	repo.Get("org-1").Connections["r"] = []domain.RunnerConnection{
 		{ID: "conn-old", RunnerID: "r", ConnectedAt: time.Now().UTC().Add(-time.Hour)},
 	}
 	conns, _, _, err := svc.ListConnections(ctx, "org-1", "r", false, nil, 50)
