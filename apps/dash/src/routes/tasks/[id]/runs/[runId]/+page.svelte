@@ -1,4 +1,5 @@
 <script lang="ts">
+    import LoadError from "#lib/components/LoadError.svelte";
     import { pageTitle } from "#lib/page-title.svelte.js";
     import { allowedServiceActions, canTask } from "#lib/auth/permissions.js";
     import { goto, refreshAll } from "$app/navigation";
@@ -16,7 +17,7 @@
     import { untrack } from "svelte";
     import { watchServiceStatus } from "#lib/service-status.js";
     import { toastError } from "#lib/api/errors.js";
-    import { ErrorState, LinkButton, type FindQuery } from "@runwisp/ui";
+    import type { FindQuery } from "@runwisp/ui";
     import { isTerminalExecStatus, taskRef } from "@runwisp/station-common";
     import {
         createRunLogStreaming,
@@ -462,15 +463,10 @@
         runnerHref="/runners/{run.runnerId}"
     />
 {:else if data.loadError}
-    <div class="p-8">
-        <ErrorState
-            title="Couldn't open this run"
-            message={data.loadError}
-            onRetry={() => refreshAll()}
-        >
-            {#snippet actions()}
-                <LinkButton variant="ghost" href="/tasks/{taskId}">Back to task</LinkButton>
-            {/snippet}
-        </ErrorState>
-    </div>
+    <LoadError
+        title="Couldn't open this run"
+        message={data.loadError}
+        onRetry={() => refreshAll()}
+        back={{ href: `/tasks/${taskId}`, label: "Back to task" }}
+    />
 {/if}

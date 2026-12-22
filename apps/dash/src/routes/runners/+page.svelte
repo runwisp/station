@@ -4,13 +4,13 @@
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { liveRefresh } from "#lib/live-refresh.js";
-    import { ErrorState } from "@runwisp/ui";
     import { untrack } from "svelte";
     import { RunnersListPage, type Runner } from "@runwisp/station-ui";
     import type { TableQuery } from "@runwisp/ui";
     import { sameTableQuery, writeTableQuery } from "#lib/table-state.js";
     import { LIST_DEFAULTS, fetchRunnerList } from "#lib/list-pages.js";
     import { PagedList } from "#lib/paged-list.svelte.js";
+    import LoadError from "#lib/components/LoadError.svelte";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
 
@@ -168,13 +168,7 @@
 
 <RequireOrg {user}>
     {#if list.error}
-        <div class="p-8">
-            <ErrorState
-                title="Couldn't load runners"
-                message={list.error}
-                onRetry={() => loadData()}
-            />
-        </div>
+        <LoadError title="Couldn't load runners" message={list.error} onRetry={() => loadData()} />
     {:else}
         <RunnersListPage
             {runners}

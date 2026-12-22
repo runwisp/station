@@ -1,10 +1,10 @@
 <script lang="ts">
+    import LoadError from "#lib/components/LoadError.svelte";
     import { pageTitle } from "#lib/page-title.svelte.js";
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { errorMessage, toastError, unwrapVoid } from "#lib/api/errors.js";
-    import { ErrorState, LinkButton } from "@runwisp/ui";
     import { RoleEditor, type Role } from "@runwisp/station-ui";
     import { buildGranularPresets } from "#lib/permissions/granular-presets.js";
     import { fetchRoleDetail } from "#lib/role-detail.js";
@@ -86,11 +86,10 @@
         onBack={handleBack}
     />
 {:else if loadError}
-    <div class="p-8">
-        <ErrorState title="Couldn't open this role" message={loadError} onRetry={loadData}>
-            {#snippet actions()}
-                <LinkButton variant="ghost" href="/roles">Back to roles</LinkButton>
-            {/snippet}
-        </ErrorState>
-    </div>
+    <LoadError
+        title="Couldn't open this role"
+        message={loadError}
+        onRetry={loadData}
+        back={{ href: "/roles", label: "Back to roles" }}
+    />
 {/if}

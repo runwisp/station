@@ -1,4 +1,5 @@
 <script lang="ts">
+    import LoadError from "#lib/components/LoadError.svelte";
     import { pageTitle } from "#lib/page-title.svelte.js";
     import {
         allowedBulkOps,
@@ -15,7 +16,7 @@
     import { errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { Alert, ErrorState, Link, LinkButton } from "@runwisp/ui";
+    import { Alert, Link } from "@runwisp/ui";
     import { fetchRunnerDetail, type RunnerDetail } from "#lib/runner-detail.js";
     import { fetchRunHealth } from "#lib/api/run-health.js";
     import {
@@ -437,15 +438,10 @@
         />
     {/snippet}
 {:else if loadError}
-    <div class="p-8">
-        <ErrorState
-            title="Couldn't open this runner"
-            message={loadError}
-            onRetry={() => loadData()}
-        >
-            {#snippet actions()}
-                <LinkButton variant="ghost" href="/runners">Back to runners</LinkButton>
-            {/snippet}
-        </ErrorState>
-    </div>
+    <LoadError
+        title="Couldn't open this runner"
+        message={loadError}
+        onRetry={() => loadData()}
+        back={{ href: "/runners", label: "Back to runners" }}
+    />
 {/if}

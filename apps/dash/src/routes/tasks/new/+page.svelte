@@ -4,7 +4,6 @@
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap } from "#lib/api/errors.js";
     import { pageTitle } from "#lib/page-title.svelte.js";
-    import { ErrorState } from "@runwisp/ui";
     import {
         serializeSchedules,
         serializeSecretPatch,
@@ -18,6 +17,7 @@
         type TaskRunner,
         type TaskSchedule,
     } from "@runwisp/station-ui";
+    import LoadError from "#lib/components/LoadError.svelte";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
 
@@ -106,12 +106,10 @@
             onCreate={handleCreate}
         />
     {:else if loadError}
-        <div class="p-8">
-            <ErrorState
-                title="Couldn't open the form"
-                message={loadError}
-                onRetry={() => void refreshAll()}
-            />
-        </div>
+        <LoadError
+            title="Couldn't open the form"
+            message={loadError}
+            onRetry={() => void refreshAll()}
+        />
     {/if}
 </RequireOrg>

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import LoadError from "#lib/components/LoadError.svelte";
     import { pageTitle } from "#lib/page-title.svelte.js";
     import { taskRef } from "@runwisp/station-common";
     import { allowedBulkOps, allowedServiceActions, can, canTask } from "#lib/auth/permissions.js";
@@ -22,7 +23,6 @@
     } from "#lib/task-edit.js";
     import { fetchRunHealth } from "#lib/api/run-health.js";
     import { liveRefresh } from "#lib/live-refresh.js";
-    import { ErrorState, LinkButton } from "@runwisp/ui";
     import { isLongRunningTask, isTerminalExecStatus } from "@runwisp/station-common";
     import { createRunLogStreaming } from "#lib/log-streaming.js";
     import {
@@ -478,11 +478,10 @@
         />
     {/snippet}
 {:else if loadError}
-    <div class="p-8">
-        <ErrorState title="Couldn't open this task" message={loadError} onRetry={() => loadTask()}>
-            {#snippet actions()}
-                <LinkButton variant="ghost" href="/tasks">Back to tasks</LinkButton>
-            {/snippet}
-        </ErrorState>
-    </div>
+    <LoadError
+        title="Couldn't open this task"
+        message={loadError}
+        onRetry={() => loadTask()}
+        back={{ href: "/tasks", label: "Back to tasks" }}
+    />
 {/if}

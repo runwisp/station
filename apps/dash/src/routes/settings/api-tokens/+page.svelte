@@ -1,13 +1,13 @@
 <script lang="ts">
     import { apiClient } from "#lib/api/client.js";
     import { unwrap, unwrapVoid } from "#lib/api/errors.js";
-    import { ErrorState } from "@runwisp/ui";
     import { can, gotoForbidden } from "#lib/auth/permissions.js";
     import { ApiTokensPage, type ApiTokenInput } from "@runwisp/station-ui";
     import { untrack } from "svelte";
     import { LIST_DEFAULTS, fetchApiTokens } from "#lib/list-pages.js";
     import { PagedList } from "#lib/paged-list.svelte.js";
     import { writeTableQuery } from "#lib/table-state.js";
+    import LoadError from "#lib/components/LoadError.svelte";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
 
@@ -84,13 +84,7 @@
 
 <RequireOrg {user}>
     {#if list.error}
-        <div class="p-8">
-            <ErrorState
-                title="Couldn't load API tokens"
-                message={list.error}
-                onRetry={loadTokens}
-            />
-        </div>
+        <LoadError title="Couldn't load API tokens" message={list.error} onRetry={loadTokens} />
     {:else if list.loaded}
         <ApiTokensPage
             {tokens}

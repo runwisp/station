@@ -6,9 +6,9 @@
     import { fetchRunList, searchRunnerOptions, searchTaskOptions } from "#lib/list-pages.js";
     import { untrack } from "svelte";
     import { PagedList } from "#lib/paged-list.svelte.js";
+    import LoadError from "#lib/components/LoadError.svelte";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import { RunsPage, type RunBulkOp, type RunQuery, type TaskRun } from "@runwisp/station-ui";
-    import { ErrorState } from "@runwisp/ui";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
@@ -68,13 +68,7 @@
 
 <RequireOrg {user}>
     {#if list.error}
-        <div class="p-8">
-            <ErrorState
-                title="Couldn't load runs"
-                message={list.error}
-                onRetry={() => list.load()}
-            />
-        </div>
+        <LoadError title="Couldn't load runs" message={list.error} onRetry={() => list.load()} />
     {:else}
         <RunsPage
             {runs}
