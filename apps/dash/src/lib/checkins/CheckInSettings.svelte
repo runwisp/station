@@ -1,8 +1,8 @@
 <!-- A check-in's Settings tab. Save shows once something differs. -->
 <script lang="ts">
     import { onMount, untrack } from "svelte";
-    import { AlertDialog, Button, Card, DurationInput, FormField, Link, Select } from "@runwisp/ui";
-    import { UnsavedEditController } from "@runwisp/station-ui";
+    import { AlertDialog, Button, Card, FormField, Link, Select } from "@runwisp/ui";
+    import { DurationField, UnsavedEditController } from "@runwisp/station-ui";
     import { formatDurationExact } from "@runwisp/ui/utils/format.js";
     import { toastError } from "#lib/api/errors.js";
     import { patchCheckIn } from "./api.js";
@@ -103,10 +103,11 @@
                         ]}
                     />
                     {#if form.late === "fixed"}
-                        <DurationInput
+                        <DurationField
                             bind:value={form.lateMs}
                             disabled={!canEdit}
                             label="Allowed delay"
+                            units={["minutes", "hours", "days"]}
                             error={lateOk ? undefined : "Enter a time from 1 minute to 7 days"}
                         />
                     {/if}

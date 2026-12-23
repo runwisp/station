@@ -4,7 +4,8 @@
 -- affected: 0 means a concurrent claimant already dispatched (or otherwise
 -- moved) the row, so the caller must release its concurrency slot and NOT
 -- publish the dispatch cmd. log_path is the chunk prefix of a streamed run
--- (logobject.ChunkPrefix), NULL otherwise.
+-- (logobject.ChunkPrefix), NULL otherwise. A late alert already due gives the
+-- daemon a minute to report the start first.
 UPDATE executions
 SET status                        = 'dispatched',
     runner_connection_id          = $1,
@@ -15,6 +16,7 @@ SET status                        = 'dispatched',
     daemon_acked_at               = NULL,
     dispatch_attempts             = dispatch_attempts + 1,
     log_path                      = $5,
+    alert_at                      = CASE WHEN alert_at IS NOT NULL THEN GREATEST(alert_at, $6::bigint + 60000) END,
     updated_at                    = $6
 WHERE org_id = $8 AND id = $7 AND status = 'pending';
 
@@ -42,18 +44,27 @@ SET daemon_acked_at = sqlc.arg(daemon_acked_at),
 WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id) AND status = 'dispatched' AND daemon_acked_at IS NULL
   AND (sqlc.narg(runner_id)::text IS NULL OR runner_id = sqlc.narg(runner_id));
 
--- name: MarkExecutionRunning :execrows
+-- name: MarkExecutionRunning :one
 -- dispatched -> running on the daemon execution:update(running). For old
 -- daemons that answer the dispatch late this doubles as the implicit ack.
 -- runner_id (NULL: unchecked) scopes it like MarkExecutionAcked.
+-- alert_at turns from the late alert into the run's run.long_running one: the
+-- task's warn_after from now, by the station's clock as every deadline is.
+-- None for a service's run, nor when the timeout ends the run first. No row
+-- means the run wasn't dispatched (any more).
 UPDATE executions
 SET status          = 'running',
     started_at      = sqlc.arg(started_at),
     daemon_acked_at = COALESCE(daemon_acked_at, sqlc.arg(daemon_acked_at)),
     ack_deadline    = NULL,
+    alert_at        = (SELECT sqlc.arg(updated_at)::bigint + t.warn_after FROM tasks t
+                       WHERE t.org_id = executions.org_id AND t.id = executions.task_id
+                         AND executions.service_instance IS NULL AND t.warn_after > 0
+                         AND (COALESCE(t.timeout, 0) = 0 OR t.warn_after < t.timeout)),
     updated_at      = sqlc.arg(updated_at)
-WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id) AND status = 'dispatched'
-  AND (sqlc.narg(runner_id)::text IS NULL OR runner_id = sqlc.narg(runner_id));
+WHERE executions.org_id = sqlc.arg(org_id) AND executions.id = sqlc.arg(id) AND executions.status = 'dispatched'
+  AND (sqlc.narg(runner_id)::text IS NULL OR executions.runner_id = sqlc.narg(runner_id))
+RETURNING alert_at;
 
 -- name: MarkExecutionStopping :execrows
 -- dispatched/running -> stopping when the scheduler stops a run; only the

@@ -25,6 +25,8 @@ var severityRank = map[domain.Severity]int{
 // execution-terminal kinds are derived per status in kindSeverityFor instead.
 var kindSeverity = map[domain.NotificationKind]domain.Severity{
 	domain.KindRunQueueFull:        domain.SevWarn,
+	domain.KindRunLate:             domain.SevWarn,
+	domain.KindRunLongRunning:      domain.SevWarn,
 	domain.KindRunStarted:          domain.SevInfo,
 	domain.KindServiceFatal:        domain.SevError,
 	domain.KindServiceDegraded:     domain.SevWarn,
@@ -39,6 +41,13 @@ var kindSeverity = map[domain.NotificationKind]domain.Severity{
 	domain.KindMachineMissed:       domain.SevError,
 	domain.KindMachineRecovered:    domain.SevInfo,
 }
+
+// Why a run hasn't started: a run.late event's EndReason.
+const (
+	LateRunnerOffline = "runner-offline"
+	LateQueued        = "queued"
+	LateSentToRunner  = "sent-to-runner"
+)
 
 // resolves lists the inbox kinds each all-clear kind resolves for its task
 // (a runner's own rows for runner.online). The first of a list names the

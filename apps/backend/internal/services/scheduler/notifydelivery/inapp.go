@@ -32,7 +32,7 @@ func (c *Consumer) deliverInApp(ctx context.Context, repo Repo, de deliveryEvent
 func (c *Consumer) upsertInbox(ctx context.Context, repo Repo, de deliveryEvent, n domain.Notification) error {
 	now := c.clock.Now().UTC()
 	latest, err := repo.GetLatestNotificationByFingerprint(ctx, n.Fingerprint)
-	if err == nil && now.Sub(latest.LastOccurredAt) < c.window {
+	if err == nil && now.Sub(latest.LastOccurredAt) < c.windowFor(de) {
 		var updated domain.Notification
 		updated, err = repo.CoalesceNotification(ctx, latest.ID, now, appendOccurrence(latest.Occurrences, now), n.Title, n.Body)
 		if err == nil {

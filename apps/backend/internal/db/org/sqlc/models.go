@@ -106,6 +106,7 @@ type Execution struct {
 	ServiceInstance             *int64
 	Signal                      *string
 	LogFirstLine                *int64
+	AlertAt                     *int64
 }
 
 type ExecutionEvent struct {
@@ -309,6 +310,7 @@ type Task struct {
 	ManualTrigger       int64
 	Secrets             *string
 	TomlSecretNames     *string
+	WarnAfter           *int64
 }
 
 type TaskTrigger struct {

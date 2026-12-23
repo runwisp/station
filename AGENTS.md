@@ -172,6 +172,7 @@ design is probably wrong.
   Check first for what already exists, e.g. `toastFailure` (station-ui, a
   failed action's toast), `PagedList` and `listLoad` (dash, a list page and
   its load), `LoadError` (dash, a failed load), `RunList` (dash, a Runs tab),
+  `DurationField` (station-ui, any duration a user enters: number and unit),
   `CursorPages` (paging), `pagecursor`, `httpx.ErrDetail` and
   `middleware.PathIDs` (Go handlers), `core.Query` (an org database read),
   `wire.Handler` (an event subscriber), `testutil/{orgfake,platformfake,pubrec}`

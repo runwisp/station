@@ -339,6 +339,11 @@ type Task struct {
 	RetryBackoff        *RetryBackoff
 	MaxRetries          *int
 	Timeout             *int
+	// WarnAfter raises one run.long_running for a run still going this many
+	// milliseconds after it started, without stopping it. Nil/0 = never. The
+	// scheduler arms it when a run starts (Execution.AlertAt); it is not part
+	// of the dispatch. Mirrors the daemon's warn_after.
+	WarnAfter *int
 	// Per-run execution knobs carried through dispatch as
 	// ExecutionPayload.taskConfig and honored by the daemon on the dynamically
 	// built station task. Env is overlaid on the run's process env (the only way

@@ -1,8 +1,9 @@
 <script lang="ts">
-    import { Card, DurationInput, Input, Select } from "@runwisp/ui";
+    import { Card, Input, Select } from "@runwisp/ui";
     import Overridable from "./Overridable.svelte";
     import TaskFailures from "./TaskFailures.svelte";
     import OptionCards from "./OptionCards.svelte";
+    import DurationField from "../DurationField.svelte";
     import SectionHeading from "../SectionHeading.svelte";
     import type { TaskEditFields } from "./task-detail-state.js";
 
@@ -38,7 +39,7 @@
                         <Input type="number" label="Max retries" bind:value={form.maxRetries} />
                     </Overridable>
                     <Overridable field="retryDelay">
-                        <DurationInput label="Retry delay" bind:value={form.retryDelay} />
+                        <DurationField label="Retry delay" bind:value={form.retryDelay} />
                     </Overridable>
                     <Overridable field="retryBackoff">
                         <Select

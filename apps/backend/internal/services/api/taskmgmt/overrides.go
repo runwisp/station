@@ -32,6 +32,7 @@ const (
 	overrideRetryBackoff        = "retryBackoff"
 	overrideMaxRetries          = "maxRetries"
 	overrideTimeout             = domain.OverrideTimeout
+	overrideWarnAfter           = "warnAfter"
 	overrideEnv                 = domain.OverrideEnv
 	overrideGracefulStop        = domain.OverrideGracefulStop
 	overrideLogMaxSize          = domain.OverrideLogMaxSize
@@ -67,6 +68,7 @@ var overrideFields = map[string]func(domain.Task) any{
 	overrideRetryBackoff:        func(t domain.Task) any { return t.RetryBackoff },
 	overrideMaxRetries:          func(t domain.Task) any { return t.MaxRetries },
 	overrideTimeout:             func(t domain.Task) any { return t.Timeout },
+	overrideWarnAfter:           func(t domain.Task) any { return t.WarnAfter },
 	// Secrets ride the env override: a TOML task with any keeps the env
 	// pinned, so syncs and dispatches carry them (see DaemonKnobs). By name:
 	// sealed values differ even for one plaintext, and copies can't be
@@ -319,7 +321,8 @@ func (s *Service) ClearTaskOverrides(ctx context.Context, orgID, taskID string, 
 // dashboard can show the value a reset returns to. Nil for a Station task or
 // one no sync has stored a snapshot for. failures is never listed (the TOML's
 // list stays on the daemon), nor is script (the dashboard previews the
-// resolved script already).
+// resolved script already). warnAfter only when the sync carried one: older
+// daemons have the setting but don't report it.
 func TOMLValues(t domain.Task) map[string]any {
 	snap, ok := tomlSnapshot(t)
 	if !ok || len(t.OverriddenFields) == 0 {
@@ -330,6 +333,10 @@ func TOMLValues(t domain.Task) map[string]any {
 	for _, key := range t.OverriddenFields {
 		switch key {
 		case overrideFailures, overrideScript:
+		case overrideWarnAfter:
+			if base.WarnAfter != nil {
+				out[key] = base.WarnAfter
+			}
 		case overrideSchedules:
 			rows := make([]map[string]any, len(snap.Schedules))
 			for i, s := range snap.Schedules {

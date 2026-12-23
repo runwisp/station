@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { AccordionItem, Select, Input, DurationInput } from "@runwisp/ui";
+    import { AccordionItem, Select, Input } from "@runwisp/ui";
+    import DurationField from "../DurationField.svelte";
     import TaskSchedules from "./TaskSchedules.svelte";
     import Overridable from "./Overridable.svelte";
     import type { TaskEditFields } from "./task-detail-state.js";
@@ -66,7 +67,7 @@
                         </Overridable>
                     {/if}
                     <Overridable field="jitter">
-                        <DurationInput
+                        <DurationField
                             label="Start jitter"
                             bind:value={form.jitter}
                             placeholder="None"

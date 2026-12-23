@@ -13,14 +13,14 @@ INSERT INTO executions (
     org_id, id, task_id, schedule_id, runner_id, status, script, input_values,
     retry_of_execution_id, retry_attempt, dispatch_after, priority,
     triggered_by, triggered_by_execution_id, idempotency_key, created_at,
-    updated_at, task_counter, triggered_by_user_id
+    updated_at, task_counter, triggered_by_user_id, alert_at
 )
 SELECT sqlc.arg(org_id), sqlc.arg(id), sqlc.arg(task_id), sqlc.narg(schedule_id), sqlc.arg(runner_id), 'pending',
     sqlc.narg(script), sqlc.narg(input_values), sqlc.narg(retry_of_execution_id),
     sqlc.arg(retry_attempt), sqlc.narg(dispatch_after), sqlc.arg(priority),
     sqlc.arg(triggered_by), sqlc.narg(triggered_by_execution_id),
     sqlc.narg(idempotency_key), sqlc.arg(created_at), sqlc.arg(updated_at),
-    counter.execution_counter, sqlc.narg(triggered_by_user_id)
+    counter.execution_counter, sqlc.narg(triggered_by_user_id), sqlc.narg(alert_at)
 FROM counter
 RETURNING *;
 
@@ -147,6 +147,30 @@ WHERE org_id = sqlc.arg(org_id)
 ORDER BY expected_terminal_by ASC, id ASC
 LIMIT sqlc.arg('limit')::bigint;
 
+-- name: ClaimDueAlerts :many
+-- Takes the active runs whose alert is due, soonest first, and clears their
+-- alert_at in the same statement, so each alerts once whatever restarts or
+-- overlaps. A disabled runner's pending rows are paused (see ListPendingDue)
+-- and stay. The outer WHERE repeats the due check for a row that started
+-- meanwhile and now carries its run.long_running deadline.
+UPDATE executions
+SET alert_at = NULL
+WHERE executions.org_id = sqlc.arg(org_id)::text
+  AND executions.id IN (
+    SELECT e.id FROM executions e
+    WHERE e.org_id = sqlc.arg(org_id)::text
+      AND e.status IN ('pending', 'dispatched', 'running')
+      AND e.alert_at IS NOT NULL
+      AND e.alert_at <= sqlc.arg(now)::bigint
+      AND NOT (e.status = 'pending' AND EXISTS (
+          SELECT 1 FROM runners r
+          WHERE r.org_id = e.org_id AND r.id = e.runner_id AND r.enabled = 0))
+    ORDER BY e.alert_at ASC
+    LIMIT sqlc.arg('limit')::bigint)
+  AND executions.status IN ('pending', 'dispatched', 'running')
+  AND executions.alert_at <= sqlc.arg(now)::bigint
+RETURNING *;
+
 -- name: WakeCandidates :one
 -- Every time-based duty of the scheduler worker for this org, in one round
 -- trip (one DB request where five separate MINs used to be five). Each
@@ -160,6 +184,7 @@ LIMIT sqlc.arg('limit')::bigint;
 --   ack_deadline      soonest armed ack/stop deadline
 --   oldest_deleted_at oldest trashed run or task (the worker adds the purge grace)
 --   checkin_due       soonest check-in deadline (idx_checkin_hosts_due)
+--   alert_at          soonest late or long-running alert, rows as in ClaimDueAlerts
 SELECT
     (SELECT COALESCE(MIN(next_run_at), -1) FROM schedules
      WHERE org_id = sqlc.arg(org_id)::text AND enabled = 1 AND next_run_at IS NOT NULL)::bigint AS next_run_at,
@@ -179,7 +204,12 @@ SELECT
         WHERE org_id = sqlc.arg(org_id)::text AND deleted_at IS NOT NULL
      ) trashed)::bigint AS oldest_deleted_at,
     (SELECT COALESCE(MIN(due_at), -1) FROM checkin_hosts
-     WHERE org_id = sqlc.arg(org_id)::text AND due_at IS NOT NULL)::bigint AS checkin_due;
+     WHERE org_id = sqlc.arg(org_id)::text AND due_at IS NOT NULL)::bigint AS checkin_due,
+    (SELECT COALESCE(MIN(alert_at), -1) FROM executions
+     WHERE org_id = sqlc.arg(org_id)::text AND alert_at IS NOT NULL AND status IN ('pending', 'dispatched', 'running')
+       AND NOT (status = 'pending' AND EXISTS (
+           SELECT 1 FROM runners r
+           WHERE r.org_id = executions.org_id AND r.id = executions.runner_id AND r.enabled = 0)))::bigint AS alert_at;
 
 -- name: LatestExecutionByTask :many
 -- Newest execution of each listed task (a task-list page; ids_json is a JSON

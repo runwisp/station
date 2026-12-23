@@ -2,6 +2,8 @@ package orgrepo
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/platform/ptr"
@@ -77,11 +79,12 @@ func (r *Repo) MarkExecutionAcked(ctx context.Context, id, runnerID string, acke
 // MarkExecutionRunning flips dispatched → running on the daemon's running
 // update; doubles as the implicit ack for old daemons. startedAt comes from
 // the daemon when available. runnerID scopes it like MarkExecutionAcked.
-// Returns rows affected.
-func (r *Repo) MarkExecutionRunning(ctx context.Context, id, runnerID string, startedAt, ackedAt, updatedAt time.Time) (int64, error) {
+// Reports whether the row moved, and whether that armed its run.long_running
+// alert.
+func (r *Repo) MarkExecutionRunning(ctx context.Context, id, runnerID string, startedAt, ackedAt, updatedAt time.Time) (won, alertArmed bool, err error) {
 	startedMs := timeToEpochMS(startedAt)
 	ackedMs := timeToEpochMS(ackedAt)
-	return r.q.MarkExecutionRunning(ctx, orgsqlc.MarkExecutionRunningParams{
+	alertAt, err := r.q.MarkExecutionRunning(ctx, orgsqlc.MarkExecutionRunningParams{
 		OrgID:         r.orgID,
 		StartedAt:     &startedMs,
 		DaemonAckedAt: &ackedMs,
@@ -89,6 +92,10 @@ func (r *Repo) MarkExecutionRunning(ctx context.Context, id, runnerID string, st
 		ID:            id,
 		RunnerID:      ptr.NilIfZero(runnerID),
 	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, false, nil
+	}
+	return err == nil, alertAt != nil, err
 }
 
 // MarkExecutionStopping flips a dispatched/running execution to stopping and

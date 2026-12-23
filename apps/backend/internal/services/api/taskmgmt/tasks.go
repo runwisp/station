@@ -222,6 +222,7 @@ func newTask(in CreateTaskInput, now time.Time) domain.Task {
 		RetryBackoff:        in.RetryBackoff,
 		MaxRetries:          in.MaxRetries,
 		Timeout:             in.Timeout,
+		WarnAfter:           in.WarnAfter,
 		Env:                 in.Env,
 		GracefulStop:        in.GracefulStop,
 		LogMaxSize:          in.LogMaxSize,

@@ -71,6 +71,7 @@ type CreateTaskInput struct {
 		RetryBackoff        *string                                    `json:"retryBackoff,omitempty" enum:"linear,exponential"`
 		MaxRetries          *int                                       `json:"maxRetries,omitempty"`
 		Timeout             *int                                       `json:"timeout,omitempty"`
+		WarnAfter           *int                                       `json:"warnAfter,omitempty" minimum:"0" doc:"one run.long_running notification for a run still going this many milliseconds after it started; the run keeps going"`
 		Env                 map[string]string                          `json:"env,omitempty"`
 		Secrets             map[string]*runnershandlers.SecretInputDTO `json:"secrets,omitempty" doc:"the task's secrets: name to {value} or, after copySecretsFrom, {copyFrom} or null to drop a copied one"`
 		CopySecretsFrom     string                                     `json:"copySecretsFrom,omitempty" doc:"a task whose secrets every copy starts with, before secrets applies (duplicating a task); needs tasks.manage.edit on it"`
@@ -142,6 +143,7 @@ type UpdateTaskBody struct {
 	RetryBackoff        *string                                    `json:"retryBackoff,omitempty" enum:"linear,exponential"`
 	MaxRetries          *int                                       `json:"maxRetries,omitempty"`
 	Timeout             *int                                       `json:"timeout,omitempty"`
+	WarnAfter           *int                                       `json:"warnAfter,omitempty" minimum:"0" doc:"one run.long_running notification for a run still going this many milliseconds after it started; the run keeps going"`
 	Env                 *map[string]string                         `json:"env,omitempty"`
 	Secrets             map[string]*runnershandlers.SecretInputDTO `json:"secrets,omitempty" doc:"patches the task's secrets: a name left out keeps its value, null removes it, {copyFrom} takes another of its secrets' value (a rename)"`
 	GracefulStop        *int                                       `json:"gracefulStop,omitempty" minimum:"0" doc:"SIGTERM→SIGKILL window in milliseconds"`
@@ -167,7 +169,7 @@ type UpdateTaskBody struct {
 	RetentionInterval   *int64                                     `json:"retentionInterval,omitempty" minimum:"1" doc:"retention age clamp in milliseconds"`
 	Schedules           *[]ScheduleInputDTO                        `json:"schedules,omitempty"`
 	Triggers            *[]TriggerInputDTO                         `json:"triggers,omitempty"`
-	Clear               []string                                   `json:"clear,omitempty" enum:"concurrencyLimit,maxQueueSize,retryDelay,retryBackoff,maxRetries,timeout,gracefulStop,logMaxSize,maxCatchUpRuns,jitter,instances,restartDelay,restartBackoff,backoffResetAfter,retentionRuns,retentionInterval,failures" doc:"optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field"`
+	Clear               []string                                   `json:"clear,omitempty" enum:"concurrencyLimit,maxQueueSize,retryDelay,retryBackoff,maxRetries,timeout,warnAfter,gracefulStop,logMaxSize,maxCatchUpRuns,jitter,instances,restartDelay,restartBackoff,backoffResetAfter,retentionRuns,retentionInterval,failures" doc:"optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field"`
 }
 
 // UpdateTaskOutput returns the updated task with its children.

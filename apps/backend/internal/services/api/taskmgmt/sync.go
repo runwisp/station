@@ -29,6 +29,7 @@ type SyncTaskInput struct {
 	RetryBackoff        *domain.RetryBackoff
 	MaxRetries          *int
 	Timeout             *int
+	WarnAfter           *int
 	Env                 map[string]string
 	// SecretNames are the names of the task's runwisp.toml secrets; their
 	// values never leave the runner.

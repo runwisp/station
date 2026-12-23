@@ -194,6 +194,7 @@ export interface Task {
      */
     maxQueueSize: number | null;
     timeout: number | null;
+    warnAfter: number | null;
     restartPolicy: RestartPolicy;
     maxRetries: number | null;
     retryDelay: number | null;

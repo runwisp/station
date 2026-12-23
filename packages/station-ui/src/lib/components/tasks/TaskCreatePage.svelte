@@ -96,6 +96,7 @@
         distribution: src?.distribution ?? "load-balanced",
         concurrencyLimit: src ? src.concurrencyLimit : 1,
         timeout: src?.timeout ?? null,
+        warnAfter: src?.warnAfter ?? null,
         concurrencyBehavior: src?.concurrencyBehavior ?? "queue",
         maxQueueSize: src?.maxQueueSize ?? null,
         // Mirror a daemon task that sets no retry keys: no retries, 5s delay once enabled.

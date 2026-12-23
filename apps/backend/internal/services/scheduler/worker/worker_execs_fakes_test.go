@@ -17,6 +17,7 @@ type memExecs struct {
 	queued        []domain.Execution // pending, waiting out QueueFallback (not due)
 	expired       []domain.Execution
 	ackExpired    []domain.Execution
+	alertsDue     []domain.Execution // ClaimDueAlerts, returned once
 	dispatched    []string
 	redispatched  []string
 	terminal      []string
@@ -38,6 +39,7 @@ type memExecs struct {
 	hardDeleted   []string
 	trashedAt     *time.Time     // WakeCandidates.OldestDeletedAt
 	ackDeadline   *time.Time     // WakeCandidates.AckDeadline
+	alertAt       *time.Time     // WakeCandidates.AlertAt
 	activeRunners map[string]int // ActiveConcurrencyCounts (runner side)
 }
 
@@ -153,6 +155,12 @@ func (m *memExecs) ListAckExpired(context.Context, time.Time, int) ([]domain.Exe
 	return m.ackExpired, nil
 }
 
+func (m *memExecs) ClaimDueAlerts(context.Context, time.Time, int) ([]domain.Execution, error) {
+	due := m.alertsDue
+	m.alertsDue = nil
+	return due, nil
+}
+
 func (m *memExecs) ListActiveByConnection(context.Context, string, string, int) ([]domain.Execution, error) {
 	return nil, nil
 }
@@ -166,7 +174,7 @@ func (m *memExecs) ResumeLostExecution(context.Context, string, string, string, 
 }
 
 func (m *memExecs) WakeCandidates(context.Context) (domain.WakeCandidates, error) {
-	return domain.WakeCandidates{OldestDeletedAt: m.trashedAt, AckDeadline: m.ackDeadline}, nil
+	return domain.WakeCandidates{OldestDeletedAt: m.trashedAt, AckDeadline: m.ackDeadline, AlertAt: m.alertAt}, nil
 }
 
 func (m *memExecs) CountPendingByRunnerTask(context.Context, string, string) (int, error) {

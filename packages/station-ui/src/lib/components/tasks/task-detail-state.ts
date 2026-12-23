@@ -29,6 +29,7 @@ export const SCHEDULING_KEYS = ["catchUp", "maxCatchUpRuns", "jitter"] as const 
 export const RUNTIME_KEYS = [
     "concurrencyLimit",
     "timeout",
+    "warnAfter",
     "concurrencyBehavior",
     "maxQueueSize",
     "restartPolicy",

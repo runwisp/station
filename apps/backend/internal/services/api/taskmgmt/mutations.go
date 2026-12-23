@@ -44,6 +44,7 @@ type CreateTaskInput struct {
 	RetryBackoff        *domain.RetryBackoff
 	MaxRetries          *int
 	Timeout             *int
+	WarnAfter           *int
 	Env                 map[string]string
 	GracefulStop        *int
 	LogMaxSize          *int64
@@ -95,6 +96,7 @@ type UpdateTaskInput struct {
 	RetryBackoff        *domain.RetryBackoff
 	MaxRetries          *int
 	Timeout             *int
+	WarnAfter           *int
 	Env                 *map[string]string
 	GracefulStop        *int
 	LogMaxSize          *int64
@@ -139,6 +141,7 @@ var ClearableFields = map[string]func(*domain.Task){
 	"retryBackoff":      func(t *domain.Task) { t.RetryBackoff = nil },
 	"maxRetries":        func(t *domain.Task) { t.MaxRetries = nil },
 	"timeout":           func(t *domain.Task) { t.Timeout = nil },
+	"warnAfter":         func(t *domain.Task) { t.WarnAfter = nil },
 	"gracefulStop":      func(t *domain.Task) { t.GracefulStop = nil },
 	"logMaxSize":        func(t *domain.Task) { t.LogMaxSize = nil },
 	"maxCatchUpRuns":    func(t *domain.Task) { t.MaxCatchUpRuns = nil },
@@ -176,6 +179,7 @@ func applyTaskPatch(existing domain.Task, in UpdateTaskInput, now time.Time) dom
 	setPtr(&patched.RetryBackoff, in.RetryBackoff)
 	setPtr(&patched.MaxRetries, in.MaxRetries)
 	setPtr(&patched.Timeout, in.Timeout)
+	setPtr(&patched.WarnAfter, in.WarnAfter)
 	ptr.Set(&patched.Env, in.Env)
 	setPtr(&patched.GracefulStop, in.GracefulStop)
 	setPtr(&patched.LogMaxSize, in.LogMaxSize)

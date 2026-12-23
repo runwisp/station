@@ -9,9 +9,9 @@ INSERT INTO tasks (
     overridden_fields, failures,
     priority, script, resolved_script, sync, enabled, deleted_at, toml_snapshot,
     input_definition, input_values, retention_runs, retention_interval, updated_at, compose_service,
-    manual_trigger, secrets, toml_secret_names
+    manual_trigger, secrets, toml_secret_names, warn_after
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49
 )
 RETURNING sqlc.embed(tasks), task_display_name(org_id, runner_id, id, name, compose_service)::text AS display_name;
 
@@ -87,7 +87,8 @@ SET name                 = $1,
     compose_service      = $44,
     manual_trigger       = $45,
     secrets              = $46,
-    toml_secret_names    = $47
+    toml_secret_names    = $47,
+    warn_after           = $48
 WHERE org_id = $43 AND id = $42
 RETURNING sqlc.embed(tasks), task_display_name(org_id, runner_id, id, name, compose_service)::text AS display_name;
 

@@ -97,6 +97,7 @@ var liveOnlyIndexes = map[string]bool{
 	"idx_executions_ack_deadline":  true,
 	"idx_executions_timeout_recon": true,
 	"idx_executions_deleted":       true,
+	"idx_executions_alert_at":      true,
 }
 
 func isExecutionsIndex(name string) bool {
@@ -138,6 +139,8 @@ func TestHotQueriesNeverScanExecutions(t *testing.T) {
 		{"WakeCandidates/ack_deadline", wakeCandidates, 1, "idx_executions_ack_deadline", ""},
 		{"WakeCandidates/run_timeout", wakeCandidates, 1, "idx_executions_timeout_recon", ""},
 		{"WakeCandidates/oldest_deleted_at", wakeCandidates, 1, "idx_executions_deleted", ""},
+		{"WakeCandidates/alert_at", wakeCandidates, 1, "idx_executions_alert_at", ""},
+		{"ClaimDueAlerts", claimDueAlerts, 3, "idx_executions_alert_at", ""},
 		{"ListAckExpired", listAckExpired, 3, "idx_executions_ack_deadline", ""},
 		{"ListRunningExpired", listRunningExpired, 3, "idx_executions_timeout_recon", ""},
 		{"DeferOfflinePendingByRunner", deferOfflinePendingByRunner, 4, "idx_executions_runner_pending", "status"},
@@ -157,7 +160,7 @@ func TestHotQueriesNeverScanExecutions(t *testing.T) {
 		{"LatestExecutionByTask", latestExecutionByTask, 2, "idx_executions_task", ""},
 		{"OldestPendingByRunnerTask", oldestPendingByRunnerTask, 3, "idx_executions_runner_pending", "status"},
 		{"FindPendingRetryChild", findPendingRetryChild, 2, "idx_executions_retry_of", ""},
-		{"InsertExecutionPending", insertExecutionPending, 17, "tasks_pkey", ""},
+		{"InsertExecutionPending", insertExecutionPending, 18, "tasks_pkey", ""},
 		{"SoftDeleteExecutionsByRetention", softDeleteExecutionsByRetention, 6, "idx_executions_task_live", ""},
 		// The child lookups Postgres runs per deleted row to enforce the two
 		// self-referencing foreign keys (both SET NULL).

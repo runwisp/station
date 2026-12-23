@@ -152,7 +152,8 @@ func TestDecideOutboundCoalescing(t *testing.T) {
 	clk := timex.NewFakeAt(time.Unix(1700000000, 0))
 	c := &Consumer{dedup: memstate.NewNotifyDedup(clk.Now), window: time.Minute, everyN: 3}
 	deliver := func() (bool, int) {
-		d := c.decideOutbound("org1", "n1", "fp")
+		de := deliveryEvent{OrgID: "org1", Kind: domain.KindRunFailed, TaskID: "t"}
+		d := c.decideOutbound("n1", de.fingerprint(), de)
 		return d.deliver, d.count
 	}
 

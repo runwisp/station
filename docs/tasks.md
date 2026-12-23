@@ -125,6 +125,16 @@ Empty is no timeout. **Graceful stop** (5 seconds by default) is how long a
 stopping run gets after `SIGTERM` before `SIGKILL`; it applies to timeouts and
 to stopping by hand.
 
+**Warn after** sends one `run.long_running` [notification](notifications.md)
+when a run is still going after that long, and lets it run. Empty is no
+warning. Each retry has its own clock, and a value at or past the timeout
+never fires. A change applies to runs that start after it. Services don't
+have it. It's Station's own setting: a `warn_after` in `runwisp.toml` stays
+with the daemon and its own notifications, and Station doesn't show it.
+
+A run that hasn't started 15 minutes after it was due sends `run.late`; there
+is nothing to set up.
+
 ## Retries
 
 The retry delay is 5 seconds by default. Linear backoff multiplies it by the

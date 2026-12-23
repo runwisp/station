@@ -419,3 +419,21 @@ func TestInsertCapped_ConcurrentCallersRespectCap(t *testing.T) {
 		t.Fatalf("inserted %d rows, want 1 (maxQueueSize=1)", repo.inserted)
 	}
 }
+
+// A run counts as late from when it is due: now, or the end of a retry's
+// backoff.
+func TestInsert_ArmsLateAlert(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	past, backoff := now.Add(-time.Hour), now.Add(time.Hour)
+	for name, tc := range map[string]struct{ after, due *time.Time }{
+		"now": {nil, &now}, "past dispatch_after": {&past, &now}, "retry backoff": {&backoff, &backoff},
+	} {
+		repo := &fakeRepo{}
+		if _, err := newInserter(repo, now).Insert(context.Background(), domain.Execution{ID: "x", DispatchAfter: tc.after}, domain.Task{ID: "task1"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := repo.insertedExecs[0].AlertAt; got == nil || !got.Equal(tc.due.Add(domain.LateStartAfter)) {
+			t.Errorf("%s: alert at %v, want %v", name, got, tc.due.Add(domain.LateStartAfter))
+		}
+	}
+}

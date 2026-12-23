@@ -238,6 +238,12 @@ func (c *Consumer) deliver(ctx context.Context, repo Repo, ev msg.NotificationRa
 	if !ev.Quiet {
 		ids = matchingNotifierIDs(routes, kind, sev, ev.TaskName, ev.RunnerID)
 	}
+	// A full queue is a stuck run told already: a channel that got it doesn't
+	// need the late alert of the run at its head.
+	if kind == domain.KindRunLate && c.dedup.WasSent(QueueFullKey(ev.OrgID, ev.TaskID)) {
+		told := matchingNotifierIDs(routes, domain.KindRunQueueFull, kindSeverity[domain.KindRunQueueFull], ev.TaskName, ev.RunnerID)
+		ids = slices.DeleteFunc(ids, func(id string) bool { return slices.Contains(told, id) })
+	}
 	ending := endingNotifierIDs(routes, kind, ev.TaskName, ev.RunnerID)
 	if len(ids) == 0 && len(ending) == 0 {
 		return nil
@@ -361,7 +367,7 @@ func (c *Consumer) deliverOutboundCoalesced(ctx context.Context, repo Repo, n do
 	// An all-clear always reaches an incident channel: a suppressed one would
 	// leave the incident open.
 	if !redelivery && (resolves[de.Kind] == nil || !opensIncidents(n.Type)) {
-		decision := c.decideOutbound(de.OrgID, n.ID, fingerprint)
+		decision := c.decideOutbound(n.ID, fingerprint, de)
 		if !decision.deliver {
 			// Suppressed by coalescing: mark served so a later redelivery does
 			// not mistake a deliberately-dropped repeat for a failed send.

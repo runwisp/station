@@ -62,6 +62,7 @@ const OVERRIDE_LABELS: Record<string, string> = {
     retryBackoff: "Retry backoff",
     maxRetries: "Max retries",
     timeout: "Timeout",
+    warnAfter: "Warn after",
     env: "Environment",
     secretPatch: "Secrets",
     gracefulStop: "Graceful stop",
@@ -97,6 +98,7 @@ export const overrideLabel = (key: string) => OVERRIDE_LABELS[key] ?? key;
 
 const MS_FIELDS = new Set([
     "timeout",
+    "warnAfter",
     "retryDelay",
     "gracefulStop",
     "restartDelay",

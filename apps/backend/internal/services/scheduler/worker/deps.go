@@ -42,6 +42,8 @@ type ExecutionRepo interface {
 	// guess when a reconnecting runner still lists the run (terminalize.Resume).
 	FindPendingRetryChild(ctx context.Context, parentID string) (domain.Execution, error)
 	ResumeLostExecution(ctx context.Context, id, runnerID, connectionID string, updatedAt time.Time) (int64, error)
+	// ClaimDueAlerts returns the active rows whose alert is due, each once.
+	ClaimDueAlerts(ctx context.Context, now time.Time, limit int) ([]domain.Execution, error)
 	// WakeCandidates reads every time-based duty (schedules included) in one
 	// statement for nextWake.
 	WakeCandidates(ctx context.Context) (domain.WakeCandidates, error)

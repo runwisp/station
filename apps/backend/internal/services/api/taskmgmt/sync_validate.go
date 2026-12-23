@@ -79,7 +79,7 @@ func normalizeSyncTask(t *SyncTaskInput) error {
 		return fmt.Errorf("%w: task %q has unknown kind %q", ErrInvalid, t.Name, t.Kind)
 	}
 	for field, v := range map[string]*int{
-		"retryDelay": t.RetryDelay, "timeout": t.Timeout, "gracefulStop": t.GracefulStop,
+		"retryDelay": t.RetryDelay, "timeout": t.Timeout, "warnAfter": t.WarnAfter, "gracefulStop": t.GracefulStop,
 		"restartDelay": t.RestartDelay, "backoffResetAfter": t.BackoffResetAfter,
 	} {
 		if v != nil && *v < 0 {

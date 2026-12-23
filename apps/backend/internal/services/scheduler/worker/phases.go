@@ -12,6 +12,7 @@ import (
 //	phases_schedule.go   cron schedules → pending executions (seed / fire / catch-up)
 //	phases_dispatch.go   pending executions → runners (liveness, offline defer)
 //	phases_reconcile.go  ack/stop/run timeouts → re-dispatch or terminalize
+//	phases_alerts.go     runs that start late or take long → an alert
 //	phases_checkins.go   check-in machines past their deadline → missed
 //
 // processOrg in worker.go drives them in order.
@@ -41,7 +42,7 @@ func (w *Worker) syncConcurrency(ctx context.Context, orgID string, bundle OrgRe
 // FarFutureWake when it has none.
 //
 // reconcileAfter is the org's reconcile point (its first cycle + the
-// disconnect grace, see memstate.FirstCycles). Run and ack deadlines are not acted on
+// disconnect grace, see memstate.FirstCycles). Run, ack and alert deadlines are not acted on
 // before it, so an earlier one counts as reconcileAfter, and a reconcileAfter
 // still ahead is a candidate of its own: every org gets one timed wake at the
 // end of its grace, even with nothing else due.
@@ -70,7 +71,7 @@ func (w *Worker) nextWake(ctx context.Context, bundle OrgRepos, now, reconcileAf
 		at := now.Add(WakeRetry)
 		purge = &at
 	}
-	for _, t := range []**time.Time{&c.RunTimeout, &c.AckDeadline} {
+	for _, t := range []**time.Time{&c.RunTimeout, &c.AckDeadline, &c.AlertAt} {
 		if *t != nil && (*t).Before(reconcileAfter) {
 			*t = &reconcileAfter
 		}
@@ -79,7 +80,7 @@ func (w *Worker) nextWake(ctx context.Context, bundle OrgRepos, now, reconcileAf
 	if reconcileAfter.After(now) {
 		best = reconcileAfter
 	}
-	for _, t := range []*time.Time{c.NextRunAt, c.DispatchAfter, c.RunTimeout, c.AckDeadline, purge, c.CheckinDue} {
+	for _, t := range []*time.Time{c.NextRunAt, c.DispatchAfter, c.RunTimeout, c.AckDeadline, purge, c.CheckinDue, c.AlertAt} {
 		if t != nil && t.Before(best) {
 			best = *t
 		}

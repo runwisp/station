@@ -163,7 +163,8 @@ Runs due while a runner is offline wait for it. Each task keeps one waiting
 run by default (its [queue size](tasks.md#concurrency)), so an every-minute
 job behind a dead machine doesn't pile up 600 runs overnight: you get one run
 when the machine is back, and a `run.queue_full` notification about the
-rest. A waiting run is retried with backoff (1 minute, 5, 30, 1 hour, 6, then
+rest. If the runner is still offline 15 minutes after a run was due, one
+`run.late` goes out for the runner, at most once a day. A waiting run is retried with backoff (1 minute, 5, 30, 1 hour, 6, then
 daily); after about 25 days it's dropped and raises `run.missed`.
 
 ## Runner tokens

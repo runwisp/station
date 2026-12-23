@@ -166,7 +166,7 @@ func TestWakeCandidates(t *testing.T) {
 	if c.OldestDeletedAt == nil || c.OldestDeletedAt.UnixMilli() != 2000 {
 		t.Errorf("OldestDeletedAt = %v, want 2000ms", c.OldestDeletedAt)
 	}
-	if c.NextRunAt != nil || c.RunTimeout != nil || c.AckDeadline != nil {
+	if c.NextRunAt != nil || c.RunTimeout != nil || c.AckDeadline != nil || c.AlertAt != nil {
 		t.Errorf("unexpected candidates: %+v", c)
 	}
 }

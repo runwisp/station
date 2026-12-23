@@ -104,6 +104,20 @@ func (r *Repo) ListRunningExpired(ctx context.Context, now time.Time, limit int)
 	return mapRows(rows, toDomainExecution)
 }
 
+// ClaimDueAlerts takes up to limit active executions whose alert is due and
+// disarms them, so each is returned once.
+func (r *Repo) ClaimDueAlerts(ctx context.Context, now time.Time, limit int) ([]domain.Execution, error) {
+	rows, err := r.q.ClaimDueAlerts(ctx, orgsqlc.ClaimDueAlertsParams{
+		OrgID: r.orgID,
+		Now:   timeToEpochMS(now),
+		Limit: int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return mapRows(rows, toDomainExecution)
+}
+
 // WakeCandidates reads every time-based worker duty in one statement.
 func (r *Repo) WakeCandidates(ctx context.Context) (domain.WakeCandidates, error) {
 	v, err := r.q.WakeCandidates(ctx, r.orgID)
@@ -117,6 +131,7 @@ func (r *Repo) WakeCandidates(ctx context.Context) (domain.WakeCandidates, error
 		AckDeadline:     optEpochMS(v.AckDeadline),
 		OldestDeletedAt: optEpochMS(v.OldestDeletedAt),
 		CheckinDue:      optEpochMS(v.CheckinDue),
+		AlertAt:         optEpochMS(v.AlertAt),
 	}, nil
 }
 
@@ -298,6 +313,7 @@ func toDomainExecution(row orgsqlc.Execution) (domain.Execution, error) {
 		AckDeadline:            nullableEpochMS(row.AckDeadline),
 		AckAttempts:            int(row.AckAttempts),
 		QueuedAt:               nullableEpochMS(row.QueuedAt),
+		AlertAt:                nullableEpochMS(row.AlertAt),
 		TaskCounter:            row.TaskCounter,
 		Priority:               int(row.Priority),
 		TriggeredBy:            domain.TriggerCode(row.TriggeredBy),

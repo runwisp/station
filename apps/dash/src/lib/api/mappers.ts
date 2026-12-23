@@ -169,6 +169,7 @@ export function toTask(t: TaskDTO, pretty = false): Task {
         retryBackoff: (t.retryBackoff ?? null) as Task["retryBackoff"],
         maxRetries: t.maxRetries ?? null,
         timeout: t.timeout ?? null,
+        warnAfter: t.warnAfter ?? null,
         env: t.env ?? undefined,
         secrets: t.secrets ?? [],
         gracefulStop: t.gracefulStop ?? null,
@@ -232,6 +233,7 @@ export const CLEARABLE = [
     "retryBackoff",
     "maxRetries",
     "timeout",
+    "warnAfter",
     "gracefulStop",
     "logMaxSize",
     "maxCatchUpRuns",
@@ -272,6 +274,7 @@ export function serializeTaskPayload(
         retryBackoff: task.retryBackoff ?? undefined,
         maxRetries: task.maxRetries ?? undefined,
         timeout: task.timeout ?? undefined,
+        warnAfter: task.warnAfter ?? undefined,
         // Sent even when empty: an omitted env is left unchanged, so removing
         // the last variable has to go out as {} (the backend reads {} as none).
         env: task.env ?? {},

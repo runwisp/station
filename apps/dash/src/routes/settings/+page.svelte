@@ -1,6 +1,6 @@
 <script lang="ts">
     import { ChevronRight, Ellipsis, LogOut, Trash } from "@lucide/svelte";
-    import { PageTitle } from "@runwisp/station-ui";
+    import { DurationField, PageTitle } from "@runwisp/station-ui";
     import { refreshAll } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
@@ -38,6 +38,8 @@
     let isOwner = $derived((user?.permissions ?? []).includes("*"));
     // The org's only owner can't leave; their own membership says so.
     let lastOwner = $derived(data.lastOwner);
+
+    const DAY = 86_400_000;
 
     type Mode = "inherit" | "archive" | "stream" | "runner";
 
@@ -270,12 +272,16 @@
                                 bind:value={retention.runs}
                                 placeholder="Default ({retentionDefaults.runs})"
                             />
-                            <Input
-                                type="number"
-                                min={0}
-                                label="Audit log days"
-                                bind:value={retention.auditDays}
-                                placeholder="Default ({+retentionDefaults.auditDays.toFixed(1)})"
+                            <DurationField
+                                label="Keep audit log for"
+                                bind:value={
+                                    () => retention.auditDays && retention.auditDays * DAY,
+                                    (ms) => (retention.auditDays = ms && Math.round(ms / DAY))
+                                }
+                                units={["days", "weeks", "years"]}
+                                placeholder="Default ({+retentionDefaults.auditDays.toFixed(
+                                    1,
+                                )} days)"
                                 disabled={!canReadAudit}
                                 hint={canReadAudit
                                     ? undefined
