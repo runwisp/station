@@ -108,6 +108,7 @@
     const CAPS: { key: keyof RunnerCapabilities; label: string }[] = [
         { key: "shell", label: "shell" },
         { key: "container", label: "container" },
+        { key: "compose", label: "compose" },
         { key: "http", label: "http" },
         { key: "config", label: "config" },
     ];
