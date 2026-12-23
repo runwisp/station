@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 ### Added
 
 - Check-ins watch jobs that run outside RunWisp (crontab, systemd timers, Kubernetes CronJobs, Windows tasks): paste a crontab, put the changed lines back, and Station alerts when a job fails or doesn't run on time, on any of its machines. A machine that stops pinging raises one alert, not one per job
@@ -169,5 +171,6 @@ First public release. Station needs RunWisp daemon 1.13.0 or newer.
 - Changing an account's email tells the old address
 - Per-organization caps on invites, uploads, live log bandwidth, run updates and queued notifications, so one organization can't starve the others
 
-[Unreleased]: https://github.com/runwisp/station/compare/v0.1.0...main
+[Unreleased]: https://github.com/runwisp/station/compare/v0.2.0...main
+[0.2.0]: https://github.com/runwisp/station/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/runwisp/station/releases/tag/v0.1.0
