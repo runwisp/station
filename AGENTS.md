@@ -122,6 +122,11 @@ design is probably wrong.
    `internal/core/license.go`). Refactors that keep every gate fully working
    are fine. A gate checks `LicenseStatus.Has(core.GrantX)`; a new licensed
    feature gets a `Grant` there and an entry in each kind that unlocks it.
+9. **Every user-facing change goes in [CHANGELOG.md](CHANGELOG.md)**, under
+   `[Unreleased]`, in the same PR. That covers anything a user, operator or API
+   client can notice: dashboard, REST API, config, notifications, deployment,
+   docs. Write what changed for them, not how. Internal refactors, tests and
+   tooling stay out.
 
 ## Design rules
 
