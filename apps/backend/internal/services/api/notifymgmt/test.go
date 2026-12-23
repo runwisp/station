@@ -13,7 +13,7 @@ import (
 
 // Deliverer sends one message through an outbound channel (notifyx.Sender).
 type Deliverer interface {
-	Deliver(ctx context.Context, orgID string, n domain.Notifier, fields map[string]string, sev domain.Severity, title, body string) error
+	Deliver(ctx context.Context, n domain.Notifier, fields map[string]string, m notifyx.Message) error
 }
 
 var (
@@ -21,6 +21,9 @@ var (
 	ErrTestFailed      = errors.New("notifymgmt: test delivery failed")
 	ErrTestLimited     = errors.New("notifymgmt: too many test notifications")
 )
+
+// testKind is the event kind of a test message. No rule can match it.
+const testKind = "test"
 
 // testTimeout bounds a test send so a slow channel can't hold the request.
 const testTimeout = 20 * time.Second
@@ -74,9 +77,15 @@ func (s *Service) TestNotifier(ctx context.Context, orgID, id string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, testTimeout)
 	defer cancel()
-	if err := s.deliverer.Deliver(ctx, orgID, n, fields, domain.SevInfo,
-		"RunWisp Station test notification",
-		"This channel is set up correctly: RunWisp Station can reach it."); err != nil {
+	if err := s.deliverer.Deliver(ctx, n, fields, notifyx.Message{
+		Title: "RunWisp Station test notification",
+		Text:  "This channel is set up correctly: RunWisp Station can reach it.",
+		Event: notifyx.Event{
+			ID: s.idFunc(), Kind: testKind, Severity: domain.SevInfo, OccurredAt: s.now(), Count: 1, OrgID: orgID,
+		},
+		// One per channel, so testing again doesn't open another incident.
+		Incident: orgID + "/" + testKind + "/" + n.ID,
+	}); err != nil {
 		return fmt.Errorf("%w: %v", ErrTestFailed, err)
 	}
 	return nil

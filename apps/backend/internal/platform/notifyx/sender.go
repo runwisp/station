@@ -1,10 +1,11 @@
 // Package notifyx is the outbound notification-channel transport: the HTTP and
-// SMTP side of delivering a rendered notification to Slack, Discord, a generic
-// webhook, Telegram, ntfy, Gotify, Pushover, or email (SMTP or local sendmail). It is deliberately separate from the scheduler's
+// SMTP side of delivering a rendered notification to Slack, Discord, Microsoft
+// Teams, PagerDuty, a generic webhook, Telegram, ntfy, Gotify, Pushover, or
+// email (SMTP or local sendmail). It is deliberately separate from the scheduler's
 // notifydelivery business package, which must not import HTTP transport
 // (depguard scheduler-no-transport). notifydelivery owns routing, coalescing,
 // and rendering; it calls Sender.Deliver with already-merged config∪secret
-// fields and the rendered title/body.
+// fields and the rendered Message.
 package notifyx
 
 import (
@@ -59,16 +60,21 @@ func NewSender(sendmailPath string, allowPrivate bool, relay config.SMTPConfig) 
 }
 
 // Deliver dispatches the rendered message on the notifier's channel. fields is
-// the notifier's config merged with its opened secrets; sev sets the push
-// priority on channels that have one. Errors are returned for the caller to log.
-func (s *Sender) Deliver(ctx context.Context, orgID string, n domain.Notifier, fields map[string]string, sev domain.Severity, title, body string) error {
+// the notifier's config merged with its opened secrets. Errors are returned
+// for the caller to log.
+func (s *Sender) Deliver(ctx context.Context, n domain.Notifier, fields map[string]string, m Message) error {
+	orgID, sev, title, body := m.Event.OrgID, m.Event.Severity, m.Title, m.Body()
 	switch n.Type {
 	case domain.NotifierSlack:
 		return s.deliverSlack(ctx, n, fields, title, body)
 	case domain.NotifierDiscord:
 		return s.deliverDiscord(ctx, n, fields, title, body)
+	case domain.NotifierTeams:
+		return s.deliverTeams(ctx, n, fields, m)
+	case domain.NotifierPagerDuty:
+		return s.deliverPagerDuty(ctx, n, fields, m)
 	case domain.NotifierWebhook:
-		return s.deliverWebhook(ctx, n, fields, title, body)
+		return s.deliverWebhook(ctx, n, fields, m)
 	case domain.NotifierTelegram:
 		return s.deliverTelegram(ctx, n, fields, title, body)
 	case domain.NotifierNtfy:
@@ -135,25 +141,6 @@ var (
 		".", `\.`, "!", `\!`)
 	markdownEscape = strings.NewReplacer("_", `\_`, "*", `\*`, "`", "\\`", "[", `\[`)
 )
-
-func (s *Sender) deliverWebhook(ctx context.Context, n domain.Notifier, fields map[string]string, title, body string) error {
-	target := fields["url"]
-	if target == "" {
-		return fmt.Errorf("webhook %s: missing url", n.ID)
-	}
-	// Custom headers ride under "header.<Name>" keys, sealed with the secrets
-	// (older rows may still hold them in config).
-	var headers http.Header
-	for k, v := range fields {
-		if name, ok := strings.CutPrefix(k, "header."); ok && name != "" {
-			if headers == nil {
-				headers = http.Header{}
-			}
-			headers.Set(name, v)
-		}
-	}
-	return s.postJSON(ctx, target, map[string]any{"title": title, "body": body}, headers)
-}
 
 func (s *Sender) deliverTelegram(ctx context.Context, n domain.Notifier, fields map[string]string, title, body string) error {
 	token := fields["bot_token"]
@@ -242,12 +229,17 @@ func joinTitleBody(title, body string) string {
 	return title + "\n" + body
 }
 
-// postJSON POSTs a JSON body and treats any 2xx as success.
+// postJSON POSTs payload as JSON.
 func (s *Sender) postJSON(ctx context.Context, target string, payload any, headers http.Header) error {
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
+	return s.post(ctx, target, raw, headers)
+}
+
+// post POSTs a JSON body and treats any 2xx as success.
+func (s *Sender) post(ctx context.Context, target string, raw []byte, headers http.Header) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(raw))
 	if err != nil {
 		return errBadURL

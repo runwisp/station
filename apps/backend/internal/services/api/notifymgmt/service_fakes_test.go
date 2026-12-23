@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/notifyx"
 )
 
 // repoFor wraps a single fakeRepo for all orgs.
@@ -18,7 +19,7 @@ type recordingDeliverer struct {
 	err error
 }
 
-func (d *recordingDeliverer) Deliver(_ context.Context, _ string, _ domain.Notifier, fields map[string]string, _ domain.Severity, _, _ string) error {
+func (d *recordingDeliverer) Deliver(_ context.Context, _ domain.Notifier, fields map[string]string, _ notifyx.Message) error {
 	d.got = fields
 	return d.err
 }

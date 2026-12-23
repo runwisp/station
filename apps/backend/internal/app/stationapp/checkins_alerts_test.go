@@ -100,7 +100,7 @@ func TestCheckInMachineAlertEnds(t *testing.T) {
 			r.want("failed", "failed backup")
 			r.alert(domain.KindCheckInFailed, "backup")
 			r.to(dec(2, 4, 1))
-			r.want("down", "machine_missed db-1")
+			r.want("down", "quiet recovered backup", "machine_missed db-1")
 			r.open("the machine's alert replaces the failure's")
 			r.alert(domain.KindMachineMissed, "db-1")
 			end(r, "backup")

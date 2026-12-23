@@ -12,11 +12,15 @@ const (
 	NotifierSlack    NotifierType = "slack"
 	NotifierTelegram NotifierType = "telegram"
 	NotifierDiscord  NotifierType = "discord"
-	NotifierNtfy     NotifierType = "ntfy"
-	NotifierGotify   NotifierType = "gotify"
-	NotifierPushover NotifierType = "pushover"
-	NotifierSMTP     NotifierType = "smtp"
-	NotifierSendmail NotifierType = "sendmail"
+	NotifierTeams    NotifierType = "teams"
+	// NotifierPagerDuty opens and resolves incidents instead of sending
+	// messages (see notifydelivery/incident.go).
+	NotifierPagerDuty NotifierType = "pagerduty"
+	NotifierNtfy      NotifierType = "ntfy"
+	NotifierGotify    NotifierType = "gotify"
+	NotifierPushover  NotifierType = "pushover"
+	NotifierSMTP      NotifierType = "smtp"
+	NotifierSendmail  NotifierType = "sendmail"
 )
 
 // Notifier is one configured notification channel for an org.

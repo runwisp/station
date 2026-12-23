@@ -1,6 +1,7 @@
 <script lang="ts">
     import { Button, Checkbox, FormField, Input, Modal, Select } from "@runwisp/ui";
     import { Plus, Trash } from "@lucide/svelte";
+    import { CopyFeedback } from "@runwisp/ui/utils/clipboard.svelte.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { ApiError, toastError } from "#lib/api/errors.js";
     import {
@@ -14,6 +15,7 @@
     import {
         CHANNEL_SPECS,
         channelSpec,
+        newSigningSecret,
         type ChannelField,
         type ChannelSpec,
     } from "#lib/notifications/catalog.js";
@@ -43,9 +45,9 @@
     let headers = $state<{ name: string; value: string; stored: boolean }[]>([]);
     let saving = $state(false);
     let testing = $state(false);
-    // The station's refusal of the URL (not http(s), or a private address),
-    // shown on the URL field itself.
-    let urlError = $state("");
+    const secretCopy = new CopyFeedback();
+    // The station's refusal of one field, shown on that field.
+    let fieldError = $state<{ key: string; text: string } | null>(null);
 
     // Sendmail only where the station offers it; an existing one stays nameable.
     let typeOptions = $derived(
@@ -55,15 +57,12 @@
     );
 
     let spec = $derived(channelSpec(type));
-    let urlKey = $derived(
-        spec?.fields.find((f) => f.key === "url" || f.key === "webhook_url")?.key,
-    );
 
     // Reset the form whenever the modal opens (create) or a different notifier
     // is passed in (edit). Keyed on `open` so a reopen always re-seeds.
     $effect(() => {
         if (!open) return;
-        urlError = "";
+        fieldError = null;
         if (notifier) {
             type = notifier.type as NotifierType;
             displayName = notifier.displayName;
@@ -77,7 +76,7 @@
             type = (typeOptions.find((o) => o.value !== "inapp")?.value ?? "inapp") as NotifierType;
             displayName = "";
             enabled = true;
-            fields = {};
+            fields = { signing_secret: newSigningSecret() };
             headers = [];
         }
     });
@@ -125,12 +124,6 @@
         return { config, secrets };
     }
 
-    // notifymgmt's URL refusals: "<label> must be an http:// or https:// URL"
-    // and "<label> points at a private address. Set ...".
-    function isURLError(detail: string): boolean {
-        return detail.includes("private address") || detail.includes("http:// or https://");
-    }
-
     // Sends through the saved settings, not unsaved edits in the form.
     async function sendTest(n: NotifierDTO) {
         testing = true;
@@ -159,6 +152,7 @@
             secrets,
         };
         saving = true;
+        fieldError = null;
         try {
             if (notifier) {
                 await updateNotifier(orgId, notifier.id, input);
@@ -172,8 +166,11 @@
             open = false;
             onSaved();
         } catch (err) {
-            if (urlKey && err instanceof ApiError && err.status === 422 && isURLError(err.detail)) {
-                urlError = err.detail;
+            // notifymgmt names the field by its label (its fieldLabels).
+            const text = err instanceof ApiError && err.status === 422 ? err.detail : "";
+            const refused = s.fields.find((f) => text.includes(f.label));
+            if (refused) {
+                fieldError = { key: refused.key, text };
             } else {
                 toastError(err, "Couldn't save the channel.");
             }
@@ -211,7 +208,7 @@
                     label={field.label}
                     required={field.required}
                     hint={field.help}
-                    error={field.key === urlKey ? urlError || undefined : undefined}
+                    error={fieldError?.key === field.key ? fieldError.text : undefined}
                     id="notifier-{field.key}"
                 >
                     {#if field.options}
@@ -220,11 +217,39 @@
                             options={field.options}
                             onchange={(v) => (fields[field.key] = v as string)}
                         />
+                    {:else if field.generate}
+                        {@const generate = field.generate}
+                        {@const value = fields[field.key]}
+                        <div class="flex items-center gap-2">
+                            <Input
+                                id="notifier-{field.key}"
+                                bind:value={fields[field.key]}
+                                oninput={() => (fieldError = null)}
+                                placeholder={secretConfigured(field)
+                                    ? "•••••••• (leave blank to keep)"
+                                    : field.placeholder}
+                                autocomplete="off"
+                                class="min-w-0 flex-1"
+                            />
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                onclick={() =>
+                                    value
+                                        ? void secretCopy.copy(value)
+                                        : (fields[field.key] = generate())}
+                                >{!value
+                                    ? "Generate"
+                                    : secretCopy.copied
+                                      ? "Copied"
+                                      : "Copy"}</Button
+                            >
+                        </div>
                     {:else}
                         <Input
                             id="notifier-{field.key}"
                             bind:value={fields[field.key]}
-                            oninput={field.key === urlKey ? () => (urlError = "") : undefined}
+                            oninput={() => (fieldError = null)}
                             type={field.secret ? "password" : "text"}
                             required={field.required && !secretConfigured(field)}
                             placeholder={secretConfigured(field)

@@ -3587,7 +3587,7 @@ export interface components {
              * @example https://example.com/schemas/NotifierBody.json
              */
             readonly $schema?: string;
-            /** @description Non-secret fields (channel, host, chat_id, ...) */
+            /** @description Non-secret fields (channel, host, chat_id, region, ...) */
             config?: {
                 [key: string]: string;
             };
@@ -3595,7 +3595,7 @@ export interface components {
             displayName?: string;
             /** @description Whether the channel is active */
             enabled: boolean;
-            /** @description Secret fields (webhook url, bot_token, password). Write-only; never returned. Omitted/empty on update preserves the stored value. */
+            /** @description Secret fields (webhook url and signing_secret, bot_token, routing_key, password). Write-only; never returned. Omitted/empty on update preserves the stored value. */
             secrets?: {
                 [key: string]: string;
             };
@@ -3603,7 +3603,7 @@ export interface components {
              * @description Channel type
              * @enum {string}
              */
-            type: "inapp" | "webhook" | "slack" | "telegram" | "discord" | "ntfy" | "gotify" | "pushover" | "smtp" | "sendmail";
+            type: "inapp" | "webhook" | "slack" | "telegram" | "discord" | "teams" | "pagerduty" | "ntfy" | "gotify" | "pushover" | "smtp" | "sendmail";
         };
         NotifierDTO: {
             config: {

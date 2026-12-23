@@ -37,6 +37,9 @@ type NotificationRaisedEvent struct {
 	RunnerID string `json:"runnerId,omitempty"`
 	// Detail is free-text body content for explicit-Kind events.
 	Detail string `json:"detail,omitempty"`
+	// Quiet marks an all-clear nobody is told about, as another alert took the
+	// problem over: it only resolves the incidents a channel has open for it.
+	Quiet bool `json:"quiet,omitempty"`
 }
 
 // NotificationInboxEvent is published on events.notification.{orgID}.inbox when

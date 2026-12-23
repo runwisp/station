@@ -202,13 +202,13 @@ func TestSMTPChannelFallsBackToInstanceRelay(t *testing.T) {
 	fields := map[string]string{"recipients": "ops@example.com", "from": "ceo@example.com"}
 	s := NewSender("", false, relay)
 	s.SetMailPolicy([]string{"example.com"}, nil)
-	if err := s.Deliver(context.Background(), "o1", n, fields, domain.SevInfo, "T", "B"); err != nil {
+	if err := s.Deliver(context.Background(), n, fields, testMessage(domain.SevInfo, "T", "B")); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
 	if got := <-from; !strings.Contains(got, "<station@example.com>") {
 		t.Errorf("MAIL FROM = %q, want the relay's address", got)
 	}
-	if err := NewSender("", false, config.SMTPConfig{}).Deliver(context.Background(), "o1", n, fields, domain.SevInfo, "T", "B"); err == nil {
+	if err := NewSender("", false, config.SMTPConfig{}).Deliver(context.Background(), n, fields, testMessage(domain.SevInfo, "T", "B")); err == nil {
 		t.Error("no channel host and no relay must fail")
 	}
 }
@@ -232,7 +232,8 @@ func TestRelayMailReachesMembersOnly(t *testing.T) {
 		{"o1", "victim@stranger.example", false},
 		{"o1", "dev@member.example, victim@stranger.example", false},
 	} {
-		err := s.Deliver(t.Context(), tc.org, n, map[string]string{"recipients": tc.to}, domain.SevInfo, "T", "B")
+		m := Message{Title: "T", Text: "B", Event: Event{OrgID: tc.org}}
+		err := s.Deliver(t.Context(), n, map[string]string{"recipients": tc.to}, m)
 		if (err == nil) != tc.ok {
 			t.Errorf("org %s to %q: err = %v, want ok %v", tc.org, tc.to, err, tc.ok)
 		}

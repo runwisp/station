@@ -2,7 +2,7 @@
 // consumer. It subscribes to events.notification.*.raised (published by the
 // terminal state path), derives the public kind + severity, matches the org's
 // routes, coalesces, and fans out to the configured channels (webhook, slack,
-// discord, telegram, smtp, in-app).
+// discord, teams, pagerduty, telegram, smtp, in-app).
 //
 // It lives in the scheduler because that is where the terminal event source is
 // (statewriter.applyTerminal). All coalescing state lives in the notify dedup
@@ -41,7 +41,9 @@ var kindSeverity = map[domain.NotificationKind]domain.Severity{
 }
 
 // resolves lists the inbox kinds each all-clear kind resolves for its task
-// (a runner's own rows for runner.online).
+// (a runner's own rows for runner.online). The first of a list names the
+// incident in PagerDuty (deliveryEvent.incident): changing it would leave the
+// open ones behind.
 var resolves = map[domain.NotificationKind][]string{
 	domain.KindRunRecovered: {
 		string(domain.KindRunFailed), string(domain.KindRunTimeout),

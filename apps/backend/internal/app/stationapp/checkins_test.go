@@ -34,7 +34,11 @@ type raised struct{ got []string }
 
 func (r *raised) Publish(_ context.Context, _ string, ev any) error {
 	if n, ok := ev.(msg.NotificationRaisedEvent); ok {
-		r.got = append(r.got, strings.TrimPrefix(n.Kind, "checkin.")+" "+n.TaskName)
+		note := strings.TrimPrefix(n.Kind, "checkin.") + " " + n.TaskName
+		if n.Quiet {
+			note = "quiet " + note
+		}
+		r.got = append(r.got, note)
 	}
 	return nil
 }

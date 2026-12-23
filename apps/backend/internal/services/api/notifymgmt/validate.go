@@ -30,7 +30,7 @@ type typeSpec struct {
 var typeSpecs = map[domain.NotifierType]typeSpec{
 	domain.NotifierInApp: {},
 	domain.NotifierWebhook: {
-		secretFields:   []string{"url"},
+		secretFields:   []string{"url", "signing_secret"},
 		requiredSecret: []string{"url"},
 	},
 	domain.NotifierSlack: {
@@ -40,6 +40,14 @@ var typeSpecs = map[domain.NotifierType]typeSpec{
 	domain.NotifierDiscord: {
 		secretFields:   []string{"webhook_url"},
 		requiredSecret: []string{"webhook_url"},
+	},
+	domain.NotifierTeams: {
+		secretFields:   []string{"webhook_url"},
+		requiredSecret: []string{"webhook_url"},
+	},
+	domain.NotifierPagerDuty: {
+		secretFields:   []string{"routing_key"},
+		requiredSecret: []string{"routing_key"},
 	},
 	domain.NotifierTelegram: {
 		secretFields:   []string{"bot_token"},
@@ -76,10 +84,11 @@ var typeSpecs = map[domain.NotifierType]typeSpec{
 // and let the next send carry it there, so a changed destination needs the
 // secrets entered again (staleSecret).
 var destinationFields = map[domain.NotifierType][]string{
-	domain.NotifierWebhook: {"url"},
-	domain.NotifierNtfy:    {"url"},
-	domain.NotifierGotify:  {"url"},
-	domain.NotifierSMTP:    {"host", "port"},
+	domain.NotifierWebhook:   {"url"},
+	domain.NotifierNtfy:      {"url"},
+	domain.NotifierGotify:    {"url"},
+	domain.NotifierSMTP:      {"host", "port"},
+	domain.NotifierPagerDuty: {"region"},
 }
 
 // staleSecret names a stored secret an update would carry to a changed
@@ -114,6 +123,15 @@ func staleSecret(t domain.NotifierType, oldConfig, oldSecrets, config, newSecret
 // ntfyTopicPattern is the topic shape an ntfy server accepts (same check as
 // the daemon's config validation).
 var ntfyTopicPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// pagerDutyKeyPattern is the shape of an Events API v2 integration key.
+var pagerDutyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9]{32}$`)
+
+// retiredConnector reports whether host serves the Office 365 connectors
+// Teams webhooks used to be, which stopped working in May 2026.
+func retiredConnector(host string) bool {
+	return strings.HasSuffix(host, ".webhook.office.com") || host == "outlook.office.com" || host == "outlook.office365.com"
+}
 
 // validateType reports whether t is a known notifier type.
 func validateType(t domain.NotifierType) error {
@@ -150,12 +168,16 @@ func splitSecrets(t domain.NotifierType, fields map[string]string) (config, secr
 func isHeaderKey(k string) bool { return strings.HasPrefix(k, "header.") }
 
 // fieldLabels name channel fields the way the dashboard's channel form does
-// (apps/dash/src/lib/api/notifications.ts), for error messages. A "type.field"
+// (apps/dash/src/lib/notifications/catalog.ts), for error messages. A "type.field"
 // entry wins over a bare "field" one.
 var fieldLabels = map[string]string{
 	"webhook.url":       "Endpoint URL",
 	"slack.webhook_url": "Incoming webhook URL",
+	"teams.webhook_url": "Workflow URL",
 	"webhook_url":       "Webhook URL",
+	"signing_secret":    "Signing secret",
+	"routing_key":       "Integration key",
+	"region":            "Service region",
 	"bot_token":         "Bot token",
 	"chat_id":           "Chat ID",
 	"topic":             "Topic",
@@ -197,9 +219,28 @@ func (s *Service) validateRequired(t domain.NotifierType, config, secrets map[st
 		if !s.allowPrivate && !notifyx.PublicHost(u.Host) {
 			return fmt.Errorf("%w: %s points at a private address. Set RUNWISP_NOTIFY_ALLOW_PRIVATE=true on the station to allow it", ErrInvalidField, fieldLabel(t, f))
 		}
+		if t == domain.NotifierTeams && retiredConnector(strings.ToLower(u.Hostname())) {
+			return fmt.Errorf("%w: %s is an Office 365 connector, which Microsoft has shut down. Create a webhook with the Workflows app in Teams", ErrInvalidField, fieldLabel(t, f))
+		}
 	}
-	if t == domain.NotifierNtfy && !ntfyTopicPattern.MatchString(config["topic"]) {
-		return fmt.Errorf("%w: Topic must be 1-64 letters, digits, - or _", ErrInvalidField)
+	switch t {
+	case domain.NotifierNtfy:
+		if !ntfyTopicPattern.MatchString(config["topic"]) {
+			return fmt.Errorf("%w: Topic must be 1-64 letters, digits, - or _", ErrInvalidField)
+		}
+	case domain.NotifierPagerDuty:
+		if !pagerDutyKeyPattern.MatchString(secrets["routing_key"]) {
+			return fmt.Errorf("%w: Integration key must be the 32 letters and digits of an Events API V2 integration", ErrInvalidField)
+		}
+		if r := config["region"]; r != "" && r != "us" && r != "eu" {
+			return fmt.Errorf("%w: Service region must be us or eu", ErrInvalidField)
+		}
+	case domain.NotifierWebhook:
+		if k := secrets["signing_secret"]; k != "" {
+			if _, err := notifyx.SigningKey(k); err != nil {
+				return fmt.Errorf("%w: Signing secret must be whsec_ followed by 24 to 64 base64-encoded bytes", ErrInvalidField)
+			}
+		}
 	}
 	return nil
 }

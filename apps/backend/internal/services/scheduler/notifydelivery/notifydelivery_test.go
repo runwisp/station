@@ -142,8 +142,8 @@ func TestRenderFingerprintTitleLink(t *testing.T) {
 		t.Errorf("link = %q", de.executionLink("https://dash.example.com/"))
 	}
 	for _, sub := range []string{"Exit code 2 · crashed", "Tue 14 Nov 2023, 22:13:20 UTC", "Happened 3 times", "View run: https://dash.example.com/tasks/task1/runs/exec1?org=org1"} {
-		if !strings.Contains(m.Body, sub) {
-			t.Errorf("body missing %q:\n%s", sub, m.Body)
+		if !strings.Contains(m.Body(), sub) {
+			t.Errorf("body missing %q:\n%s", sub, m.Body())
 		}
 	}
 }

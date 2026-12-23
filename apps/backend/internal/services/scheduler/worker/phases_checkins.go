@@ -137,6 +137,11 @@ func machinesDown(ctx context.Context, orgID string, tx CheckInRepo, machines []
 				if err := tx.ResolveNotifications(ctx, "", "", d.CheckIn, checkin.OwnAlerts, now); err != nil {
 					return nil, nil, fmt.Errorf("resolve %s: %w", d.CheckIn, err)
 				}
+				// Its incidents end too: the machine's own is the one open now.
+				alerts = append(alerts, msg.NotificationRaisedEvent{
+					OrgID: orgID, Kind: string(domain.KindCheckInRecovered), TaskName: d.CheckIn,
+					OccurredAt: now.UnixMilli(), Quiet: true,
+				})
 			}
 		}
 		if d.WasDown || raised[d.Host] {
