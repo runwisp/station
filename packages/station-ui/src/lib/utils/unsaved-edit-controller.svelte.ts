@@ -12,7 +12,8 @@ export class UnsavedEditController {
     pendingNavigationHref = $state<string | null>(null);
     allowLeaving = $state(false);
 
-    constructor() {
+    /** onLeave runs when the user chose to leave without saving. */
+    constructor(private onLeave?: () => void) {
         $effect(() => {
             if (!this.leaveGuardModalOpen && this.pendingNavigationHref) {
                 this.pendingNavigationHref = null;
@@ -43,6 +44,7 @@ export class UnsavedEditController {
         this.leaveGuardModalOpen = false;
         this.allowLeaving = true;
         this.pendingNavigationHref = null;
+        this.onLeave?.();
         window.location.assign(href);
 
         window.setTimeout(() => {

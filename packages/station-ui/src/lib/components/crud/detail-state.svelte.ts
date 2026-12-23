@@ -22,7 +22,9 @@ export class DetailPageState<
     isSaving = $state(false);
 
     /** Holds back navigation while there are unsaved edits. */
-    readonly editController = new UnsavedEditController();
+    readonly editController = new UnsavedEditController(() => this.discardDraft());
+    /** The saved form, to tell which fields a draft has to keep. */
+    private savedForm: TForm = {} as TForm;
     private draftTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
     currentSnapshot = $derived.by(() => this.config.createSnapshot(this.form));
@@ -72,7 +74,9 @@ export class DetailPageState<
 
         if (!this.config.isDraftPayload(draft, entityId)) return;
 
-        const draftForm = draft.form;
+        // A draft holds only the edited fields: the others keep the values
+        // saved since.
+        const draftForm = { ...this.form, ...draft.form };
         const restoredSnapshot = this.config.createSnapshot(draftForm);
 
         if (restoredSnapshot === initialSnapshot) {
@@ -84,12 +88,13 @@ export class DetailPageState<
         toast.success("Restored local draft");
     }
 
-    private persistDraft(): void {
-        if (!this.entityId) return;
+    private discardDraft(): void {
+        if (this.draftTimeoutId) clearTimeout(this.draftTimeoutId);
+        if (this.entityId) removeDraft(`${this.config.draftKeyPrefix}:${this.entityId}`);
+    }
 
-        if (this.draftTimeoutId) {
-            clearTimeout(this.draftTimeoutId);
-        }
+    private persistDraft(): void {
+        if (this.draftTimeoutId) clearTimeout(this.draftTimeoutId);
 
         this.draftTimeoutId = setTimeout(() => {
             const draftKey = `${this.config.draftKeyPrefix}:${this.entityId}`;
@@ -100,12 +105,17 @@ export class DetailPageState<
             }
 
             const toPayload = this.config.createDraftPayload ?? createDraftPayload;
-            writeDraft(draftKey, toPayload(this.entityId, this.form));
+            const draft = toPayload(this.entityId, this.form);
+            const edited = Object.entries(draft.form).filter(
+                ([key, value]) => JSON.stringify(value) !== JSON.stringify(this.savedForm[key]),
+            );
+            writeDraft(draftKey, { ...draft, form: Object.fromEntries(edited) });
         }, 250);
     }
 
     /** Makes `form` what unsaved changes are measured against. */
     private setBaselines(form: TForm): void {
+        this.savedForm = $state.snapshot(form) as TForm;
         this.baselineSnapshot = this.config.createSnapshot(form);
         const sections = this.config.sectionSnapshots ?? {};
         for (const [section, snapshot] of Object.entries<(form: TForm) => string>(sections)) {
@@ -123,7 +133,7 @@ export class DetailPageState<
             await onSave();
             this.setBaselines(this.form);
             this.editController.markSaved();
-            if (this.entityId) removeDraft(`${this.config.draftKeyPrefix}:${this.entityId}`);
+            this.discardDraft();
             return true;
         } catch (err) {
             toastFailure(err, "Failed to save changes");
@@ -156,6 +166,8 @@ export class DetailPageState<
     $effect_persistDraft(): void {
         $effect(() => {
             if (!this.entityId) return;
+            // Each edit runs this again; the timer below reads nothing tracked.
+            void this.currentSnapshot;
 
             this.persistDraft();
         });
