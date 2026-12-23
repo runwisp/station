@@ -190,7 +190,7 @@
         } catch (err) {
             console.error("Failed to load run timeline", err);
         } finally {
-            eventsLoading = false;
+            if (runId === forId) eventsLoading = false;
         }
     }
 

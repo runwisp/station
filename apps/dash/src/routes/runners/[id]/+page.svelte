@@ -170,7 +170,7 @@
             if (!runner) loadError = errorMessage(err, "This runner couldn't be loaded.");
             else if (!background) toastError(err, "Couldn't refresh the runner.");
         } finally {
-            refreshing = false;
+            if (seq === loadSeq) refreshing = false;
         }
     }
 
