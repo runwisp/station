@@ -52,12 +52,15 @@ type RunnerTask struct {
 	Group string `json:"group,omitempty"`
 	// ComposeService is the compose service the daemon imported the task
 	// from, when it came from a [compose.<alias>] block.
-	ComposeService string            `json:"composeService,omitempty"`
-	Description    string            `json:"description,omitempty"`
-	Enabled        bool              `json:"enabled"`
-	Script         json.RawMessage   `json:"script"`
-	Timeout        *int              `json:"timeout,omitempty"`
-	Env            map[string]string `json:"env,omitempty"`
+	ComposeService string          `json:"composeService,omitempty"`
+	Description    string          `json:"description,omitempty"`
+	Enabled        bool            `json:"enabled"`
+	Script         json.RawMessage `json:"script"`
+	Timeout        *int            `json:"timeout,omitempty"`
+	// WarnAfter is runwisp.toml's warn_after in ms. No daemon syncs it yet, so
+	// the hub leaves it nil.
+	WarnAfter *int              `json:"warnAfter,omitempty"`
+	Env       map[string]string `json:"env,omitempty"`
 	// SecretNames are the names of the task's runwisp.toml secrets (never
 	// their values), sorted.
 	SecretNames   []string `json:"secretNames,omitempty"`

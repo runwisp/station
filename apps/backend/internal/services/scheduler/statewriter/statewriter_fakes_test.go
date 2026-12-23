@@ -26,6 +26,7 @@ type testExecRepo struct {
 	events          []domain.ExecutionEvent
 	acked           []string
 	running         []string
+	alertArmed      bool // MarkExecutionRunning's second result
 	stopping        []string
 	attached        []string
 	// terminalCalls counts every MarkExecutionTerminalIfActive call, won or lost.
@@ -128,13 +129,13 @@ func (r *testExecRepo) MarkExecutionAcked(_ context.Context, id, _ string, _, _ 
 	return 1, nil
 }
 
-func (r *testExecRepo) MarkExecutionRunning(_ context.Context, id, _ string, _, _, _ time.Time) (int64, error) {
+func (r *testExecRepo) MarkExecutionRunning(_ context.Context, id, _ string, _, _, _ time.Time) (bool, bool, error) {
 	if r.parent.ID != id || r.parent.Status != domain.ExecutionStatusDispatched {
-		return 0, nil
+		return false, false, nil
 	}
 	r.running = append(r.running, id)
 	r.parent.Status = domain.ExecutionStatusRunning
-	return 1, nil
+	return true, r.alertArmed, nil
 }
 
 func (r *testExecRepo) MarkExecutionStopping(_ context.Context, id string, _, _ time.Time) (int64, error) {

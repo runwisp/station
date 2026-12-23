@@ -253,7 +253,11 @@ type Execution struct {
 	AckAttempts        int
 	// QueuedAt is when the row was first deferred waiting for a concurrency
 	// slot (concurrencyBehavior=queue); nil if it never waited.
-	QueuedAt               *time.Time
+	QueuedAt *time.Time
+	// AlertAt is when the active run is next worth an alert: run.late until it
+	// runs, run.long_running after. Nil: nothing to alert about, or already
+	// alerted.
+	AlertAt                *time.Time
 	TaskCounter            int64
 	Priority               int
 	TriggeredBy            TriggerCode
@@ -275,6 +279,11 @@ type Execution struct {
 	// cascade hard-deletes it). Only terminal executions are ever soft-deleted.
 	DeletedAt *time.Time
 }
+
+// LateStartAfter is how long after it was due a run that hasn't started raises
+// run.late. Past the first offline retries and the usual wait for a slot, well
+// inside an hourly task's gap.
+const LateStartAfter = 15 * time.Minute
 
 // TerminalReport is what a daemon reports about a finished run beyond its
 // status. Every field is nil when unknown: older daemons, Station-side

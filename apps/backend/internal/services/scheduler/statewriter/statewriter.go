@@ -40,7 +40,9 @@ type ExecutionRepo interface {
 	// runnerID ("" skips the check) scopes ack/running to the execution's
 	// own runner: another runner's frame must not move it.
 	MarkExecutionAcked(ctx context.Context, id, runnerID string, ackedAt, updatedAt time.Time) (int64, error)
-	MarkExecutionRunning(ctx context.Context, id, runnerID string, startedAt, ackedAt, updatedAt time.Time) (int64, error)
+	// MarkExecutionRunning reports whether the row moved, and whether that armed
+	// its run.long_running alert.
+	MarkExecutionRunning(ctx context.Context, id, runnerID string, startedAt, ackedAt, updatedAt time.Time) (won, alertArmed bool, err error)
 	MarkExecutionStopping(ctx context.Context, id string, stopDeadline, updatedAt time.Time) (int64, error)
 	MarkPendingTerminal(ctx context.Context, id string, status domain.ExecutionStatus, reason domain.EndReason, finishedAt, updatedAt time.Time) (int64, error)
 	// CorrectLostExecution, AttachExecutionLogArchive and the terminal
@@ -299,11 +301,11 @@ func (w *Writer) applyRunning(ctx context.Context, ev msg.ExecutionUpdateEvent, 
 	if ev.StartedAt != nil {
 		startedAt = *ev.StartedAt
 	}
-	rows, err := execs.MarkExecutionRunning(ctx, ev.ExecutionID, ev.RunnerID, startedAt, now, now)
+	won, alertArmed, err := execs.MarkExecutionRunning(ctx, ev.ExecutionID, ev.RunnerID, startedAt, now, now)
 	if err != nil {
 		return fmt.Errorf("mark running: %w", err)
 	}
-	if rows == 0 {
+	if !won {
 		// Already running (reconnect snapshot), stopping, or terminal. The
 		// terminal sub-case can be a zombie: the scheduler gave the run up for
 		// dead on a disconnect and spawned a retry, but the daemon is evidently
@@ -317,6 +319,11 @@ func (w *Writer) applyRunning(ctx context.Context, ev msg.ExecutionUpdateEvent, 
 		w.logger.Debug("statewriter: running update ignored (row not dispatched)",
 			"orgId", ev.OrgID, "executionId", ev.ExecutionID)
 		return nil
+	}
+	if alertArmed {
+		// Now, not at the alert: a bump past the worker's lease is lost when a
+		// cycle is just parking the org, and the next cycle finds the deadline.
+		w.wake.Bump(ev.OrgID, now.UnixMilli())
 	}
 	// No running timeline write: the API synthesizes it from started_at
 	// (dispatchmgmt.withRowEvents).

@@ -4,8 +4,9 @@
     import type { TaskEditFields } from "./task-detail-state.js";
     import Overridable from "./Overridable.svelte";
     import OptionCards from "./OptionCards.svelte";
+    import DurationField from "../DurationField.svelte";
     import SectionHeading from "../SectionHeading.svelte";
-    import { Card, Input, DurationInput } from "@runwisp/ui";
+    import { Card, Input } from "@runwisp/ui";
 
     let { form = $bindable() }: { form: TaskEditFields } = $props();
 
@@ -29,8 +30,14 @@
                         placeholder="Unlimited"
                     />
                 </Overridable>
-                <Overridable field="timeout">
-                    <DurationInput label="Timeout" bind:value={form.timeout} placeholder="None" />
+                <Overridable field="maxQueueSize">
+                    <Input
+                        type="number"
+                        label="Max queue size"
+                        bind:value={form.maxQueueSize}
+                        placeholder="1"
+                        min={0}
+                    />
                 </Overridable>
             </div>
 
@@ -43,15 +50,24 @@
                 />
             </Overridable>
 
-            <Overridable field="maxQueueSize">
-                <Input
-                    type="number"
-                    label="Max queue size"
-                    bind:value={form.maxQueueSize}
-                    placeholder="1"
-                    min={0}
-                />
-            </Overridable>
+            <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                <Overridable field="timeout">
+                    <DurationField
+                        label="Timeout"
+                        bind:value={form.timeout}
+                        defaultUnit="minutes"
+                        placeholder="None"
+                    />
+                </Overridable>
+                <Overridable field="warnAfter">
+                    <DurationField
+                        label="Warn after"
+                        bind:value={form.warnAfter}
+                        defaultUnit="minutes"
+                        placeholder="Never"
+                    />
+                </Overridable>
+            </div>
         </div>
     </Card>
 </section>

@@ -107,7 +107,13 @@ func TestAckAndRunningScopedToRunner(t *testing.T) {
 		run  func(runnerID string) (int64, error)
 	}{
 		{"ack", func(rid string) (int64, error) { return r.MarkExecutionAcked(ctx, "e1", rid, now, now) }},
-		{"running", func(rid string) (int64, error) { return r.MarkExecutionRunning(ctx, "e1", rid, now, now, now) }},
+		{"running", func(rid string) (int64, error) {
+			won, _, err := r.MarkExecutionRunning(ctx, "e1", rid, now, now, now)
+			if won {
+				return 1, err
+			}
+			return 0, err
+		}},
 	} {
 		if n, err := step.run("r2"); err != nil || n != 0 {
 			t.Fatalf("%s from another runner: rows=%d err=%v, want 0", step.name, n, err)
@@ -119,8 +125,8 @@ func TestAckAndRunningScopedToRunner(t *testing.T) {
 	dbtest.InsertExecution(t, r.db, map[string]any{
 		"id": "e2", "task_id": "task1", "runner_id": "r1", "status": "dispatched", "created_at": int64(0),
 	})
-	if n, err := r.MarkExecutionRunning(ctx, "e2", "", now, now, now); err != nil || n != 1 {
-		t.Fatalf("unscoped running: rows=%d err=%v, want 1", n, err)
+	if won, _, err := r.MarkExecutionRunning(ctx, "e2", "", now, now, now); err != nil || !won {
+		t.Fatalf("unscoped running: won=%v err=%v, want true", won, err)
 	}
 }
 

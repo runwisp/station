@@ -2,13 +2,14 @@
     import SectionHeading from "../SectionHeading.svelte";
     import type { SecretRef } from "./types.js";
     import type { TaskEditFields } from "./task-detail-state.js";
-    import { Card, Input, Select, DurationInput } from "@runwisp/ui";
-    import UnitInput from "./UnitInput.svelte";
+    import { Card, Input, Select } from "@runwisp/ui";
+    import DurationField from "../DurationField.svelte";
+    import UnitInput from "../UnitInput.svelte";
     import TaskConcurrency from "./TaskConcurrency.svelte";
     import Overridable from "./Overridable.svelte";
     import ServiceRuntime from "./ServiceRuntime.svelte";
     import TaskReliability from "./TaskReliability.svelte";
-    import { ageUnits, byteUnits, HOUR, KiB } from "./runtime-units.js";
+    import { byteUnits, KiB } from "./runtime-units.js";
     import EnvEditor from "./EnvEditor.svelte";
     import {
         canonPatch,
@@ -140,7 +141,7 @@
                     />
                 </Overridable>
                 <Overridable field="gracefulStop">
-                    <DurationInput
+                    <DurationField
                         label="Graceful stop"
                         bind:value={form.gracefulStop}
                         placeholder="Default (5s)"
@@ -159,11 +160,11 @@
                     field={["retentionInterval", "retentionRuns"]}
                     class="grid grid-cols-1 gap-6 sm:grid-cols-2"
                 >
-                    <UnitInput
+                    <DurationField
                         label="Keep for"
                         bind:value={form.retentionInterval}
-                        units={ageUnits}
-                        defaultUnit={24 * HOUR}
+                        units={["minutes", "hours", "days"]}
+                        defaultUnit="days"
                         placeholder="No age limit"
                     />
                     <Input

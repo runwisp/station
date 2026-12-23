@@ -100,6 +100,7 @@ func (r *Repo) InsertExecutionPending(ctx context.Context, exec domain.Execution
 		TriggeredByExecutionID: exec.TriggeredByExecutionID,
 		IdempotencyKey:         exec.IdempotencyKey,
 		TriggeredByUserID:      exec.TriggeredByUserID,
+		AlertAt:                nullableTimeToEpochMS(exec.AlertAt),
 		CreatedAt:              timeToEpochMS(createdAt),
 		UpdatedAt:              timeToEpochMS(exec.UpdatedAt),
 	})

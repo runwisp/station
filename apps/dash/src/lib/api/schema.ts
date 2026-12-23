@@ -2432,6 +2432,11 @@ export interface components {
             /** Format: int64 */
             timeout?: number;
             triggers?: components["schemas"]["TriggerInputDTO"][];
+            /**
+             * Format: int64
+             * @description one run.long_running notification for a run still going this many milliseconds after it started; the run keeps going
+             */
+            warnAfter?: number;
         };
         CreateTaskOutputBody: {
             /**
@@ -4591,6 +4596,11 @@ export interface components {
             };
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * Format: int64
+             * @description one run.long_running notification for a run still going this many milliseconds after it started; the run keeps going
+             */
+            warnAfter?: number;
         };
         TaskListItemDTO: {
             /** Format: date-time */
@@ -4895,7 +4905,7 @@ export interface components {
              */
             catchUp?: "latest" | "all" | "skip";
             /** @description optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field */
-            clear?: ("concurrencyLimit" | "maxQueueSize" | "retryDelay" | "retryBackoff" | "maxRetries" | "timeout" | "gracefulStop" | "logMaxSize" | "maxCatchUpRuns" | "jitter" | "instances" | "restartDelay" | "restartBackoff" | "backoffResetAfter" | "retentionRuns" | "retentionInterval" | "failures")[];
+            clear?: ("concurrencyLimit" | "maxQueueSize" | "retryDelay" | "retryBackoff" | "maxRetries" | "timeout" | "warnAfter" | "gracefulStop" | "logMaxSize" | "maxCatchUpRuns" | "jitter" | "instances" | "restartDelay" | "restartBackoff" | "backoffResetAfter" | "retentionRuns" | "retentionInterval" | "failures")[];
             /** @enum {string} */
             concurrencyBehavior?: "queue" | "skip" | "terminate";
             /** Format: int64 */
@@ -4996,6 +5006,11 @@ export interface components {
             /** Format: int64 */
             timeout?: number;
             triggers?: components["schemas"]["TriggerInputDTO"][];
+            /**
+             * Format: int64
+             * @description one run.long_running notification for a run still going this many milliseconds after it started; the run keeps going
+             */
+            warnAfter?: number;
         };
         UpdateTaskOutputBody: {
             /**
@@ -5026,7 +5041,7 @@ export interface components {
              */
             catchUp?: "latest" | "all" | "skip";
             /** @description optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field */
-            clear?: ("concurrencyLimit" | "maxQueueSize" | "retryDelay" | "retryBackoff" | "maxRetries" | "timeout" | "gracefulStop" | "logMaxSize" | "maxCatchUpRuns" | "jitter" | "instances" | "restartDelay" | "restartBackoff" | "backoffResetAfter" | "retentionRuns" | "retentionInterval" | "failures")[];
+            clear?: ("concurrencyLimit" | "maxQueueSize" | "retryDelay" | "retryBackoff" | "maxRetries" | "timeout" | "warnAfter" | "gracefulStop" | "logMaxSize" | "maxCatchUpRuns" | "jitter" | "instances" | "restartDelay" | "restartBackoff" | "backoffResetAfter" | "retentionRuns" | "retentionInterval" | "failures")[];
             /** @enum {string} */
             concurrencyBehavior?: "queue" | "skip" | "terminate";
             /** Format: int64 */
@@ -5129,6 +5144,11 @@ export interface components {
             /** Format: int64 */
             timeout?: number;
             triggers?: components["schemas"]["TriggerInputDTO"][];
+            /**
+             * Format: int64
+             * @description one run.long_running notification for a run still going this many milliseconds after it started; the run keeps going
+             */
+            warnAfter?: number;
         };
         UpdateTaskRunnersOutputBody: {
             /**

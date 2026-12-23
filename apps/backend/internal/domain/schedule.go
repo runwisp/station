@@ -36,4 +36,6 @@ type WakeCandidates struct {
 	OldestDeletedAt *time.Time
 	// CheckinDue is the soonest check-in machine whose ping turns missed.
 	CheckinDue *time.Time
+	// AlertAt is the soonest late or long-running alert (Execution.AlertAt).
+	AlertAt *time.Time
 }

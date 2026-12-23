@@ -64,6 +64,7 @@ func buildSyncedTask(in SyncTaskInput, prev domain.Task, runnerID string, syncID
 	overlay(keep(overrideRetryBackoff), &t.RetryBackoff, copyPtr(in.RetryBackoff))
 	overlay(keep(overrideMaxRetries), &t.MaxRetries, copyPtr(in.MaxRetries))
 	overlay(keep(overrideTimeout), &t.Timeout, copyPtr(in.Timeout))
+	overlay(keep(overrideWarnAfter), &t.WarnAfter, copyPtr(in.WarnAfter))
 	if !keep(overrideEnv) {
 		// Station secrets live only under the env override.
 		t.Env, t.Secrets = in.Env, nil

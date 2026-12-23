@@ -4,6 +4,7 @@ export { default as TopSearch, type TopSearchItem } from "./components/TopSearch
 export { pageTrail, publishTrail, rememberPageUrl } from "./page-trail.svelte.js";
 export { default as PageTabs } from "./components/PageTabs.svelte";
 export { default as EntityDetailHeader } from "./components/EntityDetailHeader.svelte";
+export { default as DurationField } from "./components/DurationField.svelte";
 export { default as PageTitle } from "./components/PageTitle.svelte";
 export { default as Sidebar } from "./components/Sidebar.svelte";
 export { default as OrganizationSelect } from "./components/OrganizationSelect.svelte";

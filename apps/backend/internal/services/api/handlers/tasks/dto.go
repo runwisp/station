@@ -31,6 +31,7 @@ type TaskDTO struct {
 	RetryBackoff        *string                     `json:"retryBackoff,omitempty"`
 	MaxRetries          *int                        `json:"maxRetries,omitempty"`
 	Timeout             *int                        `json:"timeout,omitempty"`
+	WarnAfter           *int                        `json:"warnAfter,omitempty" doc:"one run.long_running notification for a run still going this many milliseconds after it started; the run keeps going"`
 	Env                 map[string]string           `json:"env,omitempty" doc:"per-run env overlaid on the run's process env"`
 	Secrets             []runnershandlers.SecretDTO `json:"secrets" doc:"the names of the task's secrets, merged like env and never shown: the ones set in Station, then (source toml) the runwisp.toml ones"`
 	GracefulStop        *int                        `json:"gracefulStop,omitempty" doc:"SIGTERM→SIGKILL window in milliseconds"`
@@ -182,6 +183,7 @@ func toTaskDTO(t domain.Task) TaskDTO {
 		RetryBackoff:        rb,
 		MaxRetries:          t.MaxRetries,
 		Timeout:             t.Timeout,
+		WarnAfter:           t.WarnAfter,
 		Env:                 t.Env,
 		Secrets:             runnershandlers.SecretDTOs(t.Secrets, t.TOMLSecretNames),
 		GracefulStop:        t.GracefulStop,

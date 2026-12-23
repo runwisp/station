@@ -195,6 +195,7 @@ SET status                        = 'dispatched',
     daemon_acked_at               = NULL,
     dispatch_attempts             = dispatch_attempts + 1,
     log_path                      = $5,
+    alert_at                      = CASE WHEN alert_at IS NOT NULL THEN GREATEST(alert_at, $6::bigint + 60000) END,
     updated_at                    = $6
 WHERE org_id = $8 AND id = $7 AND status = 'pending'
 `
@@ -215,7 +216,8 @@ type MarkExecutionDispatchedParams struct {
 // affected: 0 means a concurrent claimant already dispatched (or otherwise
 // moved) the row, so the caller must release its concurrency slot and NOT
 // publish the dispatch cmd. log_path is the chunk prefix of a streamed run
-// (logobject.ChunkPrefix), NULL otherwise.
+// (logobject.ChunkPrefix), NULL otherwise. A late alert already due gives the
+// daemon a minute to report the start first.
 func (q *Queries) MarkExecutionDispatched(ctx context.Context, arg MarkExecutionDispatchedParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, markExecutionDispatched,
 		arg.RunnerConnectionID,
@@ -270,15 +272,20 @@ func (q *Queries) MarkExecutionRedispatched(ctx context.Context, arg MarkExecuti
 	return result.RowsAffected()
 }
 
-const markExecutionRunning = `-- name: MarkExecutionRunning :execrows
+const markExecutionRunning = `-- name: MarkExecutionRunning :one
 UPDATE executions
 SET status          = 'running',
     started_at      = $1,
     daemon_acked_at = COALESCE(daemon_acked_at, $2),
     ack_deadline    = NULL,
+    alert_at        = (SELECT $3::bigint + t.warn_after FROM tasks t
+                       WHERE t.org_id = executions.org_id AND t.id = executions.task_id
+                         AND executions.service_instance IS NULL AND t.warn_after > 0
+                         AND (COALESCE(t.timeout, 0) = 0 OR t.warn_after < t.timeout)),
     updated_at      = $3
-WHERE org_id = $4 AND id = $5 AND status = 'dispatched'
-  AND ($6::text IS NULL OR runner_id = $6)
+WHERE executions.org_id = $4 AND executions.id = $5 AND executions.status = 'dispatched'
+  AND ($6::text IS NULL OR executions.runner_id = $6)
+RETURNING alert_at
 `
 
 type MarkExecutionRunningParams struct {
@@ -293,8 +300,12 @@ type MarkExecutionRunningParams struct {
 // dispatched -> running on the daemon execution:update(running). For old
 // daemons that answer the dispatch late this doubles as the implicit ack.
 // runner_id (NULL: unchecked) scopes it like MarkExecutionAcked.
-func (q *Queries) MarkExecutionRunning(ctx context.Context, arg MarkExecutionRunningParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, markExecutionRunning,
+// alert_at turns from the late alert into the run's run.long_running one: the
+// task's warn_after from now, by the station's clock as every deadline is.
+// None for a service's run, nor when the timeout ends the run first. No row
+// means the run wasn't dispatched (any more).
+func (q *Queries) MarkExecutionRunning(ctx context.Context, arg MarkExecutionRunningParams) (*int64, error) {
+	row := q.db.QueryRowContext(ctx, markExecutionRunning,
 		arg.StartedAt,
 		arg.DaemonAckedAt,
 		arg.UpdatedAt,
@@ -302,10 +313,9 @@ func (q *Queries) MarkExecutionRunning(ctx context.Context, arg MarkExecutionRun
 		arg.ID,
 		arg.RunnerID,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+	var alert_at *int64
+	err := row.Scan(&alert_at)
+	return alert_at, err
 }
 
 const markExecutionStopping = `-- name: MarkExecutionStopping :execrows

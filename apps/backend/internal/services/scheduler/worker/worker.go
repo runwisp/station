@@ -50,7 +50,7 @@ const SoftDeleteGrace = 7 * 24 * time.Hour
 // FarFutureWake parks an org with no deadline at all: an idle org costs no
 // DB reads until an event bumps it. That holds only while every time-based
 // duty of processOrg is a wake candidate in nextWake (schedules, pending
-// dispatch_after, run/ack deadlines, trash purge, check-in deadlines) and every state change that
+// dispatch_after, run/ack deadlines, run alerts, trash purge, check-in deadlines) and every state change that
 // creates one bumps the wake (enqueue, schedule/task/runner edits, runner
 // connect/disconnect, terminal reports, bulk trash). A new periodic duty must
 // add its own candidate rather than rely on a periodic idle pass.
@@ -299,7 +299,7 @@ func (w *Worker) processOrg(ctx context.Context, orgID string) (time.Time, error
 	now := w.clock.Now()
 
 	// Until reconcileAt (first cycle + disconnect grace), a lapsed deadline
-	// may only mean a daemon has not reconnected yet: steps 3 and 4 wait, and
+	// may only mean a daemon has not reconnected yet: the reconcile steps wait, and
 	// nextWake parks the org at reconcileAt. The first cycle past it reconciles
 	// the connections this process never saw, before anything else, so the
 	// retries of the runs it crashes dispatch in this same cycle.
@@ -353,6 +353,12 @@ func (w *Worker) processOrg(ctx context.Context, orgID string) (time.Time, error
 		// deadline has passed.
 		if err := w.reapExpired(ctx, orgID, bundle, now); err != nil {
 			w.logger.Error("worker: reap", "orgId", orgID, "err", err)
+		}
+
+		// Alerts for runs that haven't started, or are still going. After the
+		// grace too: a runner still reconnecting starts what waits for it.
+		if err := w.raiseDueAlerts(ctx, orgID, bundle, now); err != nil {
+			w.logger.Error("worker: run alerts", "orgId", orgID, "err", err)
 		}
 	}
 

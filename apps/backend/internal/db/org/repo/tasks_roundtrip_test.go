@@ -40,6 +40,7 @@ func fullTask(v int) domain.Task {
 		RetryBackoff:        &retry,
 		MaxRetries:          n(4),
 		Timeout:             n(5),
+		WarnAfter:           n(12),
 		Env:                 map[string]string{"K": str("v")},
 		Secrets:             map[string]string{"S": str("v1:sealed")},
 		TOMLSecretNames:     []string{"T" + str("")},

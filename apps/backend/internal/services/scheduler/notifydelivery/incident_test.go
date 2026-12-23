@@ -211,3 +211,12 @@ func TestIncidentQuietAllClear(t *testing.T) {
 	}
 	r.want("the machine's alert took over", "end "+key)
 }
+
+func TestIncidentLateRunsArePerRunner(t *testing.T) {
+	r := newPagerRig(t, string(domain.KindRunLate))
+	r.raise(lateRun("a", "web-1", LateQueued))
+	r.raise(lateRun("b", "web-1", LateQueued))
+	if got := r.sent("pd"); len(got) != 1 {
+		t.Fatalf("PagerDuty got %q, want one incident per runner", got)
+	}
+}

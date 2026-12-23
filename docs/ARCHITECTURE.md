@@ -39,7 +39,7 @@ concurrency, retries, trigger chains, timeouts, offline-runner backoff,
 retention, notification delivery, licensing and the update check. An
 in-memory wake index maps each org to its next wake time. The worker claims
 overdue orgs, runs one idempotent pass over each (due schedules, pending
-runs, deadlines, expired trash) and parks the org at its next wake. Events
+runs, deadlines, due alerts, expired trash) and parks the org at its next wake. Events
 move a wake earlier; nothing polls the database. Every terminal transition
 goes through one guarded `UPDATE ... WHERE status is active`, and only the
 writer that wins it fires the side effects (slot release, retry, trigger,

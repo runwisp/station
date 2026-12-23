@@ -16,10 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Webhook notifications have fields for programs next to `title` and `body`: event kind, severity, organization, runner, task, run, exit code, link and more
 - Webhook notifications can be signed ([Standard Webhooks](https://www.standardwebhooks.com)), so the receiver can check they come from your station. New webhook channels get a signing secret; add one to an existing channel by editing it
 - Task parameters can be added, changed, reordered and removed in the dashboard, on New task and on the Definition tab: environment variables, arguments, options and flags, with a type, default, choices and required. On a `runwisp.toml` task this needs the script overridden
+- **Warn after** on a task sends one `run.long_running` notification when a run is still going after that long, without stopping it (`warnAfter` in the API)
+- `run.late` notifies when a run hasn't started 15 minutes after it was due, because it's queued behind other runs or its runner is offline. Late runs on one runner fold into one notification
+- Both are part of **Failures**, so rules about Failures send them from now on
 
 ### Changed
 
 - Resetting a `runwisp.toml` task's script resets its parameters too, and the API refuses changed parameters on a task that still runs its TOML's command
+- Every duration in the dashboard is entered as a number and a unit (`1` `hours`), audit log retention and API token expiry included
 
 ### Fixed
 

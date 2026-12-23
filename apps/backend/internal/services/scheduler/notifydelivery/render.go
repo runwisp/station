@@ -33,8 +33,12 @@ type deliveryEvent struct {
 // together. Mirrors the daemon's kind|task|reason shape, keyed on the task
 // id: names are unique per runner only, so two runners' same-named tasks
 // must not fold. TaskName covers an event without an id, and a runner event
-// (no task) is keyed by its runner so distinct runners never fold.
+// (no task) is keyed by its runner so distinct runners never fold. So is
+// run.late: what holds one run up tends to hold up every run on the runner.
 func (e deliveryEvent) fingerprint() string {
+	if e.Kind == domain.KindRunLate {
+		return string(e.Kind) + "|" + e.RunnerID + "|" + e.EndReason
+	}
 	return string(e.Kind) + "|" + cmp.Or(e.TaskID, e.TaskName, e.RunnerID) + "|" + e.EndReason
 }
 
@@ -73,6 +77,10 @@ func (e deliveryEvent) title() string {
 		return name + " missed a run" + on
 	case domain.KindRunQueueFull:
 		return name + " skipped a run" + on + ": queue full"
+	case domain.KindRunLate:
+		return name + " hasn't started" + on
+	case domain.KindRunLongRunning:
+		return name + " is still running" + on
 	case domain.KindRunStarted:
 		return name + " started" + on
 	case domain.KindServiceFatal:
@@ -115,7 +123,7 @@ func (e deliveryEvent) summary() []string {
 	if e.ExitCode != nil && *e.ExitCode != 0 {
 		outcome = append(outcome, fmt.Sprintf("Exit code %d", *e.ExitCode))
 	}
-	if e.EndReason != "" {
+	if e.EndReason != "" && e.Kind != domain.KindRunLate { // its Detail says why in words
 		outcome = append(outcome, strings.NewReplacer("-", " ", "_", " ").Replace(e.EndReason))
 	}
 	if len(outcome) > 0 {

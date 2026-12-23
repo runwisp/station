@@ -6,6 +6,7 @@
 
 <script lang="ts">
     import { toastFailure } from "../../utils/toast-failure.js";
+    import DurationField from "../DurationField.svelte";
     import PageTitle from "../PageTitle.svelte";
     import CrudToolbar from "../crud/CrudToolbar.svelte";
     import { savedPageSize } from "../../utils/page-size.js";
@@ -82,13 +83,13 @@
             perms: SYSTEM_PERMISSIONS.filter((p) => p.id.endsWith(".read")).map((p) => p.id),
         },
     } as const;
-    const EXPIRY_DAYS: Record<string, number> = { "30d": 30, "90d": 90, "1y": 365, never: 0 };
+    const DAY = 86_400_000;
 
     type View = "form" | "result";
     let createOpen = $state(false);
     let view = $state<View>("form");
     let name = $state("");
-    let expiry = $state("90d");
+    let expiry = $state<number | null>(90 * DAY); // null = never
     let preset = $state<"trigger" | "read" | "custom">("trigger");
     let custom = $state<string[]>([]);
     let creating = $state(false);
@@ -108,7 +109,7 @@
     function openCreate() {
         view = "form";
         name = "";
-        expiry = "90d";
+        expiry = 90 * DAY;
         preset = "trigger";
         custom = [];
         formError = "";
@@ -126,13 +127,18 @@
             formError = "Pick at least one permission you hold.";
             return;
         }
+        const expiresInDays = expiry == null ? 0 : Math.round(expiry / DAY);
+        if (expiry != null && (expiresInDays < 1 || expiresInDays > 3650)) {
+            formError = "Expire the token after 1 to 3650 days.";
+            return;
+        }
         creating = true;
         formError = "";
         try {
             createdToken = await onCreate({
                 name: name.trim(),
                 permissions: chosen,
-                expiresInDays: EXPIRY_DAYS[expiry],
+                expiresInDays,
             });
             view = "result";
         } catch (err) {
@@ -308,15 +314,11 @@
                 placeholder="e.g. GitHub Actions deploy"
                 maxlength={64}
             />
-            <Select
-                label="Expiration"
+            <DurationField
+                label="Expires after"
                 bind:value={expiry}
-                options={[
-                    { value: "30d", label: "30 days" },
-                    { value: "90d", label: "90 days" },
-                    { value: "1y", label: "1 year" },
-                    { value: "never", label: "Never" },
-                ]}
+                units={["days", "weeks", "years"]}
+                placeholder="Never"
             />
             <Select
                 label="Permissions"

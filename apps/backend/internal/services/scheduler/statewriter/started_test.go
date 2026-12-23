@@ -107,3 +107,21 @@ func TestHandle_NoRoutesRaisesNothing(t *testing.T) {
 		t.Fatalf("raised %+v without routes", raised)
 	}
 }
+
+// Arming the long-running alert wakes the org, or a worker parked past the
+// deadline would send it late.
+func TestHandle_RunningUpdate_WakesForLongRunningAlert(t *testing.T) {
+	for _, armed := range []bool{true, false} {
+		exec := &testExecRepo{
+			parent:     domain.Execution{ID: "p1", TaskID: "task1", RunnerID: "r1", Status: domain.ExecutionStatusDispatched},
+			alertArmed: armed,
+		}
+		w := newWriterWithNotifier(&customFactory{exec: exec, task: &multiTaskRepo{}, trigger: &testTriggerRepo{}}, &pubrec.Publisher{})
+		if err := w.handle(context.Background(), runningUpdate()); err != nil {
+			t.Fatal(err)
+		}
+		if _, woken := w.wake.Score("org1"); woken != armed {
+			t.Errorf("alert armed %v: woken %v", armed, woken)
+		}
+	}
+}

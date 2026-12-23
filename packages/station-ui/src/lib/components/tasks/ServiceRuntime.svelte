@@ -3,8 +3,7 @@
     import { Card, Input, Toggle, Select } from "@runwisp/ui";
     import Overridable from "./Overridable.svelte";
     import TaskFailures from "./TaskFailures.svelte";
-    import UnitInput from "./UnitInput.svelte";
-    import { durationUnits } from "./runtime-units.js";
+    import DurationField from "../DurationField.svelte";
     import type { TaskEditFields } from "./task-detail-state.js";
 
     // A service's runtime settings: how many instances, and how a crashed one
@@ -58,11 +57,9 @@
     <Card padding="none">
         <div class="grid grid-cols-1 gap-6 p-6 sm:grid-cols-3">
             <Overridable field="restartDelay">
-                <UnitInput
+                <DurationField
                     label="Restart delay"
                     bind:value={form.restartDelay}
-                    units={durationUnits}
-                    defaultUnit={1000}
                     placeholder="Default"
                 />
             </Overridable>
@@ -91,11 +88,9 @@
                 />
             </Overridable>
             <Overridable field="backoffResetAfter">
-                <UnitInput
+                <DurationField
                     label="Backoff reset"
                     bind:value={form.backoffResetAfter}
-                    units={durationUnits}
-                    defaultUnit={1000}
                     placeholder="Default"
                 />
             </Overridable>

@@ -76,11 +76,19 @@ func New(repo Repo, orgID string, defaultRuns int, queueFull *QueueFullAlert, cl
 // stay in the trash view, restorable, until the worker's 7-day sweep
 // hard-deletes them and purges their log archives.
 //
+// It also arms the row's run.late alert.
+//
 // Returns the inserted row. Soft-delete errors are logged and swallowed:
 // retention is best-effort and the 7-day sweep is the backstop. The INSERT
 // itself bubbles up errors so the caller can distinguish "row exists" from
 // "retention couldn't run".
 func (i *Inserter) Insert(ctx context.Context, exec domain.Execution, task domain.Task) (domain.Execution, error) {
+	due := i.clock.Now()
+	if exec.DispatchAfter != nil && exec.DispatchAfter.After(due) {
+		due = *exec.DispatchAfter // a retry waiting out its backoff
+	}
+	alertAt := due.Add(domain.LateStartAfter)
+	exec.AlertAt = &alertAt
 	inserted, err := i.repo.InsertExecutionPending(ctx, exec)
 	if err != nil {
 		return domain.Execution{}, err

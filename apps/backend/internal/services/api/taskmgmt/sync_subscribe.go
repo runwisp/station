@@ -90,6 +90,7 @@ func toSyncTaskInput(t msg.RunnerTask) SyncTaskInput {
 		Enabled:             &enabled,
 		Script:              t.Script,
 		Timeout:             t.Timeout,
+		WarnAfter:           t.WarnAfter,
 		Env:                 t.Env,
 		SecretNames:         t.SecretNames,
 		GracefulStop:        t.GracefulStop,

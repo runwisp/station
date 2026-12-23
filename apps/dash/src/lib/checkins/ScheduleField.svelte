@@ -1,6 +1,7 @@
 <!-- When a ping is expected: an interval, set times, or never. -->
 <script lang="ts">
-    import { CronInput, DurationInput, Select, TimezoneSelect } from "@runwisp/ui";
+    import { CronInput, Select, TimezoneSelect } from "@runwisp/ui";
+    import { DurationField } from "@runwisp/station-ui";
     import { formValid, type ScheduleForm } from "./schedule.js";
 
     let { form = $bindable(), disabled = false }: { form: ScheduleForm; disabled?: boolean } =
@@ -20,11 +21,12 @@
             ]}
         />
         {#if form.mode === "every"}
-            <DurationInput
+            <DurationField
                 bind:value={form.every}
                 {disabled}
                 label="Interval"
-                error={formValid(form) ? undefined : "Enter a time of at least 1 minute, like 2h"}
+                units={["minutes", "hours", "days"]}
+                error={formValid(form) ? undefined : "Enter a time of at least 1 minute"}
             />
         {/if}
     </div>

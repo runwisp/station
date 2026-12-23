@@ -32,6 +32,7 @@ func opensIncidents(t domain.NotifierType) bool { return t == domain.NotifierPag
 // incident is the key of the problem the event is about. Every failure kind
 // one all-clear ends shares it with that all-clear, named by the first of them
 // in resolves. A runner is part of it only without a task id: ids are unique.
+// Late runs are one problem per runner, as in fingerprint.
 func (e deliveryEvent) incident() string {
 	problem := string(e.Kind)
 	for clear, kinds := range resolves {
@@ -40,7 +41,11 @@ func (e deliveryEvent) incident() string {
 			break
 		}
 	}
-	key := e.OrgID + "/" + problem + "/" + cmp.Or(e.TaskID, strings.Trim(e.RunnerID+"/"+e.TaskName, "/"))
+	subject := cmp.Or(e.TaskID, strings.Trim(e.RunnerID+"/"+e.TaskName, "/"))
+	if e.Kind == domain.KindRunLate {
+		subject = e.RunnerID
+	}
+	key := e.OrgID + "/" + problem + "/" + subject
 	if len(key) > maxIncidentKey {
 		sum := sha256.Sum256([]byte(key))
 		return hex.EncodeToString(sum[:])

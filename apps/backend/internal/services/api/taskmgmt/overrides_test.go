@@ -372,3 +372,30 @@ func TestParameterOverridesFollowTheScript(t *testing.T) {
 		t.Fatalf("after the script reset: overrides %v, params %+v", got.Task.OverriddenFields, got.Task.InputDefinition)
 	}
 }
+
+// Daemons have warn_after but older ones don't sync it: a warnAfter set here
+// survives their syncs, and only a synced one is offered as the value a reset
+// returns to.
+func TestWarnAfterOverride(t *testing.T) {
+	svc, repo, _ := newService()
+	seedRunner(t, repo, "org-1", "runner-a")
+	synced := syncOne(t, svc, "org-1", "runner-a", "v1", SyncTaskInput{Name: "job"})
+	if _, err := svc.UpdateTask(context.Background(), "org-1", synced.ID, UpdateTaskInput{WarnAfter: new(60)}); err != nil {
+		t.Fatal(err)
+	}
+	after := syncOne(t, svc, "org-1", "runner-a", "v2", SyncTaskInput{Name: "job", Group: "g"})
+	if after.WarnAfter == nil || *after.WarnAfter != 60 || !hasOverride(after, overrideWarnAfter) {
+		t.Fatalf("warnAfter = %v, overrides %v; want sticky 60", after.WarnAfter, after.OverriddenFields)
+	}
+	if v, ok := TOMLValues(after)[overrideWarnAfter]; ok {
+		t.Errorf("offers %v as runwisp.toml's value, which no sync reported", v)
+	}
+	after = syncOne(t, svc, "org-1", "runner-a", "v3", SyncTaskInput{Name: "job", WarnAfter: new(30)})
+	if v, ok := TOMLValues(after)[overrideWarnAfter].(*int); !ok || *v != 30 {
+		t.Errorf("runwisp.toml's value = %v, want 30", v)
+	}
+	cleared, err := svc.ClearTaskOverrides(context.Background(), "org-1", synced.ID, []string{overrideWarnAfter})
+	if err != nil || cleared.Task.WarnAfter == nil || *cleared.Task.WarnAfter != 30 {
+		t.Errorf("after reset warnAfter = %v, %v; want 30", cleared.Task.WarnAfter, err)
+	}
+}

@@ -10,9 +10,9 @@ parts:
 
 A new organization starts with the in-app inbox and one rule that sends it
 every failure: failed, timed-out, crashed and missed runs, runs skipped
-because the queue was full, offline runners, expiring runner tokens and
-service problems, failed and missed [check-ins](check-ins.md), plus the
-all-clear when any of them recovers. Successful runs are left out on purpose.
+because the queue was full, runs that start late or take too long, offline
+runners, expiring runner tokens and service problems, failed and missed
+[check-ins](check-ins.md), plus the all-clear when any of them recovers. Successful runs are left out on purpose.
 
 ## What you can be notified about
 
@@ -23,6 +23,8 @@ all-clear when any of them recovers. Successful runs are left out on purpose.
 | `run.crashed`               | error    | A run was lost: its daemon died or disconnected mid-run.                                                              |
 | `run.missed`                | warn     | A run never started: its runner stayed offline for about 25 days of retries.                                          |
 | `run.queue_full`            | warn     | A run was skipped because the task's concurrency limit or queue was full. Once per episode, not once per skipped run. |
+| `run.late`                  | warn     | A run hasn't started 15 minutes after it was due: it's queued behind other runs, or its runner is offline.            |
+| `run.long_running`          | warn     | A run is still going past its task's [Warn after](tasks.md#timeout). Once per run; the run isn't stopped.             |
 | `run.stopped`               | info     | Someone stopped a run.                                                                                                |
 | `run.succeeded`             | info     | A run finished fine.                                                                                                  |
 | `run.recovered`             | info     | A run finished fine and the task's previous run had failed, timed out, crashed or been missed.                        |
@@ -88,10 +90,11 @@ A warning or error opens an incident, and its all-clear resolves it:
 | `checkin.failed`, `checkin.missed`                       | `checkin.recovered`         |
 | `checkin.machine_missed`                                 | `checkin.machine_recovered` |
 | `run.queue_full`, `runner.token_expiring`                | you, in PagerDuty           |
+| `run.late`, `run.long_running`                           | you, in PagerDuty           |
 
 Each task, service, runner, check-in and machine has at most one incident of a
 kind open, so a task that keeps failing adds to its incident instead of
-opening more. Other notifications, such as `run.succeeded`, aren't sent to
+opening more. `run.late` has one per runner. Other notifications, such as `run.succeeded`, aren't sent to
 PagerDuty.
 
 A rule that sends only the failures is enough: the all-clear reaches the
@@ -236,6 +239,11 @@ minutes, the first occurrence of a notification is delivered and then every
 10th repeat, and each message says how many times it happened. The inbox
 folds repeats into one entry with a counter. PagerDuty always gets the
 all-clear, and a failure right after it.
+
+Late runs fold per runner instead of per task, so a stuck runner sends one
+`run.late`, not one per task waiting on it. While the runner is offline that
+holds for a day, since `runner.offline` has already gone out. A channel that
+just got `run.queue_full` for a task doesn't get `run.late` for it too.
 
 Delivery to a channel that's down is retried up to 5 times.
 

@@ -75,6 +75,10 @@ const (
 	// limit was reached (concurrencyBehavior=skip), or a new one was dropped
 	// because its pending queue was at maxQueueSize.
 	KindRunQueueFull NotificationKind = "run.queue_full"
+	// KindRunLate: a run still hasn't started LateStartAfter after it was due.
+	KindRunLate NotificationKind = "run.late"
+	// KindRunLongRunning: a run is still going after its task's WarnAfter.
+	KindRunLongRunning NotificationKind = "run.long_running"
 	// KindRunStarted: an execution began running. Opt-in only: a route with
 	// empty Kinds does NOT receive it (see notifydelivery.matchRoute).
 	KindRunStarted NotificationKind = "run.started"
@@ -121,7 +125,7 @@ const (
 var AllNotificationKinds = []NotificationKind{
 	KindRunSucceeded, KindRunFailed, KindRunTimeout,
 	KindRunStopped, KindRunCrashed, KindRunRecovered,
-	KindRunMissed, KindRunQueueFull, KindRunStarted, KindServiceFatal, KindServiceDegraded, KindServiceRecovered,
+	KindRunMissed, KindRunQueueFull, KindRunLate, KindRunLongRunning, KindRunStarted, KindServiceFatal, KindServiceDegraded, KindServiceRecovered,
 	KindRunnerOffline, KindRunnerOnline, KindRunnerTokenExpiring,
 	KindCheckInFailed, KindCheckInMissed, KindCheckInRecovered, KindMachineMissed, KindMachineRecovered,
 }
