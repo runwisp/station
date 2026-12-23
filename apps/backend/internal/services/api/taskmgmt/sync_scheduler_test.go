@@ -27,20 +27,25 @@ func TestSyncStoresSchedulerKnobs(t *testing.T) {
 	}
 }
 
-// An older daemon omits the fields: values already on the task (station-authored
-// or from an earlier sync) are not clobbered.
-func TestSyncWithoutSchedulerKnobsKeepsExisting(t *testing.T) {
+// Keys taken out of the TOML clear their fields, unless the operator set them.
+func TestSyncClearsFieldsRemovedFromTOML(t *testing.T) {
 	svc, repo, _ := newService()
 	seedRunner(t, repo, "org-1", "runner-a")
 
-	syncOne(t, svc, "org-1", "runner-a", "v1", SyncTaskInput{
-		Name: "job", Jitter: new(5000), CatchUp: domain.MissedRunSkip, MaxCatchUpRuns: new(7),
+	synced := syncOne(t, svc, "org-1", "runner-a", "v1", SyncTaskInput{
+		Name: "job", Jitter: new(5000), CatchUp: domain.MissedRunSkip, MaxCatchUpRuns: new(7), LogMaxSize: new(int64(1024)),
+		InputDefinition: domain.InputDefinition{"P": {Kind: domain.TaskParamEnv, Type: domain.TaskParamTypeString}},
 	})
+	if _, err := svc.UpdateTask(t.Context(), "org-1", synced.ID, UpdateTaskInput{Priority: new(3), LogMaxSize: new(int64(2048))}); err != nil {
+		t.Fatalf("UpdateTask: %v", err)
+	}
 	got := syncOne(t, svc, "org-1", "runner-a", "v2", SyncTaskInput{Name: "job"})
 
-	if got.Jitter == nil || *got.Jitter != 5000 || got.CatchUp != domain.MissedRunSkip ||
-		got.MaxCatchUpRuns == nil || *got.MaxCatchUpRuns != 7 {
-		t.Errorf("knobs clobbered by sync without them: jitter=%v catchUp=%q max=%v", got.Jitter, got.CatchUp, got.MaxCatchUpRuns)
+	if got.Jitter != nil || got.CatchUp != "" || got.MaxCatchUpRuns != nil || got.InputDefinition != nil {
+		t.Errorf("fields gone from the TOML kept: jitter=%v catchUp=%q max=%v params=%v", got.Jitter, got.CatchUp, got.MaxCatchUpRuns, got.InputDefinition)
+	}
+	if got.Priority != 3 || got.LogMaxSize == nil || *got.LogMaxSize != 2048 {
+		t.Errorf("Station edits lost: priority=%d logMaxSize=%v", got.Priority, got.LogMaxSize)
 	}
 }
 

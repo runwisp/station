@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/util"
 )
 
@@ -25,7 +26,8 @@ func syncChanged(built, prev domain.Task) bool {
 // Field-aware stickiness: any field whose canonical key is in the previous row's
 // overridden_fields keeps the station value (skipped below) instead of being
 // overlaid from the TOML snapshot. A fresh insert has no overrides, so every
-// field is overlaid (today's behavior). The override set rides on `prev`, so
+// field is overlaid. A field the snapshot leaves unset is cleared: it is not in
+// the TOML (any more). The override set rides on `prev`, so
 // `t := prev` carries it through unchanged.
 func buildSyncedTask(in SyncTaskInput, prev domain.Task, runnerID string, syncID *string, now time.Time, isUpdate bool) domain.Task {
 	t := prev
@@ -68,14 +70,9 @@ func buildSyncedTask(in SyncTaskInput, prev domain.Task, runnerID string, syncID
 	}
 	t.TOMLSecretNames = in.SecretNames
 	overlay(keep(overrideGracefulStop), &t.GracefulStop, copyPtr(in.GracefulStop))
-	if !keep(overrideLogMaxSize) && in.LogMaxSize != nil {
-		v := *in.LogMaxSize
-		t.LogMaxSize = &v
-	}
+	overlay(keep(overrideLogMaxSize), &t.LogMaxSize, copyPtr(in.LogMaxSize))
 	overlay(keep(overrideLogOnFull), &t.LogOnFull, in.LogOnFull)
-	if !keep(overridePriority) && in.Priority != nil {
-		t.Priority = *in.Priority
-	}
+	overlay(keep(overridePriority), &t.Priority, ptr.Deref(in.Priority))
 	// The station is authoritative: a runner-synced task's canonical script is a
 	// config reference to the runner-local task, regardless of the fully-
 	// resolved def the daemon ships in `in.Script`. This is robust to mixed
@@ -100,23 +97,11 @@ func buildSyncedTask(in SyncTaskInput, prev domain.Task, runnerID string, syncID
 	// The snapshot is what an override resets to (see ClearTaskOverrides).
 	// SyncTaskInput is plain data, so the marshal cannot fail.
 	t.TOMLSnapshot, _ = json.Marshal(in)
-	if !keep(overrideInputDefinition) && in.InputDefinition != nil {
-		t.InputDefinition = in.InputDefinition
-	}
-	if !keep(overrideInputValues) && in.InputValues != nil {
-		t.InputValues = in.InputValues
-	}
-	// Scheduler knobs are overlaid only when the daemon sent them, so an older
-	// daemon (which never does) leaves station-authored values alone.
-	if !keep(overrideCatchUp) && in.CatchUp != "" {
-		t.CatchUp = in.CatchUp
-	}
-	if !keep(overrideMaxCatchUpRuns) && in.MaxCatchUpRuns != nil {
-		t.MaxCatchUpRuns = copyPtr(in.MaxCatchUpRuns)
-	}
-	if !keep(overrideJitter) && in.Jitter != nil {
-		t.Jitter = copyPtr(in.Jitter)
-	}
+	overlay(keep(overrideInputDefinition), &t.InputDefinition, in.InputDefinition)
+	overlay(keep(overrideInputValues), &t.InputValues, in.InputValues)
+	overlay(keep(overrideCatchUp), &t.CatchUp, in.CatchUp)
+	overlay(keep(overrideMaxCatchUpRuns), &t.MaxCatchUpRuns, copyPtr(in.MaxCatchUpRuns))
+	overlay(keep(overrideJitter), &t.Jitter, copyPtr(in.Jitter))
 	overlayServiceSyncFields(&t, in, keep)
 	t.UpdatedAt = now
 	return t
