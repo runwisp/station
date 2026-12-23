@@ -24,6 +24,7 @@ type MintTokenResult struct {
 	Token     string
 	Hash      string
 	Hint      string
+	CreatedAt time.Time
 	ExpiresAt time.Time
 }
 
@@ -106,7 +107,7 @@ func (s *Service) MintToken(ctx context.Context, orgID, runnerID, createdBy stri
 	if len(revoked) > 0 {
 		s.recordRunner(ctx, orgID, "runner.token_revoke", runnerID, map[string]any{"count": len(revoked)})
 	}
-	return MintTokenResult{Token: tok, Hash: hash, Hint: hint, ExpiresAt: expiresAt}, nil
+	return MintTokenResult{Token: tok, Hash: hash, Hint: hint, CreatedAt: now, ExpiresAt: expiresAt}, nil
 }
 
 // ListTokens reads one page of runnerID's tokens, newest first; total is set

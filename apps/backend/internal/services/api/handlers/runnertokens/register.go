@@ -92,6 +92,7 @@ func registerMint(api huma.API, deps Deps) {
 			Hash:      r.Hash,
 			RunnerID:  in.RunnerID,
 			Hint:      r.Hint,
+			CreatedAt: r.CreatedAt,
 			ExpiresAt: r.ExpiresAt,
 			CreatedBy: sess.UserID,
 		}, nil)
