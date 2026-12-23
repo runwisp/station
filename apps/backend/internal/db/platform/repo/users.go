@@ -54,7 +54,8 @@ func (r *Repo) LinkUserOIDC(ctx context.Context, userID, issuer, subject string,
 // TakeOverUserOIDC hands an account whose address was never verified to the
 // single sign-on identity issuer/subject, which proved it owns email. As a
 // password reset does, it ends the account's sessions and every API token it
-// created, then drops the password, stamps the address verified and links
+// created, then drops the password and two-factor sign-in (whoever made the
+// account holds its phone), stamps the address verified and links
 // the identity, all in one transaction. Memberships stay with the account.
 // It reports false, changing nothing, unless the row still holds email
 // unverified and is not linked at issuer: a takeover must not follow an
@@ -79,6 +80,9 @@ func (r *Repo) TakeOverUserOIDC(ctx context.Context, userID, email, issuer, subj
 		if err := tx.q.UpdateUserPasswordHash(ctx, platformsqlc.UpdateUserPasswordHashParams{
 			PasswordHash: nil, UpdatedAt: timeToEpochMS(now), ID: userID,
 		}); err != nil {
+			return err
+		}
+		if _, err := tx.DeleteTwoFactor(ctx, userID); err != nil {
 			return err
 		}
 		// Stamps the address verified too (the row holds email, checked above).

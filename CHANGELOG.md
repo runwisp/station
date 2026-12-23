@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Two-factor sign-in: turn it on from your profile page with an authenticator app, and signing in with your password also asks for a code. Ten one-time recovery codes cover a lost phone, and `station reset-two-factor <email>` turns it off for someone who lost those too. [Two-factor sign-in](docs/sign-in.md#two-factor-sign-in) covers how it goes with single sign-on
+- `POST /api/v1/auth/login` takes a `code`. For an account with two-factor sign-in, a request without one answers `twoFactorRequired: true` with no `user` and no session
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

@@ -103,6 +103,14 @@ type User struct {
 	OidcCheckedAt   *int64
 }
 
+type UserTwoFactor struct {
+	UserID        string
+	Secret        string
+	LastStep      int64
+	RecoveryCodes []string
+	CreatedAt     int64
+}
+
 type Verification struct {
 	ID         string
 	Identifier string

@@ -61,6 +61,7 @@ type Repo interface {
 	// "" when none.
 	InstallationOperator(ctx context.Context) (string, error)
 	GetVerificationByValueHash(ctx context.Context, valueHash string, now time.Time) (domain.Verification, error)
+	TwoFactorRepo
 }
 
 // Sender is the subset of magiclink.Sender used by the auth service.
@@ -107,7 +108,7 @@ type Service struct {
 	// oidcChecks collapses concurrent provider checks of one session.
 	oidcChecks singleflight.Group
 
-	// attempts throttles password checks per account and unsolicited
+	// attempts throttles password and two-factor checks per account and unsolicited
 	// emails per address (SetPasswordLimiter, mailAllowed);
 	// nil never throttles.
 	attempts password.AttemptLimiter

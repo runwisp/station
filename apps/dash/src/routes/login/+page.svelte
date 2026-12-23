@@ -32,6 +32,8 @@
 
     let error = $state<string | undefined>(undefined);
     let busy = $state(false);
+    // The password was right and the account has two-factor sign-in.
+    let codeRequired = $state(false);
     // A failed single sign-on comes back here with ?oidc_error=; shown until
     // the next password attempt.
     let triedPassword = $state(false);
@@ -65,12 +67,15 @@
             : "/";
     }
 
-    async function handleLogin(email: string, password: string) {
+    async function handleLogin(email: string, password: string, code?: string) {
         busy = true;
         triedPassword = true;
         error = undefined;
         try {
-            await login(email, password);
+            if (!(await login(email, password, code))) {
+                codeRequired = true;
+                return;
+            }
 
             if (inviteParam) {
                 window.location.href = `/invite/${inviteParam}`;
@@ -102,6 +107,7 @@
         onLogin={handleLogin}
         error={error ?? (triedPassword ? undefined : ssoError)}
         {busy}
+        bind:codeRequired
         emailPrefill={invite?.email}
         subtitle={invite?.orgName
             ? `Sign in to join ${invite.orgName}`

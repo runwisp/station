@@ -19,8 +19,12 @@ export async function getAuthConfig(): Promise<AuthConfig | undefined> {
     }
 }
 
-export async function login(email: string, password: string): Promise<UserDTO> {
-    return unwrap(await apiClient.POST("/api/v1/auth/login", { body: { email, password } })).user;
+/** False while the account needs a two-factor code too: no session was started. */
+export async function login(email: string, password: string, code?: string): Promise<boolean> {
+    const out = unwrap(
+        await apiClient.POST("/api/v1/auth/login", { body: { email, password, code } }),
+    );
+    return !out.twoFactorRequired;
 }
 
 type SignupResult = {

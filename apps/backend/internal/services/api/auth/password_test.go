@@ -105,7 +105,7 @@ func TestChangePasswordKeepsOnlyCallerSession(t *testing.T) {
 	svc, repo, _, sessions, _ := newSvc(t, "")
 	ctx := context.Background()
 	signup, _ := svc.Signup(ctx, "a@b.c", "hunter2!", "A", "", "", "", testSetup)
-	_, _ = svc.Login(ctx, "a@b.c", "hunter2!", "", "", "") // a second browser
+	_, _ = svc.Login(ctx, "a@b.c", "hunter2!", "", "", "", "") // a second browser
 	sess := sessions.All()[signup.SessionID]
 
 	if _, err := svc.ChangePassword(ctx, sess, "wrong", "newpw!!!"); !errors.Is(err, ErrInvalidCredentials) {

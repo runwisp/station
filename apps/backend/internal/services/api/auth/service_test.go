@@ -51,7 +51,7 @@ func TestLoginSuccess(t *testing.T) {
 		t.Fatalf("signup: %v", err)
 	}
 
-	res, err := svc.Login(context.Background(), "A@B.C", "hunter2!", "9.9.9.9", "ua/2", "")
+	res, err := svc.Login(context.Background(), "A@B.C", "hunter2!", "", "9.9.9.9", "ua/2", "")
 	if err != nil {
 		t.Fatalf("login: %v", err)
 	}
@@ -67,10 +67,10 @@ func TestLoginInvalidCredentials(t *testing.T) {
 	svc, _, _, _, _ := newSvc(t, "")
 	_, _ = svc.Signup(context.Background(), "a@b.c", "hunter2!", "A", "", "", "", testSetup)
 
-	if _, err := svc.Login(context.Background(), "a@b.c", "wrong", "", "", ""); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := svc.Login(context.Background(), "a@b.c", "wrong", "", "", "", ""); !errors.Is(err, ErrInvalidCredentials) {
 		t.Errorf("wrong password err = %v", err)
 	}
-	if _, err := svc.Login(context.Background(), "missing@x.y", "hunter2!", "", "", ""); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := svc.Login(context.Background(), "missing@x.y", "hunter2!", "", "", "", ""); !errors.Is(err, ErrInvalidCredentials) {
 		t.Errorf("missing user err = %v", err)
 	}
 }
@@ -84,13 +84,13 @@ func TestLoginThrottledPerAddress(t *testing.T) {
 
 	for _, email := range []string{"A@b.c", "missing@x.y"} {
 		for range password.MaxAttempts {
-			_, _ = svc.Login(context.Background(), email, "wrong", "", "", "")
+			_, _ = svc.Login(context.Background(), email, "wrong", "", "", "", "")
 		}
-		if _, err := svc.Login(context.Background(), email, "hunter2!", "", "", ""); !errors.Is(err, password.ErrTooManyAttempts) {
+		if _, err := svc.Login(context.Background(), email, "hunter2!", "", "", "", ""); !errors.Is(err, password.ErrTooManyAttempts) {
 			t.Errorf("%s: err = %v, want ErrTooManyAttempts", email, err)
 		}
 	}
-	if _, err := svc.Login(context.Background(), "other@x.y", "x", "", "", ""); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := svc.Login(context.Background(), "other@x.y", "x", "", "", "", ""); !errors.Is(err, ErrInvalidCredentials) {
 		t.Errorf("other address err = %v, want ErrInvalidCredentials", err)
 	}
 }
@@ -103,22 +103,22 @@ func TestLoginDeviceSkipsAddressThrottle(t *testing.T) {
 	ctx := context.Background()
 	_, _ = svc.Signup(ctx, "a@b.c", "hunter2!", "A", "", "", "", testSetup)
 	_, _ = svc.Signup(ctx, "d@e.f", "hunter2!", "D", "", "", "", "")
-	res, err := svc.Login(ctx, "a@b.c", "hunter2!", "", "", "")
+	res, err := svc.Login(ctx, "a@b.c", "hunter2!", "", "", "", "")
 	if err != nil || res.Device == "" {
 		t.Fatalf("login: device %q, err %v", res.Device, err)
 	}
 	for _, email := range []string{"a@b.c", "d@e.f"} {
 		for range password.MaxAttempts {
-			_, _ = svc.Login(ctx, email, "wrong", "", "", "")
+			_, _ = svc.Login(ctx, email, "wrong", "", "", "", "")
 		}
 	}
-	if _, err := svc.Login(ctx, "a@b.c", "hunter2!", "", "", res.Device); err != nil {
+	if _, err := svc.Login(ctx, "a@b.c", "hunter2!", "", "", "", res.Device); err != nil {
 		t.Errorf("own device: err = %v", err)
 	}
-	if _, err := svc.Login(ctx, "d@e.f", "hunter2!", "", "", res.Device); !errors.Is(err, password.ErrTooManyAttempts) {
+	if _, err := svc.Login(ctx, "d@e.f", "hunter2!", "", "", "", res.Device); !errors.Is(err, password.ErrTooManyAttempts) {
 		t.Errorf("other address: err = %v, want ErrTooManyAttempts", err)
 	}
-	if _, err := svc.Login(ctx, "a@b.c", "hunter2!", "", "", res.Device+"x"); !errors.Is(err, password.ErrTooManyAttempts) {
+	if _, err := svc.Login(ctx, "a@b.c", "hunter2!", "", "", "", res.Device+"x"); !errors.Is(err, password.ErrTooManyAttempts) {
 		t.Errorf("forged token: err = %v, want ErrTooManyAttempts", err)
 	}
 }
@@ -207,7 +207,7 @@ func TestSignInOpensLastActiveOrg(t *testing.T) {
 	}
 	login := func() string {
 		t.Helper()
-		res, err := svc.Login(context.Background(), "a@b.c", "hunter2!", "", "", "")
+		res, err := svc.Login(context.Background(), "a@b.c", "hunter2!", "", "", "", "")
 		if err != nil {
 			t.Fatal(err)
 		}

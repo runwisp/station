@@ -62,3 +62,6 @@ UPDATE sessions SET active_org_id = $1, permissions = $2 WHERE id = $3 AND user_
 -- name: DeleteExpiredSessions :exec
 -- Runs on each sign-in; the table is bounded by users x the per-user cap.
 DELETE FROM sessions WHERE expires_at < $1;
+
+-- name: DeleteOtherSessionsForUser :exec
+DELETE FROM sessions WHERE user_id = $1 AND id <> $2;

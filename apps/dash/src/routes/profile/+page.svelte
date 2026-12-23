@@ -4,6 +4,7 @@
     import { refreshAll } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
+    import TwoFactorCard from "#lib/components/TwoFactorCard.svelte";
     import { oidcStartUrl, SSO_RECENT_SIGNIN } from "#lib/auth/oidc.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import {
@@ -243,6 +244,10 @@
                         </div>
                     </Card>
                 </form>
+            {/if}
+
+            {#if user.instance.hasPassword && data.twoFactor}
+                <TwoFactorCard status={data.twoFactor} username={user.email} />
             {/if}
 
             {#if canLinkSSO}

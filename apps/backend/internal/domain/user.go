@@ -20,6 +20,15 @@ type User struct {
 	LastActiveOrgID string
 }
 
+// TwoFactor is a user's two-factor sign-in, once turned on.
+type TwoFactor struct {
+	// Secret is the authenticator app's secret, sealed (config.TwoFactorBox).
+	Secret string
+	// LastStep is the newest time step whose code was used.
+	LastStep          int64
+	RecoveryCodesLeft int
+}
+
 // OrgStatus is an organization's provisioning lifecycle position.
 type OrgStatus string
 

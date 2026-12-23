@@ -54,6 +54,7 @@ func Register(api huma.API, deps Deps) {
 	RegisterMyOrgs(api, deps)
 	RegisterUpdateMe(api, deps)
 	RegisterChangePassword(api, deps)
+	RegisterTwoFactor(api, deps)
 	RegisterSetActiveOrg(api, deps)
 	RegisterForgotPassword(api, deps)
 	RegisterResendVerification(api, deps)

@@ -411,6 +411,23 @@ components:
       required:
         - task
       type: object
+    ConfirmPasswordInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ConfirmPasswordInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        password:
+          description: The caller's current password
+          minLength: 1
+          type: string
+      required:
+        - password
+      type: object
     ControlServiceInputBody:
       additionalProperties: false
       properties:
@@ -1110,6 +1127,29 @@ components:
         - lastPingAt
         - missed
         - checkIns
+      type: object
+    EnableTwoFactorInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/EnableTwoFactorInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        code:
+          description: The authenticator app's current code
+          maxLength: 64
+          minLength: 1
+          type: string
+        setupToken:
+          maxLength: 1024
+          minLength: 1
+          type: string
+      required:
+        - setupToken
+        - code
       type: object
     ErrorDetail:
       additionalProperties: false
@@ -2339,6 +2379,10 @@ components:
           format: uri
           readOnly: true
           type: string
+        code:
+          description: Authenticator app code or a recovery code, for an account with two-factor sign-in
+          maxLength: 64
+          type: string
         email:
           format: email
           type: string
@@ -2359,10 +2403,14 @@ components:
           format: uri
           readOnly: true
           type: string
+        twoFactorRequired:
+          description: "The password is right and the account has two-factor sign-in: no session was started, send the request again with a code"
+          type: boolean
         user:
           $ref: "#/components/schemas/UserDTO"
+          description: Absent while twoFactorRequired
       required:
-        - user
+        - twoFactorRequired
       type: object
     LookupOutputBody:
       additionalProperties: false
@@ -3061,6 +3109,24 @@ components:
           description: Time zone of cron; empty is UTC
           maxLength: 64
           type: string
+      type: object
+    RecoveryCodesOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/RecoveryCodesOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        recoveryCodes:
+          description: One-time codes that sign in without the authenticator app; never shown again
+          items:
+            type: string
+          type: array
+      required:
+        - recoveryCodes
       type: object
     ResetPasswordInputBody:
       additionalProperties: false
@@ -4590,6 +4656,51 @@ components:
       required:
         - targetTaskId
       type: object
+    TwoFactorOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/TwoFactorOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        enabled:
+          description: Password sign-in asks for a code
+          type: boolean
+        recoveryCodesLeft:
+          description: Unused recovery codes; 0 while two-factor sign-in is off
+          format: int64
+          type: integer
+      required:
+        - enabled
+        - recoveryCodesLeft
+      type: object
+    TwoFactorSetupOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/TwoFactorSetupOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        secret:
+          description: The secret in base32, for typing in by hand
+          type: string
+        setupToken:
+          description: Send back with the first code to turn two-factor sign-in on; valid for 10 minutes
+          type: string
+        uri:
+          description: otpauth:// link for a QR code
+          type: string
+      required:
+        - setupToken
+        - secret
+        - uri
+      type: object
     UnreadCountOutputBody:
       additionalProperties: false
       properties:
@@ -5381,7 +5492,7 @@ paths:
         - auth
   /api/v1/auth/login:
     post:
-      description: Verify credentials and start a session.
+      description: Verify credentials and start a session. An account with two-factor sign-in gets twoFactorRequired and no session until the request carries a code too.
       operationId: auth-login
       requestBody:
         content:
@@ -6130,6 +6241,124 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Change password
+      tags:
+        - me
+  /api/v1/me/two-factor:
+    get:
+      operationId: me-two-factor
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TwoFactorOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get my two-factor sign-in
+      tags:
+        - me
+    post:
+      description: Confirm a started setup with a code from the authenticator app. Returns the recovery codes and signs out the caller's other sessions; API tokens keep working.
+      operationId: me-two-factor-enable
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnableTwoFactorInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecoveryCodesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Turn two-factor sign-in on
+      tags:
+        - me
+  /api/v1/me/two-factor/disable:
+    post:
+      description: Check the caller's password and drop their authenticator secret and recovery codes.
+      operationId: me-two-factor-disable
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmPasswordInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Turn two-factor sign-in off
+      tags:
+        - me
+  /api/v1/me/two-factor/recovery-codes:
+    post:
+      description: Check the caller's password and replace their recovery codes; the earlier ones stop working.
+      operationId: me-two-factor-recovery-codes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmPasswordInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecoveryCodesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Make new recovery codes
+      tags:
+        - me
+  /api/v1/me/two-factor/setup:
+    post:
+      description: Check the caller's password and return a new authenticator secret. Nothing changes until a code from it is sent to POST /api/v1/me/two-factor.
+      operationId: me-two-factor-setup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmPasswordInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TwoFactorSetupOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Start two-factor setup
       tags:
         - me
   /api/v1/orgs:

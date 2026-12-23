@@ -49,10 +49,10 @@ func TestSignupNeedingVerificationGatesLogin(t *testing.T) {
 	if sender.verifyCalls != 1 {
 		t.Errorf("verify email send count = %d", sender.verifyCalls)
 	}
-	if _, err := svc.Login(ctx, "a@b.c", "wrong", "", "", ""); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := svc.Login(ctx, "a@b.c", "wrong", "", "", "", ""); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("wrong password: err = %v, want ErrInvalidCredentials", err)
 	}
-	if _, err := svc.Login(ctx, "a@b.c", "hunter2!", "", "", ""); !errors.Is(err, ErrEmailNotVerified) {
+	if _, err := svc.Login(ctx, "a@b.c", "hunter2!", "", "", "", ""); !errors.Is(err, ErrEmailNotVerified) {
 		t.Fatalf("unverified login: err = %v, want ErrEmailNotVerified", err)
 	}
 	err = svc.ResendVerification(ctx, "a@b.c")
@@ -124,7 +124,7 @@ func TestSignupWithoutVerificationLeavesAddressUnproven(t *testing.T) {
 	if stored.EmailVerifiedAt != nil {
 		t.Error("EmailVerifiedAt set for an address nothing proved")
 	}
-	if _, err := svc.Login(context.Background(), "first@user.com", "hunter2!", "", "", ""); err != nil {
+	if _, err := svc.Login(context.Background(), "first@user.com", "hunter2!", "", "", "", ""); err != nil {
 		t.Errorf("login without verification required: %v", err)
 	}
 }

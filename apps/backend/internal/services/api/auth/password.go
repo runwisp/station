@@ -76,7 +76,9 @@ func (s *Service) ResendVerification(ctx context.Context, email string) error {
 }
 
 // ResetPassword consumes a reset token (single-use), updates the password,
-// and revokes every session for the user.
+// and revokes every session for the user. It starts no session and leaves
+// two-factor sign-in on: a mailbox is no second factor, so signing in with
+// the new password still asks for a code.
 func (s *Service) ResetPassword(ctx context.Context, email, token, newPassword string) error {
 	email = util.NormalizeEmail(email)
 
@@ -113,11 +115,8 @@ func (s *Service) ChangePassword(ctx context.Context, sess core.Session, current
 	if err != nil {
 		return "", fmt.Errorf("authsvc: change password: user: %w", err)
 	}
-	if err := password.Throttle(ctx, s.attempts, user.ID); err != nil {
+	if err := s.checkPassword(ctx, user, current); err != nil {
 		return "", err
-	}
-	if user.PasswordHash == nil || password.Check(*user.PasswordHash, current) != nil {
-		return "", ErrInvalidCredentials
 	}
 	if err := s.setPassword(ctx, user, newPassword, false); err != nil {
 		return "", err
@@ -127,6 +126,18 @@ func (s *Service) ChangePassword(ctx context.Context, sess core.Session, current
 		return "", fmt.Errorf("authsvc: change password: session: %w", err)
 	}
 	return sid, nil
+}
+
+// checkPassword confirms a signed-in user by their password, counting the
+// attempt against their account.
+func (s *Service) checkPassword(ctx context.Context, user domain.User, pw string) error {
+	if err := password.Throttle(ctx, s.attempts, user.ID); err != nil {
+		return err
+	}
+	if user.PasswordHash == nil || password.Check(*user.PasswordHash, pw) != nil {
+		return ErrInvalidCredentials
+	}
+	return nil
 }
 
 // setPassword stores a new password hash and revokes every session.

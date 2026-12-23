@@ -183,6 +183,24 @@ func TestDBSessionRevoke(t *testing.T) {
 	}
 }
 
+func TestDBSessionRevokeOthers(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newDBStore(t)
+	kept, _ := s.Create(ctx, domain.User{ID: "u"}, "", "", "", nil)
+	other, _ := s.Create(ctx, domain.User{ID: "u"}, "", "", "", nil)
+	stranger, _ := s.Create(ctx, domain.User{ID: "user1"}, "", "", "", nil)
+	sess, _, _ := s.Lookup(ctx, kept)
+
+	if err := s.RevokeOthers(ctx, sess.ID); err != nil {
+		t.Fatal(err)
+	}
+	for tok, want := range map[string]bool{kept: true, other: false, stranger: true} {
+		if _, ok, _ := s.Lookup(ctx, tok); ok != want {
+			t.Errorf("session alive = %v, want %v", ok, want)
+		}
+	}
+}
+
 func TestDBSessionPermissionRefresh(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newDBStore(t)

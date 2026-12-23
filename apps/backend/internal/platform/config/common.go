@@ -298,6 +298,22 @@ func SecretsBox(authSecret string) (*secretbox.Box, error) {
 	return secretbox.New(key)
 }
 
+// twoFactorLabel separates the box of two-factor secrets from every other
+// use of the auth secret.
+const twoFactorLabel = "runwisp-two-factor-v1"
+
+// TwoFactorBox seals authenticator app secrets at rest
+// (user_two_factor.secret). It is derived from the auth secret, so rotating
+// RUNWISP_AUTH_SECRET_KEY leaves only the recovery codes, which are hashed
+// without a key, to sign in with.
+func TwoFactorBox(authSecret string) (*secretbox.Box, error) {
+	key, err := secretbox.DeriveKey([]byte(authSecret), twoFactorLabel)
+	if err != nil {
+		return nil, err
+	}
+	return secretbox.New(key)
+}
+
 // setupTokenLabel is the HKDF info string separating the setup token from
 // the other keys derived from the auth secret.
 const setupTokenLabel = "runwisp setup token v1"

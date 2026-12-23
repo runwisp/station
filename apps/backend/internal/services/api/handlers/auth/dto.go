@@ -98,14 +98,17 @@ type LoginInput struct {
 	Body   struct {
 		Email    string `json:"email"    format:"email"`
 		Password string `json:"password" minLength:"1"`
+		Code     string `json:"code,omitempty" maxLength:"64" doc:"Authenticator app code or a recovery code, for an account with two-factor sign-in"`
 	}
 }
 
-// LoginOutput returns the user and sets the session cookie.
+// LoginOutput returns the user and sets the session cookie, or says that the
+// account needs a code and carries neither.
 type LoginOutput struct {
 	SetCookie []http.Cookie `header:"Set-Cookie"`
 	Body      struct {
-		User UserDTO `json:"user"`
+		User              *UserDTO `json:"user,omitempty"    doc:"Absent while twoFactorRequired"`
+		TwoFactorRequired bool     `json:"twoFactorRequired" doc:"The password is right and the account has two-factor sign-in: no session was started, send the request again with a code"`
 	}
 }
 
