@@ -1710,6 +1710,7 @@ components:
             - noncommercial
             - enterprise
             - early_access
+            - pioneer
           type: string
         leaseUntil:
           description: when the license lease runs out unless renewed; only for the installation operator
