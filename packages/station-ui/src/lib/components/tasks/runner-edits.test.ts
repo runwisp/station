@@ -84,6 +84,14 @@ describe("runner edits", () => {
         expect(edits).toEqual({});
     });
 
+    test("a load keeps edits held in Svelte state, which can't be cloned", () => {
+        const env = new Proxy({ A: "1" }, {});
+        const edits: Edits = { "web-1": { env, timeout: 30_000 }, "web-3": { timeout: 60_000 } };
+        prune(scenario(), edits);
+        expect(Object.keys(edits)).toEqual(["web-1"]);
+        expect(Object.keys(edits["web-1"])).toEqual(["env"]);
+    });
+
     test("a secret patch is an edit until it is empty, in any key order", () => {
         const saved = scenario();
         const edits: Edits = {};
