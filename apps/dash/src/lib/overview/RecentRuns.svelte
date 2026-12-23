@@ -3,7 +3,7 @@
     import { SvelteSet } from "svelte/reactivity";
     import { Card, EmptyState, LinkButton, Spinner, StatusDot } from "@runwisp/ui";
     import type { StatusDotTone } from "@runwisp/ui";
-    import { formatDuration } from "@runwisp/ui/utils/format.js";
+    import { formatAge, formatDateTime, formatDuration } from "@runwisp/ui/utils/format.js";
     import { TaskRef, TRIGGER_DISPLAY } from "@runwisp/station-ui";
     import { formatRunTime } from "@runwisp/station-common";
 
@@ -16,16 +16,14 @@
         loading,
         canCreate,
         now,
-        relShort,
     }: {
         /** Newest first, running services already left out. */
         runs: RunRow[];
         loading: boolean;
         /** Offer New task in the empty state. */
         canCreate: boolean;
-        /** The page clock, so running durations tick. */
-        now: number;
-        relShort: (date: Date) => string;
+        /** The page clock, so running durations and ages tick. */
+        now: Date;
     } = $props();
 
     const folds = $derived(foldRuns(runs));
@@ -40,10 +38,11 @@
         else open.add(id);
     }
 
-    function statusTone(status: RunRow["status"]): StatusDotTone {
-        switch (status) {
+    function statusTone(row: RunRow): StatusDotTone {
+        switch (row.status) {
             case "success":
-                return "success";
+                // A service is meant to stay up: a clean exit isn't good news.
+                return row.trigger === "service" ? "muted" : "success";
             case "failed":
                 return "danger";
             case "running":
@@ -70,7 +69,7 @@
             nested ? "pl-8" : "pl-2.5",
         ]}
     >
-        <StatusDot size="md" tone={statusTone(row.status)} pulse={row.status === "running"} />
+        <StatusDot size="md" tone={statusTone(row)} pulse={row.status === "running"} />
         <div class="min-w-0 flex-1">
             <p class="flex min-w-0 gap-1.5 text-sm font-medium text-on-surface">
                 <!-- Nested under its fold, which already names the task. -->
@@ -97,15 +96,15 @@
         <div class="shrink-0 text-right tabular-nums">
             <p class="text-sm text-on-surface">
                 {#if row.status === "running"}
-                    {formatDuration(now - row.startedAt.getTime())}
+                    {formatDuration(now.getTime() - row.startedAt.getTime())}
                 {:else if row.durationMs > 0}
                     {formatDuration(row.durationMs)}
                 {:else}
                     <span class="text-on-surface-faint">—</span>
                 {/if}
             </p>
-            <p class="text-xs text-on-surface-faint" title={row.startedAt.toLocaleString()}>
-                {relShort(row.startedAt)} · {formatRunTime(row.startedAt, new Date(now))}
+            <p class="text-xs text-on-surface-faint" title={formatDateTime(row.startedAt)}>
+                {formatAge(row.startedAt, now)} · {formatRunTime(row.startedAt, now)}
             </p>
         </div>
     </a>
@@ -121,7 +120,7 @@
         aria-expanded={expanded}
         class="flex w-full items-center gap-3 rounded-[3px] px-2.5 py-2 text-left hover:bevel-neutral"
     >
-        <StatusDot size="md" tone="success" />
+        <StatusDot size="md" tone={statusTone(head)} />
         <div class="min-w-0 flex-1">
             <p class="flex min-w-0 items-center gap-1.5 text-sm font-medium text-on-surface">
                 <TaskRef runnerId={head.runnerId} name={head.name} />
@@ -137,13 +136,15 @@
                 {#if t}<t.icon size={12} class="shrink-0" />{/if}
                 <span class="truncate">{t?.label ?? head.trigger}</span>
                 <span class="text-on-surface-faint" aria-hidden="true">·</span>
-                <span class="truncate">all succeeded</span>
+                <span class="truncate"
+                    >{head.trigger === "service" ? "restarted" : "all succeeded"}</span
+                >
             </p>
         </div>
         <div class="shrink-0 text-right tabular-nums">
             <p class="font-mono text-sm text-on-surface">×{rest.length + 1}</p>
-            <p class="text-xs text-on-surface-faint" title={head.startedAt.toLocaleString()}>
-                {relShort(head.startedAt)} · {formatRunTime(head.startedAt, new Date(now))}
+            <p class="text-xs text-on-surface-faint" title={formatDateTime(head.startedAt)}>
+                {formatAge(head.startedAt, now)} · {formatRunTime(head.startedAt, now)}
             </p>
         </div>
     </button>

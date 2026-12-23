@@ -6,6 +6,7 @@
     import { Alert, AlertDialog, Input, Textarea, Heading, PageContainer } from "@runwisp/ui";
     import { UnsavedEditController } from "../../utils/unsaved-edit-controller.svelte.js";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
+    import FormFooter from "../FormFooter.svelte";
     import PermissionSelector from "./PermissionSelector.svelte";
     import { Save, Users } from "@lucide/svelte";
     import {
@@ -112,7 +113,7 @@
         title={isEdit ? name : "New role"}
         breadcrumbItems={[
             { label: "Roles", href: "/roles" },
-            { label: isEdit ? name : "Create role" },
+            { label: isEdit ? name : "New role" },
         ]}
         meta={[
             ...(role?.memberCount
@@ -152,20 +153,21 @@
                   },
               }
             : undefined}
-        primaryAction={!readOnly
+        primaryAction={isEdit && !readOnly
             ? {
-                  label: isEdit ? "Save changes" : "Create role",
+                  label: "Save changes",
                   icon: Save,
                   onClick: handleSave,
                   loading: loading,
-                  disabled: !name || (!hasChanges && isEdit),
+                  disabled: !name || !hasChanges,
               }
             : undefined}
     />
 
     <!-- Error Banner -->
     {#if error}
-        <div transition:slide>
+        <!-- A new role is saved from the page's end; the error shows at its top. -->
+        <div transition:slide {@attach (el) => el.scrollIntoView({ block: "end" })}>
             <Alert variant="danger" title="Couldn't save the role">{error}</Alert>
         </div>
     {/if}
@@ -235,6 +237,15 @@
             </section>
         </div>
     </div>
+
+    {#if !isEdit && !readOnly}
+        <FormFooter
+            label="Create role"
+            reason={name.trim() ? "" : "Needs a name"}
+            {loading}
+            onclick={handleSave}
+        />
+    {/if}
 </PageContainer>
 
 <AlertDialog

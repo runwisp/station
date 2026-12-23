@@ -24,7 +24,7 @@ const USUAL_MIN_SAMPLES = 3;
 const EMPTY: RunContext = { prev: null, next: null, usualMs: null, streak: null, newer: null };
 
 // A lost-contact run may still be running: its end is a guess, not a failure.
-function failed(r: TaskRun): boolean {
+export function failed(r: Pick<TaskRun, "status" | "endReason" | "isFailure">): boolean {
     return (
         getStatusDisplay(r.status).statusVariant === "failed" &&
         r.isFailure !== false &&

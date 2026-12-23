@@ -12,7 +12,7 @@ test("run health line", () => {
             },
             now,
         ),
-    ).toBe("Last success 3 hours ago · 99% over 7 days · usually 1m 40s");
+    ).toBe("Last success 3h ago · 99% over 7 days · usually 1m 40s");
     expect(runHealthLine({ lastSuccessAt: null, successRate: 0, medianSuccessMs: null }, now)).toBe(
         "0% over 7 days",
     );
@@ -28,6 +28,6 @@ test("run health line", () => {
     };
     expect(runHealthLine(h, now, new Date("2026-01-02T09:00:00Z"))).toBe("100% over 7 days");
     expect(runHealthLine(h, now, new Date("2026-01-02T10:00:00Z"))).toBe(
-        "Last success 2 hours ago · 100% over 7 days",
+        "Last success 2h ago · 100% over 7 days",
     );
 });

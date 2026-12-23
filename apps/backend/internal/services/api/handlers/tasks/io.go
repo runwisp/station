@@ -19,6 +19,7 @@ type ListTasksInput struct {
 	Q        string `query:"q" maxLength:"200" doc:"case-insensitive substring of the task's name, runner, group or id"`
 	RunnerID string `query:"runnerId" doc:"only tasks of this runner"`
 	Group    string `query:"group" maxLength:"100" doc:"only tasks in this group"`
+	Kind     string `query:"kind" enum:"task,service" doc:"only tasks, or only services"`
 	Status   string `query:"status" enum:"failing,disabled,stopped" doc:"failing: tasks whose newest run failed; disabled: disabled tasks; stopped: services stopped by hand"`
 	Deleted  bool   `query:"deleted" doc:"list only trashed tasks (dropped from their runner's runwisp.toml) instead of live ones"`
 }

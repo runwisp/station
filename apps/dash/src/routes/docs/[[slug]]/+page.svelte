@@ -48,6 +48,29 @@
     <title>{data.doc.title} · RunWisp Station docs</title>
 </svelte:head>
 
+{#snippet docsIndex()}
+    {#each docSections as s (s.title)}
+        <div>
+            <p class="eyebrow px-3 pb-2">{s.title}</p>
+            <ul class="flex flex-col">
+                {#each s.pages as p (p.slug)}
+                    {@const active = p.slug === data.doc.slug}
+                    <li>
+                        <a
+                            href="/docs/{p.slug}"
+                            aria-current={active ? "page" : undefined}
+                            class="block rounded-[3px] px-3 py-1.5 text-sm {active
+                                ? 'font-medium text-primary-soft-text bevel-primary'
+                                : 'text-on-surface-muted hover:text-on-surface hover:bevel-neutral'}"
+                            >{p.title}</a
+                        >
+                    </li>
+                {/each}
+            </ul>
+        </div>
+    {/each}
+{/snippet}
+
 {#if signedOut}
     <header class="sticky top-0 z-10 flex items-center gap-4 border-b frost px-6 py-3">
         <a
@@ -69,26 +92,16 @@
         aria-label="Docs"
     >
         {#if !signedOut}<DocsSearch class="mx-3" />{/if}
-        {#each docSections as s (s.title)}
-            <div>
-                <p class="eyebrow px-3 pb-2">{s.title}</p>
-                <ul class="flex flex-wrap gap-1 lg:flex-col lg:gap-0">
-                    {#each s.pages as p (p.slug)}
-                        {@const active = p.slug === data.doc.slug}
-                        <li>
-                            <a
-                                href="/docs/{p.slug}"
-                                aria-current={active ? "page" : undefined}
-                                class="block rounded-[3px] px-3 py-1.5 text-sm {active
-                                    ? 'font-medium text-primary-soft-text bevel-primary'
-                                    : 'text-on-surface-muted hover:text-on-surface hover:bevel-neutral'}"
-                                >{p.title}</a
-                            >
-                        </li>
-                    {/each}
-                </ul>
-            </div>
-        {/each}
+        <!-- On a phone the index folds away above the page; opening a page folds it again. -->
+        {#key data.doc.slug}
+            <details class="mx-3 lg:hidden">
+                <summary class="cursor-pointer py-1.5 text-sm font-medium text-on-surface"
+                    >All pages</summary
+                >
+                <div class="-mx-3 flex flex-col gap-5 pt-4">{@render docsIndex()}</div>
+            </details>
+        {/key}
+        <div class="flex flex-col gap-5 max-lg:hidden">{@render docsIndex()}</div>
         {#if signedOut}
             <a
                 href="/api-docs/"

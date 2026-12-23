@@ -11,7 +11,7 @@
         TickingNow,
         type Column,
         AlertDialog,
-        formatRelativeTime,
+        formatAge,
     } from "@runwisp/ui";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { Pencil, Plus, Power, Send, Trash } from "@lucide/svelte";
@@ -176,12 +176,10 @@
     {#if !last}
         <span class="text-xs text-on-surface-faint">—</span>
     {:else if last.ok}
-        <span class="text-xs text-on-surface-muted"
-            >Delivered {formatRelativeTime(last.at, clock.now)}</span
-        >
+        <span class="text-xs text-on-surface-muted">Delivered {formatAge(last.at, clock.now)}</span>
     {:else}
         <div class="max-w-xs text-xs" title={n.lastError}>
-            <div class="text-danger-soft-text">Failed {formatRelativeTime(last.at, clock.now)}</div>
+            <div class="text-danger-soft-text">Failed {formatAge(last.at, clock.now)}</div>
             <div class="truncate text-on-surface-muted">{n.lastError}</div>
         </div>
     {/if}
@@ -217,7 +215,7 @@
 {#snippet addButton()}
     <Button variant="primary" size="sm" class="shrink-0" onclick={addNotifier}>
         {#snippet icon()}<Plus size={16} />{/snippet}
-        Add channel
+        New channel
     </Button>
 {/snippet}
 

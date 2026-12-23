@@ -12,6 +12,7 @@
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import {
         Button,
+        Card,
         DataGrid,
         EmptyState,
         ErrorState,
@@ -244,13 +245,17 @@
     <PageContainer>
         <PageTitle title="Audit log" parents={[{ label: "Settings", href: "/settings" }]} />
         {#if unlicensed}
-            <EmptyState title="The audit log needs a license">
-                {#snippet actions()}
-                    {#if user?.instance.operator}
-                        <LinkButton variant="secondary" href="/station">Add a license</LinkButton>
-                    {/if}
-                {/snippet}
-            </EmptyState>
+            <Card padding="none"
+                ><EmptyState title="The audit log needs a license">
+                    {#snippet actions()}
+                        {#if user?.instance.operator}
+                            <LinkButton variant="secondary" href="/station"
+                                >Add a license</LinkButton
+                            >
+                        {/if}
+                    {/snippet}
+                </EmptyState></Card
+            >
         {:else}
             <div class="mb-4 flex items-end justify-between gap-4">
                 <div class="w-full max-w-xs">

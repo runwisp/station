@@ -8796,6 +8796,8 @@ export interface operations {
                 runnerId?: string;
                 /** @description only tasks in this group */
                 group?: string;
+                /** @description only tasks, or only services */
+                kind?: "task" | "service";
                 /** @description failing: tasks whose newest run failed; disabled: disabled tasks; stopped: services stopped by hand */
                 status?: "failing" | "disabled" | "stopped";
                 /** @description list only trashed tasks (dropped from their runner's runwisp.toml) instead of live ones */

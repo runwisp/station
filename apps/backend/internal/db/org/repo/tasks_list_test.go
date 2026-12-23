@@ -361,4 +361,13 @@ WHERE org_id = $1`, dbtest.OrgID); err != nil {
 	eq(t, ids(domain.TaskStatusFailing), []string{"T0010"})
 	eq(t, ids(domain.TaskStatusDisabled), []string{"T0001", "T0002"})
 	eq(t, ids(domain.TaskStatusStopped), []string{"T0003"})
+
+	services := walkTaskPages(t, r, domain.TaskListFilter{Kind: domain.KindService}, 50)
+	if len(services) != 2 || !services[0].Kind.IsService() || !services[1].Kind.IsService() {
+		t.Fatalf("kind=service listed %d tasks, want T0003 and T0004", len(services))
+	}
+	all := walkTaskPages(t, r, domain.TaskListFilter{}, 50)
+	if tasks := walkTaskPages(t, r, domain.TaskListFilter{Kind: domain.KindTask}, 50); len(tasks) != len(all)-2 {
+		t.Fatalf("kind=task listed %d of %d, want all but the 2 services", len(tasks), len(all))
+	}
 }

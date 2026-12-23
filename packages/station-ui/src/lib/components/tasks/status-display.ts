@@ -148,11 +148,17 @@ const END_REASON_TEXT: Record<string, string> = {
     unknown: "Ended for an unknown reason",
 };
 
+/** How a run nobody picked up ended, after the runner's name. */
+export const NEVER_CONNECTED = "didn't connect in time";
+
 export function getEndReasonText(
     reason: string | null | undefined,
     detail?: string | null,
+    /** The run ended without ever starting. */
+    neverStarted = false,
 ): string {
     if (!reason) return "";
+    if (reason === "abandoned" && neverStarted) return `The runner ${NEVER_CONNECTED}`;
     const base =
         END_REASON_TEXT[reason] ??
         reason.replace(/[-_]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
@@ -229,6 +235,18 @@ export function serviceCrashLoop(
             : getExitCodeText(worst.lastExitCode),
         instance: worst.index,
     };
+}
+
+/** "3 failed starts in a row · exit 1". */
+export function crashLoopText(loop: NonNullable<ReturnType<typeof serviceCrashLoop>>): string {
+    const n = loop.restarts;
+    return (
+        (!loop.streak
+            ? `restarted ${n}×`
+            : n === 1
+              ? "1 failed start"
+              : `${n} failed starts in a row`) + (loop.exit != null ? ` · exit ${loop.exit}` : "")
+    );
 }
 
 // A service's live state from its supervisor snapshot; crash loops read

@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
     import type { Snippet } from "svelte";
-    import { formatBytes, formatDuration, formatRelativeCompact } from "@runwisp/ui";
+    import { formatBytes, formatDuration, formatAge } from "@runwisp/ui";
     import {
         formatClockTime,
         formatDayMonth,
@@ -106,7 +106,7 @@
                 {
                     label: started ? "Started" : "Queued",
                     text: `${formatDayMonth(run.startedAt)} ${formatClockTime(run.startedAt)}`,
-                    sub: `${formatRelativeCompact(run.startedAt, now)} ago`,
+                    sub: formatAge(run.startedAt, now),
                     title: formatFullDateTime(run.startedAt),
                 },
                 // A short run ends when it starts; Ended would just repeat it.

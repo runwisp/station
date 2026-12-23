@@ -7,7 +7,7 @@
         formatDayMonth,
         formatTimeHM,
     } from "@runwisp/ui/utils/format.js";
-    import { Settings } from "@lucide/svelte";
+    import { Mail, MailOpen, Settings } from "@lucide/svelte";
     import { errorMessage, toastError } from "#lib/api/errors.js";
     import { inbox, notificationHref, SEVERITY_LABEL } from "#lib/notifications/inbox.svelte.js";
     import {
@@ -147,7 +147,7 @@
 {#snippet notificationCell(n: NotificationDTO)}
     {@const href = notificationHref(n)}
     <!-- A minmax(0,1fr) grid has no minimum width, so on a phone the table
-         stays on screen; a long title takes two lines there and truncates wider up. -->
+         stays on screen; a long title wraps there and truncates wider up. -->
     <div class="grid grid-cols-[minmax(0,1fr)]">
         <div class="flex items-start gap-3">
             <span
@@ -167,7 +167,7 @@
                     {#if href}
                         <a
                             {href}
-                            class="relative min-w-0 flex-1 text-sm text-on-surface hover:underline max-sm:line-clamp-2 sm:truncate"
+                            class="relative min-w-0 flex-1 text-sm text-on-surface hover:underline max-sm:break-words sm:truncate"
                             class:font-semibold={!n.readAt}
                             title={n.title}
                             onclick={(e: MouseEvent) => {
@@ -177,7 +177,7 @@
                         >
                     {:else}
                         <span
-                            class="relative min-w-0 flex-1 text-sm text-on-surface max-sm:line-clamp-2 sm:truncate"
+                            class="relative min-w-0 flex-1 text-sm text-on-surface max-sm:break-words sm:truncate"
                             class:font-semibold={!n.readAt}
                             title={n.title}>{@render titleText(n)}</span
                         >
@@ -257,7 +257,9 @@
 {#if loadError}
     <ErrorState title="Couldn't load notifications" message={loadError} onRetry={loadInbox} />
 {:else}
+    <!-- The text takes the whole row, so the time ends beside the row's button. -->
     <DataGrid
+        class="[&_td:first-child]:w-full"
         {columns}
         data={notifications}
         rowKey="id"
@@ -268,15 +270,18 @@
         footer={nextCursor ? loadMoreFooter : undefined}
     >
         {#snippet rowAction(n)}
+            {@const label = n.readAt ? "Mark unread" : "Mark read"}
             <button
                 type="button"
-                class="shrink-0 text-xs text-on-surface-muted hover:text-on-surface focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100"
+                class="inline-flex shrink-0 rounded-[3px] p-1.5 align-middle text-on-surface-muted hover:text-on-surface hover:bevel-neutral"
+                aria-label={label}
+                title={label}
                 onclick={(e) => {
                     e.stopPropagation();
                     void toggleRead(n);
                 }}
             >
-                {n.readAt ? "Mark unread" : "Mark read"}
+                {#if n.readAt}<Mail size={16} />{:else}<MailOpen size={16} />{/if}
             </button>
         {/snippet}
     </DataGrid>

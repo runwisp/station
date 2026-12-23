@@ -97,10 +97,13 @@
                             variant={a.primary ? "primary" : "secondary"}
                             size="sm"
                             disabled={busy}
+                            title={a.primary ? undefined : a.label}
                             onclick={() => goto(a.href)}
                         >
                             {#snippet icon()}<a.icon size={16} />{/snippet}
-                            {a.label}
+                            <!-- Just the icon where a small laptop has no room for
+                                 both labels and the search field. -->
+                            <span class={a.primary ? "" : "xl:max-[87rem]:sr-only"}>{a.label}</span>
                         </Button>
                     {/each}
                 </div>

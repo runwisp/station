@@ -86,7 +86,7 @@
         })}
 />
 
-<form class="max-w-3xl" onsubmit={save}>
+<form class="max-w-4xl" onsubmit={save}>
     <Card padding="lg">
         <div class="space-y-5">
             <ScheduleField bind:form={form.schedule} disabled={!canEdit} />
@@ -114,7 +114,9 @@
             {/if}
 
             <FormField label="Notify">
-                <Link href="/settings/notifications" class="text-sm">Notification rules</Link>
+                <Link href="/settings/notifications" variant="primary" class="text-sm"
+                    >Notification rules</Link
+                >
             </FormField>
 
             {#if dirty}

@@ -28,7 +28,12 @@
 <header
     class="frost frost-raised md:shadow-card-edge flex shrink-0 flex-col border-b md:rounded-[3px] md:border-0"
 >
-    <div class="flex h-[52px] items-center justify-between gap-4 px-4 lg:px-6">
+    <!-- From xl the search field starts a third in on every page. It gives up
+         width, not its place, to Overview's actions; only a trail too long for
+         its third moves it. -->
+    <div
+        class="flex h-[52px] items-center justify-between gap-4 px-4 lg:px-6 xl:grid xl:grid-cols-[minmax(33.3%,max-content)_minmax(12rem,1fr)_auto]"
+    >
         <!-- Left: mobile menu + section -->
         <div class="flex min-w-0 items-center gap-3">
             {#if onMenuToggle}
@@ -58,13 +63,13 @@
         </div>
 
         {#if search}
-            <div class="flex min-w-0 justify-end xl:min-w-72 xl:flex-1 xl:justify-center">
+            <div class="flex min-w-0 justify-end xl:max-w-md xl:justify-start">
                 {@render search()}
             </div>
         {/if}
 
         <!-- Right: theme, user -->
-        <div class="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div class="flex shrink-0 items-center gap-2 sm:gap-3 xl:col-start-3 xl:justify-self-end">
             {@render actions?.()}
 
             <!-- Phones get it in the sidebar drawer: the title needs the room. -->

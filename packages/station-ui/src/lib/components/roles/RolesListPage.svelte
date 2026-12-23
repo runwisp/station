@@ -55,13 +55,16 @@
 
     const canManage = $derived(can(userPermissions, "org.manage.roles"));
     const manageReason = MANAGE_ROLES_REASON;
+    const createBlocked = $derived(
+        !canManage ? manageReason : !licensed ? LICENSE_ROLES_REASON : "",
+    );
 
     const filterFields: FilterField[] = [
         {
             type: "search",
             key: "q",
             fields: ["name", "description"],
-            placeholder: "Search roles…",
+            placeholder: "Search",
         },
     ];
 
@@ -208,15 +211,9 @@
             onClearSelection={() => (selectedRows = [])}
         >
             {#snippet actions()}
-                <Button
-                    size="sm"
-                    variant="primary"
-                    onclick={onCreate}
-                    disabled={!canManage || !licensed}
-                    title={!canManage ? manageReason : !licensed ? LICENSE_ROLES_REASON : undefined}
-                >
+                <Button size="sm" variant="primary" onclick={onCreate} disabled={!!createBlocked}>
                     {#snippet icon()}<Plus size={16} />{/snippet}
-                    Create role
+                    New role
                 </Button>
             {/snippet}
             {#snippet filters()}
@@ -237,6 +234,9 @@
                 </Button>
             {/snippet}
         </CrudToolbar>
+        {#if createBlocked}
+            <p class="text-on-surface-muted text-sm sm:text-right">{createBlocked}</p>
+        {/if}
 
         <DataGrid
             footer={pagerVisible(pages, roles.length) ? pager : undefined}

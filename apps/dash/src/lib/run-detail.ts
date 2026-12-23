@@ -106,7 +106,8 @@ export async function fetchRunEvents(
     }));
 }
 
-const WINDOW = 30;
+// As many runs as Overview reads, so a streak here is rarely shorter than there.
+const WINDOW = 100;
 
 export interface RunNeighbours {
     runs: TaskRun[];

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Spinner, formatRelativeTime } from "@runwisp/ui";
+    import { Spinner, formatAge } from "@runwisp/ui";
     import { formatFullDateTime } from "@runwisp/ui/utils/format.js";
     import { getStatusDisplay } from "./status-display.js";
     import type { TaskRow } from "./types.js";
@@ -9,13 +9,11 @@
     let {
         row,
         starting,
-        wide,
         now,
     }: {
         row: TaskRow;
         /** Run now was pressed and the run hasn't opened yet. */
         starting: boolean;
-        wide: boolean;
         now: Date;
     } = $props();
     // A folded row's last run may be another copy's.
@@ -31,8 +29,6 @@
     {:else if row.lastRunStatus}
         {@const status = getStatusDisplay(row.lastRunStatus)}
         <div class="h-2 w-2 shrink-0 rounded-full {status.dotColor}"></div>
-        <!-- A narrow list keeps the dot and the word: the name needs the width.
-             The word stays so colour isn't the only signal. -->
         <div class="flex flex-col text-sm whitespace-nowrap">
             {#if row.lastRunId}
                 <a
@@ -43,10 +39,10 @@
                 <span class={status.textColor}>{status.label}</span>
             {/if}
             <span
-                class={["text-on-surface-muted text-xs", !wide && "sr-only"]}
+                class="text-on-surface-muted text-xs"
                 title={row.lastRunAt ? formatFullDateTime(row.lastRunAt) : undefined}
             >
-                {row.lastRunAt ? formatRelativeTime(row.lastRunAt, now) : "—"}
+                {row.lastRunAt ? formatAge(row.lastRunAt, now) : "—"}
             </span>
         </div>
     {:else}

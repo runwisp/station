@@ -31,5 +31,4 @@ export interface GranularPreset {
 export const OWN_ROLE_REASON = "You can't change your own role.";
 
 /** Why roles can't be created or edited without a license. */
-export const LICENSE_ROLES_REASON =
-    "Creating and editing roles needs a license. The installation's operator can add one on the Station page.";
+export const LICENSE_ROLES_REASON = "Creating and editing roles needs a license.";

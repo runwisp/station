@@ -2,8 +2,8 @@
     import { goto } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { unwrapVoid } from "#lib/api/errors.js";
-    import { EmptyState, LinkButton } from "@runwisp/ui";
-    import { RoleEditor, type Role } from "@runwisp/station-ui";
+    import { Card, EmptyState, LinkButton, PageContainer } from "@runwisp/ui";
+    import { PageTitle, RoleEditor, type Role } from "@runwisp/station-ui";
     import { buildGranularPresets } from "#lib/permissions/granular-presets.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
@@ -36,15 +36,20 @@
 
 <RequireOrg {user}>
     {#if !user?.instance.grants.includes("custom_roles")}
-        <div class="p-8">
-            <EmptyState title="Custom roles need a license">
-                {#snippet actions()}
-                    {#if user?.instance.operator}
-                        <LinkButton variant="secondary" href="/station">Add a license</LinkButton>
-                    {/if}
-                {/snippet}
-            </EmptyState>
-        </div>
+        <PageContainer>
+            <PageTitle title="New role" parents={[{ label: "Roles", href: "/roles" }]} />
+            <Card>
+                <EmptyState title="Custom roles need a license">
+                    {#snippet actions()}
+                        {#if user?.instance.operator}
+                            <LinkButton variant="secondary" href="/station"
+                                >Add a license</LinkButton
+                            >
+                        {/if}
+                    {/snippet}
+                </EmptyState>
+            </Card>
+        </PageContainer>
     {:else}
         <RoleEditor
             licensed

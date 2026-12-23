@@ -13,7 +13,13 @@
     import RecentChanges from "#lib/components/RecentChanges.svelte";
     import { page } from "$app/state";
     import { apiClient } from "#lib/api/client.js";
-    import { errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
+    import {
+        loadFailure,
+        toastError,
+        unwrap,
+        unwrapVoid,
+        type LoadFailure,
+    } from "#lib/api/errors.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
     import { Alert, Link } from "@runwisp/ui";
@@ -74,7 +80,7 @@
     });
     // Set when the first load fails, so the page explains instead of
     // "Loading runner…" forever.
-    let loadError = $state<string | null>(null);
+    let loadError = $state<LoadFailure | null>(null);
     let activeConnections = $state<RunnerConnection[]>([]);
     let liveConnections = $state<RunnerLiveConnection[]>([]);
     let activeTokens = $state<RunnerToken[]>([]);
@@ -167,7 +173,7 @@
             loadError = null;
         } catch (err) {
             if (seq !== loadSeq) return;
-            if (!runner) loadError = errorMessage(err, "This runner couldn't be loaded.");
+            if (!runner) loadError = loadFailure(err, "This runner couldn't be loaded.");
             else if (!background) toastError(err, "Couldn't refresh the runner.");
         } finally {
             if (seq === loadSeq) refreshing = false;
@@ -433,7 +439,8 @@
 {:else if loadError}
     <LoadError
         title="Couldn't open this runner"
-        message={loadError}
+        message={loadError.message}
+        notFoundTitle={loadError.notFound ? "This runner doesn't exist" : undefined}
         onRetry={() => loadData()}
         back={{ href: "/runners", label: "Back to runners" }}
     />

@@ -12,7 +12,7 @@
     } from "@runwisp/ui/utils/format.js";
     import { ArrowRight } from "@lucide/svelte";
     import { slide } from "svelte/transition";
-    import { serviceCrashLoop } from "./status-display.js";
+    import { crashLoopText, serviceCrashLoop } from "./status-display.js";
     import type { ServiceStatus, ServiceInstanceState } from "./types.js";
 
     interface Props {
@@ -90,20 +90,13 @@
 {#if available && status}
     <section class="space-y-3">
         {#if crashing}
-            {@const n = crashing.restarts}
             <div transition:slide={{ duration: 200 }}>
                 <Alert
                     variant="warning"
                     title={crashing.exit === 0 ? "Exits too soon" : "Crashing"}
                     actions={runHref && crashingRunId ? lastRun : undefined}
                 >
-                    <span class="font-mono text-xs tabular-nums"
-                        >{crashing.streak
-                            ? `${n} failed ${n === 1 ? "start" : "starts"} in a row`
-                            : `restarted ${n}×`}{crashing.exit != null
-                            ? ` · exit ${crashing.exit}`
-                            : ""}</span
-                    >
+                    <span class="font-mono text-xs tabular-nums">{crashLoopText(crashing)}</span>
                 </Alert>
             </div>
         {/if}

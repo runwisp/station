@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Card, EmptyState, LinkButton, StatusDot } from "@runwisp/ui";
+    import { formatRelativeCompact } from "@runwisp/ui/utils/format.js";
 
     import PanelHead from "./PanelHead.svelte";
     import type { RunnerRow } from "#lib/api/overview.js";
@@ -10,7 +11,7 @@
         online,
         enabled,
         canConnect,
-        relShort,
+        now,
     }: {
         runners: RunnerRow[];
         /** Every runner in the org; runners is a bounded sample. */
@@ -18,7 +19,8 @@
         online: number;
         enabled: number;
         canConnect: boolean;
-        relShort: (date: Date, exact?: boolean) => string;
+        /** The page clock, so "last seen" ticks. */
+        now: Date;
     } = $props();
 
     // A chip each; the rest are a click away on the runners page.
@@ -45,7 +47,7 @@
         return [
             r.statusLabel,
             r.lastSeen && r.statusLabel !== "Online"
-                ? `last seen ${relShort(r.lastSeen, true)}`
+                ? `last seen ${formatRelativeCompact(r.lastSeen, now)} ago`
                 : null,
             `${r.taskCount} ${r.taskCount === 1 ? "task" : "tasks"}`,
             r.queued > 0 ? `${r.queued} queued` : null,

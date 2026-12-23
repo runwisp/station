@@ -1,4 +1,4 @@
-import { formatRelativeTime, TickingNow } from "@runwisp/ui";
+import { formatAge, formatRelativeTime, TickingNow } from "@runwisp/ui";
 import { Activity, CalendarClock, Clock } from "@lucide/svelte";
 import { latestCopyRun, nextScheduledRun, soonestCopyRun, zonedClock } from "./next-run.js";
 import { runHealthLine, type RunHealth } from "../../utils/run-health.js";
@@ -29,7 +29,7 @@ export function taskRunStats(o: {
         const copies = o.copies();
         return copies ? latestCopyRun(copies) : o.task().lastRunAt;
     });
-    const lastRunText = $derived(lastRunAt ? formatRelativeTime(lastRunAt, clock.now) : "");
+    const lastRunText = $derived(lastRunAt ? formatAge(lastRunAt, clock.now) : "");
 
     // Next scheduled fire. One runner: its schedules as edited; several: the
     // soonest saved one.

@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `RUNWISP_HTTP_TRUSTED_PROXIES` accepts hostnames, for a proxy container whose address changes
 - The setup page takes the setup link or its code, so a link that names `localhost` works from the server's own address
 - Docs: running the station's own backup on a schedule as a Station task, and a daemon in a rootless Podman container reaching a station on the same host
+- Notification rules pick their tasks from a searchable list; a pattern such as `backup-*` still works
+- `GET /api/v1/orgs/{orgId}/tasks` takes `kind=task` or `kind=service`
 
 ### Changed
 
@@ -37,6 +39,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removing `log_max_size`, `priority`, `catch_up`, `max_catch_up_runs`, `jitter` or a task's parameters from `runwisp.toml` clears them in Station too. The upgrade keeps values Station already has for keys missing from the TOML as overrides (except parameters); reset one to follow the TOML
 - A bulk rerun, stop, delete or restore that fails on one run carries on with the rest and reports that run as skipped, with the reason
 - Inviting someone again updates their name
+- Lists show ages the same way ("5m ago"), and times are always 24-hour
+- New task, Invite member and New role have their main button at the end of the form, with the reason beside it when it is blocked
+- A task's distribution (load balanced or fan-out) shows only when a runner has several daemons or the task already fans out
+- Roles and the script editor say why New role or Container is unavailable, without hovering
+- A new check-in starts without a name, and says when the name you type already exists
+- On a phone, task names and notification titles show in full, a run's time sits under its task, search and the create button share a row where they fit, and the docs index folds
+- The search field in the top bar no longer jumps around between pages
+- Overview folds more than two failing tasks of one runner into a single row, "3 tasks failing on web-1"
+- Fields and checkboxes are easier to see in dark mode
 
 ### Fixed
 
@@ -60,6 +71,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The bulk remove button of members and roles counts only the rows it will remove
 - A runner's page shows whether its daemons can run Docker Compose tasks
 - The API returns the creation time of a new runner token
+- Overview lists a service that keeps crashing or exits too soon under what needs attention, and no longer counts it as up
+- A run its runner never picked up gives the same reason on Overview and on its own page
+- Overview and the run page agree on which runs count as failures, and the run page counts longer failure streaks
+- The runner picker of a new task shows each runner's real task count and whether it ever connected
+- A task, run, runner, role or member that was deleted says it doesn't exist instead of offering Retry
+- A page that fails to load keeps its title
+- The runs list no longer cuts off the status on a phone, and phone pages no longer scroll past their end
+- The password reset command on the sign-in page is shown in full
+- "Auto-scroll" is gone from runs that already finished
+- Page content no longer shows above the top bar while scrolling
 
 ## [0.1.0] - 2026-12-12
 

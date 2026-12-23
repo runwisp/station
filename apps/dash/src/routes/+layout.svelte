@@ -38,7 +38,9 @@
     // are; the chip's ✕ widens it to the org until the next page.
     let scopeCleared = $state(false);
     let searchScope = $derived(
-        scopeCleared ? null : searchScopeFor(page.url.pathname, pageTrail.items),
+        scopeCleared || detailTitle.failed
+            ? null
+            : searchScopeFor(page.url.pathname, pageTrail.items),
     );
 
     let isAuthRoute = $derived(
@@ -299,7 +301,7 @@
              mustn't show the last org this browser used. -->
         <title
             >{[
-                detailTitle.detail || title,
+                detailTitle.failed || detailTitle.detail || title,
                 // Profile is the user's, not the org's.
                 showShell && page.url.pathname !== "/profile" ? activeOrgName : "",
                 "RunWisp Station",
@@ -346,10 +348,12 @@
                 style:height="{Math.max(52, chromeHeight - 8)}px"
             ></div>
             <!-- self-start: stretched to the row, it would keep the backing's
-                 height after a page's strip goes away, and never shrink. -->
+                 height after a page's strip goes away, and never shrink.
+                 The strip above the card is the page tone, or the page would
+                 show through it as it scrolls by. -->
             <div
                 bind:clientHeight={chromeHeight}
-                class="z-20 col-start-1 row-start-1 self-start md:mr-2 md:ml-8 md:pt-2"
+                class="relative z-20 col-start-1 row-start-1 self-start md:mr-2 md:ml-8 md:pt-2 md:before:absolute md:before:inset-x-0 md:before:top-0 md:before:h-2 md:before:bg-surface-sunken"
             >
                 <AppHeader
                     user={user!}
@@ -364,12 +368,14 @@
 
             <!-- stable gutter: content mustn't shift sideways when a page starts or
                  stops needing a scrollbar. A full-bleed page (.page-fill) opts out,
-                 or the gutter shows as a strip beside it. -->
+                 or the gutter shows as a strip beside it.
+                 relative: an sr-only input (a radio card) is absolute, and would
+                 otherwise stretch the window past the shell's height. -->
             <main
                 bind:this={mainEl}
                 aria-busy={!!navigating.to &&
                     navigating.to.url.pathname !== navigating.from?.url.pathname}
-                class="col-start-1 row-span-2 row-start-1 [scrollbar-gutter:stable] overflow-y-auto has-[.page-fill]:[scrollbar-gutter:auto] md:pr-[max(0px,8px-var(--rw-sb,0px))] md:pl-8"
+                class="relative col-start-1 row-span-2 row-start-1 [scrollbar-gutter:stable] overflow-y-auto has-[.page-fill]:[scrollbar-gutter:auto] md:pr-[max(0px,8px-var(--rw-sb,0px))] md:pl-8"
                 style:padding-top="{chromeHeight}px"
                 style:scroll-padding-top="{chromeHeight}px"
                 style:--rw-chrome-h="{chromeHeight}px"

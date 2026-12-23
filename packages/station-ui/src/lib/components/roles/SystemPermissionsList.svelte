@@ -86,11 +86,7 @@
 {:else}
     <div class="space-y-8">
         <!-- Search Bar -->
-        <Input
-            bind:value={searchQuery}
-            aria-label="Filter system permissions"
-            placeholder="Filter system permissions…"
-        >
+        <Input bind:value={searchQuery} aria-label="Filter system permissions" placeholder="Search">
             {#snippet leadingIcon()}<Search size={16} />{/snippet}
         </Input>
         {#each Object.entries(filteredGroups) as [group, perms] (group)}

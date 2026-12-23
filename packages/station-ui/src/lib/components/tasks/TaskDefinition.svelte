@@ -4,6 +4,7 @@
     import { Alert, Button, Card, Checkbox, Input, SearchInput, Textarea } from "@runwisp/ui";
     import { getTaskOverrides } from "./overrides.js";
     import { untrack } from "svelte";
+    import { plural } from "@runwisp/station-common";
     import TaskScriptEditor from "./TaskScriptEditor.svelte";
     import TomlScript from "./TomlScript.svelte";
     import Overridable from "./Overridable.svelte";
@@ -12,6 +13,7 @@
     import { containerRefusal, type TaskExecutionType } from "./task-script-schema.js";
     import type { TaskEditFields } from "./task-detail-state.js";
     import type { TaskRunner } from "./types.js";
+    import { runnerStatus } from "../runners/presence.js";
     import type { RunnerCapabilities } from "../runners/types.js";
 
     let {
@@ -138,10 +140,10 @@
                     : r.stationDispatch === false
                       ? "Station dispatch is off: restart its daemon with RUNWISP_ALLOW=station-defaults"
                       : [
-                            r.online === true ? "Online" : r.online === false ? "Offline" : "",
-                            r.taskNames
-                                ? `${r.taskNames.length} task${r.taskNames.length !== 1 ? "s" : ""}`
-                                : "",
+                            r.online === undefined
+                                ? ""
+                                : runnerStatus(r.enabled !== false, r.online, r.lastSeenAt).label,
+                            r.taskCount === undefined ? "" : plural(r.taskCount, "task"),
                         ]
                             .filter(Boolean)
                             .join(" · ") || undefined,
@@ -155,6 +157,24 @@
         if (runnerQuery === searchedQuery) return;
         searchedQuery = runnerQuery;
         untrack(() => onSearchRunners?.(runnerQuery));
+    });
+
+    // Whether a run goes to one or all of a runner's daemons only matters
+    // where a runner has several (or how many isn't known). A task that fans
+    // out, or overrides its TOML, shows it anyway; switching fan-out off keeps
+    // the choice on screen, so it can be switched back.
+    let fannedOut = $state(false);
+    $effect(() => {
+        if (form.distribution === "fan-out") fannedOut = true;
+    });
+    const showDistribution = $derived.by(() => {
+        if (isService) return false;
+        if (fannedOut || form.distribution === "fan-out") return true;
+        if (overrides?.fields.includes("distribution")) return true;
+        const ids: string[] = editableRunner ? runnerIds : (copyScope?.selected ?? [runnerId]);
+        return ids.some(
+            (id) => (runners.find((r: TaskRunner) => r.id === id)?.activeConnections ?? 2) > 1,
+        );
     });
 
     // Two execution shapes. A task runs to completion (schedule/trigger/manual);
@@ -233,10 +253,7 @@
                             </legend>
                             {#if onSearchRunners}
                                 <div class="mb-2">
-                                    <SearchInput
-                                        bind:value={runnerQuery}
-                                        placeholder="Search runners"
-                                    />
+                                    <SearchInput bind:value={runnerQuery} placeholder="Search" />
                                 </div>
                             {/if}
                             {#if runnerOptions.length === 0}
@@ -273,7 +290,7 @@
                         </p>
                     {/if}
 
-                    {#if !isService}
+                    {#if showDistribution}
                         <Overridable field="distribution">
                             <OptionCards
                                 label="Distribution"

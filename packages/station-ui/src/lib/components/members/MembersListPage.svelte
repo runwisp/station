@@ -90,7 +90,7 @@
             type: "search",
             key: "q",
             fields: ["user.name", "user.email", "invitedEmail", "invitedName"],
-            placeholder: "Filter members…",
+            placeholder: "Search",
         },
         {
             type: "select",

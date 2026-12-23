@@ -161,24 +161,16 @@ volumes:
         </div>
     </div>
 
-    <!-- Short, but each line is a real caveat: who gets root, what must be
-         kept, and when the token travels in the clear. -->
+    <!-- Only what can hurt: who gets root, an address other machines can't
+         use, and logs in the clear. The rest is in docs/runners.md. -->
     <ul class="text-on-surface-muted list-disc space-y-0.5 pl-4 text-xs">
-        {#if activeTab === "binary"}
-            <li>Installs a systemd service that runs as root and starts on boot.</li>
-            {#if dockerUrl}
-                <li>localhost works from this machine only.</li>
-            {/if}
-        {:else}
-            {#if dockerUrl}
-                <li>
-                    <code class="font-mono">host.docker.internal</code> works from this machine only.
-                </li>
-            {/if}
-            <li>The Docker socket gives anyone who can create tasks root here.</li>
-            <li>
-                Keep the <code class="font-mono">runwisp-data</code> volume: it is the runner's identity.
-            </li>
+        <li>
+            {activeTab === "binary"
+                ? "The runner runs as root."
+                : "The Docker socket gives anyone who can create tasks root here."}
+        </li>
+        {#if dockerUrl}
+            <li>This address works from this machine only.</li>
         {/if}
         {#if insecure}
             <li>Plain <code class="font-mono">http://</code> uploads logs unencrypted.</li>

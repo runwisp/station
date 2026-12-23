@@ -1,20 +1,29 @@
 <script lang="ts">
     import { Card } from "@runwisp/ui";
+    import { formatDateTime } from "@runwisp/ui/utils/format.js";
     import PanelHead from "./PanelHead.svelte";
     import type { RunRow } from "#lib/api/overview.js";
+    import type { CrashingService } from "./triage.js";
 
     let {
-        services,
+        services: running,
         total,
+        crashing,
         now,
     }: {
         /** Running service runs, newest start first. */
         services: RunRow[];
         /** Every running service; services may stop short of it. */
         total: number;
+        /** Services in trouble: listed as such, not as up. */
+        crashing: CrashingService[];
         /** The page clock, so uptimes tick. */
-        now: number;
+        now: Date;
     } = $props();
+
+    const crashingIds = $derived(new Set(crashing.map((s) => s.taskId)));
+    const services = $derived(running.filter((r) => !crashingIds.has(r.taskId)));
+    const up = $derived(total - (running.length - services.length));
 
     // Collapsed, the card shows this many, plus any fresh one past it.
     const LIMIT = 8;
@@ -33,30 +42,39 @@
     // redeploy every service is fresh, and marking all of them (or showing
     // all of them past LIMIT) says nothing.
     const freshCount = $derived(
-        services.filter((r) => now - r.startedAt.getTime() < FRESH_MS).length,
+        services.filter((r) => now.getTime() - r.startedAt.getTime() < FRESH_MS).length,
     );
     const isFresh = (r: RunRow) =>
-        freshCount * 2 < services.length && now - r.startedAt.getTime() < FRESH_MS;
+        freshCount * 2 < services.length && now.getTime() - r.startedAt.getTime() < FRESH_MS;
 
     // Grouped by runner, so the runner name shows once. Services arrive newest
-    // first, so groups sort by their freshest service and rows keep that order.
+    // first, so groups sort by their freshest service and rows keep that order;
+    // runners with a crashing one lead, and those rows always show.
     const groups = $derived.by(() => {
         let budget = expanded ? Infinity : LIMIT;
         // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this derived, rebuilt on every change
-        const byRunner = new Map<string, { total: number; rows: RunRow[] }>();
-        for (const r of services) {
-            let g = byRunner.get(r.runnerId);
-            if (!g) byRunner.set(r.runnerId, (g = { total: 0, rows: [] }));
+        const byRunner = new Map<
+            string,
+            { total: number; rows: RunRow[]; crashing: CrashingService[] }
+        >();
+        const group = (id: string) => {
+            let g = byRunner.get(id);
+            if (!g) byRunner.set(id, (g = { total: 0, rows: [], crashing: [] }));
             g.total++;
+            return g;
+        };
+        for (const s of crashing) group(s.runnerId).crashing.push(s);
+        for (const r of services) {
+            const g = group(r.runnerId);
             if (budget-- > 0 || isFresh(r)) g.rows.push(r);
         }
-        return [...byRunner].filter(([, g]) => g.rows.length > 0);
+        return [...byRunner].filter(([, g]) => g.rows.length + g.crashing.length > 0);
     });
     const hidden = $derived(services.length - groups.reduce((n, [, g]) => n + g.rows.length, 0));
 
     // Terse uptime: "45s", "38m", "13h", "11d". The exact start is in the tooltip.
     function uptime(start: Date): string {
-        const s = Math.max(0, Math.floor((now - start.getTime()) / 1000));
+        const s = Math.max(0, Math.floor((now.getTime() - start.getTime()) / 1000));
         if (s < 60) return `${s}s`;
         const m = Math.floor(s / 60);
         if (m < 60) return `${m}m`;
@@ -71,7 +89,7 @@
         <div class="px-5 pt-6 pb-1">
             <PanelHead
                 title="Services"
-                meta="{total} up"
+                meta="{up} up"
                 href="/runs?trigger=service&status=running"
             />
         </div>
@@ -84,10 +102,22 @@
                         >{runnerId} · {g.total}</a
                     >
                     <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
+                        {#each g.crashing as s (s.taskId)}
+                            <a
+                                href={`/tasks/${s.taskId}`}
+                                title={s.detail || undefined}
+                                class="col-span-2 flex min-w-0 items-center gap-2 rounded-[3px] px-2.5 py-1 text-sm text-on-surface hover:bevel-neutral"
+                            >
+                                <span class="min-w-0 flex-1 truncate">{s.name}</span>
+                                <span class={["shrink-0 text-xs font-medium", s.tone]}
+                                    >{s.label}</span
+                                >
+                            </a>
+                        {/each}
                         {#each g.rows as row (row.id)}
                             <a
                                 href={`/tasks/${row.taskId}/runs/${row.id}`}
-                                title={`Started ${row.startedAt.toLocaleString()} · run ${row.number}`}
+                                title={`Started ${formatDateTime(row.startedAt)} · run ${row.number}`}
                                 class={[
                                     "flex min-w-0 items-center gap-2 rounded-[3px] px-2.5 py-1 text-sm",
                                     "text-on-surface hover:bevel-neutral",

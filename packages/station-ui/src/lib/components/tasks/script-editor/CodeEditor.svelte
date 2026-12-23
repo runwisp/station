@@ -74,7 +74,7 @@
                     lineNumbers(),
                     highlightActiveLine(),
                     highlightActiveLineGutter(),
-                    oneDark,
+                    // Before oneDark: the first theme wins where both set a colour.
                     EditorView.theme({
                         "&": {
                             height: "100%",
@@ -93,7 +93,6 @@
                         ".cm-gutters": {
                             backgroundColor: "var(--color-mist-950)",
                             borderRight: "1px solid var(--color-mist-800)",
-                            color: "var(--color-on-surface-muted)",
                         },
                         ".cm-content": {
                             padding: "0.75rem 0",
@@ -108,6 +107,7 @@
                             backgroundColor: "var(--color-mist-900)",
                         },
                     }),
+                    oneDark,
                     languageConf.of(getLanguageExtension(language)),
                     readOnlyConf.of([
                         EditorState.readOnly.of(readonly),

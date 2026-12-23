@@ -9,11 +9,7 @@
     import { goto } from "$app/navigation";
     import SearchableTable from "./SearchableTable.svelte";
     import { Alert, Badge, Card, ErrorState, Link, PageContainer, type Column } from "@runwisp/ui";
-    import {
-        formatCalendarDate,
-        formatDateTime,
-        formatRelativeCompact,
-    } from "@runwisp/ui/utils/format.js";
+    import { formatCalendarDate, formatDateTime, formatAge } from "@runwisp/ui/utils/format.js";
     import type { PageData } from "./$types";
     import LicenseCard from "./LicenseCard.svelte";
 
@@ -125,7 +121,7 @@
         class="text-sm whitespace-nowrap text-on-surface-muted"
         title={u.lastActiveAt ? formatDateTime(u.lastActiveAt) : undefined}
     >
-        {u.lastActiveAt ? `${formatRelativeCompact(u.lastActiveAt)} ago` : "—"}
+        {u.lastActiveAt ? formatAge(u.lastActiveAt) : "—"}
     </span>
 {/snippet}
 
@@ -162,7 +158,9 @@
         {#if instance.oidcNeedsLicense}
             <Alert variant="warning" title="Single sign-on is paused">
                 Set a license key to resume it.
-                <Link href="https://runwisp.com/licensing" external>About licensing</Link>
+                <Link href="https://runwisp.com/licensing" variant="primary" external
+                    >About licensing</Link
+                >
             </Alert>
         {/if}
         <div class="grid gap-6 xl:grid-cols-2">
@@ -184,14 +182,12 @@
         <SearchableTable
             title="Organizations"
             columns={fit(orgColumns)}
-            placeholder="Search name or id"
             initial={data.orgs}
             load={loadInstanceOrgs}
         />
         <SearchableTable
             title="Users"
             columns={fit(userColumns)}
-            placeholder="Search email or name"
             initial={data.users}
             load={loadInstanceUsers}
         />

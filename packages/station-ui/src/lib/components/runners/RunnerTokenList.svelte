@@ -8,6 +8,7 @@
 <script lang="ts">
     import { Trash, Plus, Key } from "@lucide/svelte";
     import { Button, Modal, Alert, DataGrid, Dropdown, AlertDialog, EmptyState } from "@runwisp/ui";
+    import { formatCalendarDate } from "@runwisp/ui/utils/format.js";
     import type { RunnerToken } from "./types.js";
     import TokenField from "./TokenField.svelte";
     import { TOKEN_EXPIRY_DAYS } from "./presence.js";
@@ -81,7 +82,7 @@
 {/snippet}
 
 {#snippet createdCell(token: RunnerToken)}
-    {new Date(token.createdAt).toLocaleDateString()}
+    {formatCalendarDate(token.createdAt)}
     {#if token.createdByName}
         <div class="text-on-surface-faint truncate text-xs">by {token.createdByName}</div>
     {/if}
@@ -89,7 +90,7 @@
 
 {#snippet lastUsedCell(token: RunnerToken)}
     {#if token.lastUsedAt}
-        <span class="text-on-surface">{new Date(token.lastUsedAt).toLocaleDateString()}</span>
+        <span class="text-on-surface">{formatCalendarDate(token.lastUsedAt)}</span>
     {:else}
         <span class="text-on-surface-faint italic">Never</span>
     {/if}
@@ -98,10 +99,10 @@
 {#snippet expiresCell(token: RunnerToken)}
     {#if token.expiresAt && expired(token)}
         <span class="text-danger-soft-text font-medium">
-            Expired {new Date(token.expiresAt).toLocaleDateString()}
+            Expired {formatCalendarDate(token.expiresAt)}
         </span>
     {:else if token.expiresAt}
-        {new Date(token.expiresAt).toLocaleDateString()}
+        {formatCalendarDate(token.expiresAt)}
     {:else}
         <span class="text-on-surface-faint">Never</span>
     {/if}
@@ -126,7 +127,7 @@
         <div class="flex w-full justify-between">
             <Button variant="secondary" loading={isCreating} onclick={handleCreateSubmit}>
                 {#snippet icon()}<Plus size={16} />{/snippet}
-                Generate token
+                New token
             </Button>
             <Button variant="primary" onclick={closeManage}>Done</Button>
         </div>
@@ -154,7 +155,7 @@
     {#if view === "list"}
         <div class="space-y-3">
             {#if tokens.length === 0}
-                <!-- The footer's Generate token fills it. -->
+                <!-- The footer's New token fills it. -->
                 <EmptyState title="No active tokens" />
             {:else}
                 <DataGrid

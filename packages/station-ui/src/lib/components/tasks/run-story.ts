@@ -22,7 +22,12 @@ import {
 import type { Component } from "svelte";
 import { isTerminalExecStatus } from "@runwisp/station-common";
 import { formatDuration } from "@runwisp/ui/utils/format.js";
-import { getEndReasonText, getExitCodeText, getStatusDisplay } from "./status-display.js";
+import {
+    getEndReasonText,
+    getExitCodeText,
+    getStatusDisplay,
+    NEVER_CONNECTED,
+} from "./status-display.js";
 import type { TaskRun } from "./types.js";
 
 type StoryTone = "calm" | "info" | "muted" | "warn" | "danger";
@@ -348,7 +353,7 @@ function tell(run: TaskRun, ctx: StoryContext): RunStory {
                     "Gave up waiting",
                     "danger",
                     Ban,
-                    `${Runner} didn't connect in time, so the run was dropped${run.dispatchAttempts ? ` after ${run.dispatchAttempts} tries` : ""}.`,
+                    `${Runner} ${NEVER_CONNECTED}, so the run was dropped${run.dispatchAttempts ? ` after ${run.dispatchAttempts} tries` : ""}.`,
                 );
             if (reason === "timeout")
                 return {

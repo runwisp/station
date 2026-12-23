@@ -4,7 +4,7 @@
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
-    import { errorMessage, toastError, unwrapVoid } from "#lib/api/errors.js";
+    import { loadFailure, toastError, unwrapVoid } from "#lib/api/errors.js";
     import { RoleEditor, type Role } from "@runwisp/station-ui";
     import { buildGranularPresets } from "#lib/permissions/granular-presets.js";
     import { fetchRoleDetail } from "#lib/role-detail.js";
@@ -38,7 +38,7 @@
             loadError = null;
         } catch (err) {
             if (role) toastError(err, "Couldn't load the role.");
-            else loadError = errorMessage(err, "This role couldn't be loaded.");
+            else loadError = loadFailure(err, "This role couldn't be loaded.");
         }
     }
 
@@ -88,7 +88,8 @@
 {:else if loadError}
     <LoadError
         title="Couldn't open this role"
-        message={loadError}
+        message={loadError.message}
+        notFoundTitle={loadError.notFound ? "This role doesn't exist" : undefined}
         onRetry={loadData}
         back={{ href: "/roles", label: "Back to roles" }}
     />

@@ -140,6 +140,9 @@
         if (k === "script") return readonly ? READONLY_REASON : undefined;
         return unavailableReason(k);
     }
+    // Why Container is greyed out, said under it; while it is the task's
+    // choice the warning below says it, and read-only locks every choice.
+    const containerBlocked = $derived(readonly ? undefined : unavailableReason("container"));
     // The greyed-out choice the user clicked; the dialog says why it's off,
     // and how to fix it when the runner is what refuses it.
     let explained = $state<{ label: string; reason: string; runner: boolean } | null>(null);
@@ -230,7 +233,7 @@
 </script>
 
 <div class="space-y-4 {className}">
-    <div class="flex items-center justify-end gap-3">
+    {#snippet menu()}
         <!-- The JSON is for the API and the TOML, not everyday editing, so it
              lives in the overflow menu with Reset. -->
         <Dropdown
@@ -254,9 +257,10 @@
                       ]),
             ]}
         />
-    </div>
+    {/snippet}
 
     {#if parseError}
+        <div class="flex justify-end">{@render menu()}</div>
         <Alert variant="warning" title="This task JSON is not supported by the editor">
             <div class="space-y-2">
                 <div>{parseError}</div>
@@ -328,7 +332,10 @@
                 </div>
             {/snippet}
 
-            {@render choices("Type", KINDS, kind, (id) => kindReason(id as Kind), setKind)}
+            <div class="flex items-center justify-between gap-3">
+                {@render choices("Type", KINDS, kind, (id) => kindReason(id as Kind), setKind)}
+                {@render menu()}
+            </div>
 
             {#if kind === "script"}
                 <div class="mt-3 flex flex-wrap items-center gap-3">
@@ -341,6 +348,9 @@
                         setRunsIn,
                     )}
                 </div>
+                {#if containerBlocked}
+                    <p class="text-on-surface-muted mt-2 text-sm">{containerBlocked}</p>
+                {/if}
             {/if}
 
             {#if disabledReason}

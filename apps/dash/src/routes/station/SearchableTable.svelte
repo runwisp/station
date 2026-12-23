@@ -14,13 +14,11 @@
     let {
         title,
         columns,
-        placeholder,
         initial,
         load,
     }: {
         title: string;
         columns: Column<T>[];
-        placeholder: string;
         /** The first page, when the page's load brought it. */
         initial?: (CursorPage & { rows: T[] }) | null;
         load: (
@@ -76,7 +74,9 @@
                 ? ""
                 : ` (${pages.total.toLocaleString()}${pages.capped ? "+" : ""})`}
         </h2>
-        <div class="w-64 min-w-0"><SearchInput bind:value={q} {placeholder} /></div>
+        <div class="w-64 min-w-0" role="search" aria-label={title}>
+            <SearchInput bind:value={q} placeholder="Search" />
+        </div>
     </div>
     {#if error}
         <ErrorState

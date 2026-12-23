@@ -52,13 +52,13 @@
             </div>
         </div>
     {:else}
-        <div class="flex flex-wrap items-center justify-between gap-3 py-2">
-            <div class="flex flex-wrap items-center gap-3">
+        <div class="row flex flex-wrap items-center justify-between gap-3 py-2">
+            <div class="filters flex flex-wrap items-center gap-3">
                 {#if filters}
                     {@render filters()}
                 {/if}
             </div>
-            <div class="flex items-center gap-2">
+            <div class="actions flex items-center gap-2">
                 {#if actions}
                     {@render actions()}
                 {/if}
@@ -66,3 +66,45 @@
         </div>
     {/if}
 </div>
+
+<style>
+    /* On a phone the search field and the actions share the first row, and the
+       filters follow under them. The search field sits inside FilterBar, so both
+       wrappers step aside (contents) and everything wraps in one row box. */
+    @media (width < 40rem) {
+        .row {
+            justify-content: flex-start;
+            /* The break below is a line of its own: two gaps make one. */
+            row-gap: 6px;
+        }
+        .row::after {
+            content: "";
+            order: 1;
+            flex-basis: 100%;
+        }
+        .actions {
+            margin-left: auto;
+        }
+        .filters,
+        .filters > :global(.flex-wrap) {
+            display: contents;
+        }
+        .filters > :global(*),
+        .filters > :global(.flex-wrap > *) {
+            order: 2;
+        }
+        /* The task and runner pickers. */
+        .filters > :global(div:not(.flex-wrap)) {
+            flex: 1 1 0;
+            width: auto;
+            min-width: 8rem;
+        }
+        /* SearchInput. */
+        .filters > :global(.flex-wrap > .relative.w-full) {
+            order: 0;
+            flex: 1 1 0;
+            width: auto;
+            min-width: 8rem;
+        }
+    }
+</style>

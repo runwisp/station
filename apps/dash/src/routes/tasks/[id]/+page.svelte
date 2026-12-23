@@ -7,7 +7,7 @@
     import { page } from "$app/state";
     import { dispatchTask, controlService, clearTaskOverrides } from "#lib/api/client.js";
     import { watchServiceStatus } from "#lib/service-status.js";
-    import { errorMessage, toastError } from "#lib/api/errors.js";
+    import { loadFailure, toastError, type LoadFailure } from "#lib/api/errors.js";
     import { fetchTaskDetail, fetchTaskRuns, searchTaskTargets } from "#lib/task-detail.js";
     import { getTaskRunner } from "#lib/api/runners.js";
     import { secretsBlockedReason } from "#lib/secrets-blocked.js";
@@ -121,7 +121,7 @@
     });
     // Set when the first load fails, so the page shows why instead of
     // "Loading task…" forever (bad link, deleted task, no access).
-    let loadError = $state<string | null>(null);
+    let loadError = $state<LoadFailure | null>(null);
     let runners = $state<TaskRunner[]>([]);
     let schedules = $state<TaskSchedule[]>([]);
     let triggers = $state<TaskTrigger[]>([]);
@@ -252,7 +252,7 @@
         } catch (err) {
             if (taskId !== id) return;
             if (task) toastError(err, "Failed to refresh the task.");
-            else loadError = errorMessage(err, "This task couldn't be loaded.");
+            else loadError = loadFailure(err, "This task couldn't be loaded.");
         }
     }
 
@@ -477,7 +477,8 @@
 {:else if loadError}
     <LoadError
         title="Couldn't open this task"
-        message={loadError}
+        message={loadError.message}
+        notFoundTitle={loadError.notFound ? "This task doesn't exist" : undefined}
         onRetry={() => loadTask()}
         back={{ href: "/tasks", label: "Back to tasks" }}
     />

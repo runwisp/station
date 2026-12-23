@@ -36,8 +36,8 @@
     let routingTab = $state<RoutingTab>();
     let shown = $derived(
         activeTab === "channels"
-            ? { tab: channelsTab, canManage: canManageChannels, label: "Add channel" }
-            : { tab: routingTab, canManage: canManageRules, label: "Add rule" },
+            ? { tab: channelsTab, canManage: canManageChannels, label: "New channel" }
+            : { tab: routingTab, canManage: canManageRules, label: "New rule" },
     );
 </script>
 

@@ -94,7 +94,7 @@
     );
     // Some copies on, some off.
     const mixed = $derived(offCopies.length > 0 && onCopies.length > 0);
-    // Whether anything is still sent: rules and Add rule show then.
+    // Whether anything is still sent: rules and New rule show then.
     const live = $derived(isTask ? copies.some((c) => !taskOff(c) && !runnerOff(c)) : !muted);
 
     // "web-1, web-2", or "all 3 runners" when that is every copy.
@@ -217,7 +217,7 @@
                 {#if canManage}
                     <Button variant="secondary" size="sm" onclick={() => (formOpen = true)}>
                         {#snippet icon()}<Plus size={14} />{/snippet}
-                        Add rule for this {noun}
+                        New rule for this {noun}
                     </Button>
                 {/if}
                 <Link href="/settings/notifications" variant="muted" class="text-sm">All rules</Link

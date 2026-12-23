@@ -4,6 +4,7 @@
     import { onMount, untrack } from "svelte";
     import { page } from "$app/state";
     import {
+        Badge,
         Card,
         Input,
         LinkButton,
@@ -58,7 +59,7 @@
 
     let kind = $state<SetupKind>("cron");
     const example = (cron: string) => `${cron} /usr/local/bin/${adding || "nightly-backup"}.sh`;
-    let crontab = $state(example("0 3 * * *"));
+    let crontab = $state(adding ? example("0 3 * * *") : "");
     // Another machine runs the job at the times the check-in has.
     $effect(() => {
         if (!orgId || !adding) return;
@@ -71,7 +72,9 @@
         );
     });
     let renamed = $state<Record<number, string>>({});
-    let name = $state(adding || "nightly-backup");
+    let name = $state(adding);
+    // An empty name is an error once it was edited, not before.
+    let nameEdited = $state(false);
     let zone = $state(browserZone());
     // Only a crontab says when its jobs run; elsewhere it's chosen here,
     // starting from once a day.
@@ -208,7 +211,11 @@
     $effect(() => clock.start());
 
     let root = $state<HTMLElement>();
-    onMount(() => root?.querySelector("textarea")?.select());
+    onMount(() => {
+        const paste = root?.querySelector("textarea");
+        paste?.focus();
+        paste?.select();
+    });
 </script>
 
 {#snippet status(job: Job)}
@@ -233,7 +240,10 @@
             <StatusDot tone="muted" pulse /> Waiting for a ping
         </span>
     {:else if !adding && before.has(job.name)}
-        <span class="text-sm text-on-surface-muted">Joins the existing {job.name}</span>
+        <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            <Badge variant="warning" size="sm">Already exists</Badge>
+            <span class="text-on-surface">Adds a machine to it</span>
+        </span>
     {/if}
 {/snippet}
 
@@ -267,6 +277,7 @@
                         <Textarea
                             label="Paste from crontab -l"
                             bind:value={crontab}
+                            placeholder={example("0 3 * * *")}
                             oninput={() => (renamed = {})}
                             error={tabError}
                             rows={Math.min(12, Math.max(2, lines.length + 1))}
@@ -275,7 +286,7 @@
                         />
                     {/if}
 
-                    <ul class="divide-y divide-outline">
+                    <ul class="divide-y divide-outline empty:hidden">
                         {#each jobs as job (job.line)}
                             <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0">
                                 {#if adding}
@@ -283,16 +294,22 @@
                                 {:else}
                                     <div class="w-full sm:w-64">
                                         <Input
+                                            label={kind === "cron" ? undefined : "Name"}
                                             aria-label="Name"
                                             value={job.name}
                                             maxlength={64}
                                             spellcheck={false}
                                             autocomplete="off"
-                                            error={nameError(job)}
+                                            error={kind === "cron" || nameEdited
+                                                ? nameError(job)
+                                                : undefined}
                                             oninput={(e) => {
                                                 const v = slug(e.currentTarget.value);
                                                 if (kind === "cron") renamed[job.line] = v;
-                                                else name = v;
+                                                else {
+                                                    name = v;
+                                                    nameEdited = true;
+                                                }
                                             }}
                                         />
                                     </div>
