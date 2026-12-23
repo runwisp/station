@@ -8,6 +8,7 @@
     import TaskDetailHeader from "./TaskDetailHeader.svelte";
     import RunParamsDialog from "./RunParamsDialog.svelte";
     import { taskParams } from "./params.js";
+    import { paramProblem } from "./param-edit.js";
     import { taskRunStats } from "./run-stats.svelte.js";
     import { serviceListState } from "./status-display.js";
     import OverriddenFieldsBanner from "./OverriddenFieldsBanner.svelte";
@@ -89,7 +90,11 @@
     // loads once per task), keeping the user's other unsaved edits.
     async function resetOverrides(fields: string[]) {
         if (!onClearOverrides) return;
-        const keys = fields.length > 0 ? fields : [...task.overriddenFields];
+        const keys = fields.length > 0 ? [...fields] : [...task.overriddenFields];
+        // The form's name for the values; and the server resets the
+        // parameters along with the script they came with.
+        if (keys.includes("script")) keys.push("inputDefinition", "defaultInput");
+        if (keys.includes("inputValues")) keys.push("defaultInput");
         const savedSchedules = JSON.parse(pageState.baselineSnapshot).schedules;
         await onClearOverrides(fields);
         pageState.adoptFields(task, keys);
@@ -254,7 +259,8 @@
         // A failure throws through to pageState, which toasts it once.
         return pageState.handleSave(async () => {
             // Not a script every run would fail on; the editor says why too.
-            const problem = scriptProblem(currentTask.script);
+            const problem =
+                scriptProblem(currentTask.script) || paramProblem(currentTask, schedules);
             if (problem) throw new Error(`Can't save: ${problem}`);
             // A service can't have schedules, and its Scheduling tab is hidden,
             // so the ones left from its task days go instead of failing the save.
@@ -273,7 +279,8 @@
         savingRunners = true;
         try {
             const problem = scope.drafts.edited
-                .map((id) => scriptProblem(scope.drafts.value(id, "script")))
+                .map((id) => scope.drafts.form(id))
+                .map((f) => scriptProblem(f.script) || paramProblem(f, f.schedules))
                 .find(Boolean);
             if (problem) throw new Error(`Can't save: ${problem}`);
             const ids = scope.drafts.edited;
@@ -319,7 +326,7 @@
 
     /** Run now as the header's button does: parameters first, if it has any. */
     export function requestRunNow() {
-        if (canChooseInputs && taskParams(task).length > 0) paramsOpen = true;
+        if (canChooseInputs && taskParams(currentTask).length > 0) paramsOpen = true;
         else void handleRunNow();
     }
 
@@ -422,7 +429,13 @@
     {/if}
 </PageContainer>
 
-<RunParamsDialog bind:open={paramsOpen} {task} offline={runnerOffline} onRun={handleRunNow} />
+<!-- The edited parameters: Run saves them first. -->
+<RunParamsDialog
+    bind:open={paramsOpen}
+    task={currentTask}
+    offline={runnerOffline}
+    onRun={handleRunNow}
+/>
 
 <AlertDialog
     bind:open={pageState.editController.leaveGuardModalOpen}

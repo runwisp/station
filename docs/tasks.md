@@ -191,9 +191,27 @@ edit access accordingly.
 
 ## Parameters
 
-A task can declare parameters in `runwisp.toml` (`[tasks.<name>.params]`):
-values passed as environment variables or command-line arguments, with
-defaults, choices and required flags. The **Definition** tab lists them.
+A task's parameters are the values a run can be started with. **Add
+parameter** on the **Definition** tab (or in New task) takes a name, a type, a
+default and the choices to pick from, and how the value reaches the script:
+
+- Environment variable: read it as `$NAME`. In an HTTP task it fills `${NAME}`.
+- Argument: the value alone. The name is only its label.
+- Option: the name, then the value (`--limit 10`). A name ending in `=` glues
+  them (`--limit=10`).
+- Flag: the name when it's on (`--dry-run`), nothing when it's off.
+
+Arguments, options and flags are added to the script's last command, in the
+order listed. To use them elsewhere in the script, wrap it in a function
+called on the last line (`main() { ... }`, then `main`) and read `$1` or `$@`
+there. Container and HTTP tasks take environment variables only.
+
+Scheduled runs use the defaults, so on a task with a schedule a required
+parameter needs one, unless the schedule passes a value.
+
+A `runwisp.toml` task's parameters (`[[tasks.<name>.params]]`) belong to its
+command, so they can be changed in Station once the script is overridden.
+Going back to the TOML's command brings its parameters back too.
 
 **Run now** on the task's page asks for their values, filled in with the
 defaults. Changing them needs the **Choose input values** permission; without

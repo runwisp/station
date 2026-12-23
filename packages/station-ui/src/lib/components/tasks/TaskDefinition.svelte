@@ -28,6 +28,7 @@
         readonly = false,
         takenRunners = [],
         variableNames = [],
+        onDropScript,
     } = $props<{
         form: TaskEditFields;
         /** The task's runner, shown read-only when the runner isn't editable. */
@@ -51,6 +52,8 @@
         takenRunners?: string[];
         /** The task's variables, offered as ${NAME} in an HTTP request. */
         variableNames?: { name: string; secret: boolean }[];
+        /** Drops an unsaved script override of a runwisp.toml task. */
+        onDropScript?: () => void;
     }>();
     const adding = $derived(takenRunners.length > 0);
 
@@ -62,7 +65,7 @@
     let reverting = $state(false);
     async function revertScript() {
         if (!scriptSaved) {
-            form.script = "";
+            onDropScript?.();
             return;
         }
         if (!overrides?.reset || reverting) return;

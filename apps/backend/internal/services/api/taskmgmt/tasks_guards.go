@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
@@ -53,6 +54,20 @@ func checkEditable(existing domain.Task, in UpdateTaskInput) error {
 		}
 	}
 	return nil
+}
+
+// checkParamsFollowScript refuses new parameters on a TOML task that runs its
+// TOML's command: the daemon runs its own task then, with the parameters the
+// TOML declares, and refuses a value for any other.
+func checkParamsFollowScript(existing, patched domain.Task) error {
+	params := overrideFields[overrideInputDefinition]
+	if !domain.IsConfigScript(patched.Script) || reflect.DeepEqual(params(patched), params(existing)) {
+		return nil
+	}
+	if snap, ok := tomlSnapshot(existing); ok && reflect.DeepEqual(params(patched), params(tomlBase(patched, snap))) {
+		return nil
+	}
+	return fmt.Errorf("%w: the parameters follow the command in runwisp.toml; override the script to change them", ErrInvalid)
 }
 
 // checkNameFree refuses a name another task of the runner holds, live or in

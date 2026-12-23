@@ -21,8 +21,6 @@ type Edited = Task & { taskSchedules: TaskSchedule[]; secretPatch?: SecretPatch 
 export function taskBody(updatedTask: Edited) {
     // No script: a runwisp.toml task running its TOML's command; leave it be.
     const parsedScript = updatedTask.script ? parseJsonRecord(updatedTask.script) : undefined;
-    // The form doesn't edit defaultInput; it round-trips from the loaded
-    // task so the saved input is kept.
     const parsedInput = parseJsonStringRecord(updatedTask.defaultInput);
     const schedules = serializeSchedules(updatedTask.taskSchedules);
     return {

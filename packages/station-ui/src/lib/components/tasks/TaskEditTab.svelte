@@ -4,7 +4,7 @@
     import TaskScheduling from "./TaskScheduling.svelte";
     import TaskTriggers from "./TaskTriggers.svelte";
     import Overridable from "./Overridable.svelte";
-    import TaskParamList from "./TaskParamList.svelte";
+    import TaskParams from "./TaskParams.svelte";
     import type { TaskEditFields } from "./task-detail-state.js";
     import { getTaskOverrides } from "./overrides.js";
     import { secretCoverage } from "./runner-edits.js";
@@ -58,9 +58,15 @@
         fromToml={task.source === "toml"}
         resolvedScript={task.resolvedScript}
         {readonly}
-        variableNames={variableNames(form.env, secrets, form.secretPatch)}
+        variableNames={variableNames(form.env, secrets, form.secretPatch, form.inputDefinition)}
+        onDropScript={() => {
+            // The TOML's command goes with the TOML's parameters.
+            form.script = "";
+            form.inputDefinition = task.inputDefinition;
+            form.defaultInput = task.defaultInput;
+        }}
     />
-    <TaskParamList {task} />
+    <TaskParams bind:form {schedules} {readonly} />
 {:else if tabId === "scheduling"}
     <!-- A disabled fieldset locks every control inside for a read-only viewer
          (collapsed sections stay collapsed). -->

@@ -132,6 +132,46 @@ test.describe("Tasks", () => {
         });
     });
 
+    test("add, change and remove a task's parameters", async ({ authenticatedPage: page }) => {
+        const orgId = await seedRunner(page, `tp-${randomUUID().slice(0, 8)}`);
+        const dialog = page.getByRole("dialog");
+        const saved = async () => {
+            const taskId = new URL(page.url()).pathname.split("/").pop();
+            const res = await page.request.get(`/api/v1/orgs/${orgId}/tasks/${taskId}`);
+            const body = (await res.json()) as { task: { task: { inputDefinition?: unknown } } };
+            return body.task.task.inputDefinition;
+        };
+
+        await page.goto("/tasks/new");
+        await page.getByLabel("Name", { exact: true }).fill("with-params");
+        for (const [name, value] of [
+            ["REGION", "eu"],
+            ["LIMIT", "10"],
+        ]) {
+            await page.getByRole("button", { name: "Add parameter" }).click();
+            await dialog.getByLabel("Name").fill(name);
+            await dialog.getByLabel("Default").fill(value);
+            await dialog.getByRole("button", { name: "Add parameter" }).click();
+            await expect(dialog).toBeHidden();
+        }
+        await page.getByRole("button", { name: "Create task" }).click();
+        await page.waitForURL(/\/tasks\/[0-9A-Z]{26}$/, { timeout: 10000 });
+        expect(await saved()).toEqual({
+            REGION: { kind: "env", type: "string", default: "eu" },
+            LIMIT: { kind: "env", type: "string", default: "10", order: 1 },
+        });
+
+        await page.getByRole("tab", { name: "Definition" }).click();
+        await page.getByRole("button", { name: "Remove LIMIT" }).click();
+        await page.getByRole("button", { name: /^REGION/ }).click();
+        await dialog.getByLabel("Default").fill("us");
+        await dialog.getByRole("button", { name: "Change parameter" }).click();
+        await page.getByRole("button", { name: /^Save changes/ }).click();
+        await expect
+            .poll(saved)
+            .toEqual({ REGION: { kind: "env", type: "string", default: "us" } });
+    });
+
     test("/tasks/new disables Create task when no runners exist", async ({
         authenticatedPage: page,
     }) => {

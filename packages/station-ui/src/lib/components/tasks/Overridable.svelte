@@ -16,9 +16,16 @@
 
     let {
         field,
+        label,
         children,
         class: className = "",
-    }: { field: string | string[]; children: Snippet; class?: string } = $props();
+    }: {
+        field: string | string[];
+        /** What "Mixed" calls the field; its keys' labels by default. */
+        label?: string;
+        children: Snippet;
+        class?: string;
+    } = $props();
 
     const overrides = getTaskOverrides();
     const keys = $derived(Array.isArray(field) ? field : [field]);
@@ -34,7 +41,11 @@
             : [],
     );
     const text = (values: unknown[]) =>
-        values.map((v, i) => formatTomlValue(formKeys[i], v) ?? "not set").join(", ");
+        values
+            .map((v, i) => formatTomlValue(formKeys[i], v) ?? "not set")
+            // "none" only where it is the whole value: no parameters, say.
+            .filter((t, i) => i === 0 || t !== "none")
+            .join(", ");
 
     // The value a reset returns to, when the server knows it (one key per
     // field; a multi-key field shows the first it has).
@@ -58,7 +69,7 @@
 </script>
 
 {#if groups.length > 1}
-    <FormField label={keys.map(overrideLabel).join(" and ")}>
+    <FormField label={label ?? formKeys.map(overrideLabel).join(" and ")}>
         <div class="flex flex-wrap items-center gap-1.5 text-sm">
             <span class="text-on-surface-muted mr-1">Mixed:</span>
             {#each groups as g (g.runners.join())}

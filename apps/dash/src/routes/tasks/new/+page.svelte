@@ -69,7 +69,6 @@
                         ...body,
                         runnerIds: task.runnerIds,
                         enabled: true,
-                        inputDefinition: task.inputDefinition,
                         copySecretsFrom: task.copySecretsFrom,
                         secrets: serializeSecretPatch(task.secretPatch),
                     },

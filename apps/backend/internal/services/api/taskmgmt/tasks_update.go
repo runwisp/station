@@ -125,6 +125,9 @@ func checkPatched(ctx context.Context, tx Repo, existing, patched domain.Task, i
 			return err
 		}
 	}
+	if err := checkParamsFollowScript(existing, patched); err != nil {
+		return err
+	}
 
 	// The scheduler never fires a service, so it may not keep (or gain)
 	// schedules, also when a task is turned into one.

@@ -16,6 +16,8 @@ export const DEFINITION_KEYS = [
     "group",
     "description",
     "script",
+    "inputDefinition",
+    "defaultInput",
     "kind",
     "distribution",
 ] as const satisfies readonly (keyof Task | "secretPatch")[];

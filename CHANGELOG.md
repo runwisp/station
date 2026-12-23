@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PagerDuty notification channel: a failure opens an incident and its all-clear resolves it, even when the rule sends only the failure
 - Webhook notifications have fields for programs next to `title` and `body`: event kind, severity, organization, runner, task, run, exit code, link and more
 - Webhook notifications can be signed ([Standard Webhooks](https://www.standardwebhooks.com)), so the receiver can check they come from your station. New webhook channels get a signing secret; add one to an existing channel by editing it
+- Task parameters can be added, changed, reordered and removed in the dashboard, on New task and on the Definition tab: environment variables, arguments, options and flags, with a type, default, choices and required. On a `runwisp.toml` task this needs the script overridden
+
+### Changed
+
+- Resetting a `runwisp.toml` task's script resets its parameters too, and the API refuses changed parameters on a task that still runs its TOML's command
+
+### Fixed
+
+- "Run with parameters" says what's wrong when a number or a choice with a default is emptied, instead of failing on Run
+- Resetting an override of a task on several runners no longer leaves the old value behind as an unsaved edit
+- An API update with an empty `inputDefinition` no longer marks the parameters of a `runwisp.toml` task without any as overridden
 
 ## [0.2.0] - 2026-12-23
 
