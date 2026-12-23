@@ -1,7 +1,7 @@
 <!--
   The "how do I connect a runner" commands: the daemon in Docker, as a
   `docker run` line or a compose service, or the binary as a systemd service.
-  Shared by RunnerDeployInstructions (real token) and ConnectDaemonModal
+  Shared by RunnerConnectWizard (real token) and ConnectDaemonModal
   (placeholder until a token is generated).
 -->
 

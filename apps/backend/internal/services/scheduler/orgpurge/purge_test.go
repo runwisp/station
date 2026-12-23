@@ -19,16 +19,10 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/pgdb"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func TestMain(m *testing.M) { dbtest.Main(m) }
-
-type topics []string
-
-func (p *topics) Publish(_ context.Context, topic string, _ any) error {
-	*p = append(*p, topic)
-	return nil
-}
 
 // A purge empties every org table of the deleted org (and only that org),
 // deletes its log archives, drops its members and roles and leaves a
@@ -80,12 +74,12 @@ func TestPurgeRemovesOrgRowsAndArchives(t *testing.T) {
 		}
 	}
 
-	var published topics
+	var pub pubrec.Publisher
 	p := New(Deps{
 		Platform:  plat,
 		Repos:     orgrepo.NewFor[OrgRepo](pgdb.NewOpener(orgDB), nil),
 		Blobs:     store,
-		Publisher: &published,
+		Publisher: &pub,
 		Clock:     timex.System(),
 	})
 	if err := p.Purge(ctx, "gone"); err != nil {
@@ -129,13 +123,13 @@ func TestPurgeRemovesOrgRowsAndArchives(t *testing.T) {
 	if ms, _ := plat.CountMembers(ctx, "gone", domain.MemberListFilter{}, 1); ms != 0 {
 		t.Errorf("members left: %+v", ms)
 	}
-	if len(published) != 1 || published[0] != msg.TopicOrgDeleted("gone") {
+	if published := pubrec.Topics[any](&pub); len(published) != 1 || published[0] != msg.TopicOrgDeleted("gone") {
 		t.Errorf("published %v, want the org announced again", published)
 	}
 
 	// Purging again (a repeated event) finds the tombstone and does nothing.
-	if err := p.Purge(ctx, "gone"); err != nil || len(published) != 1 {
-		t.Errorf("second Purge = %v, published %v", err, published)
+	if err := p.Purge(ctx, "gone"); err != nil || len(pub.Events()) != 1 {
+		t.Errorf("second Purge = %v, published %v", err, pub.Events())
 	}
 }
 
@@ -179,7 +173,7 @@ func TestLoadQueuesDeletingOrgs(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(blobs, "done")); !os.IsNotExist(err) {
 		t.Fatalf("a purged org's objects survived boot: %v", err)
 	}
-	if ids, _, _ := wake.Claim(ctx, math.MaxInt64, 10); len(ids) != 1 || ids[0] != "left" {
+	if ids, _ := wake.Claim(math.MaxInt64, 10); len(ids) != 1 || ids[0] != "left" {
 		t.Fatalf("woken %v, want [left]", ids)
 	}
 	if purged, _ := p.PurgeIfPending(ctx, "live"); purged {
@@ -190,12 +184,12 @@ func TestLoadQueuesDeletingOrgs(t *testing.T) {
 	if purged, err := p.PurgeIfPending(ctx, "left"); !purged || err != nil {
 		t.Fatalf("PurgeIfPending(left) = %v, %v; want true, nil", purged, err)
 	}
-	_ = wake.Remove(ctx, "left") // as the worker does after a purge
+	wake.Remove("left") // as the worker does after a purge
 	p.Deleted(ctx, "left")
 	if purged, _ := p.PurgeIfPending(ctx, "left"); purged {
 		t.Error("a purged org was queued again")
 	}
-	if ids, _, _ := wake.Claim(ctx, math.MaxInt64, 10); len(ids) != 0 {
+	if ids, _ := wake.Claim(math.MaxInt64, 10); len(ids) != 0 {
 		t.Errorf("woken %v after the purge's own announcement", ids)
 	}
 }

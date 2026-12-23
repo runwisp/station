@@ -4,25 +4,17 @@
 
 import { apiClient } from "#lib/api/client.js";
 import { toastError, unwrap } from "#lib/api/errors.js";
-import { toMemberRole, toRole, toRunnerListItem, toTaskRow, toTaskRun } from "#lib/api/mappers.js";
+import { toRunnerListItem, toTaskRow, toTaskRun } from "#lib/api/mappers.js";
 import { runListParams } from "#lib/run-query.js";
 import {
     foldTaskRows,
-    savedPageSize,
-    type ApiToken,
+    type MemberRole,
     type MembersListPage,
     type RunQuery,
 } from "@runwisp/station-ui";
 import { taskRef } from "@runwisp/station-common";
 import type { SelectOption, TableQuery } from "@runwisp/ui";
 import type { ComponentProps } from "svelte";
-
-/** The page size the list tables start with: the one last picked. */
-export const LIST_DEFAULTS = {
-    get pageSize() {
-        return savedPageSize();
-    },
-};
 
 const text = (v: unknown) => String(v ?? "").trim() || undefined;
 
@@ -146,11 +138,22 @@ export async function fetchRunnerList(orgId: string, query: TableQuery, after: s
     return { ...res, runners: res.runners.map(toRunnerListItem) };
 }
 
+/** Every role of the org, to pick from. */
+export async function fetchAllRoles(orgId: string): Promise<MemberRole[]> {
+    const res = unwrap(
+        await apiClient.GET("/api/v1/orgs/{orgId}/roles", {
+            // An org has at most 100 roles, so one page of 200 holds them all.
+            params: { path: { orgId }, query: { limit: 200 } },
+        }),
+    );
+    return res.roles;
+}
+
 export type MembersListRow = ComponentProps<typeof MembersListPage>["members"][number];
 
 export async function fetchMemberList(orgId: string, query: TableQuery, after: string | undefined) {
     const role = String(query.values.role ?? "");
-    const [membersRes, rolesRes] = await Promise.all([
+    const [membersRes, availableRoles] = await Promise.all([
         apiClient
             .GET("/api/v1/orgs/{orgId}/members", {
                 params: {
@@ -164,32 +167,10 @@ export async function fetchMemberList(orgId: string, query: TableQuery, after: s
                 },
             })
             .then(unwrap),
-        apiClient
-            .GET("/api/v1/orgs/{orgId}/roles", {
-                // An org has at most 100 roles, so one page of 200 holds them all.
-                params: { path: { orgId }, query: { limit: 200 } },
-            })
-            .then(unwrap),
+        fetchAllRoles(orgId),
     ]);
-    const members: MembersListRow[] = membersRes.members.map((m) => ({
-        id: m.id,
-        userId: m.userId ?? null,
-        roles: m.roles ?? [],
-        permissions: m.permissions ?? [],
-        status: m.status as MembersListRow["status"],
-        invitedEmail: m.invitedEmail ?? null,
-        invitedName: m.invitedName ?? null,
-        lastOwner: m.lastOwner,
-        user: m.user
-            ? {
-                  id: m.user.id,
-                  name: m.user.name,
-                  email: m.user.email,
-                  image: m.user.image ?? null,
-              }
-            : null,
-    }));
-    return { ...membersRes, members, availableRoles: (rolesRes.roles ?? []).map(toMemberRole) };
+    const members = membersRes.members as MembersListRow[];
+    return { ...membersRes, members, availableRoles };
 }
 
 export async function fetchRoleList(orgId: string, query: TableQuery, after: string | undefined) {
@@ -208,27 +189,16 @@ export async function fetchRoleList(orgId: string, query: TableQuery, after: str
     ]);
     return {
         ...rolesRes,
-        roles: (rolesRes.roles ?? []).map((r) => toRole(r, orgId)),
-        userRoleIds: meRes.member.roles ?? [],
+        userRoleIds: meRes.member.roles,
     };
 }
 
 export async function fetchApiTokens(orgId: string, limit: number, after: string | undefined) {
-    const res = unwrap(
+    return unwrap(
         await apiClient.GET("/api/v1/orgs/{orgId}/api-tokens", {
             params: { path: { orgId }, query: { limit, after } },
         }),
     );
-    const tokens: ApiToken[] = (res.tokens ?? []).map((t) => ({
-        id: t.id,
-        name: t.name,
-        hint: t.hint,
-        permissions: t.permissions ?? [],
-        createdAt: t.createdAt,
-        lastUsedAt: t.lastUsedAt ?? undefined,
-        expiresAt: t.expiresAt ?? undefined,
-    }));
-    return { ...res, tokens };
 }
 
 // Fills the API tokens page's curl example with real ids. Best effort: on

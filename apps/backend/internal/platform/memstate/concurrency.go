@@ -1,7 +1,6 @@
 package memstate
 
 import (
-	"context"
 	"strings"
 	"sync"
 	"time"
@@ -68,7 +67,7 @@ func (c *ConcurrencyChecker) live(m map[string]*counter, key string, now time.Ti
 
 // TryClaim increments both counters iff neither would exceed its limit. Limits
 // ≤ 0 mean unlimited. Successful claims refresh the TTL; refused claims do not.
-func (c *ConcurrencyChecker) TryClaim(_ context.Context, orgID, runnerID, taskID string, runnerLimit, taskLimit int) (bool, error) {
+func (c *ConcurrencyChecker) TryClaim(orgID, runnerID, taskID string, runnerLimit, taskLimit int) bool {
 	rk := orgID + "|" + runnerID
 	tk := orgID + "|" + taskID
 	c.mu.Lock()
@@ -76,14 +75,14 @@ func (c *ConcurrencyChecker) TryClaim(_ context.Context, orgID, runnerID, taskID
 	now := c.now()
 
 	if runnerLimit > 0 && c.live(c.runner, rk, now) >= runnerLimit {
-		return false, nil
+		return false
 	}
 	if taskLimit > 0 && c.live(c.task, tk, now) >= taskLimit {
-		return false, nil
+		return false
 	}
 	c.bump(c.runner, rk, now)
 	c.bump(c.task, tk, now)
-	return true, nil
+	return true
 }
 
 // bump increments a counter and refreshes its TTL. Caller holds the mutex.
@@ -107,13 +106,12 @@ func (c *ConcurrencyChecker) Held(orgID, runnerID, taskID string) (runner, task 
 
 // Release decrements both counters after a terminal event, never below zero; a counter that reaches
 // zero is deleted, one left >0 has its TTL refreshed.
-func (c *ConcurrencyChecker) Release(_ context.Context, orgID, runnerID, taskID string) error {
+func (c *ConcurrencyChecker) Release(orgID, runnerID, taskID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()
 	c.dec(c.runner, orgID+"|"+runnerID, now)
 	c.dec(c.task, orgID+"|"+taskID, now)
-	return nil
 }
 
 func (c *ConcurrencyChecker) dec(m map[string]*counter, key string, now time.Time) {
@@ -141,7 +139,7 @@ func (c *ConcurrencyChecker) dec(m map[string]*counter, key string, now time.Tim
 // restart exist only in the DB. The worker runs that Sync before the org's
 // first dispatch, so no claim of ours can race it; a Release racing it can
 // leave a counter one too high until the org's next pass lowers it.
-func (c *ConcurrencyChecker) Sync(_ context.Context, orgID string, runnerCounts, taskCounts map[string]int) error {
+func (c *ConcurrencyChecker) Sync(orgID string, runnerCounts, taskCounts map[string]int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()
@@ -155,7 +153,6 @@ func (c *ConcurrencyChecker) Sync(_ context.Context, orgID string, runnerCounts,
 	}
 	c.dropAbsent(c.runner, orgID, runnerCounts, now)
 	c.dropAbsent(c.task, orgID, taskCounts, now)
-	return nil
 }
 
 // dropAbsent deletes orgID's counters in m that counts doesn't list and that

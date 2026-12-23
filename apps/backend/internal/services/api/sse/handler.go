@@ -1,6 +1,7 @@
 package sse
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/api/logreplay"
 )
 
@@ -82,6 +84,7 @@ type Handler struct {
 	execTasks middleware.ExecutionTasks // nil: task-scoped log grants don't apply
 	runs      core.RunDaemonReader
 	logger    *slog.Logger
+	clock     timex.Clock
 	keepalive time.Duration // overridable for tests
 }
 
@@ -101,10 +104,7 @@ type HandlerDeps struct {
 
 // NewHandler builds a Handler.
 func NewHandler(d HandlerDeps) *Handler {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
 	return &Handler{
 		broker:    d.Broker,
 		publisher: d.Publisher,
@@ -114,6 +114,7 @@ func NewHandler(d HandlerDeps) *Handler {
 		execTasks: d.ExecTasks,
 		runs:      d.Runs,
 		logger:    logger,
+		clock:     timex.System(),
 		keepalive: keepaliveInterval,
 	}
 }
@@ -234,7 +235,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// on lookup errors we proceed and rely on the replay page + updates.
 	if h.status != nil {
 		if st, serr := h.status.ExecutionStatus(r.Context(), orgID, runnerID, executionID); serr == nil && st.IsTerminal() {
-			writeStatus(w, flusher, executionID, statusTerminal, string(st))
+			h.writeStatus(w, flusher, executionID, statusTerminal, string(st))
 			writeFrame(w, flusher, sseFrame{ExecutionID: executionID, Final: true})
 			return
 		}
@@ -266,7 +267,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	stopTopic := msg.TopicLogStop(orgID, runnerID)
 	// The viewer is now attached to the live broker: tell the dashboard so it
 	// can drop the "connecting…" banner even before the first line arrives.
-	writeStatus(w, flusher, executionID, statusViewerAttached, "")
+	h.writeStatus(w, flusher, executionID, statusViewerAttached, "")
 	// publishStop is idempotent so the terminal-frame path can publish
 	// synchronously (so callers observe the stop before the response body
 	// closes) while the defer still covers client-disconnect / channel-close

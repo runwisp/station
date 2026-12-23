@@ -3,7 +3,7 @@
     import { apiClient } from "#lib/api/client.js";
     import { unwrapVoid } from "#lib/api/errors.js";
     import { EmptyState, LinkButton } from "@runwisp/ui";
-    import { RoleCreatePage, type Role } from "@runwisp/station-ui";
+    import { RoleEditor, type Role } from "@runwisp/station-ui";
     import { buildGranularPresets } from "#lib/permissions/granular-presets.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
@@ -46,7 +46,8 @@
             </EmptyState>
         </div>
     {:else}
-        <RoleCreatePage
+        <RoleEditor
+            licensed
             granularPresets={buildGranularPresets(user!.activeOrgId ?? "")}
             userPermissions={user!.permissions}
             onSave={handleSave}

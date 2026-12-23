@@ -3,19 +3,16 @@ package taskmgmt
 import (
 	"context"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
 // OrgRetention returns the org's retention overrides; a nil field means the
 // station default applies.
 func (s *Service) OrgRetention(ctx context.Context, orgID string) (domain.OrgRetention, error) {
-	var v domain.OrgRetention
-	err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		var err error
-		v, err = repo.GetOrgRetention(ctx)
-		return err
+	return core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.OrgRetention, error) {
+		return repo.GetOrgRetention(ctx)
 	})
-	return v, err
 }
 
 // SetOrgRetention stores the org's retention overrides; a nil field resets

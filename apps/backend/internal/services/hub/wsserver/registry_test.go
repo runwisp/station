@@ -1,7 +1,6 @@
 package wsserver
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"testing"
@@ -51,7 +50,7 @@ func TestServer_RevokeRefusesHandshakeInFlight(t *testing.T) {
 func TestServer_PingClosesDroppedToken(t *testing.T) {
 	s := New(Config{Dropped: func(h string) bool { return h == "dropped-hash" }})
 	conn := &WSConn{ID: "c-1", OrgID: "o", RunnerID: "r", tokenHash: "dropped-hash", send: make(chan []byte, 1)}
-	s.handlePing(context.Background(), conn)
+	s.handlePing(conn)
 	if !s.isRevoked(conn) {
 		t.Fatal("dropped token not revoked at ping")
 	}

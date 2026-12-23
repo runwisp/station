@@ -2,6 +2,7 @@ package orgrepo
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 	"time"
 
@@ -58,29 +59,21 @@ func (r *Repo) CountExecutionsByHour(ctx context.Context, since time.Time, f dom
 	var p params
 	org := p.add(r.orgID)
 	and := summaryNarrow(&p, f)
-	rows, err := r.rawDB().QueryContext(ctx, `SELECT
+	query := `SELECT
     COALESCE(started_at, created_at) / 3600000 * 3600000,
     COUNT(*) FILTER (WHERE status = 'ok'),
-    COUNT(*) FILTER (WHERE `+summaryFailed+`),
+    COUNT(*) FILTER (WHERE ` + summaryFailed + `),
     COUNT(*) FILTER (WHERE status NOT IN ('ok', 'err', 'timeout', 'crashed'))
 FROM executions
-WHERE org_id = `+org+` AND id >= `+p.add(ulidLowerBound(since))+` AND deleted_at IS NULL`+and+`
-GROUP BY 1 ORDER BY 1`, p.args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []domain.ExecutionHour
-	for rows.Next() {
+WHERE org_id = ` + org + ` AND id >= ` + p.add(ulidLowerBound(since)) + ` AND deleted_at IS NULL` + and + `
+GROUP BY 1 ORDER BY 1`
+	return queryRows(ctx, r, query, p.args, func(rows *sql.Rows) (domain.ExecutionHour, error) {
 		var h domain.ExecutionHour
 		var start int64
-		if err := rows.Scan(&start, &h.Succeeded, &h.Failed, &h.Other); err != nil {
-			return nil, err
-		}
+		err := rows.Scan(&start, &h.Succeeded, &h.Failed, &h.Other)
 		h.Start = epochMSToTime(start)
-		out = append(out, h)
-	}
-	return out, rows.Err()
+		return h, err
+	})
 }
 
 // summaryNarrow is f's conditions as " AND ..." ("" for none). Unqualified
@@ -89,11 +82,7 @@ GROUP BY 1 ORDER BY 1`, p.args...)
 func summaryNarrow(p *params, f domain.ExecutionSummaryFilter) string {
 	var narrow []string
 	if len(f.TaskIDs) > 0 {
-		ph := make([]string, len(f.TaskIDs))
-		for i, id := range f.TaskIDs {
-			ph[i] = p.add(id)
-		}
-		narrow = append(narrow, "task_id IN ("+strings.Join(ph, ", ")+")")
+		narrow = append(narrow, "task_id IN ("+addAll(p, f.TaskIDs)+")")
 	}
 	if f.RunnerID != "" {
 		narrow = append(narrow, "runner_id = "+p.add(f.RunnerID))

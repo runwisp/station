@@ -99,13 +99,10 @@ func (r *Repo) TouchAPITokenLastUsed(ctx context.Context, id string, at time.Tim
 // not exist in orgID.
 func (r *Repo) DeleteAPIToken(ctx context.Context, orgID, id string) error {
 	n, err := r.q.DeleteAPIToken(ctx, platformsqlc.DeleteAPITokenParams{ID: id, OrgID: orgID})
-	if err != nil {
-		return err
-	}
-	if n == 0 {
+	if err == nil && n == 0 {
 		return core.ErrNotFound
 	}
-	return nil
+	return err
 }
 
 // DeleteAPITokensByCreator revokes every token a user minted in an org (used

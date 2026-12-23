@@ -3,20 +3,14 @@
 // it, so the runs filter and sort survive reload and are shareable, with the
 // page itself as its cursor trail (?after=).
 
-import { savedPageSize, type RunBulkOp, type RunQuery, type TaskRun } from "@runwisp/station-ui";
+import type { RunBulkOp, RunQuery, TaskRun } from "@runwisp/station-ui";
 import { toast } from "@runwisp/ui/utils/toast.svelte.js";
 import { bulkRuns } from "./api/client";
 import { toastError } from "./api/errors";
 import { bulkSkips } from "./bulk-skips";
 import { readTableQuery, sameTableQuery, writeTableQuery, type TableQuery } from "./table-state";
 
-const DEFAULTS = {
-    sortKey: "startedAt",
-    sortDir: "desc" as const,
-    get pageSize() {
-        return savedPageSize();
-    },
-};
+const DEFAULTS = { sortKey: "startedAt", sortDir: "desc" as const };
 
 function toRunQuery(tq: TableQuery): RunQuery {
     const exit = tq.values.exitCode ? Number.parseInt(tq.values.exitCode, 10) : undefined;
@@ -54,8 +48,8 @@ function toTableQuery(q: RunQuery): TableQuery {
     };
 }
 
-export function readRunQuery(sp?: Pick<URLSearchParams, "get" | "entries">): RunQuery {
-    return toRunQuery(readTableQuery(DEFAULTS, sp));
+export function readRunQuery(sp: URLSearchParams): RunQuery {
+    return toRunQuery(readTableQuery(sp, DEFAULTS));
 }
 
 /** Mirrors the query and the page on screen (its cursor trail) to the URL. */
@@ -65,7 +59,7 @@ export function writeRunQuery(
     trail: string[] = [],
     extra: Record<string, string | string[]> = {},
 ): void {
-    writeTableQuery(toTableQuery(q), DEFAULTS, { after: trail, ...extra });
+    writeTableQuery(toTableQuery(q), { after: trail, ...extra }, DEFAULTS);
 }
 
 export function sameRunQuery(a: RunQuery, b: RunQuery): boolean {

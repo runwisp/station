@@ -3,6 +3,7 @@ package taskmgmt
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -10,19 +11,20 @@ import (
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
-func newService() (*Service, *fakeRepoFor, *recordingPublisher) {
+func newService() (*Service, *fakeRepoFor, *pubrec.Publisher) {
 	repo := newFakeRepoFor()
-	pub := &recordingPublisher{}
+	pub := &pubrec.Publisher{}
 	clock := timex.System()
 	return New(repo, pub, memstate.NewWakeIndex(), memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), clock, nil), repo, pub
 }
 
 func seedRunner(t *testing.T, repo *fakeRepoFor, orgID, runnerID string) {
 	t.Helper()
-	r, _, _ := repo.Open(context.Background(), orgID)
-	r.(*fakeRepo).s.runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true}
+	repo.Get(orgID).Runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true}
 }
 
 func TestCreateTaskMinimal(t *testing.T) {
@@ -39,8 +41,8 @@ func TestCreateTaskMinimal(t *testing.T) {
 	if out.Task.ID == "" || out.Task.Name != "hello" || out.Task.Distribution != domain.DistributionLoadBalanced {
 		t.Fatalf("unexpected task: %+v", out.Task)
 	}
-	if len(pub.events) != 0 {
-		t.Fatalf("no schedule events expected, got %d", len(pub.events))
+	if got := pubrec.Topics[msg.ScheduleEvent](pub); len(got) != 0 {
+		t.Fatalf("schedule events = %v, want none", got)
 	}
 }
 
@@ -60,11 +62,8 @@ func TestCreateTaskWithSchedulePublishesEvent(t *testing.T) {
 	if len(out.Schedules) != 1 {
 		t.Fatalf("schedules = %d, want 1", len(out.Schedules))
 	}
-	if len(pub.events) != 1 {
-		t.Fatalf("events = %d, want 1", len(pub.events))
-	}
-	if pub.events[0].Topic != msg.TopicScheduleUpsert("org-1") {
-		t.Fatalf("topic = %q", pub.events[0].Topic)
+	if got := pubrec.Topics[msg.ScheduleEvent](pub); !slices.Equal(got, []string{msg.TopicScheduleUpsert("org-1")}) {
+		t.Fatalf("schedule events = %v, want one %s", got, msg.TopicScheduleUpsert("org-1"))
 	}
 }
 
@@ -201,17 +200,14 @@ func TestUpdateTaskRemoveSchedulesPublishesDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub.events = nil
+	pub.Reset()
 	empty := []ScheduleInput{}
 	_, err = svc.UpdateTask(context.Background(), "org-1", created.Task.ID, UpdateTaskInput{Schedules: &empty})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pub.events) != 1 {
-		t.Fatalf("events = %d, want 1", len(pub.events))
-	}
-	if pub.events[0].Topic != msg.TopicScheduleDelete("org-1") {
-		t.Fatalf("topic = %q, want delete", pub.events[0].Topic)
+	if got := pubrec.Topics[msg.ScheduleEvent](pub); !slices.Equal(got, []string{msg.TopicScheduleDelete("org-1")}) {
+		t.Fatalf("schedule events = %v, want one %s", got, msg.TopicScheduleDelete("org-1"))
 	}
 }
 
@@ -222,18 +218,18 @@ func TestDeleteTaskPublishesDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub.events = nil
+	pub.Reset()
 	if err := svc.DeleteTask(context.Background(), "org-1", created.Task.ID); err != nil {
 		t.Fatal(err)
 	}
-	if len(pub.events) != 1 || pub.events[0].Topic != msg.TopicScheduleDelete("org-1") {
-		t.Fatalf("expected one delete event, got %+v", pub.events)
+	if got := pubrec.Topics[msg.ScheduleEvent](pub); !slices.Equal(got, []string{msg.TopicScheduleDelete("org-1")}) {
+		t.Fatalf("schedule events = %v, want one %s", got, msg.TopicScheduleDelete("org-1"))
 	}
 }
 
 func TestDeleteTaskPurgesLogArchives(t *testing.T) {
 	svc, repo, _ := newService()
-	archives := &recordingArchives{}
+	archives := &testutil.Archives{}
 	svc.SetArchives(archives)
 	seedRunner(t, repo, "org-1", "r")
 	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "n", Kind: domain.KindTask})
@@ -241,31 +237,29 @@ func TestDeleteTaskPurgesLogArchives(t *testing.T) {
 		t.Fatal(err)
 	}
 	logPath := "org-1/r/e1.log"
-	r, _, _ := repo.Open(context.Background(), "org-1")
-	r.(*fakeRepo).s.executions[created.Task.ID] = []domain.Execution{
+	repo.Get("org-1").Executions[created.Task.ID] = []domain.Execution{
 		{ID: "e1", TaskID: created.Task.ID, LogPath: &logPath},
 		{ID: "e2", TaskID: created.Task.ID},
 	}
 	if err := svc.DeleteTask(context.Background(), "org-1", created.Task.ID); err != nil {
 		t.Fatal(err)
 	}
-	if len(archives.deletes) != 1 || len(archives.deletes[0]) != 1 || archives.deletes[0][0] != logPath {
-		t.Fatalf("log deletes = %+v, want one call for %s", archives.deletes, logPath)
+	if len(archives.Deletes) != 1 || len(archives.Deletes[0]) != 1 || archives.Deletes[0][0] != logPath {
+		t.Fatalf("log deletes = %+v, want one call for %s", archives.Deletes, logPath)
 	}
 }
 
 // A failed archive delete keeps the task, so a retry can finish the job.
 func TestDeleteTaskKeepsTaskWhenArchiveDeleteFails(t *testing.T) {
 	svc, repo, _ := newService()
-	svc.SetArchives(&recordingArchives{err: errors.New("disk gone")})
+	svc.SetArchives(&testutil.Archives{Err: errors.New("disk gone")})
 	seedRunner(t, repo, "org-1", "r")
 	created, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{RunnerIDs: []string{"r"}, Name: "n", Kind: domain.KindTask})
 	if err != nil {
 		t.Fatal(err)
 	}
 	logPath := "org-1/r/e1.log"
-	r, _, _ := repo.Open(context.Background(), "org-1")
-	r.(*fakeRepo).s.executions[created.Task.ID] = []domain.Execution{{ID: "e1", TaskID: created.Task.ID, LogPath: &logPath}}
+	repo.Get("org-1").Executions[created.Task.ID] = []domain.Execution{{ID: "e1", TaskID: created.Task.ID, LogPath: &logPath}}
 	if err := svc.DeleteTask(context.Background(), "org-1", created.Task.ID); err == nil {
 		t.Fatal("delete succeeded although its archives couldn't be deleted")
 	}

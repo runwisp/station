@@ -3,15 +3,17 @@
     import { Alert, Button, Input, Link, LinkButton } from "@runwisp/ui";
     import { slide } from "svelte/transition";
     import { formatCalendarDate } from "@runwisp/ui/utils/format.js";
-    import RunnerDeployInstructions from "./RunnerDeployInstructions.svelte";
+    import Eyebrow from "../Eyebrow.svelte";
+    import DeployCommandTabs from "./DeployCommandTabs.svelte";
+    import TokenField from "./TokenField.svelte";
     import { alreadyReported } from "@runwisp/station-common";
 
-    export interface RunnerCreationData {
+    interface RunnerCreationData {
         id: string;
         concurrencyLimit: number | null;
     }
 
-    export interface ConnectionInfo {
+    interface ConnectionInfo {
         token: string;
         /** When the token stops working. */
         expiresAt?: string;
@@ -200,7 +202,11 @@
                             before then.
                         {/if}
                     </Alert>
-                    <RunnerDeployInstructions token={result.token} {stationUrl} />
+                    <div>
+                        <Eyebrow class="mb-1.5">Runner token</Eyebrow>
+                        <TokenField token={result.token} />
+                    </div>
+                    <DeployCommandTabs token={result.token} {stationUrl} />
                 </div>
 
                 {#if tomlOnly}

@@ -5,12 +5,14 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/runwisp/station-backend/internal/testutil/orgfake"
+
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 )
 
 func TestRouteRejectsUnknownNotifier(t *testing.T) {
-	svc := newService(t, newFakeRepo())
+	svc := newService(t, orgfake.NewNotifyRepo())
 	_, err := svc.CreateRoute(context.Background(), RouteInput{
 		OrgID:       "o",
 		NotifierIDs: []string{"does-not-exist"},
@@ -21,7 +23,7 @@ func TestRouteRejectsUnknownNotifier(t *testing.T) {
 }
 
 func TestRouteRejectsBadKind(t *testing.T) {
-	svc := newService(t, newFakeRepo())
+	svc := newService(t, orgfake.NewNotifyRepo())
 	_, err := svc.CreateRoute(context.Background(), RouteInput{
 		OrgID: "o",
 		Kinds: []string{"run.exploded"},
@@ -32,7 +34,7 @@ func TestRouteRejectsBadKind(t *testing.T) {
 }
 
 func TestCreateRouteValidates(t *testing.T) {
-	repo := newFakeRepo()
+	repo := orgfake.NewNotifyRepo()
 	svc := newService(t, repo)
 	ctx := context.Background()
 	n, _ := svc.CreateNotifier(ctx, CreateNotifierInput{OrgID: "o", Type: "inapp", Enabled: true})
@@ -53,13 +55,13 @@ func TestCreateRouteValidates(t *testing.T) {
 }
 
 func TestInboxListPaginatesAndCountsUnread(t *testing.T) {
-	repo := newFakeRepo()
+	repo := orgfake.NewNotifyRepo()
 	svc := newService(t, repo)
 	ctx := context.Background()
 
 	// Seed three unread rows with id-ordered keys (a<b<c).
 	for _, id := range []string{"a", "b", "c"} {
-		repo.notifications[id] = domain.Notification{ID: id}
+		repo.Notifications[id] = domain.Notification{ID: id}
 	}
 
 	page, err := svc.ListInbox(ctx, "o", "u", nil, domain.NotificationFilter{}, 2, "")
@@ -93,11 +95,11 @@ func TestInboxListPaginatesAndCountsUnread(t *testing.T) {
 }
 
 func TestInboxMarkReadUnreadAndAll(t *testing.T) {
-	repo := newFakeRepo()
+	repo := orgfake.NewNotifyRepo()
 	svc := newService(t, repo)
 	ctx := context.Background()
 	for _, id := range []string{"a", "b"} {
-		repo.notifications[id] = domain.Notification{ID: id}
+		repo.Notifications[id] = domain.Notification{ID: id}
 	}
 
 	if err := svc.MarkRead(ctx, "o", "u", nil, "a"); err != nil {
@@ -129,7 +131,7 @@ func TestInboxMarkReadUnreadAndAll(t *testing.T) {
 
 func TestTestNotifierUnsealsAndReportsFailure(t *testing.T) {
 	ctx := context.Background()
-	base := newService(t, newFakeRepo())
+	base := newService(t, orgfake.NewNotifyRepo())
 	d := &recordingDeliverer{}
 	svc := New(base.repos, base.box, d, nil)
 	n, err := svc.CreateNotifier(ctx, CreateNotifierInput{
@@ -154,7 +156,7 @@ func TestTestNotifierUnsealsAndReportsFailure(t *testing.T) {
 // Test sends are capped per org.
 func TestTestNotifierLimitedPerOrg(t *testing.T) {
 	ctx := context.Background()
-	base := newService(t, newFakeRepo())
+	base := newService(t, orgfake.NewNotifyRepo())
 	svc := New(base.repos, base.box, &recordingDeliverer{}, nil)
 	svc.SetTestLimiter(memstate.NewRateLimiter(nil))
 	n, err := svc.CreateNotifier(ctx, CreateNotifierInput{

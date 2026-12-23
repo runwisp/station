@@ -168,7 +168,7 @@ func TestMiddleware_inflight_conflicts(t *testing.T) {
 	}))
 
 	// Simulate the first request being mid-flight: reservation exists.
-	if _, state, _ := store.Begin(context.Background(), "sess1", "key-conc"); state != memstate.BeginProceed {
+	if _, state := store.Begin("sess1", "key-conc"); state != memstate.BeginProceed {
 		t.Fatalf("seed reservation: state = %v", state)
 	}
 

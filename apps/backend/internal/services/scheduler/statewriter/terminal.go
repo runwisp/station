@@ -262,9 +262,7 @@ func (w *Writer) finishTerminal(ctx context.Context, orgID, executionID, runnerI
 
 	// Bump wake so the worker re-evaluates pendings + concurrency room, and
 	// nudge the worker so the freed slot dispatches immediately.
-	if err := w.wake.Bump(ctx, orgID, now.UnixMilli()); err != nil {
-		w.logger.Warn("statewriter: wake bump", "err", err)
-	}
+	w.wake.Bump(orgID, now.UnixMilli())
 	if w.nudge != nil {
 		w.nudge()
 	}

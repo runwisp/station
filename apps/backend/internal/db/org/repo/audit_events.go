@@ -24,15 +24,11 @@ func (r *Repo) InsertAuditEvent(ctx context.Context, e domain.AuditEvent, purgeB
 		}
 		details = b
 	}
-	var actor *string
-	if e.ActorUserID != "" {
-		actor = &e.ActorUserID
-	}
 	if err := r.q.InsertAuditEvent(ctx, orgsqlc.InsertAuditEventParams{
 		OrgID:       r.orgID,
 		ID:          e.ID,
 		At:          timeToEpochMS(e.At),
-		ActorUserID: actor,
+		ActorUserID: ptr.NilIfZero(e.ActorUserID),
 		ActorKind:   string(e.ActorKind),
 		Action:      e.Action,
 		TargetKind:  e.TargetKind,
@@ -68,19 +64,17 @@ func (r *Repo) ListAuditEvents(ctx context.Context, f domain.AuditEventFilter) (
 
 func toDomainAuditEvent(row orgsqlc.AuditEvent) (domain.AuditEvent, error) {
 	e := domain.AuditEvent{
-		ID:        row.ID,
-		At:        epochMSToTime(row.At),
-		ActorKind: domain.AuditActorKind(row.ActorKind),
-		ActorIP:   ptr.Deref(row.ActorIp),
+		ID:          row.ID,
+		At:          epochMSToTime(row.At),
+		ActorUserID: ptr.Deref(row.ActorUserID),
+		ActorKind:   domain.AuditActorKind(row.ActorKind),
+		ActorIP:     ptr.Deref(row.ActorIp),
 		AuditEntry: domain.AuditEntry{
 			Action:     row.Action,
 			TargetKind: row.TargetKind,
 			TargetID:   row.TargetID,
 			TargetName: row.TargetName,
 		},
-	}
-	if row.ActorUserID != nil {
-		e.ActorUserID = *row.ActorUserID
 	}
 	if err := json.Unmarshal(row.Details, &e.Details); err != nil {
 		return domain.AuditEvent{}, fmt.Errorf("decode audit details: %w", err)

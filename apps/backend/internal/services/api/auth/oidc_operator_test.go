@@ -22,16 +22,15 @@ func TestOIDCOperatorLinkedOnlyFromTheirSession(t *testing.T) {
 			at := time.Unix(0, 0).UTC()
 			op.EmailVerifiedAt = &at
 		}
-		e.repo.users[op.ID] = op
-		e.repo.usersByEmail[op.Email] = op.ID
-		e.repo.operator = op.ID
+		e.repo.Users[op.ID] = op
+		e.repo.Operator = op.ID
 
 		for _, link := range []string{"", "someone-else"} {
 			if _, err := e.loginAs(t, verified("sub-1", op.Email), "", "", link); !errors.Is(err, ErrOIDCOperatorLink) {
 				t.Fatalf("verified=%v link=%q: err = %v, want ErrOIDCOperatorLink", verifiedEmail, link, err)
 			}
 		}
-		if u := e.repo.users["op"]; u.OIDCSubject != "" || u.PasswordHash == nil {
+		if u := e.repo.Users["op"]; u.OIDCSubject != "" || u.PasswordHash == nil {
 			t.Fatalf("verified=%v: operator account changed: %+v", verifiedEmail, u)
 		}
 
@@ -39,7 +38,7 @@ func TestOIDCOperatorLinkedOnlyFromTheirSession(t *testing.T) {
 		if err != nil || res.User.ID != op.ID {
 			t.Fatalf("verified=%v: link from the operator's session: %+v, %v", verifiedEmail, res, err)
 		}
-		if u := e.repo.users["op"]; !e.svc.SSOLinked(u) || u.PasswordHash == nil {
+		if u := e.repo.Users["op"]; !e.svc.SSOLinked(u) || u.PasswordHash == nil {
 			t.Errorf("verified=%v: operator not linked, or their password taken: %+v", verifiedEmail, u)
 		}
 	}
@@ -60,10 +59,9 @@ func TestOIDCOnlyOperatorPasswordUntilLinked(t *testing.T) {
 		{ID: "op", Email: "op@example.com", PasswordHash: &hash, EmailVerifiedAt: &at},
 		{ID: "u2", Email: "bob@example.com", PasswordHash: &hash, EmailVerifiedAt: &at},
 	} {
-		e.repo.users[u.ID] = u
-		e.repo.usersByEmail[u.Email] = u.ID
+		e.repo.Users[u.ID] = u
 	}
-	e.repo.operator = "op"
+	e.repo.Operator = "op"
 
 	if !e.svc.OIDCInfo(ctx).PasswordLogin {
 		t.Fatal("password form hidden from the unlinked operator")

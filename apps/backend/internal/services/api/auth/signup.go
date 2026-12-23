@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/runwisp/station-backend/internal/auth/magiclink"
 	"github.com/runwisp/station-backend/internal/auth/password"
@@ -223,17 +222,8 @@ func (s *Service) validateInviteFor(ctx context.Context, email, fullToken string
 	if err != nil {
 		return ErrSignupInviteOnly
 	}
-	const prefix = "invite:"
-	if !strings.HasPrefix(row.Identifier, prefix) {
-		return ErrSignupInviteOnly
-	}
-	rest := row.Identifier[len(prefix):]
-	colon := strings.IndexByte(rest, ':')
-	if colon <= 0 || colon == len(rest)-1 {
-		return ErrSignupInviteOnly
-	}
-	inviteEmail := rest[colon+1:]
-	if util.NormalizeEmail(inviteEmail) != email {
+	_, inviteEmail, ok := magiclink.ParseOrgInviteIdentifier(row.Identifier)
+	if !ok || util.NormalizeEmail(inviteEmail) != email {
 		return ErrSignupInviteOnly
 	}
 	if err := s.sender.VerifyTokenForIdentifier(row.Identifier, fullToken, row.ExpiresAt, now); err != nil {

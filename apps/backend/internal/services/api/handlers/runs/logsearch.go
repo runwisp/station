@@ -28,6 +28,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/services/api/dispatchmgmt"
 	"github.com/runwisp/station-backend/internal/services/api/logsearch"
 )
@@ -60,9 +61,7 @@ func registerLogSearch(api huma.API, deps Deps) {
 		Summary:     "Full-text search one run's log",
 		Description: "Greps a single run's log for matching lines: the copy stored on the station once the run ended, otherwise the runner's on-disk log. Pass regex=true to treat q as an RE2 pattern. When the page does not reach the end, nextLine is the resume cursor (pass back as fromLine); exhausted is true once the whole log was scanned; a stored log is searched up to its first 512 MiB. 504 when the runner has to answer and does not reply (offline or too old).",
 		Tags:        []string{"runs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"logs.read"},
-		},
+		Metadata:    middleware.Needs("logs.read"),
 	}, func(ctx context.Context, in *LogSearchInput) (*LogSearchOutput, error) {
 		q := logsearch.Input{
 			OrgID:         in.OrgID,
@@ -107,9 +106,7 @@ func registerTaskLogSearch(api huma.API, deps Deps) {
 		Summary:     "Full-text search a task's recent run logs",
 		Description: "Greps the task's recent runs (newest first) for matching lines, aggregating hits across runs up to the limit. Stored logs are searched on the station; a run whose log is only on an offline runner is skipped. nextCursor resumes a partial scan; it is empty once exhausted. scannedRuns counts runs actually grepped.",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"logs.read"},
-		},
+		Metadata:    middleware.Needs("logs.read"),
 	}, func(ctx context.Context, in *TaskLogSearchInput) (*TaskLogSearchOutput, error) {
 		return runTaskLogSearch(ctx, deps, in)
 	})
@@ -136,7 +133,7 @@ func runTaskLogSearch(ctx context.Context, deps Deps, in *TaskLogSearchInput) (*
 		return nil, mapErr(err)
 	}
 
-	online := newOnlineRunnerCache(deps, in.OrgID)
+	liveness := NewRunnerLivenessResolver(deps.Registry, in.OrgID)
 	out := &TaskLogSearchOutput{}
 	out.Body.Hits = make([]TaskLogSearchHitDTO, 0, budget)
 
@@ -183,11 +180,7 @@ func runTaskLogSearch(ctx context.Context, deps Deps, in *TaskLogSearchInput) (*
 			return nil, mapErr(serr)
 		}
 		if !stored {
-			ok, oerr := online.isOnline(ctx, e.RunnerID)
-			if oerr != nil {
-				return nil, mapErr(oerr)
-			}
-			if !ok {
+			if !ptr.Deref(liveness.Online(e.RunnerID)) {
 				continue // offline runner: its log is unreachable, skip.
 			}
 			res, serr = deps.Search.Search(ctx, q)
@@ -220,7 +213,7 @@ func runTaskLogSearch(ctx context.Context, deps Deps, in *TaskLogSearchInput) (*
 // nothing for it (still running, or the log stays on the runner); the caller
 // then asks the daemon, which deletes its local copy once it has uploaded one.
 func searchStored(ctx context.Context, deps Deps, in logsearch.Input) (logsearch.Result, bool, error) {
-	res, err := deps.Service.SearchStoredLog(ctx, dispatchmgmt.LogDownloadInput{
+	res, err := deps.Service.SearchStoredLog(ctx, dispatchmgmt.RunRef{
 		OrgID: in.OrgID, RunnerID: in.RunnerID, ExecutionID: in.ExecutionID,
 	}, dispatchmgmt.StoredLogSearch{
 		Query: in.Query, Regex: in.Regex, CaseSensitive: in.CaseSensitive,
@@ -267,35 +260,6 @@ func appendTaskHits(out *TaskLogSearchOutput, e domain.Execution, hits []msg.Log
 			Truncated:   ln.Truncated,
 		})
 	}
-}
-
-// onlineRunnerCache resolves runner liveness once per runner per request. The
-// shared RunnerLivenessResolver only answers for pending rows (its banner use
-// case), so task search keeps its own simple cache.
-type onlineRunnerCache struct {
-	deps  Deps
-	orgID string
-	cache map[string]bool
-}
-
-func newOnlineRunnerCache(deps Deps, orgID string) *onlineRunnerCache {
-	return &onlineRunnerCache{deps: deps, orgID: orgID, cache: map[string]bool{}}
-}
-
-func (c *onlineRunnerCache) isOnline(ctx context.Context, runnerID string) (bool, error) {
-	if c.deps.Registry == nil {
-		return false, nil
-	}
-	if v, ok := c.cache[runnerID]; ok {
-		return v, nil
-	}
-	conns, err := c.deps.Registry.ListForOrg(ctx, c.orgID, runnerID)
-	if err != nil {
-		return false, err
-	}
-	online := len(conns) > 0
-	c.cache[runnerID] = online
-	return online, nil
 }
 
 // searchCursor is the opaque task-search continuation token: the execution to

@@ -48,13 +48,10 @@
         onRotateTokens,
         initialQuery,
         onQueryChange,
-        loading = false,
     } = $props<{
         runners: Runner[];
         /** Where the host stands in the paged list; it loads the page on screen. */
         pages: CursorPages;
-        /** True until the first fetch lands, so the empty state doesn't flash. */
-        loading?: boolean;
         /**
          * Write actions (onCreate, onDelete, ...): omit for read-only members to
          * hide controls. onDelete and onToggle report their own success and
@@ -127,50 +124,41 @@
         listConfirmOpen = true;
     }
 
-    async function handleConfirmDelete() {
-        listConfirmOpen = false;
+    async function whileLoading<T>(action: () => Promise<T>): Promise<T> {
         isListLoading = true;
         try {
-            await onDelete?.(listToDeleteIds);
-            selectedRows = [];
+            return await action();
         } finally {
             isListLoading = false;
         }
     }
 
-    async function handleSetEnabled(enabled: boolean) {
-        isListLoading = true;
-        try {
+    const handleConfirmDelete = () => {
+        listConfirmOpen = false;
+        return whileLoading(async () => {
+            await onDelete?.(listToDeleteIds);
+            selectedRows = [];
+        });
+    };
+
+    const handleSetEnabled = (enabled: boolean) =>
+        whileLoading(async () => {
             await onSetEnabled?.(
                 selectedRows.map((r: Runner) => r.id),
                 enabled,
             );
             selectedRows = [];
-        } finally {
-            isListLoading = false;
-        }
-    }
+        });
 
     let rotateDialog = $state<RotateTokensDialog>();
-    async function rotateTokens(ids: string[], revokeOld: boolean) {
-        isListLoading = true;
-        try {
+    const rotateTokens = (ids: string[], revokeOld: boolean) =>
+        whileLoading(async () => {
             const rotated = (await onRotateTokens?.(ids, revokeOld)) ?? [];
             selectedRows = [];
             return rotated;
-        } finally {
-            isListLoading = false;
-        }
-    }
+        });
 
-    async function handleToggle(runner: Runner) {
-        isListLoading = true;
-        try {
-            await onToggle?.(runner);
-        } finally {
-            isListLoading = false;
-        }
-    }
+    const handleToggle = (runner: Runner) => whileLoading(async () => onToggle?.(runner));
 
     // Ticks the Last seen column without a refetch.
     const clock = new TickingNow(1000);
@@ -336,7 +324,7 @@
         >
             {#snippet actions()}
                 <!-- With no runners the empty state offers this instead. -->
-                {#if onCreate && (loading || !noRunners)}
+                {#if onCreate && !noRunners}
                     <Button size="sm" variant="primary" onclick={onCreate}>
                         {#snippet icon()}<Plus size={16} />{/snippet}
                         Connect runner
@@ -418,7 +406,7 @@
             bind:selectedRows
             stickyHeader
             showHeader={!phone}
-            loading={isListLoading || loading}
+            loading={isListLoading}
             emptyState={noRunners ? runnersEmpty : undefined}
             emptyMessage="No runners match your filters."
         >

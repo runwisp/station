@@ -58,10 +58,7 @@ func registerGet(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}",
 		Summary:     "Get organization",
 		Tags:        []string{"orgs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"org.read"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("org.read"),
 	}, func(ctx context.Context, in *OrgPathInput) (*GetOrgOutput, error) {
 		org, err := deps.Service.GetOrg(ctx, in.OrgID)
 		if err != nil {
@@ -80,10 +77,7 @@ func registerUpdate(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}",
 		Summary:     "Update organization",
 		Tags:        []string{"orgs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"org.manage.settings"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("org.manage.settings"),
 	}, func(ctx context.Context, in *UpdateOrgInput) (*UpdateOrgOutput, error) {
 		org, err := deps.Service.UpdateOrg(ctx, in.OrgID, in.Body.Name)
 		if err != nil {

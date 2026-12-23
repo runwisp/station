@@ -3,12 +3,14 @@ package forwarder
 import (
 	"strconv"
 	"testing"
+
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // One org fills only its own share of the owner map: another org's runs are
 // still noted, and a dropped run frees its org's room.
 func TestOwnersCappedPerOrg(t *testing.T) {
-	f := newForwarder(newSender(nil), &recPublisher{})
+	f := newForwarder(newSender(nil), &pubrec.Publisher{})
 	for i := range maxOrgOwners + 1 {
 		f.noteOwner("flood", "r", "c1", strconv.Itoa(i))
 	}

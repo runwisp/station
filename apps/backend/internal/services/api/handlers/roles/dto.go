@@ -6,6 +6,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/services/api/orgmgmt"
 )
 
@@ -24,16 +25,12 @@ type RoleDTO struct {
 }
 
 func toRoleDTO(r domain.Role, holders orgmgmt.RoleHolders) RoleDTO {
-	perms := r.Permissions
-	if perms == nil {
-		perms = []string{}
-	}
 	return RoleDTO{
 		ID:           r.ID,
 		OrgID:        r.OrgID,
 		Name:         r.Name,
 		Description:  r.Description,
-		Permissions:  perms,
+		Permissions:  ptr.OrEmpty(r.Permissions),
 		UpdatedAt:    r.UpdatedAt,
 		MemberCount:  holders.Members,
 		InvitedCount: holders.Invited,

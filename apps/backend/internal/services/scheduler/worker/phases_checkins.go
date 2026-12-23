@@ -22,7 +22,7 @@ const maxDuePerCycle = 1000
 // alerts, once per cause: one checkin.missed per check-in for all its machines
 // that missed in this pass, or one checkin.machine_missed for a machine that
 // stopped pinging altogether. After that a machine is quiet until it pings
-// again. The deadlines are wake candidates (EarliestWake), so this runs when
+// again. The deadlines are wake candidates (nextWake), so this runs when
 // one passes. What the pass changes is one transaction, and its alerts go out
 // after it: a pass cut short is repeated whole instead of losing them.
 func (w *Worker) missCheckIns(ctx context.Context, orgID string, bundle OrgRepos, now time.Time) error {

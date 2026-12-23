@@ -6,7 +6,8 @@ export const DEFAULT_ORG_ROLES = [
   },
   {
     name: "Developer",
-    description: "Sees everything; creates and edits tasks, runners and check-ins",
+    description:
+      "Sees everything; creates and edits tasks, runners and check-ins",
     permissions: ["*.read", "tasks.*", "runners.*", "checkins.*"],
   },
   {
@@ -123,7 +124,7 @@ export const SYSTEM_PERMISSIONS = [
   },
 ];
 
-export const PARENT_LABELS: Record<string, string> = {
+const PARENT_LABELS: Record<string, string> = {
   "org.manage": "Manage organization",
   "members.manage": "Manage members",
   "tasks.manage": "Manage tasks",
@@ -135,7 +136,7 @@ export const PARENT_LABELS: Record<string, string> = {
 
 // A grant matches itself, everything below it ("tasks.run" matches
 // "tasks.run.stop"), and the "x.*" / "*.verb" wildcards.
-export function matchPermission(pattern: string, perm: string): boolean {
+function matchPermission(pattern: string, perm: string): boolean {
   if (pattern === "*" || pattern === perm) return true;
   if (perm.startsWith(pattern + ".")) return true;
   if (pattern.endsWith(".*")) {

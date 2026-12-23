@@ -99,7 +99,7 @@ func TestValidateFailures(t *testing.T) {
 		{"+stopped", "-missed", "+30-35", "-output:x"},
 	}
 	for _, tokens := range ok {
-		if err := validateTaskFields(taskFields{Failures: &tokens}); err != nil {
+		if err := validateTaskFields(UpdateTaskInput{Failures: &tokens}); err != nil {
 			t.Errorf("%q: %v", tokens, err)
 		}
 	}
@@ -117,7 +117,7 @@ func TestValidateFailures(t *testing.T) {
 		{"failed", "+timeout"},
 	}
 	for _, tokens := range bad {
-		if err := validateTaskFields(taskFields{Failures: &tokens}); !errors.Is(err, ErrInvalidFailures) {
+		if err := validateTaskFields(UpdateTaskInput{Failures: &tokens}); !errors.Is(err, ErrInvalidFailures) {
 			t.Errorf("%q: err = %v, want ErrInvalidFailures", tokens, err)
 		}
 	}
@@ -141,8 +141,7 @@ func TestCreateTaskStationDispatchGate(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			svc, repo, _ := newService()
-			r, _, _ := repo.Open(context.Background(), "org-1")
-			r.(*fakeRepo).s.runners["runner-a"] = domain.Runner{ID: "runner-a", Enabled: true, StationDispatch: c.dispatch}
+			repo.Get("org-1").Runners["runner-a"] = domain.Runner{ID: "runner-a", Enabled: true, StationDispatch: c.dispatch}
 			_, err := createOne(svc, context.Background(), "org-1", CreateTaskInput{
 				RunnerIDs: []string{"runner-a"}, Name: "x", Kind: domain.KindTask, Script: c.script,
 			})

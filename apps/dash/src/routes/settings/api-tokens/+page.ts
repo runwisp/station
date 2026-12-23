@@ -1,6 +1,7 @@
+import { savedPageSize } from "@runwisp/station-ui";
 import { errorMessage } from "#lib/api/errors.js";
 import { can } from "#lib/auth/permissions.js";
-import { LIST_DEFAULTS, fetchApiTokens, fetchCurlTasks } from "#lib/list-pages.js";
+import { fetchApiTokens, fetchCurlTasks } from "#lib/list-pages.js";
 import { readCursors } from "#lib/table-state.js";
 import type { PageLoad } from "./$types";
 
@@ -22,7 +23,7 @@ export const load: PageLoad = async ({ parent, url, untrack }) => {
     if (!orgId || !can(user.permissions, "org.manage.tokens")) return empty;
     const tasks = fetchCurlTasks(orgId);
     try {
-        const list = await fetchApiTokens(orgId, LIST_DEFAULTS.pageSize, cursors.at(-1));
+        const list = await fetchApiTokens(orgId, savedPageSize(), cursors.at(-1));
         return { ...empty, list, tasks: await tasks };
     } catch (err) {
         return { ...empty, loadError: errorMessage(err, "Failed to load API tokens.") };

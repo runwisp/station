@@ -1,8 +1,8 @@
 package sse
 
 import (
+	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -39,9 +39,7 @@ type SearchHandler struct {
 
 // NewSearchHandler builds a SearchHandler over the search's sources.
 func NewSearchHandler(logger *slog.Logger, sources ...logsearch.Source) *SearchHandler {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	return &SearchHandler{sources: sources, clock: timex.System(), logger: logger}
 }
 
@@ -71,13 +69,7 @@ func (h *SearchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, id := range req.Tasks {
-			taskParam := func(name string) string {
-				if name == "taskId" {
-					return id
-				}
-				return ""
-			}
-			if !middleware.Permitted(r.Context(), nil, nil, sess, permissionLogsRead, taskParam) {
+			if !middleware.Permitted(r.Context(), nil, nil, sess, permissionLogsRead, middleware.PathIDs(id, "")) {
 				writeJSONError(w, http.StatusForbidden, "missing permission: "+permissionLogsRead+" on task "+id)
 				return
 			}
@@ -91,11 +83,13 @@ func (h *SearchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := h.clock.Now()
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
+	// A failed write is ignored: the client left, which ends the request's
+	// context and the search with it.
 	m := logsearch.NewMerger(logsearch.DefaultMaxHits, cancel, func(event string, data any) {
-		writeEvent(w, flusher, event, data)
+		writeSSE(w, flusher, event, data)
 	})
 	truncated := logsearch.Run(ctx, req, m, h.sources...)
-	writeEvent(w, flusher, logsearch.EventDone, logsearch.DoneEvent{
+	writeSSE(w, flusher, logsearch.EventDone, logsearch.DoneEvent{
 		Truncated: truncated,
 		ElapsedMs: h.clock.Since(start).Milliseconds(),
 		Next:      m.Next(),
@@ -138,17 +132,4 @@ func parseSearch(r *http.Request, orgID string) (req logsearch.Request, status i
 		return req, http.StatusUnprocessableEntity, err.Error()
 	}
 	return req, 0, ""
-}
-
-// writeEvent writes one named SSE event. A failed write is ignored: the
-// client left, which ends the request's context and the search with it.
-func writeEvent(w http.ResponseWriter, flusher http.Flusher, event string, v any) {
-	body, err := json.Marshal(v)
-	if err != nil {
-		return
-	}
-	if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, body); err != nil {
-		return
-	}
-	flusher.Flush()
 }

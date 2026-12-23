@@ -84,7 +84,7 @@
             routes = res.routes ?? [];
             pages.settle(res, routes.length);
         } catch (err) {
-            toastError(err, "Couldn't reload rules.");
+            if (seq === loadSeq) toastError(err, "Couldn't reload rules.");
         }
     }
 

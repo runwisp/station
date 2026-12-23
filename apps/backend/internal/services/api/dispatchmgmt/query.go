@@ -33,21 +33,13 @@ const LogDownloadGetTTL = 5 * time.Minute
 // subscribing the daemon's live tail, and to refuse a stream whose path names
 // a runner the run isn't on (the hub would ask that runner's daemon).
 func (s *Service) ExecutionStatus(ctx context.Context, orgID, runnerID, executionID string) (domain.ExecutionStatus, error) {
-	var status domain.ExecutionStatus
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+	return core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.ExecutionStatus, error) {
 		exec, err := getExecution(ctx, repo, executionID)
-		if err != nil {
-			return err
+		if err == nil && exec.RunnerID != runnerID {
+			err = core.ErrNotFound
 		}
-		if exec.RunnerID != runnerID {
-			return core.ErrNotFound
-		}
-		status = exec.Status
-		return nil
-	}); err != nil {
-		return "", err
-	}
-	return status, nil
+		return exec.Status, err
+	})
 }
 
 // RunDaemon returns the connection and fingerprint the execution's row records
@@ -69,13 +61,10 @@ func (s *Service) RunDaemon(ctx context.Context, orgID, executionID string) (con
 // ExecutionTaskID returns the task of runnerID's execution, for scoped
 // permission checks on run routes (see middleware.ExecutionTasks).
 func (s *Service) ExecutionTaskID(ctx context.Context, orgID, runnerID, executionID string) (string, error) {
-	var taskID string
-	err := s.withRepo(ctx, orgID, func(repo Repo) error {
+	return core.Query(ctx, s.repo, orgID, func(repo Repo) (string, error) {
 		exec, err := requireOwnedExecution(ctx, repo, runnerID, executionID)
-		taskID = exec.TaskID
-		return err
+		return exec.TaskID, err
 	})
-	return taskID, err
 }
 
 // RunnerTaskID returns the id of the task ref names on runnerID (see
@@ -101,8 +90,8 @@ func resolveTask(ctx context.Context, repo Repo, runnerID, ref string) (domain.T
 	return t, err
 }
 
-// ExecutionEventsInput captures the route parameters for the timeline read.
-type ExecutionEventsInput struct {
+// RunRef names one run by its route parameters.
+type RunRef struct {
 	OrgID       string
 	RunnerID    string
 	ExecutionID string
@@ -111,23 +100,15 @@ type ExecutionEventsInput struct {
 // ExecutionEvents returns the per-execution timeline (oldest-first) after
 // validating the execution belongs to the runner: same ownership check as
 // the other runner-scoped reads.
-func (s *Service) ExecutionEvents(ctx context.Context, in ExecutionEventsInput) ([]domain.ExecutionEvent, error) {
-	var events []domain.ExecutionEvent
-	if err := s.withRepo(ctx, in.OrgID, func(repo Repo) error {
-		exec, gerr := requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
-		if gerr != nil {
-			return gerr
+func (s *Service) ExecutionEvents(ctx context.Context, in RunRef) ([]domain.ExecutionEvent, error) {
+	return core.Query(ctx, s.repo, in.OrgID, func(repo Repo) ([]domain.ExecutionEvent, error) {
+		exec, err := requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
+		if err != nil {
+			return nil, err
 		}
-		evs, gerr := repo.ListExecutionEventsByExecution(ctx, in.ExecutionID)
-		if gerr != nil {
-			return gerr
-		}
-		events = withRowEvents(exec, evs)
-		return nil
-	}); err != nil {
-		return nil, err
-	}
-	return events, nil
+		evs, err := repo.ListExecutionEventsByExecution(ctx, in.ExecutionID)
+		return withRowEvents(exec, evs), err
+	})
 }
 
 // withRowEvents adds the timeline entries the scheduler doesn't store
@@ -201,20 +182,16 @@ func (s *Service) ListExecutions(ctx context.Context, orgID string, f domain.Exe
 func (s *Service) SummarizeExecutions(ctx context.Context, orgID string, f domain.ExecutionSummaryFilter) (domain.ExecutionSummary, error) {
 	now := s.clock.Now()
 	first := now.UTC().Truncate(time.Hour).Add(-(domain.ExecutionSummaryHours - 1) * time.Hour)
-	var out domain.ExecutionSummary
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+	out, err := core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.ExecutionSummary, error) {
 		summary, err := repo.SummarizeExecutions(ctx, now.Add(-f.Window), f)
 		if err != nil {
-			return err
+			return summary, err
 		}
 		counted, err := repo.CountExecutionsByHour(ctx, first, f)
-		if err != nil {
-			return err
-		}
 		summary.Hours = fillHours(first, counted)
-		out = summary
-		return nil
-	}); err != nil {
+		return summary, err
+	})
+	if err != nil {
 		return domain.ExecutionSummary{}, fmt.Errorf("dispatchmgmt: summarize executions: %w", err)
 	}
 	return out, nil
@@ -237,18 +214,11 @@ func fillHours(first time.Time, counted []domain.ExecutionHour) []domain.Executi
 	return hours
 }
 
-// LogDownloadInput captures the route parameters for a log download.
-type LogDownloadInput struct {
-	OrgID       string
-	RunnerID    string
-	ExecutionID string
-}
-
 // LogDownload validates ownership and returns a signed storage GET URL the
 // caller redirects to. Only terminal executions with an archive resolve;
 // everything else (including a streamed run left with only its chunks, see
 // LogParts) surfaces ErrLogNotAvailable.
-func (s *Service) LogDownload(ctx context.Context, in LogDownloadInput) (string, error) {
+func (s *Service) LogDownload(ctx context.Context, in RunRef) (string, error) {
 	if s.urlIssuer == nil {
 		return "", fmt.Errorf("dispatchmgmt: url issuer not configured")
 	}
@@ -269,13 +239,11 @@ func (s *Service) LogDownload(ctx context.Context, in LogDownloadInput) (string,
 // terminalLogPath validates ownership and returns the stored log_path of a
 // terminal execution and the absolute line its archive starts at,
 // ErrLogNotAvailable when it has none or still runs.
-func (s *Service) terminalLogPath(ctx context.Context, in LogDownloadInput) (string, int64, error) {
-	var exec domain.Execution
-	if err := s.withRepo(ctx, in.OrgID, func(repo Repo) error {
-		var err error
-		exec, err = requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
-		return err
-	}); err != nil {
+func (s *Service) terminalLogPath(ctx context.Context, in RunRef) (string, int64, error) {
+	exec, err := core.Query(ctx, s.repo, in.OrgID, func(repo Repo) (domain.Execution, error) {
+		return requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
+	})
+	if err != nil {
 		return "", 0, err
 	}
 	if !exec.Status.IsTerminal() || exec.LogPath == nil || *exec.LogPath == "" {

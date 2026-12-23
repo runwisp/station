@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
@@ -14,13 +15,9 @@ var ErrInvalidLogStorage = fmt.Errorf("%w log storage mode", ErrInvalid)
 // OrgLogStorage returns the org's log storage mode; "" means the deployment
 // default applies. Tasks that don't pick a mode inherit it.
 func (s *Service) OrgLogStorage(ctx context.Context, orgID string) (domain.LogStorage, error) {
-	var mode domain.LogStorage
-	err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		var err error
-		mode, err = repo.GetOrgLogStorage(ctx)
-		return err
+	return core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.LogStorage, error) {
+		return repo.GetOrgLogStorage(ctx)
 	})
-	return mode, err
 }
 
 // SetDefaultLogStorage sets the deployment default log storage mode, for

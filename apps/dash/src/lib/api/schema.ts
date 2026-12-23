@@ -2904,7 +2904,7 @@ export interface components {
              * @description community when no valid key is set
              * @enum {string}
              */
-            kind: "community" | "pro" | "trial" | "noncommercial" | "enterprise" | "early_access";
+            kind: "community" | "pro" | "trial" | "noncommercial" | "enterprise" | "early_access" | "pioneer";
             /**
              * Format: date-time
              * @description when the license lease runs out unless renewed; only for the installation operator

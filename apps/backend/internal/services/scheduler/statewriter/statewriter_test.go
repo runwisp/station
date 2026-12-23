@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/platform/wire"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // TestHandle_TerminalRetryDefersTrigger pins that triggers fire on the final
@@ -340,7 +341,7 @@ func TestHandle_StreamedRunDropsChunks(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			p := prefix
 			exec := &testExecRepo{parent: domain.Execution{ID: "p1", TaskID: "task1", RunnerID: "r1", Status: domain.ExecutionStatusRunning, LogPath: &p}}
-			pub := &recordingArchives{}
+			pub := &testutil.Archives{}
 			w := New(Deps{
 				Repos:       &customFactory{exec: exec, task: &multiTaskRepo{}, trigger: &testTriggerRepo{}},
 				Concurrency: memstate.NewConcurrencyChecker(nil),
@@ -353,8 +354,8 @@ func TestHandle_StreamedRunDropsChunks(t *testing.T) {
 			if err := w.handle(context.Background(), ok); err != nil {
 				t.Fatal(err)
 			}
-			if exec.parent.LogPath == nil || *exec.parent.LogPath != prefix || len(pub.deletes) != 0 {
-				t.Fatalf("after terminal: logPath=%v deletes=%v", exec.parent.LogPath, pub.deletes)
+			if exec.parent.LogPath == nil || *exec.parent.LogPath != prefix || len(pub.Deletes) != 0 {
+				t.Fatalf("after terminal: logPath=%v deletes=%v", exec.parent.LogPath, pub.Deletes)
 			}
 			ok.LogPath, ok.LogSize, ok.LogChunks = "org1/2026-01/p1.log.gz", 10, c.chunks
 			if err := w.handle(context.Background(), ok); err != nil {
@@ -363,8 +364,8 @@ func TestHandle_StreamedRunDropsChunks(t *testing.T) {
 			if *exec.parent.LogPath != "org1/2026-01/p1.log.gz" {
 				t.Errorf("archive not attached over the prefix: %q", *exec.parent.LogPath)
 			}
-			if len(pub.deletes) != 1 || strings.Join(pub.deletes[0], ",") != strings.Join(c.want, ",") {
-				t.Errorf("deletes = %v, want %v", pub.deletes, c.want)
+			if len(pub.Deletes) != 1 || strings.Join(pub.Deletes[0], ",") != strings.Join(c.want, ",") {
+				t.Errorf("deletes = %v, want %v", pub.Deletes, c.want)
 			}
 		})
 	}

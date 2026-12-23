@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/runwisp/station-backend/internal/auth/middleware"
+	"github.com/runwisp/station-backend/internal/platform/httpx"
 	"github.com/runwisp/station-backend/internal/services/api/taskmgmt"
 )
 
@@ -44,10 +45,8 @@ func registerUpdateRunners(api huma.API, deps Deps) {
 		Description: "Applies one edit to the task's copy on each of runnerIds, all or nothing: a runner that refuses rolls back every copy " +
 			"and the error names it. Omitted fields stay as they are on each copy, and a runwisp.toml copy keeps the edit as overrides. " +
 			"A trigger target on taskId's runner stands for the task of the same name on each runner.",
-		Tags: []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.manage.edit"},
-		},
+		Tags:     []string{"tasks"},
+		Metadata: middleware.Needs("tasks.manage.edit"),
 	}, func(ctx context.Context, in *UpdateTaskRunnersInput) (*UpdateTaskRunnersOutput, error) {
 		sess, ok := middleware.SessionFromContext(ctx)
 		if !ok {
@@ -67,7 +66,7 @@ func registerUpdateRunners(api huma.API, deps Deps) {
 			if !ok {
 				return nil, prefixRunner(runnerID, huma.Error404NotFound("Task not found."))
 			}
-			if !middleware.Permitted(ctx, nil, nil, sess, "tasks.manage.edit", copyParam(taskID, runnerID)) {
+			if !middleware.Permitted(ctx, nil, nil, sess, "tasks.manage.edit", middleware.PathIDs(taskID, runnerID)) {
 				return nil, huma.Error403Forbidden("You can't edit this task on runner " + runnerID + ".")
 			}
 		}
@@ -89,25 +88,9 @@ func registerUpdateRunners(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &UpdateTaskRunnersOutput{}
-		out.Body.Tasks = make([]TaskWithChildrenDTO, len(updated))
-		for i, c := range updated {
-			out.Body.Tasks[i] = toTaskWithChildrenDTO(c)
-		}
+		out.Body.Tasks = httpx.MapSlice(updated, toTaskWithChildrenDTO)
 		return out, nil
 	})
-}
-
-// copyParam resolves a permission's path params for one copy of a task.
-func copyParam(taskID, runnerID string) func(string) string {
-	return func(name string) string {
-		switch name {
-		case "taskId":
-			return taskID
-		case "runnerId":
-			return runnerID
-		}
-		return ""
-	}
 }
 
 func registerGetRunners(api huma.API, deps Deps) {
@@ -118,10 +101,8 @@ func registerGetRunners(api huma.API, deps Deps) {
 		Summary:     "Get task on all its runners",
 		Description: "The task on every runner it is on: a name on several runners is one task, each runner holding its own copy. " +
 			"Copies the caller can't read are left out. A trashed task lists only itself.",
-		Tags: []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-		},
+		Tags:     []string{"tasks"},
+		Metadata: middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *TaskPathInput) (*GetTaskRunnersOutput, error) {
 		sess, ok := middleware.SessionFromContext(ctx)
 		if !ok {
@@ -135,15 +116,12 @@ func registerGetRunners(api huma.API, deps Deps) {
 		// as grants can be per task or per runner.
 		readable := copies[:1]
 		for _, c := range copies[1:] {
-			if middleware.Permitted(ctx, nil, nil, sess, "tasks.read", copyParam(c.Task.ID, c.Task.RunnerID)) {
+			if middleware.Permitted(ctx, nil, nil, sess, "tasks.read", middleware.PathIDs(c.Task.ID, c.Task.RunnerID)) {
 				readable = append(readable, c)
 			}
 		}
 		out := &GetTaskRunnersOutput{}
-		out.Body.Tasks = make([]TaskWithChildrenDTO, len(readable))
-		for i, c := range readable {
-			out.Body.Tasks[i] = toTaskWithChildrenDTO(c)
-		}
+		out.Body.Tasks = httpx.MapSlice(readable, toTaskWithChildrenDTO)
 		out.Body.Differs = taskmgmt.Differs(readable)
 		return out, nil
 	})

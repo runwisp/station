@@ -8,6 +8,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // CorrectLostExecution mimics the SQL guard: only a crashed/connection-lost
@@ -147,8 +148,8 @@ func TestHandle_StoppingConnectionLostSendsStop(t *testing.T) {
 	exec := crashedParentWithRetry()
 	conn := "c1"
 	exec.parent.RunnerConnectionID = &conn
-	stops := &recPub{}
-	w := newStopWriter(exec, &multiTaskRepo{}, &testTriggerRepo{}, stops, &recPub{}, &recPub{})
+	stops := &pubrec.Publisher{}
+	w := newStopWriter(exec, &multiTaskRepo{}, &testTriggerRepo{}, stops, &pubrec.Publisher{}, &pubrec.Publisher{})
 	stop := msg.ExecutionUpdateEvent{OrgID: "org1", ExecutionID: "p1", Status: string(domain.ExecutionStatusStopping)}
 	if err := w.handle(context.Background(), stop); err != nil {
 		t.Fatal(err)
@@ -156,10 +157,10 @@ func TestHandle_StoppingConnectionLostSendsStop(t *testing.T) {
 	if exec.parent.Status != domain.ExecutionStatusStopped || exec.parent.EndReason == nil || *exec.parent.EndReason != domain.EndReasonAbandoned {
 		t.Fatalf("parent = %s/%v, want stopped/abandoned", exec.parent.Status, exec.parent.EndReason)
 	}
-	if len(stops.payloads) != 1 {
-		t.Fatalf("stop cmds = %d, want 1", len(stops.payloads))
+	if len(stops.Events()) != 1 {
+		t.Fatalf("stop cmds = %d, want 1", len(stops.Events()))
 	}
-	if cmd := stops.payloads[0].(msg.ExecutionStopCmd); cmd.ExecutionID != "p1" || cmd.ConnectionID != "c1" || cmd.RunnerID != "r1" {
+	if cmd := stops.Events()[0].Payload.(msg.ExecutionStopCmd); cmd.ExecutionID != "p1" || cmd.ConnectionID != "c1" || cmd.RunnerID != "r1" {
 		t.Errorf("stop cmd = %+v", cmd)
 	}
 	superseded := false
@@ -174,8 +175,8 @@ func TestHandle_StoppingConnectionLostSendsStop(t *testing.T) {
 	if err := w.handle(context.Background(), stop); err != nil {
 		t.Fatal(err)
 	}
-	if len(stops.payloads) != 1 {
-		t.Errorf("stop cmds after a repeat = %d, want 1", len(stops.payloads))
+	if len(stops.Events()) != 1 {
+		t.Errorf("stop cmds after a repeat = %d, want 1", len(stops.Events()))
 	}
 }
 
@@ -184,14 +185,14 @@ func TestHandle_StoppingConnectionLostSendsStop(t *testing.T) {
 func TestStopLost_RacingCopiesSendOnce(t *testing.T) {
 	exec := crashedParentWithRetry()
 	snapshot := exec.parent
-	stops := &recPub{}
-	w := newStopWriter(exec, &multiTaskRepo{}, &testTriggerRepo{}, stops, &recPub{}, &recPub{})
+	stops := &pubrec.Publisher{}
+	w := newStopWriter(exec, &multiTaskRepo{}, &testTriggerRepo{}, stops, &pubrec.Publisher{}, &pubrec.Publisher{})
 	for range 2 {
 		if err := w.stopLost(context.Background(), exec, "org1", snapshot, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if len(stops.payloads) != 1 {
-		t.Errorf("stop cmds = %d, want 1", len(stops.payloads))
+	if len(stops.Events()) != 1 {
+		t.Errorf("stop cmds = %d, want 1", len(stops.Events()))
 	}
 }

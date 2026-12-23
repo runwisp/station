@@ -81,7 +81,7 @@ type WSConn struct {
 
 	lastReceivedMs   atomic.Int64
 	disconnectReason atomic.Value // stores string; first writer wins
-	// lastHeartbeatWriteMs is when the registry heartbeat last succeeded
+	// lastHeartbeatWriteMs is when the registry heartbeat was last written
 	// (0 = never); heartbeat skips writes closer together than
 	// heartbeatWriteInterval.
 	lastHeartbeatWriteMs atomic.Int64

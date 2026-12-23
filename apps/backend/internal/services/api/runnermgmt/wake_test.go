@@ -23,23 +23,22 @@ func TestUpdateRunnerConcurrencyRewindsQueue(t *testing.T) {
 	if _, err := svc.CreateRunner(ctx, "org-1", CreateRunnerInput{ID: "r"}); err != nil {
 		t.Fatal(err)
 	}
-	r, _, _ := repo.Open(ctx, "org-1")
-	store := r.(*fakeRepo).s
+	store := repo.Get("org-1")
 
 	disabled := false
 	if _, err := svc.UpdateRunner(ctx, "org-1", "r", UpdateRunnerInput{Enabled: &disabled}); err != nil {
 		t.Fatal(err)
 	}
-	if len(store.rewound) != 0 || testutil.Bumped(wake, "org-1") {
-		t.Fatalf("enabled edit: rewound=%v, or bumped the wake", store.rewound)
+	if len(store.Rewound) != 0 || testutil.Bumped(wake, "org-1") {
+		t.Fatalf("enabled edit: rewound=%v, or bumped the wake", store.Rewound)
 	}
 
 	limit := 4
 	if _, err := svc.UpdateRunner(ctx, "org-1", "r", UpdateRunnerInput{ConcurrencyLimit: &limit}); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(store.rewound, []string{"r"}) || !testutil.Bumped(wake, "org-1") {
-		t.Fatalf("limit edit: rewound=%v, want a bump too", store.rewound)
+	if !slices.Equal(store.Rewound, []string{"r"}) || !testutil.Bumped(wake, "org-1") {
+		t.Fatalf("limit edit: rewound=%v, want a bump too", store.Rewound)
 	}
 
 	// Enabling a paused runner wakes the org so its pending runs dispatch.
@@ -47,7 +46,7 @@ func TestUpdateRunnerConcurrencyRewindsQueue(t *testing.T) {
 	if _, err := svc.UpdateRunner(ctx, "org-1", "r", UpdateRunnerInput{Enabled: &enabled}); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(store.rewound, []string{"r"}) || !testutil.Bumped(wake, "org-1") {
-		t.Fatalf("enable: rewound=%v, want a bump too", store.rewound)
+	if !slices.Equal(store.Rewound, []string{"r"}) || !testutil.Bumped(wake, "org-1") {
+		t.Fatalf("enable: rewound=%v, want a bump too", store.Rewound)
 	}
 }

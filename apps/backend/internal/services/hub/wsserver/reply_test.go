@@ -3,6 +3,7 @@ package wsserver
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -34,7 +35,7 @@ func TestReplyClosesConnectionWhenBufferFull(t *testing.T) {
 	}
 	defer client.CloseNow()
 
-	s := New(Config{Logger: discardLogger()})
+	s := New(Config{Logger: slog.New(slog.DiscardHandler)})
 	ws := <-accepted
 	ch, peer := pairedChannel(t, ws, client)
 	conn := &WSConn{ID: "c-1", OrgID: "o", RunnerID: "r", ws: ws, ch: ch, send: make(chan []byte)} // never any room
@@ -54,7 +55,7 @@ func TestReplyClosesConnectionWhenBufferFull(t *testing.T) {
 // daemon that never answers the cancel doesn't leave it pending.
 func TestCancelBoundsAStreamCommand(t *testing.T) {
 	clk := timex.NewFake()
-	s := New(Config{Logger: discardLogger(), Clock: clk, CommandTimeout: time.Minute})
+	s := New(Config{Logger: slog.New(slog.DiscardHandler), Clock: clk, CommandTimeout: time.Minute})
 	conn := &WSConn{ID: "c-1", OrgID: "o", RunnerID: "r", send: make(chan []byte, 4), pending: map[string]*pending{}}
 	s.add(conn)
 	var got error
@@ -78,7 +79,7 @@ func TestCancelBoundsAStreamCommand(t *testing.T) {
 // Commands that fill the buffer, as a reconnect's reapply does, leave room
 // for a result.
 func TestCommandsLeaveRoomForReplies(t *testing.T) {
-	s := New(Config{Logger: discardLogger()})
+	s := New(Config{Logger: slog.New(slog.DiscardHandler)})
 	conn := &WSConn{ID: "c-1", OrgID: "o", RunnerID: "r", send: make(chan []byte, DefaultSendBufferSize), pending: map[string]*pending{}}
 	s.add(conn)
 	sent := 0

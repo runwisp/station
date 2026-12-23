@@ -1,7 +1,6 @@
 package memstate
 
 import (
-	"context"
 	"maps"
 	"sync"
 	"time"
@@ -37,7 +36,7 @@ func NewNotifyDedup(now clock) *NotifyDedup {
 // Coalesce increments the per-key counter, arming the window TTL on the first
 // hit, and returns the running count. After the window lapses the counter
 // resets to 1.
-func (d *NotifyDedup) Coalesce(_ context.Context, key string, window time.Duration) (int64, error) {
+func (d *NotifyDedup) Coalesce(key string, window time.Duration) int64 {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	now := d.now()
@@ -45,59 +44,58 @@ func (d *NotifyDedup) Coalesce(_ context.Context, key string, window time.Durati
 	e := d.coalesce[key]
 	if e == nil || now.After(e.expiresAt) {
 		d.coalesce[key] = &coalesceEntry{n: 1, expiresAt: now.Add(window)}
-		return 1, nil
+		return 1
 	}
 	e.n++
-	return e.n, nil
+	return e.n
 }
 
 // WasSent reports whether the (execution, sink) delivery marker is still live.
-func (d *NotifyDedup) WasSent(_ context.Context, key string) (bool, error) {
+func (d *NotifyDedup) WasSent(key string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	exp, ok := d.sent[key]
 	if !ok {
-		return false, nil
+		return false
 	}
 	if d.now().After(exp) {
 		delete(d.sent, key)
-		return false, nil
+		return false
 	}
-	return true, nil
+	return true
 }
 
 // ClaimSent sets a marker only if none is live, reporting whether this call
 // set it.
-func (d *NotifyDedup) ClaimSent(_ context.Context, key string, ttl time.Duration) (bool, error) {
+func (d *NotifyDedup) ClaimSent(key string, ttl time.Duration) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	now := d.now()
 	d.sweepLocked(now)
 	if exp, ok := d.sent[key]; ok && !now.After(exp) {
-		return false, nil
+		return false
 	}
 	d.sent[key] = now.Add(ttl)
-	return true, nil
+	return true
 }
 
 // ClearSent drops a marker, reporting whether a live one existed (idempotent).
-func (d *NotifyDedup) ClearSent(_ context.Context, key string) (bool, error) {
+func (d *NotifyDedup) ClearSent(key string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	exp, ok := d.sent[key]
 	delete(d.sent, key)
-	return ok && !d.now().After(exp), nil
+	return ok && !d.now().After(exp)
 }
 
 // MarkSent records a served delivery with a bounded TTL (idempotent: re-marking
 // just refreshes the deadline).
-func (d *NotifyDedup) MarkSent(_ context.Context, key string, ttl time.Duration) error {
+func (d *NotifyDedup) MarkSent(key string, ttl time.Duration) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	now := d.now()
 	d.sweepLocked(now)
 	d.sent[key] = now.Add(ttl)
-	return nil
 }
 
 // sweepLocked drops expired entries from both maps, at most once per

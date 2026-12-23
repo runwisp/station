@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // mapNotFound maps sql.ErrNoRows to core.ErrNotFound so service code can
@@ -28,11 +29,7 @@ func epochMSToTime(ms int64) time.Time {
 // nullableEpochMS converts a nullable epoch-ms pointer into a *time.Time.
 // nil-in → nil-out.
 func nullableEpochMS(ms *int64) *time.Time {
-	if ms == nil {
-		return nil
-	}
-	t := time.UnixMilli(*ms).UTC()
-	return &t
+	return ptr.Map(ms, epochMSToTime)
 }
 
 // timeToEpochMS converts a time.Time into the int64 epoch-ms the schema stores.
@@ -43,9 +40,5 @@ func timeToEpochMS(t time.Time) int64 {
 // nullableTimeToEpochMS converts a *time.Time into a nullable epoch-ms
 // pointer.
 func nullableTimeToEpochMS(t *time.Time) *int64 {
-	if t == nil {
-		return nil
-	}
-	ms := t.UnixMilli()
-	return &ms
+	return ptr.Map(t, timeToEpochMS)
 }

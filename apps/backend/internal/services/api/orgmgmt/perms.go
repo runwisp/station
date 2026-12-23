@@ -169,10 +169,7 @@ func isOwner(m domain.Member, roles []domain.Role) bool {
 func (s *Service) getMemberRow(ctx context.Context, orgID, memberID string) (domain.Member, error) {
 	member, err := s.repo.GetMemberByID(ctx, memberID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return domain.Member{}, ErrMemberNotFound
-		}
-		return domain.Member{}, fmt.Errorf("orgmgmt: get member: %w", err)
+		return domain.Member{}, notFoundAs(err, ErrMemberNotFound, "get member")
 	}
 	if member.OrgID != orgID {
 		return domain.Member{}, ErrMemberNotFound

@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/cron"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // maxLate bounds a delay set by hand.
@@ -61,17 +62,17 @@ func (in Settings) of(name string) domain.CheckIn {
 	return domain.CheckIn{Name: name, Cron: in.Cron, Timezone: in.Timezone, Late: in.Late, Disabled: in.Disabled}
 }
 
-// create stores a new check-in within the org's limit; false when the name is
-// taken.
-func create(ctx context.Context, tx Repo, c domain.CheckIn, now time.Time) (bool, error) {
+// create stores a new check-in within the org's limit.
+func create(ctx context.Context, tx Repo, c domain.CheckIn, now time.Time) error {
 	n, err := tx.CountCheckIns(ctx)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if n >= maxCheckIns {
-		return false, fmt.Errorf("%w: at most %d per organization", ErrLimit, maxCheckIns)
+		return fmt.Errorf("%w: at most %d per organization", ErrLimit, maxCheckIns)
 	}
-	return tx.CreateCheckIn(ctx, c, now)
+	_, err = tx.CreateCheckIn(ctx, c, now)
+	return err
 }
 
 // change stores c's new settings and what they mean for its machines, and
@@ -182,7 +183,7 @@ func (s *Service) Create(ctx context.Context, orgID string, in map[string]Settin
 			for _, c := range cs {
 				prev, err := tx.GetCheckIn(ctx, c.Name)
 				if errors.Is(err, core.ErrNotFound) {
-					if _, err = create(ctx, tx, c, now); err == nil {
+					if err = create(ctx, tx, c, now); err == nil {
 						created = append(created, c.Name)
 					}
 				} else if err == nil && prev.Cron == "" && c.Cron != "" {
@@ -203,7 +204,7 @@ func (s *Service) Create(ctx context.Context, orgID string, in map[string]Settin
 	if err != nil {
 		return err
 	}
-	s.wakeAt(ctx, orgID, soonest)
+	s.wakeAt(orgID, soonest)
 	for _, name := range created {
 		s.record(ctx, orgID, "check_in.create", name)
 	}
@@ -223,18 +224,10 @@ func (s *Service) Put(ctx context.Context, orgID, name string, in Settings) (Row
 // Patch changes some of a check-in's settings.
 func (s *Service) Patch(ctx context.Context, orgID, name string, in Edit) (Row, error) {
 	return s.save(ctx, orgID, name, false, func(cur *Settings) *Settings {
-		if in.Cron != nil {
-			cur.Cron = *in.Cron
-		}
-		if in.Timezone != nil {
-			cur.Timezone = *in.Timezone
-		}
-		if in.Late != nil {
-			cur.Late = *in.Late
-		}
-		if in.Disabled != nil {
-			cur.Disabled = *in.Disabled
-		}
+		ptr.Set(&cur.Cron, in.Cron)
+		ptr.Set(&cur.Timezone, in.Timezone)
+		ptr.Set(&cur.Late, in.Late)
+		ptr.Set(&cur.Disabled, in.Disabled)
 		return cur
 	})
 }
@@ -251,7 +244,7 @@ func (s *Service) save(ctx context.Context, orgID, name string, upsert bool, edi
 			prev, err := tx.GetCheckIn(ctx, name)
 			missing := errors.Is(err, core.ErrNotFound)
 			if err != nil && (!missing || !upsert) {
-				return notFound(err)
+				return core.NotFoundAs(err, ErrNotFound)
 			}
 			set := edit(&Settings{Cron: prev.Cron, Timezone: prev.Timezone, Late: prev.Late, Disabled: prev.Disabled})
 			if err := set.validate(); err != nil {
@@ -260,7 +253,7 @@ func (s *Service) save(ctx context.Context, orgID, name string, upsert bool, edi
 			action, soonest = "check_in.update", nil
 			if missing {
 				action = "check_in.create"
-				_, err = create(ctx, tx, set.of(name), now)
+				err = create(ctx, tx, set.of(name), now)
 			} else {
 				soonest, err = change(ctx, tx, prev, set.of(name), now)
 			}
@@ -277,7 +270,7 @@ func (s *Service) save(ctx context.Context, orgID, name string, upsert bool, edi
 	if err != nil {
 		return Row{}, err
 	}
-	s.wakeAt(ctx, orgID, soonest)
+	s.wakeAt(orgID, soonest)
 	s.record(ctx, orgID, action, name)
 	return out, nil
 }
@@ -353,11 +346,4 @@ func (s *Service) RemoveMachines(ctx context.Context, orgID, name string, hosts 
 		s.record(ctx, orgID, "check_in.remove_machine", strings.Join(hosts, ", "))
 	}
 	return nil
-}
-
-func notFound(err error) error {
-	if errors.Is(err, core.ErrNotFound) {
-		return ErrNotFound
-	}
-	return err
 }

@@ -34,7 +34,6 @@ type ExecutionRepo interface {
 	dispatch.ExecutionRepo
 
 	GetExecutionByID(ctx context.Context, id string) (domain.Execution, error)
-	InsertExecutionPending(ctx context.Context, exec domain.Execution) (domain.Execution, error)
 	ListPendingDue(ctx context.Context, now time.Time, limit int) ([]domain.Execution, error)
 	ListRunningExpired(ctx context.Context, now time.Time, limit int) ([]domain.Execution, error)
 	ListAckExpired(ctx context.Context, now time.Time, limit int) ([]domain.Execution, error)
@@ -44,7 +43,7 @@ type ExecutionRepo interface {
 	FindPendingRetryChild(ctx context.Context, parentID string) (domain.Execution, error)
 	ResumeLostExecution(ctx context.Context, id, runnerID, connectionID string, updatedAt time.Time) (int64, error)
 	// WakeCandidates reads every time-based duty (schedules included) in one
-	// statement for EarliestWake.
+	// statement for nextWake.
 	WakeCandidates(ctx context.Context) (domain.WakeCandidates, error)
 	CountPendingByRunnerTask(ctx context.Context, runnerID, taskID string) (int, error)
 	OldestPendingByRunnerTask(ctx context.Context, runnerID, taskID string) (domain.Execution, error)

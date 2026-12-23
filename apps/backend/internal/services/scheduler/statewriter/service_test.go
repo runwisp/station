@@ -8,6 +8,7 @@ import (
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/wire"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // A service instance's run is recorded from its daemon's first update, then
@@ -113,7 +114,7 @@ func TestHandle_ServiceRunStartFailedIsQuiet(t *testing.T) {
 		tasks := &multiTaskRepo{tasks: map[string]domain.Task{
 			"svc1": {ID: "svc1", Name: "web", RunnerID: "r1", Kind: domain.KindService, Sync: new("s1")},
 		}}
-		n := &raisedCapture{}
+		n := &pubrec.Publisher{}
 		w := newWriterWithNotifier(&customFactory{exec: exec, task: tasks, trigger: &testTriggerRepo{}}, n)
 		if err := w.handle(context.Background(), msg.ExecutionUpdateEvent{
 			OrgID: "org1", ExecutionID: "run1", RunnerID: "r1", Status: string(domain.ExecutionStatusErr),
@@ -121,8 +122,8 @@ func TestHandle_ServiceRunStartFailedIsQuiet(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("handle: %v", err)
 		}
-		if len(n.events) != c.want {
-			t.Errorf("reason %q: raised %d, want %d: %+v", c.reason, len(n.events), c.want, n.events)
+		if raised := pubrec.Payloads[msg.NotificationRaisedEvent](n); len(raised) != c.want {
+			t.Errorf("reason %q: raised %d, want %d: %+v", c.reason, len(raised), c.want, raised)
 		}
 	}
 }

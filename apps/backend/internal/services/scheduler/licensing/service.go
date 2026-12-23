@@ -88,10 +88,7 @@ var _ core.License = (*Service)(nil)
 // New logs one line on the RUNWISP_LICENSE_KEY it was given. Call Load
 // before use.
 func New(d Deps) *Service {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
 	s := &Service{
 		envKey: strings.TrimSpace(d.Key), store: d.Store, live: d.Live, version: d.Version,
 		server: strings.TrimSuffix(cmp.Or(d.Server, DefaultServer), "/"), leases: d.Leases,

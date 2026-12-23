@@ -4,13 +4,13 @@
     import { apiClient, dispatchTask } from "#lib/api/client.js";
     import { toastError, unwrapVoid } from "#lib/api/errors.js";
     import { liveRefresh } from "#lib/live-refresh.js";
-    import { ErrorState } from "@runwisp/ui";
     import { startRuns } from "#lib/start-runs.js";
     import { untrack } from "svelte";
     import { TasksListPage, type TaskRow } from "@runwisp/station-ui";
     import { sameTableQuery, writeTableQuery, type TableQuery } from "#lib/table-state.js";
-    import { LIST_DEFAULTS, fetchTaskList, searchRunnerOptions } from "#lib/list-pages.js";
+    import { fetchTaskList, searchRunnerOptions } from "#lib/list-pages.js";
     import { PagedList } from "#lib/paged-list.svelte.js";
+    import LoadError from "#lib/components/LoadError.svelte";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
 
@@ -59,14 +59,14 @@
         user?.activeOrgId ? searchRunnerOptions(user.activeOrgId, q) : Promise.resolve([]);
 
     function handleQueryChange(q: TableQuery) {
-        if (sameTableQuery(q, query, LIST_DEFAULTS)) return;
+        if (sameTableQuery(q, query)) return;
         query = q;
         pages.reset();
     }
     // The filter, sort, page and trash view live in the URL, so back from a
     // task or a reload returns to them.
     $effect(() =>
-        writeTableQuery(query, LIST_DEFAULTS, {
+        writeTableQuery(query, {
             after: pages.trail,
             removed: showRemoved ? "1" : "",
         }),
@@ -147,13 +147,7 @@
 
 <RequireOrg {user}>
     {#if list.error}
-        <div class="p-8">
-            <ErrorState
-                title="Couldn't load tasks"
-                message={list.error}
-                onRetry={() => loadData()}
-            />
-        </div>
+        <LoadError title="Couldn't load tasks" message={list.error} onRetry={() => loadData()} />
     {:else}
         <TasksListPage
             {tasks}

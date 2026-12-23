@@ -24,6 +24,7 @@ type MintTokenResult struct {
 	Token     string
 	Hash      string
 	Hint      string
+	CreatedAt time.Time
 	ExpiresAt time.Time
 }
 
@@ -100,13 +101,13 @@ func (s *Service) MintToken(ctx context.Context, orgID, runnerID, createdBy stri
 	}
 	s.recordRunner(ctx, orgID, "runner.token_create", runnerID, map[string]any{"hint": hint})
 	for _, h := range revoked {
-		s.invalidateAuthCache(ctx, h)
+		s.invalidateAuthCache(h)
 		s.disconnect(ctx, orgID, runnerID, h, msg.DisconnectReasonTokenRevoked)
 	}
 	if len(revoked) > 0 {
 		s.recordRunner(ctx, orgID, "runner.token_revoke", runnerID, map[string]any{"count": len(revoked)})
 	}
-	return MintTokenResult{Token: tok, Hash: hash, Hint: hint, ExpiresAt: expiresAt}, nil
+	return MintTokenResult{Token: tok, Hash: hash, Hint: hint, CreatedAt: now, ExpiresAt: expiresAt}, nil
 }
 
 // ListTokens reads one page of runnerID's tokens, newest first; total is set
@@ -141,10 +142,7 @@ func (s *Service) RevokeToken(ctx context.Context, orgID, runnerID, hash string)
 			return err
 		}
 		if err := repo.DeleteRunnerToken(ctx, runnerID, hash); err != nil {
-			if errors.Is(err, core.ErrNotFound) {
-				return ErrTokenNotFound
-			}
-			return err
+			return core.NotFoundAs(err, ErrTokenNotFound)
 		}
 		return nil
 	}); err != nil {
@@ -153,7 +151,7 @@ func (s *Service) RevokeToken(ctx context.Context, orgID, runnerID, hash string)
 		}
 		return fmt.Errorf("runnermgmt: revoke token: %w", err)
 	}
-	s.invalidateAuthCache(ctx, hash)
+	s.invalidateAuthCache(hash)
 	s.disconnect(ctx, orgID, runnerID, hash, msg.DisconnectReasonTokenRevoked)
 	s.recordRunner(ctx, orgID, "runner.token_revoke", runnerID, nil)
 	return nil

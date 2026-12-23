@@ -4,7 +4,6 @@
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap } from "#lib/api/errors.js";
     import { pageTitle } from "#lib/page-title.svelte.js";
-    import { ErrorState } from "@runwisp/ui";
     import {
         serializeSchedules,
         serializeSecretPatch,
@@ -14,11 +13,11 @@
     import { parseJsonRecord, parseJsonStringRecord } from "#lib/utils.js";
     import {
         TaskCreatePage,
-        type Task,
+        type NewTask,
         type TaskRunner,
         type TaskSchedule,
-        type SecretPatch,
     } from "@runwisp/station-ui";
+    import LoadError from "#lib/components/LoadError.svelte";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
 
@@ -50,23 +49,7 @@
         }
     }
 
-    async function handleCreate(
-        task: Omit<
-            Task,
-            | "id"
-            | "runnerId"
-            | "enabled"
-            | "lastRunAt"
-            | "lastRunStatus"
-            | "nextRunAt"
-            | "scheduleSummary"
-        > & {
-            runnerIds: string[];
-            taskSchedules: TaskSchedule[];
-            copySecretsFrom?: string;
-            secretPatch: SecretPatch;
-        },
-    ) {
+    async function handleCreate(task: NewTask) {
         if (!user?.activeOrgId) return;
         const orgId = user.activeOrgId;
 
@@ -123,12 +106,10 @@
             onCreate={handleCreate}
         />
     {:else if loadError}
-        <div class="p-8">
-            <ErrorState
-                title="Couldn't open the form"
-                message={loadError}
-                onRetry={() => void refreshAll()}
-            />
-        </div>
+        <LoadError
+            title="Couldn't open the form"
+            message={loadError}
+            onRetry={() => void refreshAll()}
+        />
     {/if}
 </RequireOrg>

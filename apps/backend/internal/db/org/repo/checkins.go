@@ -3,7 +3,6 @@ package orgrepo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"math"
 	"time"
@@ -45,11 +44,6 @@ func checkInHostFromRow(r orgsqlc.CheckinHost) domain.CheckInHost {
 	}
 }
 
-func namesJSON(names []string) string {
-	b, _ := json.Marshal(names) // []string always marshals
-	return string(b)
-}
-
 // CreateCheckIn stores a new check-in; false when the name is taken.
 func (r *Repo) CreateCheckIn(ctx context.Context, c domain.CheckIn, now time.Time) (bool, error) {
 	n, err := r.q.InsertCheckin(ctx, orgsqlc.InsertCheckinParams{
@@ -78,11 +72,8 @@ func (r *Repo) GetCheckIn(ctx context.Context, name string) (domain.CheckIn, err
 
 // CheckInsByName returns the named check-ins, in no particular order.
 func (r *Repo) CheckInsByName(ctx context.Context, names []string) ([]domain.CheckIn, error) {
-	rows, err := r.q.ListCheckinsByName(ctx, orgsqlc.ListCheckinsByNameParams{OrgID: r.orgID, NamesJson: namesJSON(names)})
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, checkInFromRow), nil
+	rows, err := r.q.ListCheckinsByName(ctx, orgsqlc.ListCheckinsByNameParams{OrgID: r.orgID, NamesJson: idsJSON(names)})
+	return mapRowsOK(rows, checkInFromRow), err
 }
 
 func (r *Repo) CountCheckIns(ctx context.Context) (int, error) {
@@ -105,7 +96,7 @@ func (r *Repo) CheckInPage(ctx context.Context, f domain.CheckInFilter, after *d
 		AfterRank: -1, Limit: int64(limit), Now: timeToEpochMS(now),
 	}
 	if f.Names != nil {
-		p.NamesJson = namesJSON(f.Names)
+		p.NamesJson = idsJSON(f.Names)
 	}
 	if after != nil {
 		p.AfterRank, p.AfterName = int64(after.Rank), after.Name
@@ -163,11 +154,8 @@ func (r *Repo) CountCheckInHosts(ctx context.Context, name string) (stored, join
 // CheckInHosts returns the machines of the named check-ins, removed ones
 // aside, by check-in and machine.
 func (r *Repo) CheckInHosts(ctx context.Context, names []string) ([]domain.CheckInHost, error) {
-	rows, err := r.q.ListCheckinHosts(ctx, orgsqlc.ListCheckinHostsParams{OrgID: r.orgID, NamesJson: namesJSON(names)})
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, checkInHostFromRow), nil
+	rows, err := r.q.ListCheckinHosts(ctx, orgsqlc.ListCheckinHostsParams{OrgID: r.orgID, NamesJson: idsJSON(names)})
+	return mapRowsOK(rows, checkInHostFromRow), err
 }
 
 // SaveCheckInHost creates or replaces a machine's row.
@@ -192,14 +180,14 @@ func (r *Repo) SettleCheckInTests(ctx context.Context, name string, expire time.
 // RemoveCheckInHosts stops expecting the machines on a check-in, "" for every
 // one; their pings stay.
 func (r *Repo) RemoveCheckInHosts(ctx context.Context, name string, hosts []string) (int, error) {
-	n, err := r.q.RemoveCheckinHosts(ctx, orgsqlc.RemoveCheckinHostsParams{OrgID: r.orgID, Checkin: name, HostsJson: namesJSON(hosts)})
+	n, err := r.q.RemoveCheckinHosts(ctx, orgsqlc.RemoveCheckinHostsParams{OrgID: r.orgID, Checkin: name, HostsJson: idsJSON(hosts)})
 	return int(n), err
 }
 
 // AlertedCheckIns names the check-ins with an alert of their own out for one
 // of the machines, among them all or only the named one.
 func (r *Repo) AlertedCheckIns(ctx context.Context, name string, hosts []string) ([]string, error) {
-	return r.q.ListAlertedCheckins(ctx, orgsqlc.ListAlertedCheckinsParams{OrgID: r.orgID, Checkin: name, HostsJson: namesJSON(hosts)})
+	return r.q.ListAlertedCheckins(ctx, orgsqlc.ListAlertedCheckinsParams{OrgID: r.orgID, Checkin: name, HostsJson: idsJSON(hosts)})
 }
 
 // DownHosts names the machines that are down on a check-in, "" for any.
@@ -218,10 +206,7 @@ func (r *Repo) ClearMachineDown(ctx context.Context, host string) (bool, error) 
 func (r *Repo) ListDueCheckInHosts(ctx context.Context, now time.Time, limit int) ([]domain.CheckInHost, error) {
 	ms := timeToEpochMS(now)
 	rows, err := r.q.ListDueCheckinHosts(ctx, orgsqlc.ListDueCheckinHostsParams{OrgID: r.orgID, Now: &ms, Limit: int64(limit)})
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, checkInHostFromRow), nil
+	return mapRowsOK(rows, checkInHostFromRow), err
 }
 
 // AdvanceCheckInHost moves an overdue machine to its next deadline; missed
@@ -245,23 +230,20 @@ func (r *Repo) AdvanceCheckInHost(ctx context.Context, h domain.CheckInHost, mis
 
 // MarkCheckInHostsAlerted notes that a missed alert covers the machines.
 func (r *Repo) MarkCheckInHostsAlerted(ctx context.Context, name string, hosts []string) error {
-	return r.q.MarkCheckinHostsAlerted(ctx, orgsqlc.MarkCheckinHostsAlertedParams{OrgID: r.orgID, Checkin: name, HostsJson: namesJSON(hosts)})
+	return r.q.MarkCheckinHostsAlerted(ctx, orgsqlc.MarkCheckinHostsAlertedParams{OrgID: r.orgID, Checkin: name, HostsJson: idsJSON(hosts)})
 }
 
 // MarkMachinesDown marks those of the machines that stopped pinging: two of
 // their check-ins missed since their last ping of any. It returns the
 // check-ins that turned.
 func (r *Repo) MarkMachinesDown(ctx context.Context, hosts []string) ([]domain.DownCheckIn, error) {
-	rows, err := r.q.MarkMachinesDown(ctx, orgsqlc.MarkMachinesDownParams{OrgID: r.orgID, HostsJson: namesJSON(hosts)})
-	if err != nil {
-		return nil, err
-	}
+	rows, err := r.q.MarkMachinesDown(ctx, orgsqlc.MarkMachinesDownParams{OrgID: r.orgID, HostsJson: idsJSON(hosts)})
 	return mapRowsOK(rows, func(m orgsqlc.MarkMachinesDownRow) domain.DownCheckIn {
 		return domain.DownCheckIn{
 			CheckIn: m.Checkin, Host: m.Host, HadAlert: m.HadAlert, WasDown: m.WasDown,
 			LastPing: epochMSToTime(m.LastPingAt), Missed: int(m.Missed),
 		}
-	}), nil
+	}), err
 }
 
 // RecordCheckInPing stores a ping, in place of the missed one at slot (zero
@@ -297,15 +279,12 @@ func (r *Repo) CheckInPingsPage(ctx context.Context, name string, f domain.Check
 		FromAt: ms(f.From, 0), ToAt: ms(f.To, math.MaxInt64),
 		BeforeAt: ms(f.BeforeAt, math.MaxInt64), BeforeHost: f.BeforeHost,
 	})
-	if err != nil {
-		return nil, err
-	}
 	return mapRowsOK(rows, func(p orgsqlc.ListCheckinPingsPageRow) domain.CheckInPing {
 		return domain.CheckInPing{
 			Host: p.Host, At: epochMSToTime(p.At), ExitCode: nullableInt64ToInt(p.ExitCode),
 			Late: time.Duration(p.LateMs) * time.Millisecond, OffSchedule: p.OffSchedule,
 		}
-	}), nil
+	}), err
 }
 
 // CheckInRunsSince returns the scheduled pings and missed ones from from on,
@@ -314,15 +293,12 @@ func (r *Repo) CheckInRunsSince(ctx context.Context, name, host string, from tim
 	rows, err := r.q.ListCheckinRunsSince(ctx, orgsqlc.ListCheckinRunsSinceParams{
 		OrgID: r.orgID, Checkin: name, OnlyHost: host, FromAt: timeToEpochMS(from),
 	})
-	if err != nil {
-		return nil, err
-	}
 	return mapRowsOK(rows, func(p orgsqlc.ListCheckinRunsSinceRow) domain.CheckInPing {
 		return domain.CheckInPing{
 			Host: p.Host, At: epochMSToTime(p.At), ExitCode: nullableInt64ToInt(p.ExitCode),
 			Late: time.Duration(p.LateMs) * time.Millisecond,
 		}
-	}), nil
+	}), err
 }
 
 // MarkOldPingKey notes that every machine last pinged with a key a rotation

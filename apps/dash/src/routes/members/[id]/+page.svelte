@@ -1,4 +1,5 @@
 <script lang="ts">
+    import LoadError from "#lib/components/LoadError.svelte";
     import { pageTitle } from "#lib/page-title.svelte.js";
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
@@ -7,8 +8,7 @@
     import { fetchMemberDetail } from "#lib/member-detail.js";
     import { canReadAudit } from "#lib/audit.js";
     import RecentChanges from "#lib/components/RecentChanges.svelte";
-    import { ErrorState, LinkButton } from "@runwisp/ui";
-    import { MemberDetailPage } from "@runwisp/station-ui";
+    import { MemberDetailPage, type MemberEditFields } from "@runwisp/station-ui";
 
     import type { PageData } from "./$types";
 
@@ -40,7 +40,7 @@
             const res = await fetchMemberDetail(user.activeOrgId, memberId);
             // Your own membership isn't editable; your profile is.
             if (res.userId === user?.id) {
-                goto("/profile", { replaceState: true });
+                goto("/profile", { replace: true });
                 return;
             }
             member = res.member;
@@ -52,13 +52,7 @@
         }
     }
 
-    async function handleSave(formData: {
-        name: string;
-        email: string;
-        roles: string[];
-        customPermissions: string[];
-        status: "active" | "invited";
-    }) {
+    async function handleSave(formData: MemberEditFields) {
         if (!user?.activeOrgId || !memberId) return;
         const orgId = user.activeOrgId;
         unwrap(
@@ -135,11 +129,10 @@
         <RecentChanges orgId={user!.activeOrgId!} actor={memberUserId} title="Recent activity" />
     {/snippet}
 {:else if loadError}
-    <div class="p-8">
-        <ErrorState title="Couldn't open this member" message={loadError} onRetry={loadData}>
-            {#snippet actions()}
-                <LinkButton variant="ghost" href="/members">Back to members</LinkButton>
-            {/snippet}
-        </ErrorState>
-    </div>
+    <LoadError
+        title="Couldn't open this member"
+        message={loadError}
+        onRetry={loadData}
+        back={{ href: "/members", label: "Back to members" }}
+    />
 {/if}

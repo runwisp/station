@@ -1,6 +1,6 @@
 import { apiClient } from "#lib/api/client.js";
 import { unwrap } from "#lib/api/errors.js";
-import { toMemberRole } from "#lib/api/mappers.js";
+import { fetchAllRoles } from "#lib/list-pages.js";
 import type { Member, MemberRole } from "@runwisp/station-ui";
 
 export interface MemberDetail {
@@ -13,18 +13,13 @@ export interface MemberDetail {
 
 // fetchMemberDetail reads a member and the org's roles to pick from.
 export async function fetchMemberDetail(orgId: string, memberId: string): Promise<MemberDetail> {
-    const [memberRes, rolesRes] = await Promise.all([
+    const [memberRes, availableRoles] = await Promise.all([
         apiClient
             .GET("/api/v1/orgs/{orgId}/members/{memberId}", {
                 params: { path: { orgId, memberId } },
             })
             .then(unwrap),
-        apiClient
-            .GET("/api/v1/orgs/{orgId}/roles", {
-                // An org has at most 100 roles, so one page of 200 holds them all.
-                params: { path: { orgId }, query: { limit: 200 } },
-            })
-            .then(unwrap),
+        fetchAllRoles(orgId),
     ]);
     const m = memberRes.member;
     return {
@@ -40,6 +35,6 @@ export async function fetchMemberDetail(orgId: string, memberId: string): Promis
         },
         userId: m.userId,
         emailEnabled: memberRes.emailEnabled,
-        availableRoles: (rolesRes.roles ?? []).map(toMemberRole),
+        availableRoles,
     };
 }

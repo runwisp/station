@@ -1,4 +1,5 @@
 <script lang="ts">
+    import LoadError from "#lib/components/LoadError.svelte";
     import { pageTitle } from "#lib/page-title.svelte.js";
     import { taskRef } from "@runwisp/station-common";
     import { allowedBulkOps, allowedServiceActions, can, canTask } from "#lib/auth/permissions.js";
@@ -22,7 +23,6 @@
     } from "#lib/task-edit.js";
     import { fetchRunHealth } from "#lib/api/run-health.js";
     import { liveRefresh } from "#lib/live-refresh.js";
-    import { ErrorState, LinkButton } from "@runwisp/ui";
     import { isLongRunningTask, isTerminalExecStatus } from "@runwisp/station-common";
     import { createRunLogStreaming } from "#lib/log-streaming.js";
     import {
@@ -38,6 +38,7 @@
         type ServiceControlAction,
     } from "@runwisp/station-ui";
     import { runBulk, writeRunQuery } from "#lib/run-query.js";
+    import { setParam } from "#lib/table-state.js";
     import { RunList } from "#lib/run-list.svelte.js";
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
@@ -100,12 +101,6 @@
         showAll ? pickedCopies : task ? [{ id: task.id, runnerId: task.runnerId }] : [],
     );
 
-    // The open tab lives in ?tab= so back from a run, or a reload, returns to it.
-    function setTab(id: string) {
-        const url = new URL(page.url.href);
-        url.searchParams.set("tab", id);
-        void goto(url, { replace: true, reset: false });
-    }
     $effect(() => {
         pageTitle.detail = task
             ? showAll
@@ -426,16 +421,18 @@
     <TaskDetailPage
         bind:this={taskDetailPage}
         initialTab={page.url.searchParams.get("tab") ?? undefined}
-        onTabChange={setTab}
+        onTabChange={(id) => setParam("tab", id)}
         {task}
         {runners}
-        runs={runList.runs}
-        runPages={runList.pages}
-        runsLoading={runList.loading}
-        runsInitialQuery={data.runsQuery}
-        onRunsQueryChange={(q) => runList.setQuery(q)}
-        onRunsBulk={bulkOps.length > 0 ? handleRunsBulk : undefined}
-        runsBulkOps={bulkOps}
+        runHistory={{
+            runs: runList.runs,
+            pages: runList.pages,
+            loading: runList.loading,
+            initialQuery: data.runsQuery,
+            onQueryChange: (q) => runList.setQuery(q),
+            onBulk: bulkOps.length > 0 ? handleRunsBulk : undefined,
+            bulkOps,
+        }}
         bind:schedules
         onSave={canEdit ? handleSave : undefined}
         onSaveRunners={canEdit ? handleSaveRunners : undefined}
@@ -478,11 +475,10 @@
         />
     {/snippet}
 {:else if loadError}
-    <div class="p-8">
-        <ErrorState title="Couldn't open this task" message={loadError} onRetry={() => loadTask()}>
-            {#snippet actions()}
-                <LinkButton variant="ghost" href="/tasks">Back to tasks</LinkButton>
-            {/snippet}
-        </ErrorState>
-    </div>
+    <LoadError
+        title="Couldn't open this task"
+        message={loadError}
+        onRetry={() => loadTask()}
+        back={{ href: "/tasks", label: "Back to tasks" }}
+    />
 {/if}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -30,7 +29,6 @@ type Deps struct {
 	// Requester asks Hub to send service:control to the runner's daemons and
 	// waits for their results. nil reports the action as not delivered.
 	Requester core.Requester
-	Logger    *slog.Logger
 	// LogStorageDefault is the deployment's log storage mode, reported next
 	// to the org setting that falls back to it.
 	LogStorageDefault domain.LogStorage
@@ -70,11 +68,8 @@ func registerList(api huma.API, deps Deps) {
 		Description: "One page of the org's tasks, as the task list shows them; get one task for its script, env and settings. " +
 			"The list pages by task: a name on several runners is one task, and a page holds each of its copies (one item per runner, in runner order) " +
 			"that the filters keep. limit and the total count tasks, not items.",
-		Tags: []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-			middleware.MetaScopedList:  true,
-		},
+		Tags:     []string{"tasks"},
+		Metadata: middleware.NeedsScoped("tasks.read"),
 	}, func(ctx context.Context, in *ListTasksInput) (*ListTasksOutput, error) {
 		if in.Sort == domain.TaskSortFailing {
 			if in.RunnerID == "" {
@@ -109,7 +104,7 @@ func registerList(api huma.API, deps Deps) {
 		}
 		out := &ListTasksOutput{}
 		out.Body.Tasks = make([]TaskListItemDTO, len(page.Tasks))
-		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID, deps.Logger)
+		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID)
 		for i, t := range page.Tasks {
 			var nr *domain.TaskNextRun
 			var lr *domain.TaskLatestRun
@@ -120,16 +115,13 @@ func registerList(api huma.API, deps Deps) {
 				lr = &v
 			}
 			out.Body.Tasks[i] = toTaskListItemDTO(t, nr, lr)
-			out.Body.Tasks[i].RunnerOnline = liveness.Online(ctx, t.RunnerID)
-			// In-memory read; a failure only leaves the live state out.
-			if st, ok, err := deps.Service.ServiceStatusOf(ctx, in.OrgID, t); err == nil && ok {
+			out.Body.Tasks[i].RunnerOnline = liveness.Online(t.RunnerID)
+			if st, ok := deps.Service.ServiceStatusOf(in.OrgID, t); ok {
 				dto := toServiceStatusDTO(st)
 				out.Body.Tasks[i].ServiceStatus = &dto
 			}
 		}
-		if page.Total != nil {
-			out.Body.SetTotal(*page.Total)
-		}
+		out.Body.SetTotal(page.Total)
 		if page.More {
 			last := page.Tasks[len(page.Tasks)-1]
 			k := last.ListKey()
@@ -156,9 +148,7 @@ func registerCreate(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/tasks",
 		Summary:     "Create task",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.manage.create"},
-		},
+		Metadata:    middleware.Needs("tasks.manage.create"),
 	}, func(ctx context.Context, in *CreateTaskInput) (*CreateTaskOutput, error) {
 		input := toCreateInput(in)
 		if err := requireRunnableTargets(ctx, deps, in.OrgID, "", input.Triggers); err != nil {
@@ -166,7 +156,7 @@ func registerCreate(api huma.API, deps Deps) {
 		}
 		if src := input.CopySecretsFrom; src != "" {
 			sess, ok := middleware.SessionFromContext(ctx)
-			if !ok || !middleware.Permitted(ctx, deps.Service, nil, sess, "tasks.manage.edit", copyParam(src, "")) {
+			if !ok || !middleware.Permitted(ctx, deps.Service, nil, sess, "tasks.manage.edit", middleware.PathIDs(src, "")) {
 				return nil, huma.Error403Forbidden("You can't edit task " + src + ", so you can't copy its secrets.")
 			}
 		}
@@ -175,10 +165,7 @@ func registerCreate(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		resp := &CreateTaskOutput{}
-		resp.Body.Tasks = make([]TaskWithChildrenDTO, len(out))
-		for i, t := range out {
-			resp.Body.Tasks[i] = toTaskWithChildrenDTO(t)
-		}
+		resp.Body.Tasks = httpx.MapSlice(out, toTaskWithChildrenDTO)
 		return resp, nil
 	})
 }
@@ -190,9 +177,7 @@ func registerGet(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/tasks/{taskId}",
 		Summary:     "Get task",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-		},
+		Metadata:    middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *TaskPathInput) (*GetTaskOutput, error) {
 		out, err := deps.Service.GetTask(ctx, in.OrgID, in.TaskID)
 		if err != nil {
@@ -211,9 +196,7 @@ func registerUpdate(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/tasks/{taskId}",
 		Summary:     "Update task",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.manage.edit"},
-		},
+		Metadata:    middleware.Needs("tasks.manage.edit"),
 	}, func(ctx context.Context, in *UpdateTaskInput) (*UpdateTaskOutput, error) {
 		patch := in.Body.toPatch()
 		if err := requireRunnableTargets(ctx, deps, in.OrgID, in.TaskID, patch.Triggers); err != nil {
@@ -237,9 +220,7 @@ func registerDelete(api huma.API, deps Deps) {
 		Summary:       "Delete task",
 		Tags:          []string{"tasks"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.manage.delete"},
-		},
+		Metadata:      middleware.Needs("tasks.manage.delete"),
 	}, func(ctx context.Context, in *DeleteTaskInput) (*DeleteTaskOutput, error) {
 		if err := deps.Service.DeleteTask(ctx, in.OrgID, in.TaskID); err != nil {
 			return nil, mapErr(err)
@@ -276,13 +257,7 @@ func requireRunnableTargets(ctx context.Context, deps Deps, orgID, sourceTaskID 
 			continue
 		}
 		target := tr.TargetTaskID
-		param := func(name string) string {
-			if name == "taskId" {
-				return target
-			}
-			return ""
-		}
-		if !middleware.Permitted(ctx, deps.Service, nil, sess, "tasks.run.start", param) {
+		if !middleware.Permitted(ctx, deps.Service, nil, sess, "tasks.run.start", middleware.PathIDs(target, "")) {
 			return huma.Error403Forbidden("You can't run task " + target + ", so you can't make it a trigger target.")
 		}
 	}

@@ -2,13 +2,13 @@ import { apiClient } from "#lib/api/client.js";
 import { ApiError, unwrap, unwrapVoid } from "#lib/api/errors.js";
 import type { components } from "#lib/api/schema.js";
 
-export type UserDTO = components["schemas"]["UserDTO"];
-export type MeOutputBody = components["schemas"]["MeOutputBody"];
+type UserDTO = components["schemas"]["UserDTO"];
+type MeOutputBody = components["schemas"]["MeOutputBody"];
 export type InstanceInfo = components["schemas"]["InstanceDTO"];
-export type OrgStruct = components["schemas"]["OrgStruct"];
+type OrgStruct = components["schemas"]["OrgStruct"];
 export type InviteInfo = components["schemas"]["LookupOutputBody"];
 
-export type AuthConfig = components["schemas"]["AuthConfigOutputBody"];
+type AuthConfig = components["schemas"]["AuthConfigOutputBody"];
 
 /** Public instance settings for the sign-in pages; undefined when unreachable. */
 export async function getAuthConfig(): Promise<AuthConfig | undefined> {
@@ -23,7 +23,7 @@ export async function login(email: string, password: string): Promise<UserDTO> {
     return unwrap(await apiClient.POST("/api/v1/auth/login", { body: { email, password } })).user;
 }
 
-export type SignupResult = {
+type SignupResult = {
     user: UserDTO;
     emailVerificationRequired: boolean;
 };

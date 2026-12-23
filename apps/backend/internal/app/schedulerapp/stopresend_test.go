@@ -12,22 +12,17 @@ import (
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
+	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
-
-type stopRecorder struct{ cmds []msg.ExecutionStopCmd }
-
-func (r *stopRecorder) Publish(_ context.Context, _ string, v any) error {
-	r.cmds = append(r.cmds, v.(msg.ExecutionStopCmd))
-	return nil
-}
 
 // A stop whose daemon stays away past the grace ends the row
 // stopped/abandoned, not crashed (no retry, no failure alert), and the stop
 // goes out again when the daemon reconnects still owning the run.
 func TestStopSurvivesLongDisconnect(t *testing.T) {
 	f := newLiveFixture(t)
-	stops := &stopRecorder{}
-	f.term = terminalize.New(terminalize.Deps{Concurrency: memstate.NewConcurrencyChecker(nil), Publisher: enqPublisher{}, Stops: stops, Clock: f.clock})
+	stops := &pubrec.Publisher{}
+	f.term = terminalize.New(terminalize.Deps{Concurrency: memstate.NewConcurrencyChecker(nil), Publisher: &pubrec.Publisher{}, Stops: stops, Clock: f.clock})
 	dbtest.InsertExecution(t, f.db, map[string]any{
 		"id": "s1", "status": "stopping", "runner_connection_id": "c1",
 		"runner_connection_fingerprint": "fp-a", "daemon_acked_at": int64(500),
@@ -37,7 +32,7 @@ func TestStopSurvivesLongDisconnect(t *testing.T) {
 		"runner_connection_fingerprint": "fp-a", "daemon_acked_at": int64(500),
 	})
 	ctx := context.Background()
-	if !afterDisconnectGrace(ctx, f.repos, liveRegistry(), f.term, nil, slog.Default(),
+	if !afterDisconnectGrace(ctx, f.repos, testutil.LiveRegistry(), f.term, nil, slog.Default(),
 		msg.RunnerDisconnectedEvent{OrgID: dbtest.OrgID, RunnerID: "r1", ConnectionID: "c1"}) {
 		t.Fatal("disconnect reconciled nothing")
 	}
@@ -50,11 +45,12 @@ func TestStopSurvivesLongDisconnect(t *testing.T) {
 	}
 
 	fp := "fp-a"
-	reg := liveRegistry(domain.RunnerConnection{ID: "c2", RunnerID: "r1", OrgID: dbtest.OrgID, Fingerprint: &fp, ConnectedAt: time.UnixMilli(1000)})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c2", RunnerID: "r1", OrgID: dbtest.OrgID, Fingerprint: &fp, ConnectedAt: time.UnixMilli(1000)})
 	handleRunnerInventory(ctx, f.repos, reg, f.term, f.clock, slog.Default(),
 		msg.RunnerInventoryEvent{OrgID: dbtest.OrgID, RunnerID: "r1", ConnectionID: "c2", ExecutionIDs: []string{"s1", "r1run"}})
-	if len(stops.cmds) != 1 || stops.cmds[0].ExecutionID != "s1" || stops.cmds[0].ConnectionID != "c2" {
-		t.Fatalf("stops = %+v, want one for s1 over c2 (a crashed run is not stopped)", stops.cmds)
+	sent := stops.Events()
+	if len(sent) != 1 || sent[0].Payload.(msg.ExecutionStopCmd).ExecutionID != "s1" || sent[0].Payload.(msg.ExecutionStopCmd).ConnectionID != "c2" {
+		t.Fatalf("stops = %+v, want one for s1 over c2 (a crashed run is not stopped)", sent)
 	}
 	var detail string
 	if err := f.db.QueryRowContext(ctx, `SELECT detail FROM execution_events WHERE org_id = $1 AND execution_id = 's1' AND kind = 'stop-requested'`, dbtest.OrgID).Scan(&detail); err != nil {
@@ -82,7 +78,7 @@ func TestLostRunResumesOnReconnect(t *testing.T) {
 	})
 	ctx := context.Background()
 	fp := "fp-a"
-	reg := liveRegistry(domain.RunnerConnection{ID: "c2", RunnerID: "r1", OrgID: dbtest.OrgID, Fingerprint: &fp, ConnectedAt: time.UnixMilli(1000)})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c2", RunnerID: "r1", OrgID: dbtest.OrgID, Fingerprint: &fp, ConnectedAt: time.UnixMilli(1000)})
 	if !handleRunnerInventory(ctx, f.repos, reg, f.term, f.clock, slog.Default(),
 		msg.RunnerInventoryEvent{OrgID: dbtest.OrgID, RunnerID: "r1", ConnectionID: "c2", ExecutionIDs: []string{"lost"}}) {
 		t.Fatal("inventory reported nothing done")

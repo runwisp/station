@@ -40,12 +40,12 @@ type Page struct {
 	TotalCapped bool   `json:"totalCapped,omitempty" doc:"More rows match than total says"`
 }
 
-// SetTotal fills the first page's total from a count capped at CountCap+1.
-func (p *Page) SetTotal(n int) {
-	if n > CountCap {
-		n, p.TotalCapped = CountCap, true
+// SetTotal fills the first page's total from a count capped at CountCap+1;
+// nil (a later page) sets none.
+func (p *Page) SetTotal(n *int) {
+	if n != nil {
+		p.Total, p.TotalCapped = new(min(*n, CountCap)), *n > CountCap
 	}
-	p.Total = &n
 }
 
 type wire struct {

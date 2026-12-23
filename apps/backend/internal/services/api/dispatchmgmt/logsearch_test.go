@@ -78,7 +78,7 @@ func storedLogService(exec domain.Execution, store memStore) *Service {
 
 func TestSearchStoredLog(t *testing.T) {
 	ctx := context.Background()
-	in := LogDownloadInput{OrgID: "o1", RunnerID: "r1", ExecutionID: "e1"}
+	in := RunRef{OrgID: "o1", RunnerID: "r1", ExecutionID: "e1"}
 	prefix := logobject.ChunkPrefix("o1", "e1")
 	// A streamed run's two chunks; line numbers continue across parts.
 	store := memStore{
@@ -132,7 +132,7 @@ func TestSearchStoredLog(t *testing.T) {
 // cuts long hits without splitting a rune.
 func TestSearchStoredLogBounds(t *testing.T) {
 	ctx := context.Background()
-	in := LogDownloadInput{OrgID: "o1", RunnerID: "r1", ExecutionID: "e1"}
+	in := RunRef{OrgID: "o1", RunnerID: "r1", ExecutionID: "e1"}
 	key := logobject.LogObjectKey("o1", "e1", time.Now())
 	store := memStore{key: gz(t, "hit 1\nhit 2\nhit 3\n"+strings.Repeat("é", 10)+" hit\n")}
 	svc := storedLogService(domain.Execution{ID: "e1", RunnerID: "r1", Status: domain.ExecutionStatusOK, LogPath: &key}, store)

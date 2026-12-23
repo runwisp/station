@@ -21,7 +21,7 @@ func RegisterLogin(api huma.API, deps Deps) {
 		Summary:     "Sign in",
 		Description: "Verify credentials and start a session.",
 		Tags:        []string{"auth"},
-		Metadata:    map[string]any{middleware.MetaPublic: true},
+		Metadata:    middleware.Public(),
 	}, func(ctx context.Context, in *LoginInput) (*LoginOutput, error) {
 		ip, ua := remoteContext(ctx)
 

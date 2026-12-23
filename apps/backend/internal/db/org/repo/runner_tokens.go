@@ -2,13 +2,11 @@ package orgrepo
 
 import (
 	"context"
-	"encoding/json"
 	"math"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/platform/ptr"
 
-	"github.com/runwisp/station-backend/internal/core"
 	orgsqlc "github.com/runwisp/station-backend/internal/db/org/sqlc"
 	"github.com/runwisp/station-backend/internal/domain"
 )
@@ -44,21 +42,14 @@ func (r *Repo) GetRunnerTokenByHash(ctx context.Context, hash string) (domain.Ru
 // ListRunnerTokensByRunnerID returns tokens for a runner ordered by created_at desc.
 func (r *Repo) ListRunnerTokensByRunnerID(ctx context.Context, runnerID string) ([]domain.RunnerToken, error) {
 	rows, err := r.q.ListRunnerTokensByRunnerID(ctx, orgsqlc.ListRunnerTokensByRunnerIDParams{OrgID: r.orgID, RunnerID: runnerID})
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, toDomainRunnerToken), nil
+	return mapRowsOK(rows, toDomainRunnerToken), err
 }
 
 // ListRunnerTokenExpiries maps each of runnerIDs to when its first token
 // still valid at now expires.
 func (r *Repo) ListRunnerTokenExpiries(ctx context.Context, runnerIDs []string, now time.Time) (map[string]time.Time, error) {
-	idsJSON, err := json.Marshal(nonNil(runnerIDs))
-	if err != nil {
-		return nil, err
-	}
 	rows, err := r.q.ListRunnerTokenExpiries(ctx, orgsqlc.ListRunnerTokenExpiriesParams{
-		OrgID: r.orgID, IdsJson: string(idsJSON), ExpiresAt: timeToEpochMS(now),
+		OrgID: r.orgID, IdsJson: idsJSON(runnerIDs), ExpiresAt: timeToEpochMS(now),
 	})
 	if err != nil {
 		return nil, err
@@ -78,13 +69,7 @@ func (r *Repo) DeleteRunnerToken(ctx context.Context, runnerID, hash string) err
 		Hash:     hash,
 		RunnerID: runnerID,
 	})
-	if err != nil {
-		return err
-	}
-	if rows == 0 {
-		return core.ErrNotFound
-	}
-	return nil
+	return requireRow(rows, err)
 }
 
 // TouchRunnerTokenLastUsedAt updates last_used_at on a token. No-op if the
@@ -129,10 +114,7 @@ func (r *Repo) ListRunnerTokenPage(ctx context.Context, runnerID string, after *
 	rows, err := r.q.ListRunnerTokenPage(ctx, orgsqlc.ListRunnerTokenPageParams{
 		OrgID: r.orgID, RunnerID: runnerID, AfterCreated: at, AfterHash: hash, Limit: int64(limit),
 	})
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, toDomainRunnerToken), nil
+	return mapRowsOK(rows, toDomainRunnerToken), err
 }
 
 // DeleteExpiredRunnerTokens drops the runner's tokens expired at now.

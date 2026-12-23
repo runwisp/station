@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // CreateRunnerInput is the user-facing payload for CreateRunner.
@@ -101,7 +102,7 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 		envChanged, secrets = false, nil
 		existing, err := repo.GetRunnerByID(ctx, runnerID)
 		if err != nil {
-			return mapRunnerNotFound(err)
+			return core.NotFoundAs(err, ErrRunnerNotFound)
 		}
 		before := existing
 		if in.Enabled != nil {
@@ -131,7 +132,7 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 		existing.UpdatedAt = now
 		out, err := repo.UpdateRunner(ctx, existing)
 		if err != nil {
-			return mapRunnerNotFound(err)
+			return core.NotFoundAs(err, ErrRunnerNotFound)
 		}
 		updated = out
 		if concurrencyChanged(before, out) {
@@ -156,7 +157,7 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 	}
 	if wake && s.wake != nil {
 		// Best-effort: on failure the rows still dispatch on the fallback.
-		_ = s.wake.Bump(ctx, orgID, now.UnixMilli())
+		s.wake.Bump(orgID, now.UnixMilli())
 	}
 	var details map[string]any
 	if envChanged || secrets != nil {
@@ -184,25 +185,21 @@ func (s *Service) UpdateRunner(ctx context.Context, orgID, runnerID string, in U
 // concurrencyChanged reports whether a runner edit changed its shared
 // concurrency ceiling.
 func concurrencyChanged(before, after domain.Runner) bool {
-	return (before.ConcurrencyLimit == nil) != (after.ConcurrencyLimit == nil) ||
-		(before.ConcurrencyLimit != nil && *before.ConcurrencyLimit != *after.ConcurrencyLimit)
+	return !ptr.Equal(before.ConcurrencyLimit, after.ConcurrencyLimit)
 }
 
 // GetRunner reads a runner by ID.
 func (s *Service) GetRunner(ctx context.Context, orgID, runnerID string) (domain.Runner, error) {
-	var found domain.Runner
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
+	found, err := core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.Runner, error) {
 		out, err := repo.GetRunnerByID(ctx, runnerID)
 		if err != nil {
-			return mapRunnerNotFound(err)
+			return out, core.NotFoundAs(err, ErrRunnerNotFound)
 		}
 		runners := []domain.Runner{out}
-		if err := s.withTokenExpiry(ctx, repo, runners); err != nil {
-			return err
-		}
-		found = runners[0]
-		return nil
-	}); err != nil {
+		err = s.withTokenExpiry(ctx, repo, runners)
+		return runners[0], err
+	})
+	if err != nil {
 		if errors.Is(err, ErrRunnerNotFound) {
 			return domain.Runner{}, err
 		}
@@ -221,10 +218,8 @@ func (s *Service) GetRunner(ctx context.Context, orgID, runnerID string) (domain
 // ListRunners reads one page of the org's runners; total is set on the first
 // page only.
 func (s *Service) ListRunners(ctx context.Context, orgID string, f domain.RunnerListFilter) (runners []domain.Runner, more bool, total *int, err error) {
-	if f.Status != "" {
-		if f.Online, err = s.onlineRunners(ctx, orgID); err != nil {
-			return nil, false, nil, err
-		}
+	if f.Status != "" && s.fleet != nil {
+		f.Online = s.fleet.OnlineRunners(orgID)
 	}
 	err = s.withRepo(ctx, orgID, func(repo Repo) error {
 		var err error
@@ -246,34 +241,16 @@ func (s *Service) ListRunners(ctx context.Context, orgID string, f domain.Runner
 	return runners, more, total, nil
 }
 
-// onlineRunners lists the org's runners holding a live connection.
-func (s *Service) onlineRunners(ctx context.Context, orgID string) ([]string, error) {
-	if s.fleet == nil {
-		return nil, nil
-	}
-	ids, err := s.fleet.OnlineRunners(ctx, orgID)
-	if err != nil {
-		return nil, fmt.Errorf("runnermgmt: online runners: %w", err)
-	}
-	return ids, nil
-}
-
 // TaskCounts sums up the runner's tasks for its page.
 func (s *Service) TaskCounts(ctx context.Context, orgID, runnerID string) (domain.RunnerTaskCounts, error) {
-	var out domain.RunnerTaskCounts
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		var err error
-		out, err = repo.RunnerTaskCounts(ctx, runnerID)
-		return err
-	}); err != nil {
+	out, err := core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.RunnerTaskCounts, error) {
+		return repo.RunnerTaskCounts(ctx, runnerID)
+	})
+	if err != nil {
 		return out, fmt.Errorf("runnermgmt: task counts: %w", err)
 	}
 	if s.fleet != nil {
-		n, err := s.fleet.RunningServices(ctx, orgID, runnerID)
-		if err != nil {
-			return out, fmt.Errorf("runnermgmt: running services: %w", err)
-		}
-		out.RunningServices = n
+		out.RunningServices = s.fleet.RunningServices(orgID, runnerID)
 	}
 	return out, nil
 }
@@ -307,7 +284,7 @@ func (s *Service) DeleteRunner(ctx context.Context, orgID, runnerID string) erro
 	var tokenHashes []string
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		if _, err := repo.GetRunnerByID(ctx, runnerID); err != nil {
-			return mapRunnerNotFound(err)
+			return core.NotFoundAs(err, ErrRunnerNotFound)
 		}
 		// Best-effort: a listing error doesn't block deletion: those cache
 		// entries then age out via TTL.
@@ -331,7 +308,7 @@ func (s *Service) DeleteRunner(ctx context.Context, orgID, runnerID string) erro
 		}
 		return fmt.Errorf("runnermgmt: delete runner: %w", err)
 	}
-	s.invalidateAuthCache(ctx, tokenHashes...)
+	s.invalidateAuthCache(tokenHashes...)
 	s.disconnect(ctx, orgID, runnerID, "", msg.DisconnectReasonRunnerDeleted)
 	// Per token too: the hub then also refuses a socket of this runner that
 	// is still mid-handshake (wsserver.Server.add).
@@ -358,10 +335,7 @@ func (s *Service) disconnect(ctx context.Context, orgID, runnerID, tokenHash, re
 // connections, executions) so they 404 cleanly on a missing runner.
 func requireRunnerExists(ctx context.Context, repo Repo, runnerID string) error {
 	if _, err := repo.GetRunnerByID(ctx, runnerID); err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return ErrRunnerNotFound
-		}
-		return err
+		return core.NotFoundAs(err, ErrRunnerNotFound)
 	}
 	return nil
 }

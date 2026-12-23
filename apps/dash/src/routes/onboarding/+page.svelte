@@ -150,7 +150,6 @@
         {invites}
         {busy}
         {error}
-        autoContinueSingleOrg={true}
         {createOnly}
         {firstOwner}
         onContinueToOrg={handleContinueToOrg}

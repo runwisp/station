@@ -1,20 +1,20 @@
 <script lang="ts">
     import { apiClient } from "#lib/api/client.js";
     import { unwrap, unwrapVoid } from "#lib/api/errors.js";
-    import { ErrorState } from "@runwisp/ui";
     import { can, gotoForbidden } from "#lib/auth/permissions.js";
-    import { ApiTokensPage, type ApiTokenInput } from "@runwisp/station-ui";
+    import { ApiTokensPage, savedPageSize, type ApiTokenInput } from "@runwisp/station-ui";
     import { untrack } from "svelte";
-    import { LIST_DEFAULTS, fetchApiTokens } from "#lib/list-pages.js";
+    import { fetchApiTokens } from "#lib/list-pages.js";
     import { PagedList } from "#lib/paged-list.svelte.js";
     import { writeTableQuery } from "#lib/table-state.js";
+    import LoadError from "#lib/components/LoadError.svelte";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
     let user = $derived(data.user);
 
-    let pageSize = $state(LIST_DEFAULTS.pageSize);
+    let pageSize = $state(savedPageSize());
     // Fills the curl example with real ids, from the load.
     let tasks = $derived(data.tasks);
     let allowed = $derived(!!user?.activeOrgId && can(user.permissions, "org.manage.tokens"));
@@ -40,7 +40,7 @@
 
     // A new page size starts over from the first page; the first run is
     // skipped so it doesn't drop the loaded page's cursor.
-    let shownPageSize = LIST_DEFAULTS.pageSize;
+    let shownPageSize = savedPageSize();
     $effect(() => {
         if (pageSize === shownPageSize) return;
         shownPageSize = pageSize;
@@ -49,11 +49,7 @@
 
     // The page lives in the URL, so a reload returns to it. The page size
     // isn't written: a reload starts from the one last picked anyway.
-    $effect(() =>
-        writeTableQuery({ values: {}, page: 1, pageSize: LIST_DEFAULTS.pageSize }, LIST_DEFAULTS, {
-            after: pages.trail,
-        }),
-    );
+    $effect(() => writeTableQuery({ values: {}, page: 1, pageSize: 0 }, { after: pages.trail }));
 
     $effect(() => list.refetch(allowed));
 
@@ -84,13 +80,7 @@
 
 <RequireOrg {user}>
     {#if list.error}
-        <div class="p-8">
-            <ErrorState
-                title="Couldn't load API tokens"
-                message={list.error}
-                onRetry={loadTokens}
-            />
-        </div>
+        <LoadError title="Couldn't load API tokens" message={list.error} onRetry={loadTokens} />
     {:else if list.loaded}
         <ApiTokensPage
             {tokens}

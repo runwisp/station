@@ -1,21 +1,21 @@
 <script lang="ts">
     import { EmptyState, Input } from "@runwisp/ui";
     import { Check, Search } from "@lucide/svelte";
-    import { type Permission, can, groupPermissions } from "@runwisp/station-common";
+    import {
+        SYSTEM_PERMISSIONS,
+        type Permission,
+        can,
+        groupPermissions,
+    } from "@runwisp/station-common";
 
-    let {
-        systemPermissions,
-        selectedPermissions = $bindable([]),
-        readOnly = false,
-    } = $props<{
-        systemPermissions: Permission[];
+    let { selectedPermissions = $bindable([]), readOnly = false } = $props<{
         selectedPermissions: string[];
         readOnly?: boolean;
     }>();
 
     let searchQuery = $state("");
 
-    const grouped = $derived(groupPermissions(systemPermissions));
+    const grouped = groupPermissions(SYSTEM_PERMISSIONS);
 
     const filteredGroups = $derived.by(() => {
         if (!searchQuery) return grouped;

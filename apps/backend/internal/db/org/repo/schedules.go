@@ -2,7 +2,6 @@ package orgrepo
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -12,7 +11,7 @@ import (
 
 // InsertSchedule writes a new schedule row attached to taskID.
 func (r *Repo) InsertSchedule(ctx context.Context, s domain.Schedule) (domain.Schedule, error) {
-	inputValuesStr, err := mapToJSONString(s.InputValues)
+	inputValuesStr, err := toJSON(s.InputValues)
 	if err != nil {
 		return domain.Schedule{}, fmt.Errorf("encode input_values: %w", err)
 	}
@@ -46,7 +45,7 @@ func (r *Repo) ListSchedulesByTaskID(ctx context.Context, taskID string) ([]doma
 // UpdateSchedule rewrites the mutable fields (enabled, input values,
 // next_run_at) of an existing schedule row in place, keeping its id.
 func (r *Repo) UpdateSchedule(ctx context.Context, s domain.Schedule) (domain.Schedule, error) {
-	inputValuesStr, err := mapToJSONString(s.InputValues)
+	inputValuesStr, err := toJSON(s.InputValues)
 	if err != nil {
 		return domain.Schedule{}, fmt.Errorf("encode input_values: %w", err)
 	}
@@ -120,11 +119,7 @@ func (r *Repo) AdvanceScheduleNextRunAt(ctx context.Context, id string, from *ti
 // with that schedule's cron, keyed by task id. Tasks with no enabled schedule
 // are absent from the map.
 func (r *Repo) NextRunByTask(ctx context.Context, taskIDs []string) (map[string]domain.TaskNextRun, error) {
-	idsJSON, err := json.Marshal(taskIDs)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := r.q.ListNextRunByTask(ctx, orgsqlc.ListNextRunByTaskParams{OrgID: r.orgID, IdsJson: string(idsJSON)})
+	rows, err := r.q.ListNextRunByTask(ctx, orgsqlc.ListNextRunByTaskParams{OrgID: r.orgID, IdsJson: idsJSON(taskIDs)})
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +131,7 @@ func (r *Repo) NextRunByTask(ctx context.Context, taskIDs []string) (map[string]
 }
 
 func toDomainSchedule(row orgsqlc.Schedule) (domain.Schedule, error) {
-	inputValues, err := jsonStringToMap(row.InputValues)
+	inputValues, err := fromJSON[map[string]string](row.InputValues)
 	if err != nil {
 		return domain.Schedule{}, fmt.Errorf("decode input_values: %w", err)
 	}

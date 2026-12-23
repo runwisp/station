@@ -8,7 +8,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/wire"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
@@ -77,14 +76,7 @@ func (f *Forwarder) SubscribeLogCommands(ctx context.Context) error {
 
 // subscribeCmd subscribes handle to topic, decoding each payload as T.
 func subscribeCmd[T any](ctx context.Context, f *Forwarder, topic, name string, handle func(T)) error {
-	if err := f.bus.Subscribe(ctx, topic, "", func(m core.InboundMessage) {
-		var cmd T
-		if err := wire.Decode(m.Data, &cmd); err != nil {
-			f.logger.Warn("forwarder: bad "+name, "err", err)
-			return
-		}
-		handle(cmd)
-	}); err != nil {
+	if err := f.bus.Subscribe(ctx, topic, "", wire.Handler(f.logger, "forwarder: bad "+name, handle)); err != nil {
 		return fmt.Errorf("forwarder: subscribe %s: %w", name, err)
 	}
 	return nil

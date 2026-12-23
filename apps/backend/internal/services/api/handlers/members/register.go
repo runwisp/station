@@ -41,10 +41,7 @@ func registerList(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/members",
 		Summary:     "List members",
 		Tags:        []string{"members"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"members.read"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("members.read"),
 	}, func(ctx context.Context, in *ListMembersInput) (*ListMembersOutput, error) {
 		f := domain.MemberListFilter{Q: in.Q, Role: in.Role, Limit: in.Limit}
 		if err := pagecursor.Decode(in.After, memberListSort, &f.After); err != nil {
@@ -55,16 +52,11 @@ func registerList(api huma.API, deps Deps) {
 			return nil, err
 		}
 		out := &ListMembersOutput{}
-		out.Body.Members = make([]MemberDTO, len(members))
-		for i, m := range members {
-			out.Body.Members[i] = toMemberDTO(m)
-		}
+		out.Body.Members = httpx.MapSlice(members, toMemberDTO)
 		if more {
 			out.Body.NextCursor = pagecursor.Encode(memberListSort, members[len(members)-1].Member.ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 }
@@ -107,10 +99,7 @@ func registerInvite(api huma.API, deps Deps) {
 		Summary:     "Invite member",
 		Description: "Creates a pending membership row and emails a magic-link invite. When email is not configured the response carries inviteUrl instead, for the inviter to send.",
 		Tags:        []string{"members"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"members.manage.invite"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("members.manage.invite"),
 	}, func(ctx context.Context, in *InviteMemberInput) (*InviteMemberOutput, error) {
 		sess, err := middleware.RequireSession(ctx)
 		if err != nil {
@@ -137,10 +126,7 @@ func registerGet(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/members/{memberId}",
 		Summary:     "Get member",
 		Tags:        []string{"members"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"members.read"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("members.read"),
 	}, func(ctx context.Context, in *MemberPathInput) (*GetMemberOutput, error) {
 		m, err := deps.Service.GetMember(ctx, in.OrgID, in.MemberID)
 		if err != nil {
@@ -160,10 +146,7 @@ func registerUpdate(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/members/{memberId}",
 		Summary:     "Update member roles + permissions",
 		Tags:        []string{"members"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"members.manage.edit"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("members.manage.edit"),
 	}, func(ctx context.Context, in *UpdateMemberInput) (*UpdateMemberOutput, error) {
 		sess, err := middleware.RequireSession(ctx)
 		if err != nil {
@@ -187,10 +170,7 @@ func registerDelete(api huma.API, deps Deps) {
 		Summary:       "Remove member",
 		Tags:          []string{"members"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"members.manage.remove"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:      middleware.NeedsActiveOrg("members.manage.remove"),
 	}, func(ctx context.Context, in *DeleteMemberInput) (*DeleteMemberOutput, error) {
 		sess, err := middleware.RequireSession(ctx)
 		if err != nil {
@@ -211,10 +191,7 @@ func registerInviteLink(api huma.API, deps Deps) {
 		Summary:     "New invite link",
 		Description: "Replaces a pending invite's token and returns the new accept link, for the inviter to send. Links handed out earlier stop working.",
 		Tags:        []string{"members"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"members.manage.invite"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("members.manage.invite"),
 	}, func(ctx context.Context, in *MemberPathInput) (*InviteLinkOutput, error) {
 		sess, err := middleware.RequireSession(ctx)
 		if err != nil {

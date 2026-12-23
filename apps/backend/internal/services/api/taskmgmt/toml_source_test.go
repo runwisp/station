@@ -21,8 +21,7 @@ func syncAll(t *testing.T, svc *Service, syncID string, items ...SyncTaskInput) 
 
 func runnerTasks(t *testing.T, repo *fakeRepoFor) map[string]domain.Task {
 	t.Helper()
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, err := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	tasks, err := repo.Get("org-1").ListTasksByRunnerID(context.Background(), "runner-a")
 	if err != nil {
 		t.Fatal(err)
 	}

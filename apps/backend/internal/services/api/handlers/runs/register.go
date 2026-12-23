@@ -3,7 +3,6 @@ package runshandlers
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -41,7 +40,6 @@ type Deps struct {
 	// Registry resolves runnerOnline for pending rows in the org-wide list.
 	// Read-only live-registry lookup, cached per runner per response; nil is safe.
 	Registry core.LiveConnectionLister
-	Logger   *slog.Logger
 }
 
 // Register mounts the dispatch + stop + log + timeline + org-wide list
@@ -68,10 +66,7 @@ func registerList(api huma.API, deps Deps) {
 		Summary:     "List runs org-wide",
 		Description: "Returns the org's runs across all runners and tasks, newest first by default, one page at a time, with the same filters and sorts as the runner- and task-scoped lists plus optional runnerId/taskId narrowing (taskId repeats, for one task's copies on several runners). Powers the Runs page and the dashboard overview without fanning out one request per runner.",
 		Tags:        []string{"runs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-			middleware.MetaScopedList:  true,
-		},
+		Metadata:    middleware.NeedsScoped("tasks.read"),
 	}, func(ctx context.Context, in *ListRunsInput) (*ListRunsOutput, error) {
 		filter, err := BuildRunFilter(in.RunListParams, in.Deleted)
 		if err != nil {
@@ -83,8 +78,8 @@ func registerList(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, mapErr(err)
 		}
-		liveness := NewRunnerLivenessResolver(deps.Registry, in.OrgID, deps.Logger)
-		out := &ListRunsOutput{Body: ToRunListPage(ctx, in.RunListParams, execs, more, total, liveness)}
+		liveness := NewRunnerLivenessResolver(deps.Registry, in.OrgID)
+		out := &ListRunsOutput{Body: ToRunListPage(in.RunListParams, execs, more, total, liveness)}
 		return out, nil
 	})
 }
@@ -97,11 +92,9 @@ func registerEvents(api huma.API, deps Deps) {
 		Summary:     "Get a run's lifecycle timeline",
 		Description: "Returns the per-run event timeline (oldest-first): enqueued, dispatched, daemon-acked, running, redispatched, protocol-error, terminal, etc. Powers the dashboard's 'what is this run waiting for and why' view.",
 		Tags:        []string{"runs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-		},
+		Metadata:    middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *RunEventsInput) (*RunEventsOutput, error) {
-		events, err := deps.Service.ExecutionEvents(ctx, dispatchmgmt.ExecutionEventsInput{
+		events, err := deps.Service.ExecutionEvents(ctx, dispatchmgmt.RunRef{
 			OrgID:       in.OrgID,
 			RunnerID:    in.RunnerID,
 			ExecutionID: in.ExecutionID,
@@ -110,10 +103,7 @@ func registerEvents(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &RunEventsOutput{}
-		out.Body.Events = make([]RunEventDTO, len(events))
-		for i, e := range events {
-			out.Body.Events[i] = toRunEventDTO(e)
-		}
+		out.Body.Events = httpx.MapSlice(events, toRunEventDTO)
 		return out, nil
 	})
 }
@@ -131,22 +121,11 @@ func registerDispatch(api huma.API, deps Deps) {
 		Description:   "Starts a run now. inputValues override the task's parameter defaults and need tasks.run.inputs; without them the run uses the defaults.",
 		Tags:          []string{"runs"},
 		DefaultStatus: http.StatusAccepted,
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.run.start"},
-		},
+		Metadata:      middleware.Needs("tasks.run.start"),
 	}, func(ctx context.Context, in *DispatchInput) (*DispatchOutput, error) {
 		if len(in.Body.InputValues) > 0 {
 			sess, _ := middleware.SessionFromContext(ctx)
-			param := func(name string) string {
-				switch name {
-				case "runnerId":
-					return in.RunnerID
-				case "taskId":
-					return in.TaskID
-				}
-				return ""
-			}
-			if !middleware.Permitted(ctx, nil, deps.Service, sess, permInputs, param) {
+			if !middleware.Permitted(ctx, nil, deps.Service, sess, permInputs, middleware.PathIDs(in.TaskID, in.RunnerID)) {
 				return nil, huma.Error403Forbidden("You can start this task only with its default input values. Choosing them needs: " + rbac.PermissionLabel(permInputs))
 			}
 		}
@@ -177,9 +156,7 @@ func registerStop(api huma.API, deps Deps) {
 		Description:   "202 Accepted when the stop was requested (outcome=stopping): a queued run ends right away, a running one when its runner stops it, waiting for a runner that is reconnecting; if the runner never answers, the run ends stopped/abandoned and the stop is sent again when the runner reconnects still running it. A run that ended crashed because its runner disconnected may still be running there, so it is stopped the same way (it ends stopped/abandoned until the runner reports). 204 No Content when the run was otherwise already terminal (outcome=noop).",
 		Tags:          []string{"runs"},
 		DefaultStatus: http.StatusAccepted,
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.run.stop"},
-		},
+		Metadata:      middleware.Needs("tasks.run.stop"),
 	}, func(ctx context.Context, in *StopInput) (*StopOutput, error) {
 		outcome, err := deps.Service.Stop(ctx, dispatchmgmt.StopInput{
 			OrgID:       in.OrgID,
@@ -212,11 +189,9 @@ func registerLogDownload(api huma.API, deps Deps) {
 		Description:   "Returns 302 with the Location header pointing at a short-lived signed storage GET URL. 404 when the run is not yet terminal or has no single archive: a run whose runner died mid-stream keeps only its chunks, which logs/parts lists.",
 		Tags:          []string{"runs"},
 		DefaultStatus: http.StatusFound,
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"logs.read"},
-		},
+		Metadata:      middleware.Needs("logs.read"),
 	}, func(ctx context.Context, in *LogDownloadInput) (*LogDownloadOutput, error) {
-		url, err := deps.Service.LogDownload(ctx, dispatchmgmt.LogDownloadInput{
+		url, err := deps.Service.LogDownload(ctx, dispatchmgmt.RunRef{
 			OrgID:       in.OrgID,
 			RunnerID:    in.RunnerID,
 			ExecutionID: in.ExecutionID,
@@ -236,11 +211,9 @@ func registerLogParts(api huma.API, deps Deps) {
 		Summary:     "List signed download URLs for the stored parts of a run's log",
 		Description: "Returns the archived log as one part, or, for a streamed run whose runner went away before uploading its archive, the chunks it uploaded while running. 404 when the run is not yet terminal or nothing was stored (for example, its log stays on the runner).",
 		Tags:        []string{"runs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"logs.read"},
-		},
+		Metadata:    middleware.Needs("logs.read"),
 	}, func(ctx context.Context, in *LogDownloadInput) (*LogPartsOutput, error) {
-		parts, firstLine, err := deps.Service.LogParts(ctx, dispatchmgmt.LogDownloadInput{
+		parts, firstLine, err := deps.Service.LogParts(ctx, dispatchmgmt.RunRef{
 			OrgID:       in.OrgID,
 			RunnerID:    in.RunnerID,
 			ExecutionID: in.ExecutionID,
@@ -263,9 +236,7 @@ func registerLogRange(api huma.API, deps Deps) {
 		Summary:     "Fetch a page of run log lines",
 		Description: "Fetches a bounded window of absolutely-numbered log lines live from the runner. Negative fromLine means tail (e.g. -1000 = last 1000 lines). final is true only once the page reaches the end of a terminal run. 504 when the runner does not reply.",
 		Tags:        []string{"runs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"logs.read"},
-		},
+		Metadata:    middleware.Needs("logs.read"),
 	}, func(ctx context.Context, in *LogRangeInput) (*LogRangeOutput, error) {
 		// The replay goes straight to the runner, which would answer for any
 		// execution id; check the run is this runner's first, as the other

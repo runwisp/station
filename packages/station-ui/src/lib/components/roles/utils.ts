@@ -1,4 +1,4 @@
-export type { RoleWithOptionalUpdatedAt as Role } from "@runwisp/station-common";
+export type { Role } from "@runwisp/station-common";
 
 // Tooltip shown on actions disabled because the viewer lacks org.manage.roles.
 export const MANAGE_ROLES_REASON = "Requires the “Create, edit and delete roles” permission.";

@@ -3,7 +3,6 @@ package runnershandlers
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"slices"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/runwisp/station-backend/internal/auth/middleware"
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/httpx"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
 	runshandlers "github.com/runwisp/station-backend/internal/services/api/handlers/runs"
 	"github.com/runwisp/station-backend/internal/services/api/runnermgmt"
@@ -27,7 +27,6 @@ type Deps struct {
 	// Requester asks Hub to send agent:restart / agent:upgrade to the runner's
 	// daemons and waits for their results. nil answers 503 (gen-openapi).
 	Requester core.Requester
-	Logger    *slog.Logger
 }
 
 // Register mounts every /api/v1/orgs/{orgId}/runners operation on api.
@@ -52,9 +51,7 @@ func registerList(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/runners",
 		Summary:     "List runners",
 		Tags:        []string{"runners"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"runners.read"},
-		},
+		Metadata:    middleware.Needs("runners.read"),
 	}, func(ctx context.Context, in *ListRunnersInput) (*ListRunnersOutput, error) {
 		f := domain.RunnerListFilter{Q: in.Q, Status: in.Status, Limit: in.Limit}
 		if err := pagecursor.Decode(in.After, runnerListSort, &f.After); err != nil {
@@ -68,10 +65,7 @@ func registerList(api huma.API, deps Deps) {
 		for i, r := range runners {
 			ids[i] = r.ID
 		}
-		stats, err := deps.Service.NewestSystemStats(ctx, in.OrgID, ids)
-		if err != nil {
-			return nil, mapErr(err)
-		}
+		stats := deps.Service.NewestSystemStats(in.OrgID, ids)
 		out := &ListRunnersOutput{}
 		out.Body.Runners = make([]RunnerListItemDTO, len(runners))
 		for i, r := range runners {
@@ -80,19 +74,13 @@ func registerList(api huma.API, deps Deps) {
 				dto := toSystemStatsDTO(st)
 				item.System = &dto
 			}
-			conns, err := deps.Service.ListLiveConnections(ctx, in.OrgID, r.ID)
-			if err != nil {
-				return nil, mapErr(err)
-			}
-			item.setLive(conns)
+			item.setLive(deps.Service.ListLiveConnections(in.OrgID, r.ID))
 			out.Body.Runners[i] = item
 		}
 		if more {
 			out.Body.NextCursor = pagecursor.Encode(runnerListSort, runners[len(runners)-1].ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 }
@@ -110,9 +98,7 @@ func registerCreate(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/runners",
 		Summary:     "Create runner",
 		Tags:        []string{"runners"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"runners.manage.create"},
-		},
+		Metadata:    middleware.Needs("runners.manage.create"),
 	}, func(ctx context.Context, in *CreateRunnerInput) (*CreateRunnerOutput, error) {
 		input := runnermgmt.CreateRunnerInput{
 			ID:               in.Body.ID,
@@ -136,9 +122,7 @@ func registerGet(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/runners/{runnerId}",
 		Summary:     "Get runner",
 		Tags:        []string{"runners"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"runners.read"},
-		},
+		Metadata:    middleware.Needs("runners.read"),
 	}, func(ctx context.Context, in *RunnerPathInput) (*GetRunnerOutput, error) {
 		r, err := deps.Service.GetRunner(ctx, in.OrgID, in.RunnerID)
 		if err != nil {
@@ -164,9 +148,7 @@ func registerUpdate(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/runners/{runnerId}",
 		Summary:     "Update runner",
 		Tags:        []string{"runners"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"runners.manage.edit"},
-		},
+		Metadata:    middleware.Needs("runners.manage.edit"),
 	}, func(ctx context.Context, in *UpdateRunnerInput) (*UpdateRunnerOutput, error) {
 		patch := runnermgmt.UpdateRunnerInput{
 			Enabled:               in.Body.Enabled,
@@ -179,13 +161,7 @@ func registerUpdate(api huma.API, deps Deps) {
 		// they are a task edit there too.
 		if in.Body.Env != nil || in.Body.Secrets != nil {
 			sess, ok := middleware.SessionFromContext(ctx)
-			param := func(name string) string {
-				if name == "runnerId" {
-					return in.RunnerID
-				}
-				return ""
-			}
-			if !ok || !middleware.Permitted(ctx, nil, nil, sess, "tasks.manage.edit", param) {
+			if !ok || !middleware.Permitted(ctx, nil, nil, sess, "tasks.manage.edit", middleware.PathIDs("", in.RunnerID)) {
 				return nil, huma.Error403Forbidden("Setting a runner's variables also needs permission to edit its tasks.")
 			}
 		}
@@ -209,9 +185,7 @@ func registerDelete(api huma.API, deps Deps) {
 		Summary:       "Delete runner",
 		Tags:          []string{"runners"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"runners.manage.delete"},
-		},
+		Metadata:      middleware.Needs("runners.manage.delete"),
 	}, func(ctx context.Context, in *DeleteRunnerInput) (*DeleteRunnerOutput, error) {
 		if err := deps.Service.DeleteRunner(ctx, in.OrgID, in.RunnerID); err != nil {
 			return nil, mapErr(err)
@@ -227,9 +201,7 @@ func registerListConnections(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/runners/{runnerId}/connections",
 		Summary:     "List runner connection audit rows",
 		Tags:        []string{"runners"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"runners.read"},
-		},
+		Metadata:    middleware.Needs("runners.read"),
 	}, func(ctx context.Context, in *ListConnectionsInput) (*ListConnectionsOutput, error) {
 		var after *domain.RunnerPageKey
 		if in.After != "" {
@@ -244,17 +216,12 @@ func registerListConnections(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &ListConnectionsOutput{}
-		out.Body.Connections = make([]RunnerConnectionDTO, len(conns))
-		for i, c := range conns {
-			out.Body.Connections[i] = toRunnerConnectionDTO(c)
-		}
+		out.Body.Connections = httpx.MapSlice(conns, toRunnerConnectionDTO)
 		if more {
 			last := conns[len(conns)-1]
 			out.Body.NextCursor = pagecursor.EncodeAt(connectionListSort, last.ConnectedAt, last.ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 }
@@ -267,19 +234,10 @@ func registerListLiveConnections(api huma.API, deps Deps) {
 		Summary:     "List a runner's currently-open WS connections",
 		Description: "Live connection state straight from the in-memory live registry, never the durable audit. Empty when the runner has no open sockets. lastHeartbeat is the freshness anchor for 'Connected' / 'last seen Xs ago'.",
 		Tags:        []string{"runners"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"runners.read"},
-		},
+		Metadata:    middleware.Needs("runners.read"),
 	}, func(ctx context.Context, in *RunnerPathInput) (*ListLiveConnectionsOutput, error) {
-		conns, err := deps.Service.ListLiveConnections(ctx, in.OrgID, in.RunnerID)
-		if err != nil {
-			return nil, mapErr(err)
-		}
 		out := &ListLiveConnectionsOutput{}
-		out.Body.Connections = make([]LiveConnectionDTO, len(conns))
-		for i, c := range conns {
-			out.Body.Connections[i] = toLiveConnectionDTO(c)
-		}
+		out.Body.Connections = httpx.MapSlice(deps.Service.ListLiveConnections(in.OrgID, in.RunnerID), toLiveConnectionDTO)
 		return out, nil
 	})
 }
@@ -292,19 +250,14 @@ func registerGetSystemStats(api huma.API, deps Deps) {
 		Summary:     "Get a runner's latest system metrics",
 		Description: "Latest live host snapshot (CPU, memory, uptime, identity) each of the runner's connected daemons piggybacked on its heartbeat, newest connection first, straight from the in-memory live registry, never the durable DB. An empty list means no snapshot is on hand: the runner is offline (snapshots go with their connection) or its daemons report none.",
 		Tags:        []string{"runners"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"runners.read"},
-		},
+		Metadata:    middleware.Needs("runners.read"),
 	}, func(ctx context.Context, in *RunnerPathInput) (*GetSystemStatsOutput, error) {
 		stats, err := deps.Service.ListSystemStats(ctx, in.OrgID, in.RunnerID)
 		if err != nil {
 			return nil, mapErr(err)
 		}
 		out := &GetSystemStatsOutput{}
-		out.Body.Daemons = make([]SystemStatsDTO, len(stats))
-		for i, st := range stats {
-			out.Body.Daemons[i] = toSystemStatsDTO(st)
-		}
+		out.Body.Daemons = httpx.MapSlice(stats, toSystemStatsDTO)
 		return out, nil
 	})
 }
@@ -316,9 +269,7 @@ func registerListRuns(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/runners/{runnerId}/runs",
 		Summary:     "List a runner's runs",
 		Tags:        []string{"runners"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-		},
+		Metadata:    middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *ListRunsInput) (*ListRunsOutput, error) {
 		filter, err := runshandlers.BuildRunFilter(in.RunListParams, false)
 		if err != nil {
@@ -328,8 +279,8 @@ func registerListRuns(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, mapErr(err)
 		}
-		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID, deps.Logger)
-		out := &ListRunsOutput{Body: runshandlers.ToRunListPage(ctx, in.RunListParams, execs, more, total, liveness)}
+		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID)
+		out := &ListRunsOutput{Body: runshandlers.ToRunListPage(in.RunListParams, execs, more, total, liveness)}
 		return out, nil
 	})
 }

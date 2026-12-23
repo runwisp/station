@@ -2,11 +2,13 @@ package forwarder
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 	"github.com/runwisp/station-backend/internal/services/hub/wsserver"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // blockingPublisher never returns until its publish ctx is cancelled, standing
@@ -22,10 +24,10 @@ func (blockingPublisher) Publish(ctx context.Context, _ string, _ any) error {
 // guarantee: OnInbound runs inline on the daemon WS read loop, so a stalled
 // publish must be bounded by pubCtx rather than blocking the loop forever.
 func TestPublishTimeout_StalledBusDoesNotHangReadLoop(t *testing.T) {
-	f := New(Deps{QueuePublisher: &recPublisher{},
+	f := New(Deps{QueuePublisher: &pubrec.Publisher{},
 		Sender:         newSender(nil),
 		Publisher:      blockingPublisher{},
-		Logger:         discardLogger(),
+		Logger:         slog.New(slog.DiscardHandler),
 		PublishTimeout: 50 * time.Millisecond,
 	})
 

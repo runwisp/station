@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +24,7 @@ func statusFrame(task, state string) []byte {
 func alertHarness(clock timex.Clock) (*Server, *recordingRegistry, *[]string) {
 	reg := newRecordingRegistry()
 	_ = reg.Register(context.Background(), domain.RunnerConnection{ID: "c1", OrgID: "org-1", RunnerID: "rnr-1"})
-	srv := New(Config{Registry: reg.ConnectionRegistry, Logger: discardLogger(), Clock: clock})
+	srv := New(Config{Registry: reg.ConnectionRegistry, Logger: slog.New(slog.DiscardHandler), Clock: clock})
 	var forwarded []string
 	srv.SetInboundHandler(func(f InboundFrame) error {
 		if f.Type == daemon.TypeServiceStatus {

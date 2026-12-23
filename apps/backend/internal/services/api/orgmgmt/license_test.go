@@ -6,15 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/runwisp/station-backend/internal/core"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
-
-// kindLicense is a license of the given kind; "community" has none in force.
-type kindLicense string
-
-func (k kindLicense) Status() core.LicenseStatus         { return core.LicenseStatus{Kind: string(k)} }
-func (kindLicense) SetKey(context.Context, string) error { return nil }
-func (kindLicense) Move(context.Context) error           { return nil }
 
 // Without a license an org keeps its default roles: no role is created or
 // edited and no member gets new permissions of their own, but what a lapsed
@@ -32,7 +25,7 @@ func TestCommunityHasOnlyDefaultRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	f.svc.SetLicense(kindLicense("community"))
+	f.svc.SetLicense(&testutil.License{Kind: "community"})
 	if _, err := f.svc.CreateRole(ctx, sess, org.ID, "Ops", "", []string{"tasks.read"}); !errors.Is(err, ErrUnlicensed) {
 		t.Errorf("create role: err = %v, want ErrUnlicensed", err)
 	}

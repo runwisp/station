@@ -2,7 +2,6 @@ package orgrepo
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
 	"github.com/runwisp/station-backend/internal/platform/ptr"
@@ -145,25 +144,25 @@ type taskColumns struct {
 func encodeTaskColumns(task domain.Task) (taskColumns, error) {
 	var c taskColumns
 	var err error
-	if c.inputDefinition, err = jsonAnyToString(task.InputDefinition); err != nil {
+	if c.inputDefinition, err = toJSON(task.InputDefinition); err != nil {
 		return c, fmt.Errorf("encode input_definition: %w", err)
 	}
-	if c.inputValues, err = jsonAnyToString(task.InputValues); err != nil {
+	if c.inputValues, err = toJSON(task.InputValues); err != nil {
 		return c, fmt.Errorf("encode input_values: %w", err)
 	}
-	if c.env, err = mapToJSONString(task.Env); err != nil {
+	if c.env, err = toJSON(task.Env); err != nil {
 		return c, fmt.Errorf("encode env: %w", err)
 	}
-	if c.secrets, err = mapToJSONString(task.Secrets); err != nil {
+	if c.secrets, err = toJSON(task.Secrets); err != nil {
 		return c, fmt.Errorf("encode secrets: %w", err)
 	}
-	if c.tomlSecretNames, err = sliceToJSONString(task.TOMLSecretNames); err != nil {
+	if c.tomlSecretNames, err = toJSON(task.TOMLSecretNames); err != nil {
 		return c, fmt.Errorf("encode toml_secret_names: %w", err)
 	}
-	if c.overriddenFields, err = sliceToJSONString(task.OverriddenFields); err != nil {
+	if c.overriddenFields, err = toJSON(task.OverriddenFields); err != nil {
 		return c, fmt.Errorf("encode overridden_fields: %w", err)
 	}
-	if c.failures, err = sliceToJSONString(task.Failures); err != nil {
+	if c.failures, err = toJSON(task.Failures); err != nil {
 		return c, fmt.Errorf("encode failures: %w", err)
 	}
 	if task.RetryBackoff != nil {
@@ -250,33 +249,31 @@ func toDisplayedTask(row orgsqlc.Task, displayName string) (domain.Task, error) 
 }
 
 func toDomainTask(row orgsqlc.Task) (domain.Task, error) {
-	var inputDef domain.InputDefinition
-	if row.InputDefinition != nil && *row.InputDefinition != "" {
-		if err := json.Unmarshal([]byte(*row.InputDefinition), &inputDef); err != nil {
-			return domain.Task{}, fmt.Errorf("decode input_definition: %w", err)
-		}
+	inputDef, err := fromJSON[domain.InputDefinition](row.InputDefinition)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("decode input_definition: %w", err)
 	}
-	inputValues, err := jsonStringToMap(row.InputValues)
+	inputValues, err := fromJSON[map[string]string](row.InputValues)
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("decode input_values: %w", err)
 	}
-	env, err := jsonStringToMap(row.Env)
+	env, err := fromJSON[map[string]string](row.Env)
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("decode env: %w", err)
 	}
-	secrets, err := jsonStringToMap(row.Secrets)
+	secrets, err := fromJSON[map[string]string](row.Secrets)
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("decode secrets: %w", err)
 	}
-	tomlSecretNames, err := jsonStringToSlice(row.TomlSecretNames)
+	tomlSecretNames, err := fromJSON[[]string](row.TomlSecretNames)
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("decode toml_secret_names: %w", err)
 	}
-	overridden, err := jsonStringToSlice(row.OverriddenFields)
+	overridden, err := fromJSON[[]string](row.OverriddenFields)
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("decode overridden_fields: %w", err)
 	}
-	failures, err := jsonStringToSlice(row.Failures)
+	failures, err := fromJSON[[]string](row.Failures)
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("decode failures: %w", err)
 	}
@@ -358,11 +355,7 @@ func (r *Repo) ListExpiredTrashedTasks(ctx context.Context, cutoffMs int64, limi
 	if err != nil || len(ids) == 0 {
 		return nil, nil, err
 	}
-	idsJSON, err := json.Marshal(ids)
-	if err != nil {
-		return nil, nil, err
-	}
-	paths, err = r.q.ListLogPathsByTaskIDs(ctx, orgsqlc.ListLogPathsByTaskIDsParams{OrgID: r.orgID, IdsJson: string(idsJSON)})
+	paths, err = r.q.ListLogPathsByTaskIDs(ctx, orgsqlc.ListLogPathsByTaskIDsParams{OrgID: r.orgID, IdsJson: idsJSON(ids)})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -372,10 +365,6 @@ func (r *Repo) ListExpiredTrashedTasks(ctx context.Context, cutoffMs int64, limi
 // HardDeleteTrashedTasks permanently deletes the listed trashed tasks still
 // past cutoff; FK cascades take their schedules, triggers and runs.
 func (r *Repo) HardDeleteTrashedTasks(ctx context.Context, ids []string, cutoffMs int64) error {
-	idsJSON, err := json.Marshal(ids)
-	if err != nil {
-		return err
-	}
-	_, err = r.q.HardDeleteTrashedTasks(ctx, orgsqlc.HardDeleteTrashedTasksParams{OrgID: r.orgID, IdsJson: string(idsJSON), Cutoff: cutoffMs})
+	_, err := r.q.HardDeleteTrashedTasks(ctx, orgsqlc.HardDeleteTrashedTasksParams{OrgID: r.orgID, IdsJson: idsJSON(ids), Cutoff: cutoffMs})
 	return err
 }

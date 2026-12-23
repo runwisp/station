@@ -5,7 +5,7 @@
     import TaskTriggers from "./TaskTriggers.svelte";
     import Overridable from "./Overridable.svelte";
     import TaskParamList from "./TaskParamList.svelte";
-    import type { pickTaskEditFields } from "./task-detail-state.js";
+    import type { TaskEditFields } from "./task-detail-state.js";
     import { getTaskOverrides } from "./overrides.js";
     import { secretCoverage } from "./runner-edits.js";
     import { variableNames } from "./env-rows.js";
@@ -26,7 +26,7 @@
         secretsBlockedReason,
     }: {
         tabId: string;
-        form: ReturnType<typeof pickTaskEditFields>;
+        form: TaskEditFields;
         schedules: TaskSchedule[];
         task: Task;
         runners: TaskRunner[];
@@ -52,16 +52,11 @@
 
 {#if tabId === "definition"}
     <TaskDefinition
-        bind:name={form.name}
-        bind:group={form.group}
-        bind:description={form.description}
-        bind:kind={form.kind}
-        bind:distribution={form.distribution}
+        bind:form
         runnerId={task.runnerId}
         {runners}
         fromToml={task.source === "toml"}
         resolvedScript={task.resolvedScript}
-        bind:script={form.script}
         {readonly}
         variableNames={variableNames(form.env, secrets, form.secretPatch)}
     />
@@ -70,12 +65,7 @@
     <!-- A disabled fieldset locks every control inside for a read-only viewer
          (collapsed sections stay collapsed). -->
     <fieldset disabled={readonly} class="min-w-0">
-        <TaskScheduling
-            bind:schedules
-            bind:catchUp={form.catchUp}
-            bind:maxCatchUpRuns={form.maxCatchUpRuns}
-            bind:jitter={form.jitter}
-        />
+        <TaskScheduling bind:form bind:schedules />
     </fieldset>
     {#if onTriggersChange}
         <Overridable field="triggers">
@@ -90,33 +80,11 @@
 {:else if tabId === "runtime"}
     <fieldset disabled={readonly} class="min-w-0">
         <TaskRuntime
-            kind={form.kind}
-            bind:concurrencyLimit={form.concurrencyLimit}
-            bind:timeout={form.timeout}
-            bind:concurrencyBehavior={form.concurrencyBehavior}
-            bind:maxQueueSize={form.maxQueueSize}
-            bind:restartPolicy={form.restartPolicy}
-            bind:maxRetries={form.maxRetries}
-            bind:retryDelay={form.retryDelay}
-            bind:retryBackoff={form.retryBackoff}
-            bind:env={form.env}
+            bind:form
             {secrets}
-            bind:secretPatch={form.secretPatch}
             secretCoverage={covered?.coverage}
             {secretsBlockedReason}
             {readonly}
-            bind:gracefulStop={form.gracefulStop}
-            bind:logMaxSize={form.logMaxSize}
-            bind:logOnFull={form.logOnFull}
-            bind:logStorage={form.logStorage}
-            bind:failures={form.failures}
-            bind:instances={form.instances}
-            bind:autostart={form.autostart}
-            bind:restartDelay={form.restartDelay}
-            bind:restartBackoff={form.restartBackoff}
-            bind:backoffResetAfter={form.backoffResetAfter}
-            bind:retentionInterval={form.retentionInterval}
-            bind:retentionRuns={form.retentionRuns}
         />
     </fieldset>
 {/if}

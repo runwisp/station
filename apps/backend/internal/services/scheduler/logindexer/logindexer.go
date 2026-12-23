@@ -27,6 +27,7 @@
 package logindexer
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"log/slog"
@@ -130,12 +131,8 @@ type passState struct{ again, repack bool }
 
 // New builds an Indexer; Run works its queue.
 func New(d Deps) *Indexer {
-	if d.Logger == nil {
-		d.Logger = slog.Default()
-	}
-	if d.Clock == nil {
-		d.Clock = timex.System()
-	}
+	d.Logger = cmp.Or(d.Logger, slog.Default())
+	d.Clock = cmp.Or(d.Clock, timex.System())
 	return &Indexer{d: d, jobs: make(chan job, queueSize), overflow: map[string]struct{}{}, passing: map[string]*passState{}}
 }
 

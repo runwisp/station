@@ -31,13 +31,7 @@ func (w *Worker) dispatchPendings(ctx context.Context, orgID string, bundle OrgR
 	for _, exec := range pendings {
 		online, ok := onlineCache[exec.RunnerID]
 		if !ok {
-			conns, err := w.dispatcher.ConnsFor(ctx, orgID, exec.RunnerID)
-			if err != nil {
-				w.logger.Warn("worker: dispatch liveness",
-					"executionId", exec.ID, "runnerId", exec.RunnerID, "err", err)
-				continue
-			}
-			online = len(conns) > 0
+			online = w.dispatcher.Online(orgID, exec.RunnerID)
 			onlineCache[exec.RunnerID] = online
 		}
 		task, ok := taskCache[exec.TaskID]

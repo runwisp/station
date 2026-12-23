@@ -5,6 +5,7 @@
 package checkinmgmt
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -14,11 +15,9 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"github.com/runwisp/station-backend/internal/core"
-	orgrepo "github.com/runwisp/station-backend/internal/db/org/repo"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
-	"github.com/runwisp/station-backend/internal/platform/metrics"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 )
 
@@ -76,10 +75,8 @@ type Repo interface {
 	RunInTx(ctx context.Context, fn func(Repo) error) error
 }
 
-// RepoFor opens an org's Repo; the closer must run even on error.
-type RepoFor interface {
-	Open(ctx context.Context, orgID string) (Repo, func(), error)
-}
+// RepoFor opens a Repo bound to a single org.
+type RepoFor = core.RepoFor[Repo]
 
 // Service is the check-ins use-case facade.
 type Service struct {
@@ -98,12 +95,8 @@ type Service struct {
 
 // New wires the service. notify and wake may be nil (tests, gen-openapi).
 func New(repos RepoFor, notify core.EventPublisher, wake *memstate.WakeIndex, clock timex.Clock, logger *slog.Logger) *Service {
-	if clock == nil {
-		clock = timex.System()
-	}
-	if logger == nil {
-		logger = slog.Default()
-	}
+	clock = cmp.Or(clock, timex.System())
+	logger = cmp.Or(logger, slog.Default())
 	return &Service{repos: repos, notify: notify, wake: wake, clock: clock, logger: logger}
 }
 
@@ -117,23 +110,16 @@ func (s *Service) record(ctx context.Context, orgID, action, name string) {
 }
 
 func (s *Service) withRepo(ctx context.Context, orgID string, fn func(Repo) error) error {
-	repo, closeFn, err := s.repos.Open(ctx, orgID)
-	defer closeFn()
-	if err != nil {
-		return err
-	}
-	return fn(repo)
+	return core.WithRepo(ctx, s.repos, orgID, fn)
 }
 
 // wakeAt moves the org's scheduler pass up to at, so a new deadline is
 // watched from now on.
-func (s *Service) wakeAt(ctx context.Context, orgID string, at *time.Time) {
+func (s *Service) wakeAt(orgID string, at *time.Time) {
 	if s.wake == nil || at == nil {
 		return
 	}
-	if err := s.wake.Bump(ctx, orgID, at.UnixMilli()); err != nil {
-		s.logger.Warn("checkinmgmt: wake bump", "orgId", orgID, "err", err)
-	}
+	s.wake.Bump(orgID, at.UnixMilli())
 }
 
 // raise publishes a check-in notification. Delivery (rules, coalescing,
@@ -150,31 +136,4 @@ func (s *Service) raise(ctx context.Context, orgID string, kind domain.Notificat
 	if err := s.notify.Publish(ctx, msg.TopicNotificationRaised(orgID), ev); err != nil {
 		s.logger.Warn("checkinmgmt: publish notification", "orgId", orgID, "kind", kind, "err", err)
 	}
-}
-
-// Adapter opens *orgrepo.Repo as a Repo.
-type Adapter struct {
-	opener core.OrgDBOpener
-	reg    *metrics.Registry
-}
-
-// NewAdapter builds the production RepoFor.
-func NewAdapter(opener core.OrgDBOpener, reg *metrics.Registry) *Adapter {
-	return &Adapter{opener: opener, reg: reg}
-}
-
-// Open implements RepoFor.
-func (a *Adapter) Open(ctx context.Context, orgID string) (Repo, func(), error) {
-	db, release, err := a.opener.Open(ctx, orgID)
-	if err != nil {
-		return nil, func() {}, err
-	}
-	return &repoAdapter{Repo: orgrepo.New(db, orgID, a.reg)}, release, nil
-}
-
-// repoAdapter bridges RunInTx's closure type; the rest is inherited.
-type repoAdapter struct{ *orgrepo.Repo }
-
-func (a *repoAdapter) RunInTx(ctx context.Context, fn func(Repo) error) error {
-	return a.Repo.RunInTx(ctx, func(tx *orgrepo.Repo) error { return fn(&repoAdapter{Repo: tx}) })
 }

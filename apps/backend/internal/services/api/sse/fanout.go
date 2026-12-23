@@ -1,6 +1,9 @@
 package sse
 
-import "sync"
+import (
+	"slices"
+	"sync"
+)
 
 // fanout demultiplexes one inbound feed of T to many per-key viewer
 // channels. It is the shared core of every SSE broker:
@@ -27,15 +30,13 @@ func newFanout[T any](bufSize int) *fanout[T] {
 }
 
 // dispatch delivers ev to every viewer registered for key, dropping on any full
-// buffer (the viewer re-fetches gaps on demand).
+// buffer (the viewer re-fetches gaps on demand). It holds the lock while it
+// sends (never blocking), so cancel can't close a channel it is sending on.
 func (f *fanout[T]) dispatch(key string, ev T) {
 	f.mu.Lock()
-	chs := f.viewers[key]
-	dup := make([]chan T, len(chs))
-	copy(dup, chs)
-	f.mu.Unlock()
+	defer f.mu.Unlock()
 
-	for _, ch := range dup {
+	for _, ch := range f.viewers[key] {
 		select {
 		case ch <- ev:
 		default:
@@ -58,13 +59,7 @@ func (f *fanout[T]) subscribe(key string) (<-chan T, func()) {
 		once.Do(func() {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			chs := f.viewers[key]
-			for i, c := range chs {
-				if c == ch {
-					chs = append(chs[:i], chs[i+1:]...)
-					break
-				}
-			}
+			chs := slices.DeleteFunc(f.viewers[key], func(c chan T) bool { return c == ch })
 			if len(chs) == 0 {
 				delete(f.viewers, key)
 			} else {

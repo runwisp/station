@@ -13,7 +13,7 @@ import (
 // service, kept while its connection is live (state removed forgets it), and
 // best-effort publishes the combined status for live dashboard patches: state
 // removed when no daemon reports the service any more.
-func (r *ConnectionRegistry) SetServiceStatus(ctx context.Context, orgID, runnerID string, from domain.ServiceReporter, st domain.ServiceStatus) error {
+func (r *ConnectionRegistry) SetServiceStatus(ctx context.Context, orgID, runnerID string, from domain.ServiceReporter, st domain.ServiceStatus) {
 	st.ReportedAt = r.now().UTC()
 	k := svcKey(orgID, runnerID, st.TaskID)
 	r.mu.Lock()
@@ -33,16 +33,14 @@ func (r *ConnectionRegistry) SetServiceStatus(ctx context.Context, orgID, runner
 	if r.publisher != nil {
 		_ = r.publisher.Publish(ctx, msg.TopicServiceStatus(orgID), msg.NewServiceStatusEvent(orgID, runnerID, combined))
 	}
-	return nil
 }
 
 // GetServiceStatus returns a service's latest status combined over the
 // daemons reporting it, ok=false when none has a live snapshot.
-func (r *ConnectionRegistry) GetServiceStatus(_ context.Context, orgID, runnerID, taskID string) (domain.ServiceStatus, bool, error) {
+func (r *ConnectionRegistry) GetServiceStatus(orgID, runnerID, taskID string) (domain.ServiceStatus, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	st, ok := r.serviceStatus(orgID, runnerID, taskID)
-	return st, ok, nil
+	return r.serviceStatus(orgID, runnerID, taskID)
 }
 
 // serviceStatus prunes the snapshots of connections that are gone and

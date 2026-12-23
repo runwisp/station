@@ -15,15 +15,11 @@ import (
 // dashboard ("Connected" / "last seen Xs ago"): a stale audit row in the DB
 // never lies about liveness here. Returns empty when no live registry is
 // wired or the runner has no open sockets.
-func (s *Service) ListLiveConnections(ctx context.Context, orgID, runnerID string) ([]domain.RunnerConnection, error) {
+func (s *Service) ListLiveConnections(orgID, runnerID string) []domain.RunnerConnection {
 	if s.live == nil {
-		return nil, nil
+		return nil
 	}
-	conns, err := s.live.ListForOrg(ctx, orgID, runnerID)
-	if err != nil {
-		return nil, fmt.Errorf("runnermgmt: list live connections: %w", err)
-	}
-	return conns, nil
+	return s.live.ListForOrg(orgID, runnerID)
 }
 
 // ListSystemStats returns the latest heartbeat-reported system snapshot
@@ -40,32 +36,24 @@ func (s *Service) ListSystemStats(ctx context.Context, orgID, runnerID string) (
 	if s.systemStats == nil {
 		return nil, nil
 	}
-	stats, err := s.systemStats.ListSystemStats(ctx, orgID, runnerID)
-	if err != nil {
-		return nil, fmt.Errorf("runnermgmt: list system stats: %w", err)
-	}
-	return stats, nil
+	return s.systemStats.ListSystemStats(orgID, runnerID), nil
 }
 
 // NewestSystemStats returns, per runner, the latest snapshot of its newest
 // live connection that reported one, for the runners list. Runners without
 // one are absent. Reads only the live registry, so the caller passes runner
 // ids it already read.
-func (s *Service) NewestSystemStats(ctx context.Context, orgID string, runnerIDs []string) (map[string]domain.SystemStats, error) {
+func (s *Service) NewestSystemStats(orgID string, runnerIDs []string) map[string]domain.SystemStats {
 	out := make(map[string]domain.SystemStats)
 	if s.systemStats == nil {
-		return out, nil
+		return out
 	}
 	for _, id := range runnerIDs {
-		stats, err := s.systemStats.ListSystemStats(ctx, orgID, id)
-		if err != nil {
-			return nil, fmt.Errorf("runnermgmt: newest system stats: %w", err)
-		}
-		if len(stats) > 0 {
+		if stats := s.systemStats.ListSystemStats(orgID, id); len(stats) > 0 {
 			out[id] = stats[0]
 		}
 	}
-	return out, nil
+	return out
 }
 
 // staleConnectionGrace is how old an open audit row must be before
@@ -137,10 +125,7 @@ func (s *Service) reconcileOrphans(ctx context.Context, repo Repo, orgID, runner
 		return conns
 	}
 
-	liveConns, err := s.live.ListForOrg(ctx, orgID, runnerID)
-	if err != nil {
-		return conns
-	}
+	liveConns := s.live.ListForOrg(orgID, runnerID)
 	liveIDs := make(map[string]struct{}, len(liveConns))
 	for _, c := range liveConns {
 		liveIDs[c.ID] = struct{}{}

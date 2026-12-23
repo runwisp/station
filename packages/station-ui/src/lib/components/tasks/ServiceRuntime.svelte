@@ -5,32 +5,16 @@
     import TaskFailures from "./TaskFailures.svelte";
     import UnitInput from "./UnitInput.svelte";
     import { durationUnits } from "./runtime-units.js";
-    import type { ServiceRestartBackoff, TaskKind } from "./types.js";
+    import type { TaskEditFields } from "./task-detail-state.js";
 
     // A service's runtime settings: how many instances, and how a crashed one
     // is brought back.
-    let {
-        instances = $bindable(),
-        autostart = $bindable(),
-        restartDelay = $bindable(),
-        restartBackoff = $bindable(),
-        backoffResetAfter = $bindable(),
-        failures = $bindable(),
-        kind,
-    }: {
-        instances?: number | null;
-        autostart?: boolean;
-        restartDelay?: number | null;
-        restartBackoff?: ServiceRestartBackoff | null;
-        backoffResetAfter?: number | null;
-        failures?: string[] | null;
-        kind?: TaskKind;
-    } = $props();
+    let { form = $bindable() }: { form: TaskEditFields } = $props();
 
     // Seed a sensible single instance the moment a task becomes a service.
     // Idempotent: once instances is >=1 (seeded here or loaded), it never rewrites.
     $effect(() => {
-        if (instances == null || instances < 1) instances = 1;
+        if (form.instances == null || form.instances < 1) form.instances = 1;
     });
 </script>
 
@@ -43,7 +27,7 @@
                 <Input
                     type="number"
                     label="Instances"
-                    bind:value={instances}
+                    bind:value={form.instances}
                     placeholder="1"
                     min={1}
                     max={64}
@@ -58,8 +42,8 @@
                     <div class="flex h-9.5 items-center">
                         <Toggle
                             label="Start automatically when applied"
-                            checked={autostart}
-                            onchange={(c) => (autostart = c)}
+                            checked={form.autostart}
+                            onchange={(c) => (form.autostart = c)}
                         />
                     </div>
                 </div>
@@ -76,7 +60,7 @@
             <Overridable field="restartDelay">
                 <UnitInput
                     label="Restart delay"
-                    bind:value={restartDelay}
+                    bind:value={form.restartDelay}
                     units={durationUnits}
                     defaultUnit={1000}
                     placeholder="Default"
@@ -85,7 +69,7 @@
             <Overridable field="restartBackoff">
                 <Select
                     label="Backoff curve"
-                    bind:value={restartBackoff}
+                    bind:value={form.restartBackoff}
                     placeholder="Constant"
                     options={[
                         {
@@ -109,7 +93,7 @@
             <Overridable field="backoffResetAfter">
                 <UnitInput
                     label="Backoff reset"
-                    bind:value={backoffResetAfter}
+                    bind:value={form.backoffResetAfter}
                     units={durationUnits}
                     defaultUnit={1000}
                     placeholder="Default"
@@ -117,7 +101,7 @@
             </Overridable>
         </div>
         <div class="border-outline-faint border-t p-6">
-            <TaskFailures bind:failures {kind} />
+            <TaskFailures bind:form />
         </div>
     </Card>
 </section>

@@ -22,8 +22,8 @@ func (r *Repo) InsertUser(ctx context.Context, user domain.User) (domain.User, e
 		EmailVerifiedAt: nullableTimeToEpochMS(user.EmailVerifiedAt),
 		CreatedAt:       timeToEpochMS(user.CreatedAt),
 		UpdatedAt:       timeToEpochMS(user.UpdatedAt),
-		OidcIssuer:      nonEmpty(user.OIDCIssuer),
-		OidcSubject:     nonEmpty(user.OIDCSubject),
+		OidcIssuer:      ptr.NilIfZero(user.OIDCIssuer),
+		OidcSubject:     ptr.NilIfZero(user.OIDCSubject),
 	})
 	if err != nil {
 		return domain.User{}, mapNotFound(err)
@@ -111,14 +111,6 @@ func (r *Repo) UserOIDCStanding(ctx context.Context, userID string) (bool, *time
 	return row.OidcSubject != nil && *row.OidcSubject != "", nullableEpochMS(row.OidcCheckedAt), nil
 }
 
-// nonEmpty maps "" to NULL.
-func nonEmpty(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
-}
-
 // InsertUserGated inserts user in one transaction that first takes the signup
 // advisory lock and recounts the users, then lets gate (given that count)
 // refuse the insert. Concurrent signups gated on the count (the first-account
@@ -168,11 +160,10 @@ func (r *Repo) GetUserByEmail(ctx context.Context, email string) (domain.User, e
 }
 
 // UpdateUserPasswordHash updates the bcrypt hash for a user.
-func (r *Repo) UpdateUserPasswordHash(ctx context.Context, userID, hash string) error {
-	now := timeToEpochMS(time.Now().UTC())
+func (r *Repo) UpdateUserPasswordHash(ctx context.Context, userID, hash string, now time.Time) error {
 	return r.q.UpdateUserPasswordHash(ctx, platformsqlc.UpdateUserPasswordHashParams{
 		PasswordHash: &hash,
-		UpdatedAt:    now,
+		UpdatedAt:    timeToEpochMS(now),
 		ID:           userID,
 	})
 }
@@ -201,7 +192,7 @@ func (r *Repo) UpdateUserEmailVerified(ctx context.Context, userID, email string
 	ms := verifiedAt.UnixMilli()
 	return r.q.UpdateUserEmailVerified(ctx, platformsqlc.UpdateUserEmailVerifiedParams{
 		EmailVerifiedAt: &ms,
-		UpdatedAt:       timeToEpochMS(time.Now().UTC()),
+		UpdatedAt:       ms,
 		ID:              userID,
 		Email:           email,
 	})

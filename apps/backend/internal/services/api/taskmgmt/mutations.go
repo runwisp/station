@@ -10,6 +10,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/util"
 )
 
@@ -152,115 +153,51 @@ var ClearableFields = map[string]func(*domain.Task){
 	"failures": func(t *domain.Task) { t.Failures = nil },
 }
 
+// setPtr is ptr.Set for an optional field: it stores a copy, never src itself.
+func setPtr[T any](dst **T, src *T) {
+	if src != nil {
+		*dst = copyPtr(src)
+	}
+}
+
 // applyTaskPatch produces a new domain.Task with only the supplied fields
 // overwritten; runnerId is preserved, updated_at refreshed.
 func applyTaskPatch(existing domain.Task, in UpdateTaskInput, now time.Time) domain.Task {
 	patched := existing
-	if in.Name != nil {
-		patched.Name = *in.Name
-	}
-	if in.Group != nil {
-		patched.Group = *in.Group
-	}
-	if in.Description != nil {
-		patched.Description = *in.Description
-	}
-	if in.Distribution != nil {
-		patched.Distribution = *in.Distribution
-	}
-	if in.ConcurrencyLimit != nil {
-		patched.ConcurrencyLimit = copyPtr(in.ConcurrencyLimit)
-	}
-	if in.ConcurrencyBehavior != nil {
-		patched.ConcurrencyBehavior = *in.ConcurrencyBehavior
-	}
-	if in.MaxQueueSize != nil {
-		patched.MaxQueueSize = copyPtr(in.MaxQueueSize)
-	}
-	if in.RestartPolicy != nil {
-		patched.RestartPolicy = *in.RestartPolicy
-	}
-	if in.RetryDelay != nil {
-		patched.RetryDelay = copyPtr(in.RetryDelay)
-	}
-	if in.RetryBackoff != nil {
-		patched.RetryBackoff = copyPtr(in.RetryBackoff)
-	}
-	if in.MaxRetries != nil {
-		patched.MaxRetries = copyPtr(in.MaxRetries)
-	}
-	if in.Timeout != nil {
-		patched.Timeout = copyPtr(in.Timeout)
-	}
-	if in.Env != nil {
-		patched.Env = *in.Env
-	}
-	if in.GracefulStop != nil {
-		patched.GracefulStop = copyPtr(in.GracefulStop)
-	}
-	if in.LogMaxSize != nil {
-		v := *in.LogMaxSize
-		patched.LogMaxSize = &v
-	}
-	if in.LogOnFull != nil {
-		patched.LogOnFull = *in.LogOnFull
-	}
-	if in.LogStorage != nil {
-		patched.LogStorage = *in.LogStorage
-	}
-	if in.Failures != nil {
-		patched.Failures = *in.Failures
-	}
-	if in.CatchUp != nil {
-		patched.CatchUp = *in.CatchUp
-	}
-	if in.MaxCatchUpRuns != nil {
-		patched.MaxCatchUpRuns = copyPtr(in.MaxCatchUpRuns)
-	}
-	if in.Jitter != nil {
-		patched.Jitter = copyPtr(in.Jitter)
-	}
-	if in.Kind != nil {
-		patched.Kind = *in.Kind
-	}
-	if in.Instances != nil {
-		patched.Instances = copyPtr(in.Instances)
-	}
-	if in.Autostart != nil {
-		patched.Autostart = *in.Autostart
-	}
-	if in.RestartDelay != nil {
-		patched.RestartDelay = copyPtr(in.RestartDelay)
-	}
-	if in.RestartBackoff != nil {
-		v := *in.RestartBackoff
-		patched.RestartBackoff = &v
-	}
-	if in.BackoffResetAfter != nil {
-		patched.BackoffResetAfter = copyPtr(in.BackoffResetAfter)
-	}
-	if in.Priority != nil {
-		patched.Priority = *in.Priority
-	}
-	if in.Script != nil {
-		patched.Script = *in.Script
-	}
-	if in.InputDefinition != nil {
-		patched.InputDefinition = *in.InputDefinition
-	}
-	if in.InputValues != nil {
-		patched.InputValues = *in.InputValues
-	}
-	if in.Enabled != nil {
-		patched.Enabled = *in.Enabled
-	}
-	if in.RetentionRuns != nil {
-		patched.RetentionRuns = copyPtr(in.RetentionRuns)
-	}
-	if in.RetentionInterval != nil {
-		v := *in.RetentionInterval
-		patched.RetentionInterval = &v
-	}
+	ptr.Set(&patched.Name, in.Name)
+	ptr.Set(&patched.Group, in.Group)
+	ptr.Set(&patched.Description, in.Description)
+	ptr.Set(&patched.Distribution, in.Distribution)
+	setPtr(&patched.ConcurrencyLimit, in.ConcurrencyLimit)
+	ptr.Set(&patched.ConcurrencyBehavior, in.ConcurrencyBehavior)
+	setPtr(&patched.MaxQueueSize, in.MaxQueueSize)
+	ptr.Set(&patched.RestartPolicy, in.RestartPolicy)
+	setPtr(&patched.RetryDelay, in.RetryDelay)
+	setPtr(&patched.RetryBackoff, in.RetryBackoff)
+	setPtr(&patched.MaxRetries, in.MaxRetries)
+	setPtr(&patched.Timeout, in.Timeout)
+	ptr.Set(&patched.Env, in.Env)
+	setPtr(&patched.GracefulStop, in.GracefulStop)
+	setPtr(&patched.LogMaxSize, in.LogMaxSize)
+	ptr.Set(&patched.LogOnFull, in.LogOnFull)
+	ptr.Set(&patched.LogStorage, in.LogStorage)
+	ptr.Set(&patched.Failures, in.Failures)
+	ptr.Set(&patched.CatchUp, in.CatchUp)
+	setPtr(&patched.MaxCatchUpRuns, in.MaxCatchUpRuns)
+	setPtr(&patched.Jitter, in.Jitter)
+	ptr.Set(&patched.Kind, in.Kind)
+	setPtr(&patched.Instances, in.Instances)
+	ptr.Set(&patched.Autostart, in.Autostart)
+	setPtr(&patched.RestartDelay, in.RestartDelay)
+	setPtr(&patched.RestartBackoff, in.RestartBackoff)
+	setPtr(&patched.BackoffResetAfter, in.BackoffResetAfter)
+	ptr.Set(&patched.Priority, in.Priority)
+	ptr.Set(&patched.Script, in.Script)
+	ptr.Set(&patched.InputDefinition, in.InputDefinition)
+	ptr.Set(&patched.InputValues, in.InputValues)
+	ptr.Set(&patched.Enabled, in.Enabled)
+	setPtr(&patched.RetentionRuns, in.RetentionRuns)
+	setPtr(&patched.RetentionInterval, in.RetentionInterval)
 	// Seed desired_state only when a service still has none (e.g. a task just
 	// converted to a service). An operator's existing running/stopped choice is
 	// never overwritten by a config edit: desired_state is owned by

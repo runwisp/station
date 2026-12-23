@@ -61,7 +61,7 @@ func Register(api huma.API, deps Deps) {
 		Summary:     "Look up invite",
 		Description: "Describe the invite behind a token without consuming it, so the invitee can see what they're joining before signing in. The token is the credential.",
 		Tags:        []string{"invites"},
-		Metadata:    map[string]any{middleware.MetaPublic: true},
+		Metadata:    middleware.Public(),
 	}, func(ctx context.Context, in *AcceptInput) (*LookupOutput, error) {
 		info, err := deps.Service.LookupInvite(ctx, in.Body.Token)
 		switch {

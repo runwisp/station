@@ -3,6 +3,8 @@ package orgrepo
 import (
 	"context"
 
+	"github.com/runwisp/station-backend/internal/platform/ptr"
+
 	orgsqlc "github.com/runwisp/station-backend/internal/db/org/sqlc"
 	"github.com/runwisp/station-backend/internal/domain"
 )
@@ -15,17 +17,13 @@ const MaxExecutionEvents = 256
 // best-effort (WARN-log): a missing timeline entry must never fail a state
 // transition.
 func (r *Repo) InsertExecutionEvent(ctx context.Context, ev domain.ExecutionEvent) error {
-	var detail *string
-	if ev.Detail != "" {
-		detail = &ev.Detail
-	}
 	return r.q.InsertExecutionEvent(ctx, orgsqlc.InsertExecutionEventParams{
 		OrgID:       r.orgID,
 		ID:          ev.ID,
 		ExecutionID: ev.ExecutionID,
 		Ts:          timeToEpochMS(ev.TS),
 		Kind:        string(ev.Kind),
-		Detail:      detail,
+		Detail:      ptr.NilIfZero(ev.Detail),
 	})
 }
 
@@ -39,19 +37,15 @@ func (r *Repo) ListExecutionEventsByExecution(ctx context.Context, executionID s
 	if err != nil {
 		return nil, err
 	}
-	out := make([]domain.ExecutionEvent, 0, len(rows))
-	for _, row := range rows {
-		detail := ""
-		if row.Detail != nil {
-			detail = *row.Detail
-		}
-		out = append(out, domain.ExecutionEvent{
+	out := make([]domain.ExecutionEvent, len(rows))
+	for i, row := range rows {
+		out[i] = domain.ExecutionEvent{
 			ID:          row.ID,
 			ExecutionID: row.ExecutionID,
 			TS:          epochMSToTime(row.Ts),
 			Kind:        domain.ExecutionEventKind(row.Kind),
-			Detail:      detail,
-		})
+			Detail:      ptr.Deref(row.Detail),
+		}
 	}
 	return out, nil
 }

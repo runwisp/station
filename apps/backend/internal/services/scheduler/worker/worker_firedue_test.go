@@ -3,15 +3,11 @@ package worker
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/platform/cron"
-	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
-	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
 )
 
 // TestFireDueSchedules_ExactlyOnceAcrossConcurrentCycles is the
@@ -29,36 +25,10 @@ func TestFireDueSchedules_ExactlyOnceAcrossConcurrentCycles(t *testing.T) {
 			{ID: "s1", TaskID: "task1", Cron: "*/5 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: &due},
 		},
 	}
-	tasks := &memTasks{tasks: map[string]domain.Task{
-		"task1": {ID: "task1", RunnerID: "r1", Enabled: true},
-	}}
-	runners := &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1", Enabled: true}}}
 	execs := &memExecs{rows: map[string]domain.Execution{}}
-	bundle := OrgRepos{
-		Schedules:  scheds,
-		Tasks:      tasks,
-		Runners:    runners,
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: execs},
-	}
+	bundle := testBundle(scheds, execs, domain.Task{ID: "task1", RunnerID: "r1", Enabled: true})
 	newWorker := func() *Worker {
-		return New(Deps{
-			Wake:        memstate.NewWakeIndex(),
-			Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher:   fakePublisher{},
-			Repos:       &memFactory{bundle: bundle},
-			Dispatcher: dispatch.New(dispatch.Deps{
-				Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
-				Concurrency: memstate.NewConcurrencyChecker(nil),
-				Publisher:   fakePublisher{},
-				Clock:       clk,
-				Logger:      slog.Default(),
-			}),
-			Cron:   cron.NewEvaluator(),
-			Clock:  clk,
-			Logger: slog.Default(),
-		})
+		return newTestWorker(clk, bundle, live(domain.RunnerConnection{ID: "c1"}))
 	}
 	cycleA, cycleB := newWorker(), newWorker()
 
@@ -97,37 +67,11 @@ func TestFireDueSchedules_ExactlyOnceWhenCyclesDisagreeOnCatchUpCount(t *testing
 			{ID: "s1", TaskID: "task1", Cron: "*/5 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: &due},
 		},
 	}
-	tasks := &memTasks{tasks: map[string]domain.Task{
-		"task1": {ID: "task1", RunnerID: "r1", Enabled: true, CatchUp: domain.MissedRunAll},
-	}}
-	runners := &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1", Enabled: true}}}
 	execs := &memExecs{rows: map[string]domain.Execution{}}
-	bundle := OrgRepos{
-		Schedules:  scheds,
-		Tasks:      tasks,
-		Runners:    runners,
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: execs},
-	}
+	bundle := testBundle(scheds, execs, domain.Task{ID: "task1", RunnerID: "r1", Enabled: true, CatchUp: domain.MissedRunAll})
 	newWorker := func() *Worker {
 		clk := timex.NewFakeAt(base)
-		return New(Deps{
-			Wake:        memstate.NewWakeIndex(),
-			Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher:   fakePublisher{},
-			Repos:       &memFactory{bundle: bundle},
-			Dispatcher: dispatch.New(dispatch.Deps{
-				Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
-				Concurrency: memstate.NewConcurrencyChecker(nil),
-				Publisher:   fakePublisher{},
-				Clock:       clk,
-				Logger:      slog.Default(),
-			}),
-			Cron:   cron.NewEvaluator(),
-			Clock:  clk,
-			Logger: slog.Default(),
-		})
+		return newTestWorker(clk, bundle, live(domain.RunnerConnection{ID: "c1"}))
 	}
 
 	// Cycle A fires exactly at the tick: sees a single due tick (n=1).
@@ -178,34 +122,9 @@ func TestFireDueSchedules_JitterWithinWindow(t *testing.T) {
 			},
 		}
 		jitter := jitterMS
-		tasks := &memTasks{tasks: map[string]domain.Task{
-			"task1": {ID: "task1", RunnerID: "r1", Enabled: true, Jitter: &jitter},
-		}}
 		execs := &memExecs{rows: map[string]domain.Execution{}}
-		bundle := OrgRepos{
-			Schedules:  scheds,
-			Tasks:      tasks,
-			Runners:    &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1", Enabled: true}}},
-			Executions: execs,
-			Triggers:   &memTriggers{},
-			Inserter:   &memInserter{execs: execs},
-		}
-		w := New(Deps{
-			Wake:        memstate.NewWakeIndex(),
-			Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher:   fakePublisher{},
-			Repos:       &memFactory{bundle: bundle},
-			Dispatcher: dispatch.New(dispatch.Deps{
-				Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
-				Concurrency: memstate.NewConcurrencyChecker(nil),
-				Publisher:   fakePublisher{},
-				Clock:       clk,
-				Logger:      slog.Default(),
-			}),
-			Cron:   cron.NewEvaluator(),
-			Clock:  clk,
-			Logger: slog.Default(),
-		})
+		bundle := testBundle(scheds, execs, domain.Task{ID: "task1", RunnerID: "r1", Enabled: true, Jitter: &jitter})
+		w := newTestWorker(clk, bundle, live(domain.RunnerConnection{ID: "c1"}))
 		if err := w.fireDueSchedules(context.Background(), "org1", bundle, now); err != nil {
 			t.Fatalf("fire: %v", err)
 		}
@@ -236,36 +155,8 @@ func TestFireDueSchedules_CatchUpPolicies(t *testing.T) {
 				{ID: "s1", TaskID: "task1", Cron: "*/5 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: &d},
 			},
 		}
-		tasks := &memTasks{tasks: map[string]domain.Task{
-			"task1": {ID: "task1", RunnerID: "r1", Enabled: true, CatchUp: catchUp, MaxCatchUpRuns: maxRuns},
-		}}
-		runners := &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1", Enabled: true}}}
 		execs := &memExecs{rows: map[string]domain.Execution{}}
-		bundle := OrgRepos{
-			Schedules:  scheds,
-			Tasks:      tasks,
-			Runners:    runners,
-			Executions: execs,
-			Triggers:   &memTriggers{},
-			Inserter:   &memInserter{execs: execs},
-		}
-		disp := dispatch.New(dispatch.Deps{
-			Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
-			Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher:   fakePublisher{},
-			Clock:       clk,
-			Logger:      slog.Default(),
-		})
-		w := New(Deps{
-			Wake:        memstate.NewWakeIndex(),
-			Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher:   fakePublisher{},
-			Repos:       &memFactory{bundle: bundle},
-			Dispatcher:  disp,
-			Cron:        cron.NewEvaluator(),
-			Clock:       clk,
-			Logger:      slog.Default(),
-		})
+		w := newTestWorker(clk, testBundle(scheds, execs, domain.Task{ID: "task1", RunnerID: "r1", Enabled: true, CatchUp: catchUp, MaxCatchUpRuns: maxRuns}), live(domain.RunnerConnection{ID: "c1"}))
 		return execs, scheds, w
 	}
 	max3, huge := 3, 1<<31-1

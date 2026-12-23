@@ -6,24 +6,18 @@
 
     interface Props {
         value?: KeyValue[];
-        label?: string;
-        hint?: string;
-        keyPlaceholder?: string;
-        valuePlaceholder?: string;
+        label: string;
+        keyPlaceholder: string;
         readonly?: boolean;
-        class?: string;
-        emptyText?: string;
+        emptyText: string;
     }
 
     let {
         value = $bindable<KeyValue[]>([]),
         label,
-        hint,
-        keyPlaceholder = "Key",
-        valuePlaceholder = "Value",
+        keyPlaceholder,
         readonly = false,
-        class: className = "",
-        emptyText = "No entries yet.",
+        emptyText,
     }: Props = $props();
 
     function addRow() {
@@ -35,18 +29,16 @@
     }
 </script>
 
-<div class="space-y-2 {className}">
-    {#if label}
-        <div class="flex items-center justify-between gap-3">
-            <div class="text-on-surface text-sm font-medium">{label}</div>
-            {#if !readonly}
-                <Button variant="secondary" size="sm" onclick={addRow}>
-                    {#snippet icon()}<Plus size={16} />{/snippet}
-                    Add
-                </Button>
-            {/if}
-        </div>
-    {/if}
+<div class="space-y-2">
+    <div class="flex items-center justify-between gap-3">
+        <div class="text-on-surface text-sm font-medium">{label}</div>
+        {#if !readonly}
+            <Button variant="secondary" size="sm" onclick={addRow}>
+                {#snippet icon()}<Plus size={16} />{/snippet}
+                Add
+            </Button>
+        {/if}
+    </div>
 
     {#if value.length === 0}
         <p class="text-on-surface-muted text-sm">{emptyText}</p>
@@ -69,8 +61,8 @@
                         }}
                     />
                     <Input
-                        placeholder={valuePlaceholder}
-                        aria-label={row.key ? `Value of ${row.key}` : valuePlaceholder}
+                        placeholder="value"
+                        aria-label={row.key ? `Value of ${row.key}` : "value"}
                         disabled={readonly}
                         value={row.value}
                         oninput={(e) => {
@@ -98,9 +90,5 @@
                 </div>
             {/each}
         </div>
-    {/if}
-
-    {#if hint}
-        <p class="text-on-surface-muted text-sm">{hint}</p>
     {/if}
 </div>

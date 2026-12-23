@@ -160,10 +160,7 @@ func (s *Service) resumableOrg(ctx context.Context, sess core.Session, name stri
 func (s *Service) GetOrg(ctx context.Context, orgID string) (domain.Organization, error) {
 	org, err := s.repo.GetOrganizationByID(ctx, orgID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return domain.Organization{}, ErrOrgNotFound
-		}
-		return domain.Organization{}, fmt.Errorf("orgmgmt: get org: %w", err)
+		return domain.Organization{}, notFoundAs(err, ErrOrgNotFound, "get org")
 	}
 	return org, nil
 }
@@ -177,10 +174,7 @@ func (s *Service) UpdateOrg(ctx context.Context, orgID, name string) (domain.Org
 		UpdatedAt: now,
 	})
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return domain.Organization{}, ErrOrgNotFound
-		}
-		return domain.Organization{}, fmt.Errorf("orgmgmt: update org: %w", err)
+		return domain.Organization{}, notFoundAs(err, ErrOrgNotFound, "update org")
 	}
 	s.record(ctx, orgID, domain.AuditEntry{Action: "org.update", TargetKind: "org", TargetID: orgID, TargetName: updated.Name})
 	return updated, nil

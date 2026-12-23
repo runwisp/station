@@ -1,7 +1,6 @@
 package taskshandlers_test
 
 import (
-	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -28,13 +27,12 @@ func TestListTasksExposesNextRun(t *testing.T) {
 
 	// Seed a schedule with a known next-run so the list DTO can surface it.
 	next := time.Now().Add(time.Hour).UTC().Truncate(time.Millisecond)
-	repo, _, _ := h.repo.Open(context.Background(), "org-1")
-	store := repo.(*fakeRepo).s
-	store.mu.Lock()
-	store.schedules[taskID] = map[string]domain.Schedule{
+	store := h.repo.Get("org-1")
+	store.Lock()
+	store.Schedules[taskID] = map[string]domain.Schedule{
 		"s1": {ID: "s1", TaskID: taskID, Cron: "*/5 * * * *", Enabled: true, NextRunAt: &next},
 	}
-	store.mu.Unlock()
+	store.Unlock()
 
 	listRes := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/tasks", "")
 	if listRes.StatusCode != http.StatusOK {
@@ -77,14 +75,13 @@ func TestListTasksExposesLastRun(t *testing.T) {
 	// Seed two executions; the newer id (later ULID) is the "latest run".
 	started := time.Now().Add(-2 * time.Minute).UTC().Truncate(time.Millisecond)
 	finished := started.Add(4 * time.Second)
-	repo, _, _ := h.repo.Open(context.Background(), "org-1")
-	store := repo.(*fakeRepo).s
-	store.mu.Lock()
-	store.executions[taskID] = []domain.Execution{
+	store := h.repo.Get("org-1")
+	store.Lock()
+	store.Executions[taskID] = []domain.Execution{
 		{ID: "01AAA", TaskID: taskID, Status: "ok"},
 		{ID: "01ZZZ", TaskID: taskID, Status: "err", StartedAt: &started, FinishedAt: &finished},
 	}
-	store.mu.Unlock()
+	store.Unlock()
 
 	listRes := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/tasks", "")
 	if listRes.StatusCode != http.StatusOK {
@@ -132,11 +129,10 @@ func TestListTasksDatesUnstartedRunByCreation(t *testing.T) {
 	taskID := created.Task.Task.ID
 
 	at := time.Now().Add(-20 * time.Minute).UTC().Truncate(time.Millisecond)
-	repo, _, _ := h.repo.Open(context.Background(), "org-1")
-	store := repo.(*fakeRepo).s
-	store.mu.Lock()
-	store.executions[taskID] = []domain.Execution{{ID: "01ZZZ", TaskID: taskID, Status: "crashed", CreatedAt: at}}
-	store.mu.Unlock()
+	store := h.repo.Get("org-1")
+	store.Lock()
+	store.Executions[taskID] = []domain.Execution{{ID: "01ZZZ", TaskID: taskID, Status: "crashed", CreatedAt: at}}
+	store.Unlock()
 
 	var listed struct {
 		Tasks []struct {
@@ -242,14 +238,13 @@ func TestListExecutionsByTask(t *testing.T) {
 	decodeCreated(t, createRes, &created)
 	id := created.Task.Task.ID
 
-	repo, _, _ := h.repo.Open(context.Background(), "org-1")
-	store := repo.(*fakeRepo).s
-	store.mu.Lock()
-	store.executions[id] = []domain.Execution{
+	store := h.repo.Get("org-1")
+	store.Lock()
+	store.Executions[id] = []domain.Execution{
 		{ID: "e2", TaskID: id, RunnerID: "r", Status: domain.ExecutionStatusOK, UpdatedAt: time.Unix(2, 0)},
 		{ID: "e1", TaskID: id, RunnerID: "r", Status: domain.ExecutionStatusErr, UpdatedAt: time.Unix(1, 0)},
 	}
-	store.mu.Unlock()
+	store.Unlock()
 
 	res := do(t, c, http.MethodGet, h.srv.URL+"/api/v1/orgs/org-1/tasks/"+id+"/runs?limit=10", "")
 	if res.StatusCode != http.StatusOK {

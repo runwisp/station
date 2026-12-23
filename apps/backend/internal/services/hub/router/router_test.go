@@ -1,7 +1,6 @@
 package router
 
 import (
-	"context"
 	"encoding/json"
 	"log/slog"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/wire"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 	"github.com/runwisp/station-backend/internal/services/hub/wsserver"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 type sent struct {
@@ -81,22 +81,8 @@ func (s *fakeSender) only(t *testing.T) sent {
 	return s.sent[0]
 }
 
-type recPublisher struct {
-	mu     sync.Mutex
-	topics []string
-	events []any
-}
-
-func (p *recPublisher) Publish(_ context.Context, topic string, ev any) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.topics = append(p.topics, topic)
-	p.events = append(p.events, ev)
-	return nil
-}
-
-func newRouterForTest(sender wsserver.Sender) (*Router, *recPublisher) {
-	pub := &recPublisher{}
+func newRouterForTest(sender wsserver.Sender) (*Router, *pubrec.Publisher) {
+	pub := &pubrec.Publisher{}
 	return New(nil, sender, pub, 30*time.Second, slog.Default(), nil), pub
 }
 
@@ -173,9 +159,9 @@ func TestDispatch_ResultOutcomes(t *testing.T) {
 	onResult := sender.only(t).cmd.OnResult
 
 	onResult(nil, nil)
-	if ev, ok := pub.events[0].(msg.ExecutionUpdateEvent); !ok || !ev.DaemonAck || ev.RunnerID != "rnr-1" ||
-		pub.topics[0] != msg.TopicExecutionUpdate("org-1", "exe-1") {
-		t.Fatalf("ok published %v %+v", pub.topics, pub.events)
+	if ev, ok := pub.Events()[0].Payload.(msg.ExecutionUpdateEvent); !ok || !ev.DaemonAck || ev.RunnerID != "rnr-1" ||
+		pub.Events()[0].Topic != msg.TopicExecutionUpdate("org-1", "exe-1") {
+		t.Fatalf("ok published %+v", pub.Events())
 	}
 
 	cases := []struct {
@@ -188,15 +174,15 @@ func TestDispatch_ResultOutcomes(t *testing.T) {
 	}
 	for i, tc := range cases {
 		onResult(nil, &tc.info)
-		ev := pub.events[i+1].(msg.ExecutionDiagnosticEvent)
+		ev := pub.Events()[i+1].Payload.(msg.ExecutionDiagnosticEvent)
 		if ev.Fatal != tc.fatal || ev.Code != string(tc.info.Code) || ev.Message != tc.info.Message || ev.ConnectionID != "c-1" {
 			t.Errorf("%s: diagnostic %+v", tc.info.Code, ev)
 		}
 	}
 	// No answer is left to the ack deadline.
 	onResult(nil, wsserver.ErrCommandTimeout)
-	if len(pub.events) != len(cases)+1 {
-		t.Fatalf("published on timeout: %+v", pub.events)
+	if len(pub.Events()) != len(cases)+1 {
+		t.Fatalf("published on timeout: %+v", pub.Events())
 	}
 }
 
@@ -211,7 +197,7 @@ func TestDispatch_MissingFeatureFails(t *testing.T) {
 	if err := r.dispatchBytes(encode(t, cmd)); err != nil {
 		t.Fatalf("missing feature must ack: %v", err)
 	}
-	ev := pub.events[0].(msg.ExecutionDiagnosticEvent)
+	ev := pub.Events()[0].Payload.(msg.ExecutionDiagnosticEvent)
 	if !ev.Fatal || ev.Code != "unsupported" || ev.ExecutionID != "exe-1" {
 		t.Fatalf("diagnostic = %+v", ev)
 	}
@@ -283,8 +269,8 @@ func TestStop_CommandAndResult(t *testing.T) {
 	s.cmd.OnResult(nil, nil)
 	s.cmd.OnResult(nil, &daemon.ErrorInfo{Code: daemon.ErrorCodeBusy})
 	s.cmd.OnResult(nil, &daemon.ErrorInfo{Code: daemon.ErrorCodeNotFound})
-	if len(pub.events) != 2 || pub.events[0].(msg.ExecutionDiagnosticEvent).Fatal || !pub.events[1].(msg.ExecutionDiagnosticEvent).Fatal {
-		t.Fatalf("published %+v", pub.events)
+	if len(pub.Events()) != 2 || pub.Events()[0].Payload.(msg.ExecutionDiagnosticEvent).Fatal || !pub.Events()[1].Payload.(msg.ExecutionDiagnosticEvent).Fatal {
+		t.Fatalf("published %+v", pub.Events())
 	}
 }
 
@@ -298,11 +284,9 @@ func TestStop_RetryableRefusalRetried(t *testing.T) {
 	clk := timex.NewFake()
 	r.clock = clk
 	stops := func() (out []msg.ExecutionStopCmd) {
-		pub.mu.Lock()
-		defer pub.mu.Unlock()
-		for i, topic := range pub.topics {
-			if topic == msg.TopicExecutionStop {
-				out = append(out, pub.events[i].(msg.ExecutionStopCmd))
+		for _, e := range pub.Events() {
+			if e.Topic == msg.TopicExecutionStop {
+				out = append(out, e.Payload.(msg.ExecutionStopCmd))
 			}
 		}
 		return out
@@ -387,8 +371,8 @@ func TestStop_OtherInstallNotFinal(t *testing.T) {
 		t.Fatal(err)
 	}
 	sender.only(t).cmd.OnResult(nil, &daemon.ErrorInfo{Code: daemon.ErrorCodeNotFound})
-	if len(pub.events) != 1 || pub.events[0].(msg.ExecutionDiagnosticEvent).Fatal {
-		t.Fatalf("published %+v, want one non-fatal diagnostic", pub.events)
+	if len(pub.Events()) != 1 || pub.Events()[0].Payload.(msg.ExecutionDiagnosticEvent).Fatal {
+		t.Fatalf("published %+v, want one non-fatal diagnostic", pub.Events())
 	}
 }
 
@@ -397,7 +381,7 @@ func TestStop_OtherInstallNotFinal(t *testing.T) {
 func TestDiagnoseClipsDaemonText(t *testing.T) {
 	r, pub := newRouterForTest(newFakeSender())
 	r.diagnose("org-1", "rnr-1", "c-1", "exe-1", strings.Repeat("c", 500), strings.Repeat("é", 4000), false)
-	ev := pub.events[0].(msg.ExecutionDiagnosticEvent)
+	ev := pub.Events()[0].Payload.(msg.ExecutionDiagnosticEvent)
 	if len(ev.Message) > maxDiagnosticBytes || !utf8.ValidString(ev.Message) || len(ev.Code) > 64 {
 		t.Fatalf("message %d bytes (valid UTF-8 %v), code %d bytes", len(ev.Message), utf8.ValidString(ev.Message), len(ev.Code))
 	}

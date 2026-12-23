@@ -4,6 +4,7 @@
 package orgrepos
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 
@@ -46,14 +47,8 @@ type Factory struct {
 // New wires a Factory around a per-org DB opener and the cross-cutting deps.
 // Logger and Clock fall back to slog.Default + timex.System if zero.
 func New(d Deps) *Factory {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	clock := d.Clock
-	if clock == nil {
-		clock = timex.System()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
+	clock := cmp.Or(d.Clock, timex.System())
 	return &Factory{
 		opener:        d.Opener,
 		clock:         clock,
@@ -82,15 +77,8 @@ func (f *Factory) Open(ctx context.Context, orgID string) (worker.OrgRepos, func
 		Routes:      r,
 		Settings:    r,
 		Connections: r,
-		CheckIns:    checkInRepo{r},
+		CheckIns:    orgrepo.InTx[worker.CheckInRepo]{Repo: r},
 	}, release, nil
-}
-
-// checkInRepo bridges RunInTx's closure type; the rest is inherited.
-type checkInRepo struct{ *orgrepo.Repo }
-
-func (r checkInRepo) RunInTx(ctx context.Context, fn func(worker.CheckInRepo) error) error {
-	return r.Repo.RunInTx(ctx, func(tx *orgrepo.Repo) error { return fn(checkInRepo{tx}) })
 }
 
 // OpenWriter returns the executions, tasks, triggers repos plus a retention

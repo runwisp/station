@@ -53,7 +53,7 @@ const COMMAND_START = String.raw`(?:^|[;&|({!]|(?:^|[\s;&|(])(?:if|then|else|eli
  * Matches one of `names` (regex alternatives) used as a command. Group 1 is the
  * command word; `rest` must follow it on the same line when given.
  */
-export function cmd(names: string, rest = String.raw`(?=[\s;&|)]|$)`): RegExp {
+function cmd(names: string, rest = String.raw`(?=[\s;&|)]|$)`): RegExp {
     return new RegExp(`${COMMAND_START}(${names})${rest}`, "m");
 }
 

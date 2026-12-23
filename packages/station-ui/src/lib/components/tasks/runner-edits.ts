@@ -34,7 +34,7 @@ export const TAB_KEYS: Record<"definition" | "scheduling" | "runtime", readonly 
  * A value as text that is equal for equal values. Schedules compare by what
  * a save sends: their ids and next fire times are each runner's own.
  */
-export function canon(key: FieldKey, value: unknown): string {
+function canon(key: FieldKey, value: unknown): string {
     if (key === "schedules")
         return JSON.stringify(
             ((value as TaskSchedule[] | undefined) ?? []).map((s) => [
@@ -94,7 +94,11 @@ export function applyForm(
 /** Drops the edits a fresh load made equal to the saved values. */
 export function prune(saved: Saved, edits: Edits) {
     for (const [id, e] of Object.entries(edits)) {
-        for (const key of Object.keys(e) as FieldKey[]) setValue(saved, edits, key, [id], e[key]);
+        if (!saved[id]) continue;
+        for (const key of Object.keys(e) as FieldKey[]) {
+            if (canon(key, e[key]) === canon(key, saved[id][key])) delete e[key];
+        }
+        if (Object.keys(e).length === 0) delete edits[id];
     }
 }
 

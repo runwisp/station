@@ -38,13 +38,7 @@
     let {
         task,
         runners,
-        runs,
-        runPages,
-        runsLoading = false,
-        runsInitialQuery,
-        onRunsQueryChange,
-        onRunsBulk,
-        runsBulkOps,
+        runHistory,
         schedules = $bindable([]),
         onSave,
         onSaveRunners,
@@ -141,7 +135,6 @@
     }
 
     const pageState = new DetailPageState<Task, TaskForm, "definition" | "scheduling" | "runtime">({
-        entityKey: "task",
         draftKeyPrefix: "runwisp:task-detail-draft",
         pickFormFields: pickTaskEditFields,
         createSnapshot: (form) => createTaskEditSnapshot(form, schedules),
@@ -262,14 +255,13 @@
         return pageState.handleSave(async () => {
             // Not a script every run would fail on; the editor says why too.
             const problem = scriptProblem(currentTask.script);
-            if (problem) return { success: false, error: `Can't save: ${problem}` };
+            if (problem) throw new Error(`Can't save: ${problem}`);
             // A service can't have schedules, and its Scheduling tab is hidden,
             // so the ones left from its task days go instead of failing the save.
             await onSave({ ...currentTask, taskSchedules: isServiceForm ? [] : schedules });
             // Sent: the saved secrets now hold it, and the baseline taken
             // next must not keep it, or the next save would send it again.
             pageState.form.secretPatch = {};
-            return { success: true };
         });
     }
 
@@ -404,13 +396,7 @@
         {runnerOffline}
         serviceBusy={!!serviceInFlight}
         {runHref}
-        runs={runs ?? []}
-        {runPages}
-        {runsLoading}
-        {runsInitialQuery}
-        {onRunsQueryChange}
-        {onRunsBulk}
-        {runsBulkOps}
+        {runHistory}
         runStats={runStats.items}
         runsEmptyHint={runStats.emptyHint}
         loaded={pageState.loaded}
@@ -439,12 +425,11 @@
 <RunParamsDialog bind:open={paramsOpen} {task} offline={runnerOffline} onRun={handleRunNow} />
 
 <AlertDialog
-    bind:open={pageState.leaveGuardModalOpen}
+    bind:open={pageState.editController.leaveGuardModalOpen}
     title="Leave with unsaved changes?"
     description="You have unsaved task edits. If you leave now, those changes will be lost."
     confirmLabel="Leave without saving"
     cancelLabel="Stay"
-    confirmVariant="danger"
-    onConfirm={() => pageState.confirmLeaveNavigation()}
-    onCancel={() => pageState.cancelLeaveNavigation()}
+    onConfirm={() => pageState.editController.confirmLeaveNavigation()}
+    onCancel={() => pageState.editController.cancelLeaveNavigation()}
 />

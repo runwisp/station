@@ -73,9 +73,7 @@ func registerMine(api huma.API, deps Deps) {
 		if more {
 			out.Body.NextCursor = pagecursor.Encode(myInviteListSort, invites[len(invites)-1].ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 

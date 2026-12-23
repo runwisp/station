@@ -1,7 +1,6 @@
 package runshandlers_test
 
 import (
-	"context"
 	"net/http"
 	"testing"
 )
@@ -12,13 +11,12 @@ func TestDispatchByTaskName(t *testing.T) {
 	h := newHarness(t)
 	h.seedRunner("org-1", "r")
 	h.seedTask("org-1", "r", "t")
-	store, _, _ := h.repo.Open(context.Background(), "org-1")
-	r := store.(*fakeRepo)
-	r.s.mu.Lock()
-	task := r.s.tasks["t"]
+	r := h.repo.Get("org-1")
+	r.mu.Lock()
+	task := r.tasks["t"]
 	task.Name = "backup"
-	r.s.tasks["t"] = task
-	r.s.mu.Unlock()
+	r.tasks["t"] = task
+	r.mu.Unlock()
 
 	for _, tc := range []struct {
 		name  string

@@ -8,6 +8,7 @@
     import { ApiError, errorMessage, toastError, unwrap } from "#lib/api/errors.js";
     import { can } from "#lib/auth/permissions.js";
     import { liveRefresh } from "#lib/live-refresh.js";
+    import { setParam } from "#lib/table-state.js";
     import { pageTitle } from "#lib/page-title.svelte.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import { deleteCheckIn, patchCheckIn } from "#lib/checkins/api.js";
@@ -30,12 +31,6 @@
     // shared link shows the same page.
     let tab = $derived(page.url.searchParams.get("tab") === "settings" ? "settings" : "pings");
     let machine = $derived(page.url.searchParams.get("machine") ?? "");
-    function setParam(key: string, value: string) {
-        const url = new URL(page.url.href);
-        if (value) url.searchParams.set(key, value);
-        else url.searchParams.delete(key);
-        return goto(url.pathname + url.search, { replace: true, reset: false });
-    }
 
     let checkIn = $state.raw<CheckInDetail | null>(null);
     let loadError = $state<string | null>(null);

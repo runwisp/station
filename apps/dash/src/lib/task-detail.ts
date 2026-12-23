@@ -43,7 +43,7 @@ export async function fetchTaskDetail(
 type TaskWithChildren = components["schemas"]["TaskWithChildrenDTO"];
 
 /** A task with its schedules and triggers, as the task page edits it. */
-export type TaskCopyDetail = Omit<TaskDetail, "runners">;
+type TaskCopyDetail = Omit<TaskDetail, "runners">;
 
 function toCopy(c: TaskWithChildren): TaskCopyDetail {
     const schedules = (c.schedules ?? []).map((s) => ({

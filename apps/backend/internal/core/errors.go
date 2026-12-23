@@ -38,8 +38,8 @@ var ErrRunDaemonOffline = errors.New("core: the daemon that ran this run is offl
 // connection for the runner, ErrRunDaemonOffline when the daemon that ran it
 // (its recorded connection, or a reconnect with the same fingerprint) isn't
 // among them. It returns that daemon as runs records it so the caller can
-// address the log command to it; a nil live or runs, or a lookup error, skips
-// the matching check.
+// address the log command to it; a nil live or runs, or a failed runs lookup,
+// skips the matching check.
 func RequireRunDaemon(ctx context.Context, live LiveConnectionLister, runs RunDaemonReader, orgID, runnerID, executionID string) (connID, fingerprint string, err error) {
 	if runs != nil {
 		if c, fp, lerr := runs.RunDaemon(ctx, orgID, executionID); lerr == nil {
@@ -49,10 +49,7 @@ func RequireRunDaemon(ctx context.Context, live LiveConnectionLister, runs RunDa
 	if live == nil {
 		return connID, fingerprint, nil
 	}
-	conns, lerr := live.ListForOrg(ctx, orgID, runnerID)
-	if lerr != nil {
-		return connID, fingerprint, nil
-	}
+	conns := live.ListForOrg(orgID, runnerID)
 	if len(conns) == 0 {
 		return "", "", ErrRunnerOffline
 	}
@@ -65,4 +62,13 @@ func RequireRunDaemon(ctx context.Context, live LiveConnectionLister, runs RunDa
 		}
 	}
 	return "", "", ErrRunDaemonOffline
+}
+
+// NotFoundAs is err, or sentinel (a use-case package's own error) when err
+// is ErrNotFound.
+func NotFoundAs(err, sentinel error) error {
+	if errors.Is(err, ErrNotFound) {
+		return sentinel
+	}
+	return err
 }

@@ -53,7 +53,7 @@ func TestServer_HelloWelcome(t *testing.T) {
 		t.Fatalf("auth request = %+v", got)
 	}
 	var reg domain.RunnerConnection
-	reg, _, _ = h.reg.Get(context.Background(), "org-1", "rnr-1", w.ConnectionID)
+	reg, _ = h.reg.Get("org-1", "rnr-1", w.ConnectionID)
 	if reg.ID != w.ConnectionID || reg.OrgID != "org-1" || reg.RunnerID != "rnr-1" || *reg.Fingerprint != "inst-1" ||
 		*reg.AgentVersion != "1.13.0" || reg.ConcurrencyLimit != nil || !reg.Capabilities.Shell.Available {
 		t.Fatalf("registered = %+v", reg)

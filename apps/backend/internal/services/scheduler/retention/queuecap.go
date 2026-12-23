@@ -91,12 +91,12 @@ func applyQueueCap(ctx context.Context, execs QueueCapRepo, alert *QueueFullAler
 		return false, fmt.Errorf("count pending: %w", err)
 	}
 	if count < maxQueue {
-		alert.accepted(ctx, logger, orgID, task.ID)
+		alert.accepted(orgID, task.ID)
 		return true, nil
 	}
 	switch task.ConcurrencyBehavior {
 	case domain.ConcurrencyBehaviorSkip:
-		alert.dropped(ctx, logger, orgID, task, maxQueue, now)
+		alert.dropped(ctx, orgID, task, maxQueue, now)
 		return false, nil
 	case domain.ConcurrencyBehaviorTerminate:
 		oldest, err := execs.OldestPendingByRunnerTask(ctx, task.RunnerID, task.ID)
@@ -115,7 +115,7 @@ func applyQueueCap(ctx context.Context, execs QueueCapRepo, alert *QueueFullAler
 				// Same timeline entry and alert as a concurrency skip.
 				terminalize.RecordEvent(ctx, logger, execs, oldest.ID, now, domain.ExecutionEventSkipped,
 					domain.EventDetail("endReason", string(reason)))
-				alert.raise(ctx, logger, orgID, task, now, fmt.Sprintf(
+				alert.raise(ctx, orgID, task, now, fmt.Sprintf(
 					"The oldest queued run was skipped to make room for a newer one: runner %s already has %d queued runs of this task, its max queue size. Further skips stay silent until the queue has room again.",
 					task.RunnerID, maxQueue))
 			}
@@ -127,7 +127,7 @@ func applyQueueCap(ctx context.Context, execs QueueCapRepo, alert *QueueFullAler
 		logger.Debug("queue cap: dropping new execution",
 			"orgId", orgID, "taskId", task.ID, "runnerId", task.RunnerID,
 			"pending", count, "maxQueueSize", maxQueue)
-		alert.dropped(ctx, logger, orgID, task, maxQueue, now)
+		alert.dropped(ctx, orgID, task, maxQueue, now)
 		return false, nil
 	}
 }
@@ -148,35 +148,27 @@ type QueueFullAlert struct {
 }
 
 // accepted ends the task's full-queue episode, if any.
-func (a *QueueFullAlert) accepted(ctx context.Context, logger *slog.Logger, orgID, taskID string) {
+func (a *QueueFullAlert) accepted(orgID, taskID string) {
 	if a == nil {
 		return
 	}
-	if _, err := a.Flags.ClearSent(ctx, notifydelivery.QueueFullKey(orgID, taskID)); err != nil {
-		logger.Warn("queue cap: clear queue-full flag", "orgId", orgID, "taskId", taskID, "err", err)
-	}
+	a.Flags.ClearSent(notifydelivery.QueueFullKey(orgID, taskID))
 }
 
 // dropped raises run.queue_full for a new execution the cap dropped. There is
 // no execution row (it was never inserted), so the event is keyed by task.
-func (a *QueueFullAlert) dropped(ctx context.Context, logger *slog.Logger, orgID string, task domain.Task, maxQueue int, now time.Time) {
-	a.raise(ctx, logger, orgID, task, now, fmt.Sprintf(
+func (a *QueueFullAlert) dropped(ctx context.Context, orgID string, task domain.Task, maxQueue int, now time.Time) {
+	a.raise(ctx, orgID, task, now, fmt.Sprintf(
 		"A new run was dropped: runner %s already has %d queued runs of this task, its max queue size. Further drops stay silent until the queue has room again.",
 		task.RunnerID, maxQueue))
 }
 
 // raise raises run.queue_full unless this episode already did.
-func (a *QueueFullAlert) raise(ctx context.Context, logger *slog.Logger, orgID string, task domain.Task, now time.Time, detail string) {
+func (a *QueueFullAlert) raise(ctx context.Context, orgID string, task domain.Task, now time.Time, detail string) {
 	if a == nil {
 		return
 	}
-	claimed, err := a.Flags.ClaimSent(ctx, notifydelivery.QueueFullKey(orgID, task.ID), queueFullFlagTTL)
-	if err != nil {
-		// A lost alert beats one per tick while the flag store keeps failing.
-		logger.Warn("queue cap: claim queue-full flag", "orgId", orgID, "taskId", task.ID, "err", err)
-		return
-	}
-	if !claimed {
+	if !a.Flags.ClaimSent(notifydelivery.QueueFullKey(orgID, task.ID), queueFullFlagTTL) {
 		return
 	}
 	a.Raise(ctx, msg.NotificationRaisedEvent{

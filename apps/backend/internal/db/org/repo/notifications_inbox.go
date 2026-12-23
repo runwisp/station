@@ -2,7 +2,7 @@ package orgrepo
 
 import (
 	"context"
-	"strings"
+	"database/sql"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
@@ -56,11 +56,7 @@ func (r *Repo) ListNotifications(ctx context.Context, userID string, scope *doma
 	where := "n.org_id = " + p.add(r.orgID)
 	// On idx_notifications_task / idx_notifications_runner.
 	if len(filter.TaskIDs) > 0 {
-		ph := make([]string, len(filter.TaskIDs))
-		for i, id := range filter.TaskIDs {
-			ph[i] = p.add(id)
-		}
-		where += " AND n.task_id IN (" + strings.Join(ph, ", ") + ")"
+		where += " AND n.task_id IN (" + addAll(&p, filter.TaskIDs) + ")"
 	}
 	if filter.RunnerID != "" {
 		where += " AND n.runner_id = " + p.add(filter.RunnerID)
@@ -76,24 +72,15 @@ func (r *Repo) ListNotifications(ctx context.Context, userID string, scope *doma
 		" n.title, n.body, n.count, n.occurrences, n.created_at, n.last_occurred_at, n.runner_id, " + readAtExpr +
 		" FROM notifications AS n" + readJoin(&p, userID) +
 		" WHERE " + where + " ORDER BY n.last_occurred_at DESC, n.id DESC LIMIT " + p.add(int64(limit))
-	rows, err := r.rawDB().QueryContext(ctx, query, p.args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := make([]domain.Notification, 0, limit)
-	for rows.Next() {
+	return queryRows(ctx, r, query, p.args, func(rows *sql.Rows) (domain.Notification, error) {
 		var n orgsqlc.Notification
 		var readAt *int64
-		if err := rows.Scan(&n.OrgID, &n.ID, &n.Fingerprint, &n.Kind, &n.Severity, &n.TaskName, &n.TaskID, &n.ExecutionID,
-			&n.Title, &n.Body, &n.Count, &n.Occurrences, &n.CreatedAt, &n.LastOccurredAt, &n.RunnerID, &readAt); err != nil {
-			return nil, err
-		}
+		err := rows.Scan(&n.OrgID, &n.ID, &n.Fingerprint, &n.Kind, &n.Severity, &n.TaskName, &n.TaskID, &n.ExecutionID,
+			&n.Title, &n.Body, &n.Count, &n.Occurrences, &n.CreatedAt, &n.LastOccurredAt, &n.RunnerID, &readAt)
 		d := toDomainNotification(n)
 		d.ReadAt = nullableEpochMS(readAt)
-		out = append(out, d)
-	}
-	return out, rows.Err()
+		return d, err
+	})
 }
 
 // CountUnreadNotifications returns the number of rows scope lets the caller
@@ -132,13 +119,7 @@ func (r *Repo) markNotificationsRead(ctx context.Context, userID string, scope *
 // leaks past the scope.
 func (r *Repo) MarkNotificationRead(ctx context.Context, userID string, scope *domain.NotificationScope, id string, at time.Time) error {
 	n, err := r.markNotificationsRead(ctx, userID, scope, id, at)
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return core.ErrNotFound
-	}
-	return nil
+	return requireRow(n, err)
 }
 
 // MarkAllNotificationsRead marks every row scope lets the caller read as read

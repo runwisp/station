@@ -2,23 +2,19 @@
     import { AccordionItem, Select, Input, DurationInput } from "@runwisp/ui";
     import TaskSchedules from "./TaskSchedules.svelte";
     import Overridable from "./Overridable.svelte";
-    import type { TaskSchedule, CatchUpPolicy } from "./types.js";
+    import type { TaskEditFields } from "./task-detail-state.js";
+    import type { TaskSchedule } from "./types.js";
 
     let {
+        form = $bindable(),
         schedules = $bindable([]),
-        catchUp = $bindable(),
-        maxCatchUpRuns = $bindable(),
-        jitter = $bindable(),
-    } = $props<{
-        schedules: TaskSchedule[];
-        catchUp?: CatchUpPolicy;
-        maxCatchUpRuns?: number | null;
-        jitter?: number | null;
-    }>();
+    }: { form: TaskEditFields; schedules: TaskSchedule[] } = $props();
 
     // Recovery is advanced and rarely touched; expand it only when something is
     // already configured so an existing setup is visible on load.
-    let recoveryOpen = $state(catchUp != null || maxCatchUpRuns != null || jitter != null);
+    let recoveryOpen = $state(
+        form.catchUp != null || form.maxCatchUpRuns != null || form.jitter != null,
+    );
 </script>
 
 <div class="max-w-4xl space-y-6">
@@ -38,7 +34,7 @@
                     <Overridable field="catchUp">
                         <Select
                             label="On missed ticks"
-                            bind:value={catchUp}
+                            bind:value={form.catchUp}
                             placeholder="Latest (default)"
                             options={[
                                 {
@@ -59,12 +55,12 @@
                             ]}
                         />
                     </Overridable>
-                    {#if catchUp === "all"}
+                    {#if form.catchUp === "all"}
                         <Overridable field="maxCatchUpRuns">
                             <Input
                                 type="number"
                                 label="Max catch-up runs"
-                                bind:value={maxCatchUpRuns}
+                                bind:value={form.maxCatchUpRuns}
                                 placeholder="100"
                             />
                         </Overridable>
@@ -72,7 +68,7 @@
                     <Overridable field="jitter">
                         <DurationInput
                             label="Start jitter"
-                            bind:value={jitter}
+                            bind:value={form.jitter}
                             placeholder="None"
                         />
                     </Overridable>

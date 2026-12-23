@@ -7,9 +7,6 @@ export { default as EntityDetailHeader } from "./components/EntityDetailHeader.s
 export { default as PageTitle } from "./components/PageTitle.svelte";
 export { default as Sidebar } from "./components/Sidebar.svelte";
 export { default as OrganizationSelect } from "./components/OrganizationSelect.svelte";
-export { default as Wordmark } from "./components/Wordmark.svelte";
-export { default as SectionHeading } from "./components/SectionHeading.svelte";
-export { default as Eyebrow } from "./components/Eyebrow.svelte";
 
 // Auth
 export { default as Login } from "./components/Login.svelte";
@@ -26,10 +23,10 @@ export { default as MemberDetailPage } from "./components/members/MemberDetailPa
 export { default as MemberInvitePage } from "./components/members/MemberInvitePage.svelte";
 export { default as MembersListPage } from "./components/members/MembersListPage.svelte";
 export type { Role as MemberRole, Member } from "./components/members/utils.js";
+export type { MemberEditFields } from "./components/members/member-detail-state.js";
 
 // Roles
-export { default as RoleCreatePage } from "./components/roles/RoleCreatePage.svelte";
-export { default as RoleDetailPage } from "./components/roles/RoleDetailPage.svelte";
+export { default as RoleEditor } from "./components/roles/RoleEditor.svelte";
 export { default as RolesListPage } from "./components/roles/RolesListPage.svelte";
 export type { GranularPreset, Role } from "./components/roles/utils.js";
 
@@ -38,7 +35,7 @@ export { default as ApiTokensPage } from "./components/api-tokens/ApiTokensPage.
 export type { ApiToken, ApiTokenInput } from "./components/api-tokens/types.js";
 
 // Runners
-export { default as RunnerConnectPage } from "./components/runners/RunnerConnectPage.svelte";
+export { default as RunnerConnectWizard } from "./components/runners/RunnerConnectWizard.svelte";
 export { default as RunnerDetailPage } from "./components/runners/RunnerDetailPage.svelte";
 export { default as RunnersListPage } from "./components/runners/RunnersListPage.svelte";
 export { tokenExpiryDays, tokenExpiryLabel } from "./components/runners/presence.js";
@@ -69,12 +66,12 @@ export { default as RunsPage } from "./components/tasks/RunsPage.svelte";
 export { default as TaskRef } from "./components/tasks/TaskRef.svelte";
 export { default as TasksListPage } from "./components/tasks/TasksListPage.svelte";
 export { foldTaskRows } from "./components/tasks/task-rows.js";
-export { overrideLabel } from "./components/tasks/overrides.js";
 export { RunnerDrafts } from "./components/tasks/runner-drafts.svelte.js";
+export type { TaskEditFields } from "./components/tasks/task-detail-state.js";
 export type {
+    NewTask,
     RunnerScope,
     SecretPatch,
-    SecretRef,
     Task,
     TaskCopy,
     TaskRow,

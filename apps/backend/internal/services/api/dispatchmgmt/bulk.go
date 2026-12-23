@@ -71,7 +71,7 @@ func startBlockedReason(err error) string {
 // ID, in order.
 func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inputs *domain.TaskScope) ([]BulkItemResult, error) {
 	results := make([]BulkItemResult, 0, len(ids))
-	var cmds []msg.ExecutionEnqueueCmd
+	cmds := map[int]msg.ExecutionEnqueueCmd{} // by index in results
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		b := rerunBatch{s: s, orgID: orgID, repo: repo, inputs: inputs, tasks: map[string]*domain.Task{}, runnerOn: map[string]bool{}}
 		for _, id := range ids {
@@ -81,7 +81,7 @@ func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inp
 				return err
 			}
 			if cmd != nil {
-				cmds = append(cmds, *cmd)
+				cmds[len(results)] = *cmd
 			}
 			results = append(results, res)
 		}
@@ -90,15 +90,19 @@ func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inp
 		return nil, err
 	}
 
-	// Publish outside the repo scope. A publish failure aborts the whole batch
-	// (the row was never created) rather than leaving a half-applied result set.
-	for _, cmd := range cmds {
+	// Publish outside the repo scope.
+	var failed error
+	for i, id := range ids {
+		cmd, ok := cmds[i]
+		if !ok {
+			continue
+		}
 		if err := s.publisher.PublishEnqueueCmd(ctx, orgID, cmd); err != nil {
-			return nil, fmt.Errorf("dispatchmgmt: bulk rerun publish: %w", err)
+			failed = err
+			results[i] = failedItem(id)
 		}
 	}
-	s.recordBulk(ctx, orgID, "run.bulk_rerun", results)
-	return results, nil
+	return s.finishBulk(ctx, orgID, "run.bulk_rerun", results, failed)
 }
 
 // rerunBatch decides the rows of one BulkRerun. It caches task and runner
@@ -149,7 +153,7 @@ func (b *rerunBatch) plan(ctx context.Context, res *BulkItemResult) (*msg.Execut
 		res.Reason = "its runner is disabled"
 		return nil, nil
 	}
-	if why := b.s.cantRun(ctx, b.orgID, task.RunnerID, task.Script); why != "" {
+	if why := b.s.cantRun(b.orgID, task.RunnerID, task.Script); why != "" {
 		res.Reason = "its runner " + why
 		return nil, nil
 	}
@@ -213,21 +217,21 @@ func (b *rerunBatch) runnerEnabled(ctx context.Context, id string) (bool, error)
 // convergence. Already-terminal rows are skipped.
 func (s *Service) BulkCancel(ctx context.Context, orgID string, ids []string) ([]BulkItemResult, error) {
 	results := make([]BulkItemResult, 0, len(ids))
-
+	var failed error
 	for _, id := range ids {
 		res := BulkItemResult{ExecutionID: id, Outcome: BulkOutcomeSkipped}
-		var exec domain.Execution
-		if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-			var gerr error
-			exec, gerr = repo.GetExecutionByID(ctx, id)
-			return gerr
-		}); err != nil {
+		exec, err := core.Query(ctx, s.repo, orgID, func(repo Repo) (domain.Execution, error) {
+			return repo.GetExecutionByID(ctx, id)
+		})
+		if err != nil {
 			if errors.Is(err, core.ErrNotFound) {
 				res.Outcome, res.Reason = BulkOutcomeNotFound, "not found"
 				results = append(results, res)
 				continue
 			}
-			return nil, err
+			failed = err
+			results = append(results, failedItem(id))
+			continue
 		}
 		if exec.Status.IsTerminal() {
 			res.Reason = "already finished"
@@ -235,13 +239,14 @@ func (s *Service) BulkCancel(ctx context.Context, orgID string, ids []string) ([
 			continue
 		}
 		if err := s.convergeStop(ctx, orgID, exec, ""); err != nil {
-			return nil, err
+			failed = err
+			results = append(results, failedItem(id))
+			continue
 		}
 		res.Outcome = BulkOutcomeOK
 		results = append(results, res)
 	}
-	s.recordBulk(ctx, orgID, "run.bulk_stop", results)
-	return results, nil
+	return s.finishBulk(ctx, orgID, "run.bulk_stop", results, failed)
 }
 
 // BulkDelete soft-deletes each terminal execution. Non-terminal, absent, or
@@ -262,6 +267,7 @@ func (s *Service) bulkSoftDeleteToggle(ctx context.Context, orgID string, ids []
 	results := make([]BulkItemResult, 0, len(ids))
 	now := s.clock.Now().UTC()
 	deleted := false
+	var failed error
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		for _, id := range ids {
 			res := BulkItemResult{ExecutionID: id, Outcome: BulkOutcomeSkipped}
@@ -272,10 +278,10 @@ func (s *Service) bulkSoftDeleteToggle(ctx context.Context, orgID string, ids []
 			} else {
 				applied, err = repo.RestoreExecution(ctx, id, now)
 			}
-			if err != nil {
-				return err
-			}
 			switch {
+			case err != nil:
+				failed = err
+				res = failedItem(id)
 			case applied:
 				res.Outcome = BulkOutcomeOK
 				deleted = deleted || del
@@ -295,14 +301,13 @@ func (s *Service) bulkSoftDeleteToggle(ctx context.Context, orgID string, ids []
 	// it so its next park includes the new deadline. Restore needs nothing; a
 	// stale earlier deadline just costs one empty pass. Best-effort.
 	if deleted && s.wake != nil {
-		_ = s.wake.Bump(ctx, orgID, now.UnixMilli())
+		s.wake.Bump(orgID, now.UnixMilli())
 	}
 	action := "run.bulk_restore"
 	if del {
 		action = "run.bulk_delete"
 	}
-	s.recordBulk(ctx, orgID, action, results)
-	return results, nil
+	return s.finishBulk(ctx, orgID, action, results, failed)
 }
 
 // ForbiddenByScope returns the ids among ids whose execution scope doesn't
@@ -329,18 +334,34 @@ func (s *Service) ForbiddenByScope(ctx context.Context, orgID string, ids []stri
 	return forbidden, err
 }
 
-// recordBulk audits one bulk operation as a single event naming the runs it
-// changed (none: nothing to record). A rerun names the runs it reran.
-func (s *Service) recordBulk(ctx context.Context, orgID, action string, results []BulkItemResult) {
+// failedItem is the result of a run whose operation failed.
+func failedItem(id string) BulkItemResult {
+	return BulkItemResult{ExecutionID: id, Outcome: BulkOutcomeSkipped, Reason: "the request failed, try again"}
+}
+
+// finishBulk audits one bulk operation as a single event naming the runs it
+// changed (none: nothing to record) and returns its results. A rerun names the
+// runs it reran. failed is the error of a run that got a failedItem: the
+// operation as a whole fails with it only when it changed nothing, since the
+// caller must learn of the runs it did change.
+func (s *Service) finishBulk(ctx context.Context, orgID, action string, results []BulkItemResult, failed error) ([]BulkItemResult, error) {
 	ids := []string{}
 	for _, r := range results {
 		if r.Outcome == BulkOutcomeOK {
 			ids = append(ids, r.ExecutionID)
 		}
 	}
-	if len(ids) > 0 {
-		s.record(ctx, orgID, domain.AuditEntry{Action: action, Details: map[string]any{"count": len(ids), "runIds": ids}})
+	if len(ids) == 0 {
+		if failed != nil {
+			return nil, fmt.Errorf("dispatchmgmt: %s: %w", action, failed)
+		}
+		return results, nil
 	}
+	if failed != nil {
+		s.logger.Warn("dispatchmgmt: bulk operation failed for some runs", "action", action, "orgId", orgID, "err", failed)
+	}
+	s.record(ctx, orgID, domain.AuditEntry{Action: action, Details: map[string]any{"count": len(ids), "runIds": ids}})
+	return results, nil
 }
 
 // ListTaskExecutions returns a task's non-deleted executions newest-first. It
@@ -348,15 +369,10 @@ func (s *Service) recordBulk(ctx context.Context, orgID, action string, results 
 // and greps each runner's live/recent log) and is a thin read wrapper over the
 // repo: no business logic, so it stays here next to the other list helpers.
 func (s *Service) ListTaskExecutions(ctx context.Context, orgID, taskID string, limit int) ([]domain.Execution, error) {
-	var out []domain.Execution
-	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		execs, err := repo.ListExecutionsByTaskID(ctx, taskID, domain.ExecutionListFilter{Limit: limit})
-		if err != nil {
-			return err
-		}
-		out = execs
-		return nil
-	}); err != nil {
+	out, err := core.Query(ctx, s.repo, orgID, func(repo Repo) ([]domain.Execution, error) {
+		return repo.ListExecutionsByTaskID(ctx, taskID, domain.ExecutionListFilter{Limit: limit})
+	})
+	if err != nil {
 		return nil, fmt.Errorf("dispatchmgmt: list task executions: %w", err)
 	}
 	return out, nil

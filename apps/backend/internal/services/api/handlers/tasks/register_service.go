@@ -37,13 +37,7 @@ func registerControlService(api huma.API, deps Deps) {
 			return nil, huma.Error422UnprocessableEntity("Unknown service action: " + in.Body.Action)
 		}
 		sess, _ := middleware.SessionFromContext(ctx)
-		param := func(name string) string {
-			if name == "taskId" {
-				return in.TaskID
-			}
-			return ""
-		}
-		if !middleware.Permitted(ctx, deps.Service, nil, sess, perm, param) {
+		if !middleware.Permitted(ctx, deps.Service, nil, sess, perm, middleware.PathIDs(in.TaskID, "")) {
 			return nil, huma.Error403Forbidden("You don't have permission to do this. It needs: " + rbac.PermissionLabel(perm))
 		}
 		cmd, err := deps.Service.ControlService(ctx, in.OrgID, in.TaskID, in.Body.Action)
@@ -67,9 +61,7 @@ func registerClearOverrides(api huma.API, deps Deps) {
 		Summary:     "Revert sticky field overrides on a synced task",
 		Description: "Drops the per-field override markers an operator set on a TOML-synced task so the daemon's config value re-overlays on the next sync. An empty fields list reverts everything. The field values don't change until that sync lands. 404 if the task is missing.",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.manage.edit"},
-		},
+		Metadata:    middleware.Needs("tasks.manage.edit"),
 	}, func(ctx context.Context, in *ClearOverridesInput) (*ClearOverridesOutput, error) {
 		out, err := deps.Service.ClearTaskOverrides(ctx, in.OrgID, in.TaskID, in.Body.Fields)
 		if err != nil {

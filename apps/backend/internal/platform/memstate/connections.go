@@ -1,6 +1,7 @@
 package memstate
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -88,10 +89,7 @@ type ConnRegistryDeps struct {
 
 // NewConnectionRegistry builds the shared registry.
 func NewConnectionRegistry(d ConnRegistryDeps) *ConnectionRegistry {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
 	ttl := d.TTL
 	if ttl <= 0 {
 		ttl = connDefaultTTL
@@ -154,9 +152,9 @@ func (r *ConnectionRegistry) Register(ctx context.Context, conn domain.RunnerCon
 // Heartbeat stores conn (the hub's current view, which carries what an
 // agent:update changed) as the live record, refreshes its TTL and bumps
 // lastHeartbeat. A record that expired is re-created. No DB write.
-func (r *ConnectionRegistry) Heartbeat(_ context.Context, conn domain.RunnerConnection) error {
+func (r *ConnectionRegistry) Heartbeat(conn domain.RunnerConnection) {
 	if conn.OrgID == "" || conn.RunnerID == "" {
-		return nil
+		return
 	}
 	now := r.now()
 	conn.LastHeartbeat = now.UTC()
@@ -174,12 +172,11 @@ func (r *ConnectionRegistry) Heartbeat(_ context.Context, conn domain.RunnerConn
 		m[conn.ID] = rec
 	}
 	rec.conn, rec.expiresAt = conn, now.Add(r.ttl)
-	return nil
 }
 
 // Unregister removes the live record, stamps the audit row, and publishes
 // events.runner.*.disconnected.
-func (r *ConnectionRegistry) Unregister(ctx context.Context, orgID, runnerID, connectionID, reason string) error {
+func (r *ConnectionRegistry) Unregister(ctx context.Context, orgID, runnerID, connectionID, reason string) {
 	rk := runnerKey(orgID, runnerID)
 	r.mu.Lock()
 	if m := r.conns[rk]; m != nil {
@@ -213,28 +210,27 @@ func (r *ConnectionRegistry) Unregister(ctx context.Context, orgID, runnerID, co
 			Reason:         reason,
 		})
 	}
-	return nil
 }
 
 // Get returns one connection by id, ok=false when absent or TTL'd out.
-func (r *ConnectionRegistry) Get(_ context.Context, orgID, runnerID, connectionID string) (domain.RunnerConnection, bool, error) {
+func (r *ConnectionRegistry) Get(orgID, runnerID, connectionID string) (domain.RunnerConnection, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if rec := r.record(orgID, runnerID, connectionID); rec != nil {
-		return rec.conn, true, nil
+		return rec.conn, true
 	}
-	return domain.RunnerConnection{}, false, nil
+	return domain.RunnerConnection{}, false
 }
 
 // ListForOrg returns every live connection for a runner, skipping TTL'd-out
 // records.
-func (r *ConnectionRegistry) ListForOrg(_ context.Context, orgID, runnerID string) ([]domain.RunnerConnection, error) {
+func (r *ConnectionRegistry) ListForOrg(orgID, runnerID string) []domain.RunnerConnection {
 	rk := runnerKey(orgID, runnerID)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	m := r.conns[rk]
 	if len(m) == 0 {
-		return nil, nil
+		return nil
 	}
 	now := r.now()
 	out := make([]domain.RunnerConnection, 0, len(m))
@@ -248,25 +244,24 @@ func (r *ConnectionRegistry) ListForOrg(_ context.Context, orgID, runnerID strin
 	if len(m) == 0 {
 		delete(r.conns, rk)
 	}
-	return out, nil
+	return out
 }
 
 // SetSystemStats records the latest snapshot of the connection it names
 // (stats.ConnectionID), dropped when that connection isn't live. ReportedAt is
 // stamped from the registry clock.
-func (r *ConnectionRegistry) SetSystemStats(_ context.Context, orgID, runnerID string, stats domain.SystemStats) error {
+func (r *ConnectionRegistry) SetSystemStats(orgID, runnerID string, stats domain.SystemStats) {
 	stats.ReportedAt = r.now().UTC()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if rec := r.record(orgID, runnerID, stats.ConnectionID); rec != nil {
 		rec.stats = &stats
 	}
-	return nil
 }
 
 // ListSystemStats returns the latest snapshot of each live connection of the
 // runner that reported one within the TTL, newest connection first.
-func (r *ConnectionRegistry) ListSystemStats(_ context.Context, orgID, runnerID string) ([]domain.SystemStats, error) {
+func (r *ConnectionRegistry) ListSystemStats(orgID, runnerID string) []domain.SystemStats {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := r.now()
@@ -287,7 +282,7 @@ func (r *ConnectionRegistry) ListSystemStats(_ context.Context, orgID, runnerID 
 		}
 		out = append(out, st)
 	}
-	return out, nil
+	return out
 }
 
 // record returns the (non-expired) record for one connection, pruning it if

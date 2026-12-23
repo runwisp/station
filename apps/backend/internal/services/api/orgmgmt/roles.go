@@ -9,6 +9,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/rbac"
 	"github.com/runwisp/station-backend/internal/util"
 )
@@ -42,10 +43,7 @@ func (s *Service) RoleMemberCounts(ctx context.Context, orgID string, roleIDs ..
 func (s *Service) GetRole(ctx context.Context, orgID, roleID string) (domain.Role, error) {
 	role, err := s.repo.GetRoleByID(ctx, roleID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return domain.Role{}, ErrRoleNotFound
-		}
-		return domain.Role{}, fmt.Errorf("orgmgmt: get role: %w", err)
+		return domain.Role{}, notFoundAs(err, ErrRoleNotFound, "get role")
 	}
 	if role.OrgID != orgID {
 		return domain.Role{}, ErrRoleNotFound
@@ -89,7 +87,7 @@ func (s *Service) CreateRole(ctx context.Context, sess core.Session, orgID, name
 		OrgID:       orgID,
 		Name:        name,
 		Description: description,
-		Permissions: defaultStringSlice(perms),
+		Permissions: ptr.OrEmpty(perms),
 		UpdatedAt:   now,
 	}
 	created, err := s.repo.InsertRole(ctx, role)
@@ -141,7 +139,7 @@ func (s *Service) UpdateRole(ctx context.Context, sess core.Session, orgID, role
 	now := s.clock.Now().UTC()
 	role.Name = name
 	role.Description = description
-	role.Permissions = defaultStringSlice(perms)
+	role.Permissions = ptr.OrEmpty(perms)
 	role.UpdatedAt = now
 
 	// Snapshot the affected members and the role set before the write. The
@@ -156,8 +154,7 @@ func (s *Service) UpdateRole(ctx context.Context, sess core.Session, orgID, role
 	if err != nil {
 		return domain.Role{}, fmt.Errorf("orgmgmt: update role: roles: %w", err)
 	}
-	rolesAfter := make([]domain.Role, len(rolesBefore))
-	copy(rolesAfter, rolesBefore)
+	rolesAfter := slices.Clone(rolesBefore)
 	for i := range rolesAfter {
 		if rolesAfter[i].ID == roleID {
 			rolesAfter[i] = role

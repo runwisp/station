@@ -96,7 +96,7 @@ func TestExpand_SuccessFiresMatchingTriggers(t *testing.T) {
 	execs := &fakeExecRepo{execs: map[string]domain.Execution{}}
 
 	clock := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	e := newExpander(tr, tasks, execs, &fakeInserter{repo: execs}, clock, slog.Default())
+	e := Expander{Triggers: tr, Tasks: tasks, Execs: execs, Inserter: &fakeInserter{repo: execs}, Clock: clock, Logger: slog.Default()}
 	got, err := e.Expand(context.Background(), parent)
 	if err != nil {
 		t.Fatalf("Expand: %v", err)
@@ -137,7 +137,7 @@ func TestExpand_SkipsOutOfSyncTarget(t *testing.T) {
 	execs := &fakeExecRepo{execs: map[string]domain.Execution{}}
 
 	clock := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	e := newExpander(tr, tasks, execs, &fakeInserter{repo: execs}, clock, slog.Default())
+	e := Expander{Triggers: tr, Tasks: tasks, Execs: execs, Inserter: &fakeInserter{repo: execs}, Clock: clock, Logger: slog.Default()}
 	got, err := e.Expand(context.Background(), parent)
 	if err != nil {
 		t.Fatalf("Expand: %v", err)
@@ -165,7 +165,7 @@ func TestExpand_FailureCondition(t *testing.T) {
 	execs := &fakeExecRepo{execs: map[string]domain.Execution{}}
 
 	clock := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	e := newExpander(tr, tasks, execs, &fakeInserter{repo: execs}, clock, slog.Default())
+	e := Expander{Triggers: tr, Tasks: tasks, Execs: execs, Inserter: &fakeInserter{repo: execs}, Clock: clock, Logger: slog.Default()}
 	got, err := e.Expand(context.Background(), parent)
 	if err != nil {
 		t.Fatalf("Expand: %v", err)
@@ -204,7 +204,7 @@ func TestExpand_DepthCapped(t *testing.T) {
 	execs := &fakeExecRepo{execs: chain}
 
 	clock := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	e := newExpander(tr, tasks, execs, &fakeInserter{repo: execs}, clock, slog.Default())
+	e := Expander{Triggers: tr, Tasks: tasks, Execs: execs, Inserter: &fakeInserter{repo: execs}, Clock: clock, Logger: slog.Default()}
 	got, err := e.Expand(context.Background(), parent)
 	if err != nil {
 		t.Fatalf("Expand: %v", err)
@@ -244,7 +244,7 @@ func TestExpand_DepthBelowCapExpands(t *testing.T) {
 	execs := &fakeExecRepo{execs: chain}
 
 	clock := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	e := newExpander(tr, tasks, execs, &fakeInserter{repo: execs}, clock, slog.Default())
+	e := Expander{Triggers: tr, Tasks: tasks, Execs: execs, Inserter: &fakeInserter{repo: execs}, Clock: clock, Logger: slog.Default()}
 	got, err := e.Expand(context.Background(), parent)
 	if err != nil {
 		t.Fatalf("Expand: %v", err)
@@ -273,7 +273,7 @@ func TestExpand_StoppedOrSkippedFiresOnlyAlways(t *testing.T) {
 			}}
 			execs := &fakeExecRepo{execs: map[string]domain.Execution{}}
 			clock := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-			e := newExpander(tr, tasks, execs, &fakeInserter{repo: execs}, clock, slog.Default())
+			e := Expander{Triggers: tr, Tasks: tasks, Execs: execs, Inserter: &fakeInserter{repo: execs}, Clock: clock, Logger: slog.Default()}
 			got, err := e.Expand(context.Background(), domain.Execution{ID: "p1", TaskID: "src", Status: status})
 			if err != nil {
 				t.Fatalf("Expand: %v", err)
@@ -306,7 +306,7 @@ func TestExpand_SkipsDisabledAndCappedTargets(t *testing.T) {
 	execs := &fakeExecRepo{execs: map[string]domain.Execution{}}
 	ins := &fakeInserter{repo: execs, full: map[string]bool{"tgt-full": true}}
 	clock := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	e := newExpander(tr, tasks, execs, ins, clock, slog.Default())
+	e := Expander{Triggers: tr, Tasks: tasks, Execs: execs, Inserter: ins, Clock: clock, Logger: slog.Default()}
 	got, err := e.Expand(context.Background(), domain.Execution{ID: "p1", TaskID: "src", Status: domain.ExecutionStatusOK})
 	if err != nil {
 		t.Fatalf("Expand: %v", err)
@@ -333,7 +333,7 @@ func TestExpand_FailingTargetDoesNotStopOthers(t *testing.T) {
 	}}
 	execs := &fakeExecRepo{execs: map[string]domain.Execution{}}
 	clock := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	e := newExpander(tr, tasks, execs, &fakeInserter{repo: execs}, clock, slog.Default())
+	e := Expander{Triggers: tr, Tasks: tasks, Execs: execs, Inserter: &fakeInserter{repo: execs}, Clock: clock, Logger: slog.Default()}
 	got, err := e.Expand(context.Background(), parent)
 	if err == nil {
 		t.Error("want the missing target's error reported")

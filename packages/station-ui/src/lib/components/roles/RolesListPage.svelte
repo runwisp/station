@@ -222,7 +222,7 @@
             {#snippet filters()}
                 <FilterBar fields={filterFields} bind:values={filterValues} />
             {/snippet}
-            {#snippet bulkActions(count)}
+            {#snippet bulkActions()}
                 <Button
                     variant="secondary"
                     size="sm"
@@ -232,7 +232,8 @@
                         : undefined}
                     onclick={() => listPromptDelete(deletable.map((m: Role) => m.id))}
                 >
-                    {#snippet icon()}<Trash size={14} />{/snippet} Delete {count}
+                    {#snippet icon()}<Trash size={14} />{/snippet} Delete
+                    {deletable.length || ""}
                 </Button>
             {/snippet}
         </CrudToolbar>

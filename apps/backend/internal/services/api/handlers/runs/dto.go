@@ -82,14 +82,12 @@ func BuildRunFilter(p RunListParams, deletedOnly bool) (domain.ExecutionListFilt
 }
 
 // ToRunListPage projects one page of runs and its paging.
-func ToRunListPage(ctx context.Context, p RunListParams, execs []domain.Execution, more bool, total *int, liveness *RunnerLivenessResolver) RunListPage {
+func ToRunListPage(p RunListParams, execs []domain.Execution, more bool, total *int, liveness *RunnerLivenessResolver) RunListPage {
 	out := RunListPage{Executions: make([]RunDTO, len(execs))}
 	for i, e := range execs {
-		out.Executions[i] = ToRunDTO(e, liveness.Resolve(ctx, e))
+		out.Executions[i] = ToRunDTO(e, liveness.Resolve(e))
 	}
-	if total != nil {
-		out.SetTotal(*total)
-	}
+	out.SetTotal(total)
 	if more {
 		k := execs[len(execs)-1].ListKey()
 		if p.Sort == domain.RunSortDuration {

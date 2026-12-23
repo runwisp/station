@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/runwisp/station-backend/internal/testutil"
-
 	"github.com/runwisp/station-backend/internal/auth/magiclink"
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/platform/dashurl"
@@ -19,14 +17,16 @@ import (
 	authsvc "github.com/runwisp/station-backend/internal/services/api/auth"
 	"github.com/runwisp/station-backend/internal/services/api/orgmgmt"
 	"github.com/runwisp/station-backend/internal/services/api/router"
+	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/platformfake"
 )
 
 // ---------- harness ----------
 
 type harness struct {
 	srv         *httptest.Server
-	repo        *fullRepo
-	sessions    *fakeSessions
+	repo        fullRepo
+	sessions    *testutil.Sessions
 	provisioner *stubProvisioner
 	sender      *magiclink.Sender
 }
@@ -40,8 +40,8 @@ func newHarness(t *testing.T) *harness {
 // orgmgmt uses (nil = the real magiclink sender with SMTP unconfigured).
 func newHarnessWithInviter(t *testing.T, inviter orgmgmt.Sender, dashURL string) *harness {
 	t.Helper()
-	repo := newFullRepo()
-	sessions := newFakeSessions()
+	repo := fullRepo{platformfake.New()}
+	sessions := testutil.NewSessions(nil)
 	provisioner := &stubProvisioner{}
 	clock := timex.System()
 	authCfg := config.AuthConfig{SecretKey: "test-secret", CookieName: "runwisp_session", InviteTTL: 24 * time.Hour}
@@ -56,8 +56,8 @@ func newHarnessWithInviter(t *testing.T, inviter orgmgmt.Sender, dashURL string)
 	if inviter == nil {
 		inviter = sender
 	}
-	orgService := orgmgmt.New(repo, sessions, inviter, provisioner, nil, clock, authCfg, dashurl.New(dashURL, nil, nil), nil)
-	orgService.SetLicense(proLicense{})
+	orgService := orgmgmt.New(repo, sessions, inviter, provisioner, nil, clock, dashurl.New(dashURL, nil, nil), nil)
+	orgService.SetLicense(&testutil.License{Kind: "pro"})
 
 	cfg := config.APIConfig{}
 	cfg.Auth = authCfg

@@ -109,7 +109,13 @@ async function ensureFreshUser() {
 async function ensureOrg() {
   log(`ensuring org "${ORG_NAME}"`);
   const me = await apiGet("/api/v1/me");
-  const existing = (me.orgs ?? []).find((o) => o.name === ORG_NAME);
+  // /me carries only the active org; the rest page through /me/orgs.
+  const existing =
+    me.activeOrg?.name === ORG_NAME
+      ? me.activeOrg
+      : (await apiGet("/api/v1/me/orgs")).orgs?.find(
+          (o) => o.name === ORG_NAME,
+        );
   if (existing) {
     // Point the session at the existing org so org-scoped calls resolve.
     await apiPost("/api/v1/me/active-org", { orgId: existing.id });

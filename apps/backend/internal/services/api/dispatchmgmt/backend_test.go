@@ -14,8 +14,8 @@ import (
 
 type fakeLive []domain.RunnerConnection
 
-func (f fakeLive) ListForOrg(context.Context, string, string) ([]domain.RunnerConnection, error) {
-	return f, nil
+func (f fakeLive) ListForOrg(string, string) []domain.RunnerConnection {
+	return f
 }
 
 func daemon(container bool) domain.RunnerConnection {

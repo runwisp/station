@@ -15,6 +15,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
 	"github.com/runwisp/station-backend/internal/services/scheduler/triggers"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 type testExecRepo struct {
@@ -183,7 +184,7 @@ func (r *testTriggerRepo) ListTaskTriggersBySource(_ context.Context, _ string) 
 func slotsHeld(runnerID, taskID string, n int) *memstate.ConcurrencyChecker {
 	c := memstate.NewConcurrencyChecker(nil)
 	for range n {
-		_, _ = c.TryClaim(context.Background(), "org1", runnerID, taskID, 0, 0)
+		c.TryClaim("org1", runnerID, taskID, 0, 0)
 	}
 	return c
 }
@@ -204,17 +205,9 @@ func newWriter(f *customFactory, conc *memstate.ConcurrencyChecker, wake *memsta
 	})
 }
 
-// recPub records every publish (stop cmds, synthesized updates, alerts).
-type recPub struct{ payloads []any }
-
-func (p *recPub) Publish(_ context.Context, _ string, payload any) error {
-	p.payloads = append(p.payloads, payload)
-	return nil
-}
-
 // newStopWriter wires a Writer whose terminalizer records stop cmds and
 // alerts, and whose publisher records synthesized updates.
-func newStopWriter(exec *testExecRepo, tasks *multiTaskRepo, trs *testTriggerRepo, stops, alerts, updates *recPub) *Writer {
+func newStopWriter(exec *testExecRepo, tasks *multiTaskRepo, trs *testTriggerRepo, stops, alerts, updates *pubrec.Publisher) *Writer {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	return New(Deps{
 		Repos:        &customFactory{exec: exec, task: tasks, trigger: trs},
@@ -326,11 +319,4 @@ func (f *fakeInserter) InsertCapped(ctx context.Context, exec domain.Execution, 
 
 func (f *customFactory) OpenWriter(context.Context, string) (OrgRepos, func(), error) {
 	return OrgRepos{Executions: f.exec, Tasks: f.task, Triggers: f.trigger, Inserter: &fakeInserter{repo: f.exec}}, func() {}, nil
-}
-
-type recordingArchives struct{ deletes [][]string }
-
-func (a *recordingArchives) Delete(_ context.Context, _ string, paths []string) error {
-	a.deletes = append(a.deletes, paths)
-	return nil
 }

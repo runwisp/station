@@ -25,29 +25,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - At boot the station waits up to two minutes for a Postgres that isn't reachable yet or refuses the login, instead of exiting at once into a fast restart loop; a refused password says right away that an existing Postgres volume keeps its first password
 - The first account's setup link stays the same across restarts (derived from `RUNWISP_AUTH_SECRET_KEY` unless `RUNWISP_SETUP_TOKEN` pins it); signing up with an outdated link says where to find the current one
 - The "Running on http://localhost:8787" line is left out in a container, where that address is the container's own
+- Single sign-on never links or takes over the installation operator's account by email; the operator links it from their profile page, and keeps the password form under `RUNWISP_OIDC_ONLY` until they do
+- `RUNWISP_STORAGE_SECRET`, when set, must be at least 32 bytes; a shorter one stops the station at boot
+- Built with Go 1.27.5 and SvelteKit 3.1.1
+- The bundled `compose.yml` no longer publishes the ops listener (`/metrics`, `/readyz`, pprof); [Monitoring](docs/monitoring.md) says how to turn it back on
+- An organization's audit log retention can only lengthen `RUNWISP_AUDIT_RETENTION`, and changing it needs `org.manage.audit`; shorter values saved before are ignored
+- The dashboard is simpler: explanatory text is gone, Create buttons sit next to the list they add to, and deleting or leaving something is in the page's overflow menu
+- "Run now" for an offline runner queues the run without asking first; cancel it from the Runs tab
+- Runner tokens created in the dashboard always last a year; the API still takes another lifetime
+- Package blocks in a task have Move up and Move down buttons, for keyboard and touch
+- Removing `log_max_size`, `priority`, `catch_up`, `max_catch_up_runs`, `jitter` or a task's parameters from `runwisp.toml` clears them in Station too. The upgrade keeps values Station already has for keys missing from the TOML as overrides (except parameters); reset one to follow the TOML
+- A bulk rerun, stop, delete or restore that fails on one run carries on with the rest and reports that run as skipped, with the reason
+- Inviting someone again updates their name
 
 ### Fixed
 
 - Pages with only a title (Connect runner) no longer get an empty band under the top bar
 - The Connect runner wizard says plain `http://` uploads logs unencrypted; the runner token never travels
 - The Station page's machine count leads with the machines connected now, then the counted figure
-
-### Changed
-
-- Single sign-on never links or takes over the installation operator's account by email; the operator links it from their profile page, and keeps the password form under `RUNWISP_OIDC_ONLY` until they do
-- `RUNWISP_STORAGE_SECRET`, when set, must be at least 32 bytes; a shorter one stops the station at boot
-- Built with Go 1.27.5 and SvelteKit 3.1.1
-- The bundled `compose.yml` no longer publishes the ops listener (`/metrics`, `/readyz`, pprof); [Monitoring](docs/monitoring.md) says how to turn it back on
-- An organization's audit log retention can only lengthen `RUNWISP_AUDIT_RETENTION`, and changing it needs `org.manage.audit`; shorter values saved before are ignored
-
-### Fixed
-
 - Revoking a runner token or deleting its runner also refuses daemons that were mid-handshake at that moment
 - A daemon whose token was revoked closes at its next ping even if the disconnect got lost in a busy moment
 - Wrong passwords sent for an address no longer stop its owner from signing in from a browser they signed in from before
 - `RUNWISP_HTTP_RATELIMIT_DISABLED` no longer turns off the per-account password limits
 - Linking an account to single sign-on ends its password sessions
 - Revoking someone else's API token needs every permission the token has, so a member can't cut off the tokens of those who out-rank them
+- The station no longer crashes when someone closes a page with live updates at the moment an update is sent
+- Pages no longer stop loading after a few visits over plain HTTP, where live streams of earlier pages used up the browser's connections
+- Live logs open on the daemon that has the run, also when a runner has several daemons or the station restarted
+- Unsaved edits of a task, runner or member survive a reload; before, only an edit made right after the page loaded did
+- Switching runners on a task page with an edited script, schedule or variables works, and so does "Set one value"
+- Run, runner and notification rule pages ignore a slow response that a newer one has overtaken
+- Schedules, dispatches and timeouts are no longer held up to 30 seconds while old runs are being cleaned up
+- An organization whose creation failed partway no longer shows in the switcher
+- The bulk remove button of members and roles counts only the rows it will remove
+- A runner's page shows whether its daemons can run Docker Compose tasks
+- The API returns the creation time of a new runner token
 
 ## [0.1.0] - 2026-12-12
 

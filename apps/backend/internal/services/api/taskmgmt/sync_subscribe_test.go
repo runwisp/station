@@ -16,6 +16,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/platform/wire"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func ask[Rep any](t *testing.T, bus *eventbus.Bus, topic string, req any) Rep {
@@ -65,8 +66,7 @@ func TestSubscribeRunnerSync(t *testing.T) {
 		t.Fatal("stored hash not reported as known (or another one was)")
 	}
 
-	store, _, _ := repo.Open(context.Background(), "org-1")
-	tasks, _ := store.(*fakeRepo).ListTasksByRunnerID(context.Background(), "runner-a")
+	tasks, _ := repo.Get("org-1").ListTasksByRunnerID(context.Background(), "runner-a")
 	if len(tasks) != 1 || tasks[0].ConcurrencyBehavior != domain.ConcurrencyBehaviorTerminate ||
 		tasks[0].RestartPolicy != domain.RestartOnFailure {
 		t.Fatalf("tasks = %+v", tasks)
@@ -114,7 +114,7 @@ func (b blockedRepoFor) Open(ctx context.Context, orgID string) (Repo, func(), e
 func TestRunnerSyncConcurrencyCapped(t *testing.T) {
 	repo := blockedRepoFor{newFakeRepoFor(), make(chan struct{}, maxConcurrentSyncs+2), make(chan struct{})}
 	defer close(repo.release)
-	svc := New(repo, &recordingPublisher{}, memstate.NewWakeIndex(), memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), timex.System(), nil)
+	svc := New(repo, &pubrec.Publisher{}, memstate.NewWakeIndex(), memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), timex.System(), nil)
 	bus := eventbus.Open(slog.Default())
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

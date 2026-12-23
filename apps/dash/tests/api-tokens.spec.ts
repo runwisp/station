@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { request as playwrightRequest } from "@playwright/test";
 import { test, expect } from "./fixtures";
+import { activeOrgId } from "./test-utils";
 
 test.describe("API tokens", () => {
     test("create a token, use it as a bearer, then revoke it", async ({
@@ -8,14 +9,12 @@ test.describe("API tokens", () => {
         baseURL,
     }) => {
         const name = `ci-${randomUUID().slice(0, 8)}`;
-        const me = (await page.request.get("/api/v1/me").then((r) => r.json())) as {
-            activeOrgId: string;
-        };
+        const orgId = await activeOrgId(page);
         // A cookie-less client, so only the bearer token authenticates.
         const bare = await playwrightRequest.newContext({ baseURL });
         const asToken = (token: string) =>
             bare
-                .get(`/api/v1/orgs/${me.activeOrgId}/tasks`, {
+                .get(`/api/v1/orgs/${orgId}/tasks`, {
                     headers: { Authorization: `Bearer ${token}` },
                 })
                 .then((r) => r.status());

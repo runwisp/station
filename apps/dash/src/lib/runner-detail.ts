@@ -1,12 +1,6 @@
 import { apiClient } from "#lib/api/client.js";
 import { unwrap } from "#lib/api/errors.js";
-import {
-    activeRunnerConnections,
-    toLiveConnection,
-    toRunner,
-    toRunnerTask,
-    toRunnerToken,
-} from "#lib/api/mappers.js";
+import { toRunner, toRunnerTask } from "#lib/api/mappers.js";
 import { savedPageSize } from "@runwisp/station-ui";
 import type {
     CursorPage,
@@ -95,13 +89,13 @@ export async function fetchRunnerDetail(
             : { tasks: [] },
     ]);
 
-    const activeConnections = activeRunnerConnections(connsRes.connections ?? []);
+    const activeConnections = connsRes.connections.filter((c) => !c.disconnectedAt);
     return {
         runner: toRunner(runnerRes.runner, activeConnections.length),
         activeConnections,
-        liveConnections: (liveRes?.connections ?? []).map(toLiveConnection),
+        liveConnections: liveRes?.connections ?? [],
         daemonStats: (statsRes?.daemons ?? []) as RunnerSystemStats[],
-        activeTokens: (tokensRes.tokens ?? []).map(toRunnerToken),
+        activeTokens: tokensRes.tokens,
         activeTasks: tasksRes.tasks.map(toRunnerTask),
         tasksPage: "nextCursor" in tasksRes ? tasksRes : null,
         taskCounts: runnerRes.tasks,

@@ -1,7 +1,6 @@
 package runshandlers_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -65,12 +64,11 @@ func TestBulkDeleteRestore_RoundTrips(t *testing.T) {
 	}
 
 	// The deleted row is soft-deleted (deletedAt set); the sibling is untouched.
-	store, _, _ := h.repo.Open(context.Background(), "org-1")
-	fr := store.(*fakeRepo)
-	fr.s.mu.Lock()
-	deletedAt := fr.s.executions["exe-ok"].DeletedAt
-	stillLive := fr.s.executions["exe-run"].DeletedAt
-	fr.s.mu.Unlock()
+	fr := h.repo.Get("org-1")
+	fr.mu.Lock()
+	deletedAt := fr.executions["exe-ok"].DeletedAt
+	stillLive := fr.executions["exe-run"].DeletedAt
+	fr.mu.Unlock()
 	if deletedAt == nil {
 		t.Fatalf("exe-ok: expected deletedAt to be set")
 	}

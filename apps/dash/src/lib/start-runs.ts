@@ -4,7 +4,7 @@ import { dispatchTask } from "#lib/api/client.js";
 import { errorMessage } from "#lib/api/errors.js";
 
 /** What starting a task's run needs to know about it. */
-export interface RunTarget {
+interface RunTarget {
     id: string;
     runnerId: string;
     displayName: string;

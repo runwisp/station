@@ -19,7 +19,6 @@
         onSso?: () => void | Promise<void>;
         /** False hides the password signup form (single sign-on only). */
         passwordSignup?: boolean;
-        class?: string;
     }
 
     let {
@@ -27,7 +26,6 @@
         error,
         onSignUp,
         onLogin,
-        class: className = "",
         emailPrefill,
         emailLocked = false,
         namePrefill,
@@ -62,7 +60,7 @@
     }
 </script>
 
-<AuthCard class={className} {subtitle}>
+<AuthCard {subtitle}>
     {#if error}
         <Alert variant="danger" title="Sign up failed">
             {error}

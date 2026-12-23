@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // RunnerConnectedEvent is fired by Hub on every successful WS auth.
@@ -62,9 +63,9 @@ func NewRunnerConnectedEvent(conn domain.RunnerConnection) RunnerConnectedEvent 
 		OrgID:            conn.OrgID,
 		RunnerID:         conn.RunnerID,
 		ConnectionID:     conn.ID,
-		Fingerprint:      strOrEmpty(conn.Fingerprint),
-		AgentVersion:     strOrEmpty(conn.AgentVersion),
-		IP:               strOrEmpty(conn.IP),
+		Fingerprint:      ptr.Deref(conn.Fingerprint),
+		AgentVersion:     ptr.Deref(conn.AgentVersion),
+		IP:               ptr.Deref(conn.IP),
 		ConcurrencyLimit: conn.ConcurrencyLimit,
 		ConnectedAt:      conn.ConnectedAt,
 	}
@@ -82,13 +83,6 @@ func EncodeCapabilities(caps *domain.RunnerCapabilities) (*string, error) {
 	}
 	s := string(b)
 	return &s, nil
-}
-
-func strOrEmpty(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
 }
 
 // Agent actions a RunnerAgentRequest asks for.

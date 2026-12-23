@@ -3,15 +3,11 @@ package worker
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/platform/cron"
-	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
-	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
 )
 
 func TestProcessOrg_CronInsertsAndDispatches(t *testing.T) {
@@ -29,38 +25,8 @@ func TestProcessOrg_CronInsertsAndDispatches(t *testing.T) {
 			},
 		},
 	}
-	tasks := &memTasks{tasks: map[string]domain.Task{
-		"task1": {ID: "task1", RunnerID: "r1", Enabled: true},
-	}}
-	runners := &memRunners{runners: map[string]domain.Runner{
-		"r1": {ID: "r1", Enabled: true},
-	}}
 	execs := &memExecs{rows: map[string]domain.Execution{}}
-	bundle := OrgRepos{
-		Schedules:  scheds,
-		Tasks:      tasks,
-		Runners:    runners,
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: execs},
-	}
-	disp := dispatch.New(dispatch.Deps{
-		Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
-	w := New(Deps{
-		Wake:        memstate.NewWakeIndex(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       &memFactory{bundle: bundle},
-		Dispatcher:  disp,
-		Cron:        cron.NewEvaluator(),
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
+	w := newTestWorker(clk, testBundle(scheds, execs, domain.Task{ID: "task1", RunnerID: "r1", Enabled: true}), live(domain.RunnerConnection{ID: "c1"}))
 
 	// Pre-stage: process should insert a pending row from schedule, then it
 	// won't be in pendingDue (we don't auto-feed). Run a second pass with the
@@ -111,34 +77,10 @@ func testPausedTaskDoesNotFire(t *testing.T, task domain.Task, runner domain.Run
 			{ID: "s1", TaskID: "task1", Cron: "*/5 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: &now},
 		},
 	}
-	tasks := &memTasks{tasks: map[string]domain.Task{"task1": task}}
-	runners := &memRunners{runners: map[string]domain.Runner{"r1": runner}}
 	execs := &memExecs{rows: map[string]domain.Execution{}}
-	bundle := OrgRepos{
-		Schedules:  scheds,
-		Tasks:      tasks,
-		Runners:    runners,
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: execs},
-	}
-	disp := dispatch.New(dispatch.Deps{
-		Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
-	w := New(Deps{
-		Wake:        memstate.NewWakeIndex(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       &memFactory{bundle: bundle},
-		Dispatcher:  disp,
-		Cron:        cron.NewEvaluator(),
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
+	bundle := testBundle(scheds, execs, task)
+	bundle.Runners = &memRunners{runners: map[string]domain.Runner{"r1": runner}}
+	w := newTestWorker(clk, bundle, live(domain.RunnerConnection{ID: "c1"}))
 	if _, err := w.processOrg(context.Background(), "org1"); err != nil {
 		t.Fatalf("ProcessOrg: %v", err)
 	}
@@ -160,34 +102,8 @@ func TestProcessOrg_SeedsNewScheduleWithoutFiring(t *testing.T) {
 			{ID: "s1", TaskID: "task1", Cron: "* * * * *", Timezone: "UTC", Enabled: true},
 		},
 	}
-	tasks := &memTasks{tasks: map[string]domain.Task{"task1": {ID: "task1", RunnerID: "r1", Enabled: true}}}
-	runners := &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1", Enabled: true}}}
 	execs := &memExecs{rows: map[string]domain.Execution{}}
-	bundle := OrgRepos{
-		Schedules:  scheds,
-		Tasks:      tasks,
-		Runners:    runners,
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: execs},
-	}
-	disp := dispatch.New(dispatch.Deps{
-		Registry:    liveRegistry(domain.RunnerConnection{ID: "c1"}),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
-	w := New(Deps{
-		Wake:        memstate.NewWakeIndex(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       &memFactory{bundle: bundle},
-		Dispatcher:  disp,
-		Cron:        cron.NewEvaluator(),
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
+	w := newTestWorker(clk, testBundle(scheds, execs, domain.Task{ID: "task1", RunnerID: "r1", Enabled: true}), live(domain.RunnerConnection{ID: "c1"}))
 	if _, err := w.processOrg(context.Background(), "org1"); err != nil {
 		t.Fatalf("ProcessOrg: %v", err)
 	}
@@ -218,24 +134,7 @@ func TestProcessOrg_FullSeedBatchRewakesSoon(t *testing.T) {
 		scheds.needInit = append(scheds.needInit, domain.Schedule{ID: fmt.Sprint("s", i), TaskID: "task1", Cron: "0 0 * * *", Timezone: "UTC", Enabled: true})
 	}
 	execs := &memExecs{rows: map[string]domain.Execution{}}
-	bundle := OrgRepos{
-		Schedules:  scheds,
-		Tasks:      &memTasks{tasks: map[string]domain.Task{"task1": {ID: "task1", RunnerID: "r1", Enabled: true}}},
-		Runners:    &memRunners{runners: map[string]domain.Runner{"r1": {ID: "r1", Enabled: true}}},
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: execs},
-	}
-	w := New(Deps{
-		Wake:        memstate.NewWakeIndex(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   fakePublisher{},
-		Repos:       &memFactory{bundle: bundle},
-		Dispatcher:  dispatch.New(dispatch.Deps{Registry: liveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil), Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default()}),
-		Cron:        cron.NewEvaluator(),
-		Clock:       clk,
-		Logger:      slog.Default(),
-	})
+	w := newTestWorker(clk, testBundle(scheds, execs, domain.Task{ID: "task1", RunnerID: "r1", Enabled: true}))
 	wake, err := w.processOrg(context.Background(), "org1")
 	if err != nil {
 		t.Fatalf("ProcessOrg: %v", err)

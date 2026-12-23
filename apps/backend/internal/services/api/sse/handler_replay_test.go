@@ -11,13 +11,14 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/services/api/logreplay"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func TestHandler_KeepaliveFrame(t *testing.T) {
 	ch := make(chan msg.ExecutionLogEvent, 1)
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: ch},
-		Publisher: &recPublisher{},
+		Publisher: &pubrec.Publisher{},
 	})
 	h.keepalive = 30 * time.Millisecond
 
@@ -49,7 +50,7 @@ func TestHandler_KeepaliveRepublishesListen(t *testing.T) {
 	// (carrying the same viewerId) so the hub re-asserts the daemon stream after
 	// a reconnect and the live tail resumes within one keepalive interval.
 	ch := make(chan msg.ExecutionLogEvent, 1)
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: ch},
 		Publisher: pub,
@@ -74,13 +75,13 @@ func TestHandler_KeepaliveRepublishesListen(t *testing.T) {
 	// Count log.listen publishes: the initial one plus one per keepalive tick.
 	listenTopic := msg.TopicLogListen("org-1", "rnr-1")
 	var listens []msg.LogListenCmd
-	for _, c := range pub.snapshot() {
-		if c.topic != listenTopic {
+	for _, c := range pub.Events() {
+		if c.Topic != listenTopic {
 			continue
 		}
-		cmd, ok := c.payload.(msg.LogListenCmd)
+		cmd, ok := c.Payload.(msg.LogListenCmd)
 		if !ok {
-			t.Fatalf("listen payload type=%T", c.payload)
+			t.Fatalf("listen payload type=%T", c.Payload)
 		}
 		listens = append(listens, cmd)
 	}
@@ -102,7 +103,7 @@ func TestHandler_StopCarriesViewerID(t *testing.T) {
 	// The stop published on exit must carry the same viewerId as the listens so
 	// Hub removes exactly this viewer's lease (and not another tab's).
 	ch := make(chan msg.ExecutionLogEvent, 1)
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: ch},
 		Publisher: pub,
@@ -130,21 +131,21 @@ func TestHandler_StopCarriesViewerID(t *testing.T) {
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if len(pub.snapshot()) >= 2 {
+		if len(pub.Events()) >= 2 {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	calls := pub.snapshot()
+	calls := pub.Events()
 	var listenViewer, stopViewer string
 	for _, c := range calls {
-		switch c.topic {
+		switch c.Topic {
 		case msg.TopicLogListen("org-1", "rnr-1"):
-			if cmd, ok := c.payload.(msg.LogListenCmd); ok {
+			if cmd, ok := c.Payload.(msg.LogListenCmd); ok {
 				listenViewer = cmd.ViewerID
 			}
 		case msg.TopicLogStop("org-1", "rnr-1"):
-			if cmd, ok := c.payload.(msg.LogStopCmd); ok {
+			if cmd, ok := c.Payload.(msg.LogStopCmd); ok {
 				stopViewer = cmd.ViewerID
 			}
 		}
@@ -159,7 +160,7 @@ func TestHandler_StopCarriesViewerID(t *testing.T) {
 
 func TestHandler_ReplayPageEmittedBeforeLive(t *testing.T) {
 	ch := make(chan msg.ExecutionLogEvent, 2)
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	rp := &stubReplay{
 		page: logreplay.Page{Lines: []msg.LogLine{
 			{N: 40, Stream: "stdout", Text: "histA"},
@@ -211,17 +212,17 @@ func TestHandler_ReplayPageEmittedBeforeLive(t *testing.T) {
 		t.Errorf("fromLine=%d want -2", rp.inputs[0].FromLine)
 	}
 	// The live stream is asked for from the line after the replay page.
-	calls := pub.snapshot()
-	if len(calls) == 0 || calls[0].topic != msg.TopicLogListen("org-1", "rnr-1") {
+	calls := pub.Events()
+	if len(calls) == 0 || calls[0].Topic != msg.TopicLogListen("org-1", "rnr-1") {
 		t.Fatalf("first publish = %+v", calls)
 	}
-	if got := calls[0].payload.(msg.LogListenCmd).FromLine; got != 42 {
+	if got := calls[0].Payload.(msg.LogListenCmd).FromLine; got != 42 {
 		t.Errorf("listen fromLine=%d want 42", got)
 	}
 }
 
 func TestHandler_ReplayFinalEndsStream(t *testing.T) {
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	rp := &stubReplay{
 		page: logreplay.Page{
 			Lines: []msg.LogLine{{N: 0, Stream: "stdout", Text: "done run"}},
@@ -255,9 +256,9 @@ func TestHandler_ReplayFinalEndsStream(t *testing.T) {
 
 	// Drain to EOF so the handler's stop publish can't race the assertion.
 	_, _ = io.Copy(io.Discard, resp.Body)
-	calls := pub.snapshot()
+	calls := pub.Events()
 	// The replay already held the whole log: no live stream is asked for.
-	if len(calls) != 1 || calls[0].topic != msg.TopicLogStop("org-1", "rnr-1") {
+	if len(calls) != 1 || calls[0].Topic != msg.TopicLogStop("org-1", "rnr-1") {
 		t.Errorf("expected only log.stop, calls=%+v", calls)
 	}
 }
@@ -265,7 +266,7 @@ func TestHandler_ReplayFinalEndsStream(t *testing.T) {
 func TestHandler_RejectsBadFromLine(t *testing.T) {
 	h := NewHandler(HandlerDeps{
 		Broker:    &stubBroker{ch: make(chan msg.ExecutionLogEvent, 1)},
-		Publisher: &recPublisher{},
+		Publisher: &pubrec.Publisher{},
 	})
 	sess := session("org-1", []string{"logs.read"})
 	srv := newServer(h, map[string]core.Session{sess.ID: sess})

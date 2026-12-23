@@ -13,13 +13,10 @@
     import PanelHead from "#lib/overview/PanelHead.svelte";
     import {
         fetchOverview,
-        type RunRow,
+        type OverviewData,
         type RunnerRow,
-        type RunSummary,
         type UpcomingRow,
-        type FailureRow,
     } from "#lib/api/overview.js";
-    import type { CheckInAlert } from "#lib/checkins/checkins.js";
     import { untrack } from "svelte";
     import type { PageData } from "./$types";
 
@@ -30,18 +27,34 @@
     let canReadTasks = $derived(can(user?.permissions ?? [], "tasks.read"));
     let canReadRunners = $derived(can(user?.permissions ?? [], "runners.read"));
 
-    let runs = $state<RunRow[]>([]);
-    let services = $state<RunRow[]>([]);
-    let serviceTotal = $state(0);
-    let runners = $state<RunnerRow[]>([]);
-    let runnerTotal = $state(0);
-    let onlineTotal = $state(0);
-    let offlineTotal = $state(0);
-    let taskTotal = $state(0);
-    let summary = $state<RunSummary | null>(null);
-    let upcoming = $state<UpcomingRow[]>([]);
-    let failures = $state<FailureRow[]>([]);
-    let checkInAlerts = $state<CheckInAlert[]>([]);
+    let overview = $state.raw<OverviewData>({
+        runs: [],
+        services: [],
+        serviceTotal: 0,
+        runners: [],
+        runnerTotal: 0,
+        onlineTotal: 0,
+        offlineTotal: 0,
+        taskTotal: 0,
+        summary: null,
+        upcoming: [],
+        failures: [],
+        checkInAlerts: [],
+    });
+    const {
+        runs,
+        services,
+        serviceTotal,
+        runners,
+        runnerTotal,
+        onlineTotal,
+        offlineTotal,
+        taskTotal,
+        summary,
+        upcoming,
+        failures,
+        checkInAlerts,
+    } = $derived(overview);
 
     let loading = $state(false);
     let loadError = $state<string | null>(null);
@@ -49,25 +62,11 @@
 
     // Adopt the load's snapshot before the page renders; refreshes replace it.
     $effect.pre(() => {
-        const { overview, loadedAt: at, loadError: error } = data;
+        const { overview: loaded, loadedAt: at, loadError: error } = data;
         untrack(() => {
             loadError = error;
             loadedAt = at;
-            if (overview)
-                ({
-                    runs,
-                    services,
-                    serviceTotal,
-                    runners,
-                    runnerTotal,
-                    onlineTotal,
-                    offlineTotal,
-                    taskTotal,
-                    summary,
-                    upcoming,
-                    failures,
-                    checkInAlerts,
-                } = overview);
+            if (loaded) overview = loaded;
         });
     });
 
@@ -181,24 +180,11 @@
             loadError = null;
         }
         try {
-            ({
-                runs,
-                services,
-                serviceTotal,
-                runners,
-                runnerTotal,
-                onlineTotal,
-                offlineTotal,
-                taskTotal,
-                summary,
-                upcoming,
-                failures,
-                checkInAlerts,
-            } = await fetchOverview(user.activeOrgId, {
+            overview = await fetchOverview(user.activeOrgId, {
                 tasks: canReadTasks,
                 runners: canReadRunners,
                 checkIns: can(user.permissions, "checkins.read"),
-            }));
+            });
             loadedAt = Date.now();
             // Clears a failed first load once a background refetch lands.
             loadError = null;

@@ -2,14 +2,14 @@
     import { goto } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
     import { unwrapVoid } from "#lib/api/errors.js";
-    import { ErrorState } from "@runwisp/ui";
     import { can, gotoForbidden } from "#lib/auth/permissions.js";
     import { RolesListPage, type Role } from "@runwisp/station-ui";
     import type { TableQuery } from "@runwisp/ui";
     import { untrack } from "svelte";
     import { sameTableQuery, writeTableQuery } from "#lib/table-state.js";
-    import { LIST_DEFAULTS, fetchRoleList } from "#lib/list-pages.js";
+    import { fetchRoleList } from "#lib/list-pages.js";
     import { PagedList } from "#lib/paged-list.svelte.js";
+    import LoadError from "#lib/components/LoadError.svelte";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
     import type { PageData } from "./$types";
 
@@ -38,13 +38,13 @@
     });
 
     function handleQueryChange(q: TableQuery) {
-        if (sameTableQuery(q, query, LIST_DEFAULTS)) return;
+        if (sameTableQuery(q, query)) return;
         query = q;
         pages.reset();
     }
     // The filter and page live in the URL, so back from a role or a reload
     // returns to them.
-    $effect(() => writeTableQuery(query, LIST_DEFAULTS, { after: pages.trail }));
+    $effect(() => writeTableQuery(query, { after: pages.trail }));
 
     $effect(() => {
         if (user?.activeOrgId && !allowed) gotoForbidden("org.manage.roles");
@@ -86,9 +86,7 @@
 
 <RequireOrg {user}>
     {#if list.error}
-        <div class="p-8">
-            <ErrorState title="Couldn't load roles" message={list.error} onRetry={loadData} />
-        </div>
+        <LoadError title="Couldn't load roles" message={list.error} onRetry={loadData} />
     {:else if list.loaded}
         <RolesListPage
             {roles}

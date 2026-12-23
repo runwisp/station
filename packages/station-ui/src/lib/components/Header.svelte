@@ -1,43 +1,24 @@
 <script lang="ts">
     import type { Snippet } from "svelte";
-    import { Menu, Settings, User, LogOut } from "@lucide/svelte";
+    import { Menu } from "@lucide/svelte";
     import { Breadcrumb, ThemeToggle } from "@runwisp/ui";
     import UserMenu, { type UserMenuItem } from "./UserMenu.svelte";
     import { pageStrip, pageTrail } from "../page-trail.svelte.js";
 
     interface Props {
-        user?: {
+        user: {
             name: string;
             email?: string;
             avatarUrl?: string;
         };
-        userMenuItems?: UserMenuItem[];
+        userMenuItems: UserMenuItem[];
         onMenuToggle?: () => void;
         actions?: Snippet;
         /** The search field, between the trail and the actions. */
         search?: Snippet;
-        children?: Snippet;
-        class?: string;
     }
 
-    let {
-        user,
-        userMenuItems,
-        onMenuToggle,
-        actions,
-        search,
-        children,
-        class: className = "",
-    }: Props = $props();
-
-    const defaultUserMenuItems: UserMenuItem[] = [
-        { label: "Settings", icon: Settings, href: "/settings" },
-        { label: "Profile", icon: User, href: "/profile" },
-        { divider: true },
-        { label: "Sign out", icon: LogOut, danger: true },
-    ];
-
-    const resolvedUserMenuItems = $derived(userMenuItems ?? defaultUserMenuItems);
+    let { user, userMenuItems, onMenuToggle, actions, search }: Props = $props();
 </script>
 
 <!-- A frosted card (DESIGN.md "App shell"): the layout floats it over the
@@ -45,7 +26,7 @@
      bottom hairline on phones, a borderless card inset from the window edges
      from md; the layout's backing under it casts its lift. -->
 <header
-    class="frost frost-raised md:shadow-card-edge flex shrink-0 flex-col border-b md:rounded-[3px] md:border-0 {className}"
+    class="frost frost-raised md:shadow-card-edge flex shrink-0 flex-col border-b md:rounded-[3px] md:border-0"
 >
     <div class="flex h-[52px] items-center justify-between gap-4 px-4 lg:px-6">
         <!-- Left: mobile menu + section -->
@@ -84,18 +65,12 @@
 
         <!-- Right: theme, user -->
         <div class="flex shrink-0 items-center gap-2 sm:gap-3">
-            {#if actions}
-                {@render actions()}
-            {:else if children}
-                {@render children()}
-            {/if}
+            {@render actions?.()}
 
             <!-- Phones get it in the sidebar drawer: the title needs the room. -->
             <div class="hidden md:block"><ThemeToggle /></div>
 
-            {#if user}
-                <UserMenu {user} items={resolvedUserMenuItems} />
-            {/if}
+            <UserMenu {user} items={userMenuItems} />
         </div>
     </div>
     <!-- A detail page's strip joins this card (publishStrip). -->

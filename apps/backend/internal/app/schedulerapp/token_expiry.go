@@ -58,14 +58,9 @@ func (t *tokenExpiry) subscribe(ctx context.Context, bus core.Subscriber) error 
 	}); err != nil {
 		return fmt.Errorf("subscribe token used: %w", err)
 	}
-	if err := bus.Subscribe(ctx, msg.TopicFilterCmdRunnerDisconnect, "", func(m core.InboundMessage) {
-		var cmd msg.RunnerDisconnectCmd
-		if err := wire.Decode(m.Data, &cmd); err != nil {
-			t.log.Warn("token expiry: bad runner disconnect", "err", err)
-			return
-		}
+	if err := bus.Subscribe(ctx, msg.TopicFilterCmdRunnerDisconnect, "", wire.Handler(t.log, "token expiry: bad runner disconnect", func(cmd msg.RunnerDisconnectCmd) {
 		t.disarm(cmd)
-	}); err != nil {
+	})); err != nil {
 		return fmt.Errorf("subscribe runner disconnect: %w", err)
 	}
 	return nil

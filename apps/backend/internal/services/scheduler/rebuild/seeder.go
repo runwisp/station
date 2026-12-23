@@ -4,6 +4,7 @@
 package rebuild
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"time"
@@ -49,10 +50,7 @@ func (s *Seeder) Run(ctx context.Context) error {
 	if interval <= 0 {
 		interval = SeedInterval
 	}
-	logger := s.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(s.Logger, slog.Default())
 	s.seed(ctx, logger)
 	for {
 		select {
@@ -70,9 +68,6 @@ func (s *Seeder) seed(ctx context.Context, logger *slog.Logger) {
 		logger.Warn("wake seeder: list orgs", "err", err)
 		return
 	}
-	if err := s.Wake.EnsureMembers(ctx, ids, s.Clock.Now().UnixMilli()); err != nil {
-		logger.Warn("wake seeder: ensure members", "err", err)
-		return
-	}
+	s.Wake.EnsureMembers(ids, s.Clock.Now().UnixMilli())
 	logger.Debug("wake seeder: pass complete", "orgs", len(ids))
 }

@@ -7,7 +7,7 @@
 
 type Foldable = { taskId: string; status: string };
 
-export type Fold<T> = {
+type Fold<T> = {
     /** The newest run of the fold; the row links to it. */
     head: T;
     /** The older runs folded under it, newest first. */

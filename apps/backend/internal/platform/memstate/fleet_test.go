@@ -21,7 +21,7 @@ func TestFleetReads(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	online, _ := r.OnlineRunners(ctx, "o1")
+	online := r.OnlineRunners("o1")
 	slices.Sort(online)
 	if !slices.Equal(online, []string{"a", "b"}) {
 		t.Errorf("OnlineRunners = %v, want [a b]", online)
@@ -29,17 +29,15 @@ func TestFleetReads(t *testing.T) {
 
 	report := func(conn, task string, running int) {
 		st := domain.ServiceStatus{TaskID: task, RunningInstances: running}
-		if err := r.SetServiceStatus(ctx, "o1", "a", domain.ServiceReporter{Key: conn, ConnectionID: conn}, st); err != nil {
-			t.Fatal(err)
-		}
+		r.SetServiceStatus(ctx, "o1", "a", domain.ServiceReporter{Key: conn, ConnectionID: conn}, st)
 	}
 	report("c1", "web", 1)
 	report("c2", "web", 0) // the same service on the second daemon still counts once
 	report("c1", "worker", 0)
-	if n, _ := r.RunningServices(ctx, "o1", "a"); n != 1 {
+	if n := r.RunningServices("o1", "a"); n != 1 {
 		t.Errorf("RunningServices = %d, want 1", n)
 	}
-	if n, _ := r.RunningServices(ctx, "o1", "b"); n != 0 {
+	if n := r.RunningServices("o1", "b"); n != 0 {
 		t.Errorf("RunningServices(b) = %d, want 0", n)
 	}
 }

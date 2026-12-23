@@ -95,7 +95,7 @@ export async function dispatchTask(
 // of run IDs (the dashboard's checkbox selection) and returns how many
 // rows the operation actually changed, and each run's outcome (why one was
 // skipped), for a result toast.
-export type BulkOp = "rerun" | "cancel" | "delete" | "restore";
+type BulkOp = "rerun" | "cancel" | "delete" | "restore";
 
 export async function bulkRuns(orgId: string, op: BulkOp, runIds: string[]) {
     const params = { path: { orgId } };

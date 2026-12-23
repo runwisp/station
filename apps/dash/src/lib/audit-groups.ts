@@ -9,7 +9,7 @@ export function changedFields(e: AuditEvent): string[] {
 
 // One row of a change list: an event, or one save across several runners
 // (its events on each copy).
-export interface ChangeGroup {
+interface ChangeGroup {
     event: AuditEvent;
     targetIds: string[];
 }

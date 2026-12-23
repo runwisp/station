@@ -21,14 +21,9 @@ import (
 // event is handled once; stateless (the transition detection already happened
 // in Hub).
 func subscribeServiceAlerts(ctx context.Context, bus core.Subscriber, repos worker.RepoFactory, raise func(context.Context, msg.NotificationRaisedEvent), logger *slog.Logger) error {
-	if err := bus.Subscribe(ctx, msg.TopicServiceAlertAll, "scheduler", func(m core.InboundMessage) {
-		var ev msg.ServiceAlertEvent
-		if err := wire.Decode(m.Data, &ev); err != nil {
-			logger.Warn("service alert: bad event", "err", err)
-			return
-		}
+	if err := bus.Subscribe(ctx, msg.TopicServiceAlertAll, "scheduler", wire.Handler(logger, "service alert: bad event", func(ev msg.ServiceAlertEvent) {
 		raiseServiceAlert(ctx, repos, raise, logger, ev)
-	}); err != nil {
+	})); err != nil {
 		return fmt.Errorf("subscribe service alerts: %w", err)
 	}
 	return nil

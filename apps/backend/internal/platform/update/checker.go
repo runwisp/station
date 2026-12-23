@@ -10,6 +10,7 @@ package update
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -118,10 +119,7 @@ func (c *Checker) Latest() string {
 // Run loops until ctx is cancelled: the first check FirstDelay after boot,
 // then one per ttl.
 func (c *Checker) Run(ctx context.Context, src Source) error {
-	logger := c.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(c.Logger, slog.Default())
 	client := &http.Client{Timeout: 10 * time.Second}
 	wait := FirstDelay
 	for {

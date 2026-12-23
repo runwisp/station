@@ -2,7 +2,6 @@ package licensehandlers_test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -36,7 +35,7 @@ func (license) Status() core.LicenseStatus {
 // org's admin sees just that it is over.
 func TestLicenseCountsOnlyForTheOperator(t *testing.T) {
 	cfg := config.APIConfig{}
-	cfg.Auth = config.AuthConfig{CookieName: "s"}
+	cfg.Auth = config.AuthConfig{CookieName: testutil.SessionCookie}
 	mux, _ := router.New(router.Deps{
 		Sessions: testutil.NewSessions(map[string]core.Session{
 			"operator": {ID: "operator", UserID: "u1", ActiveOrgID: "org-1", Permissions: []string{"org.manage"}},
@@ -51,16 +50,7 @@ func TestLicenseCountsOnlyForTheOperator(t *testing.T) {
 
 	get := func(sess string) (int, map[string]any) {
 		t.Helper()
-		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/license", nil)
-		req.AddCookie(&http.Cookie{Name: "s", Value: sess})
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
-		var body map[string]any
-		_ = json.NewDecoder(res.Body).Decode(&body)
-		return res.StatusCode, body
+		return testutil.GetJSON(t, srv.URL+"/api/v1/license", sess)
 	}
 
 	if code, _ := get("reader"); code != http.StatusForbidden {
@@ -84,7 +74,7 @@ func TestLicenseCountsOnlyForTheOperator(t *testing.T) {
 
 func TestOnlyTheOperatorSetsTheKey(t *testing.T) {
 	cfg := config.APIConfig{}
-	cfg.Auth = config.AuthConfig{CookieName: "s"}
+	cfg.Auth = config.AuthConfig{CookieName: testutil.SessionCookie}
 	set := ""
 	mux, _ := router.New(router.Deps{
 		Sessions: testutil.NewSessions(map[string]core.Session{
@@ -101,7 +91,7 @@ func TestOnlyTheOperatorSetsTheKey(t *testing.T) {
 		t.Helper()
 		req, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/v1/license/key", strings.NewReader(`{"key":"`+key+`"}`))
 		req.Header.Set("Content-Type", "application/json")
-		req.AddCookie(&http.Cookie{Name: "s", Value: sess})
+		req.AddCookie(&http.Cookie{Name: testutil.SessionCookie, Value: sess})
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)

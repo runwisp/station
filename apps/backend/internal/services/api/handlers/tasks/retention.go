@@ -8,6 +8,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/auth/middleware"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // OrgRetentionInput is GET /api/v1/orgs/{orgId}/settings/retention.
@@ -53,10 +54,7 @@ func registerOrgRetention(api huma.API, deps Deps) {
 		Summary:     "Get the org's retention settings",
 		Description: "How many runs a task keeps when it sets no retention of its own, and how long audit events are kept.",
 		Tags:        []string{"orgs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"org.read"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("org.read"),
 	}, func(ctx context.Context, in *OrgRetentionInput) (*OrgRetentionOutput, error) {
 		v, err := deps.Service.OrgRetention(ctx, in.OrgID)
 		if err != nil {
@@ -71,21 +69,18 @@ func registerOrgRetention(api huma.API, deps Deps) {
 		Summary:     "Set the org's retention settings",
 		Description: "Run retention applies as new runs start; audit retention as new events are written.",
 		Tags:        []string{"orgs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"org.manage.settings"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("org.manage.settings"),
 	}, func(ctx context.Context, in *SetOrgRetentionInput) (*OrgRetentionOutput, error) {
 		v := domain.OrgRetention{Runs: in.Body.Runs, AuditDays: in.Body.AuditDays}
 		cur, err := deps.Service.OrgRetention(ctx, in.OrgID)
 		if err != nil {
 			return nil, err
 		}
-		if !ptrEqual(cur.AuditDays, v.AuditDays) {
+		if !ptr.Equal(cur.AuditDays, v.AuditDays) {
 			// Shortening the retention deletes events at the next write, so
 			// it is the audit log's own permission, not a settings change.
 			sess, ok := middleware.SessionFromContext(ctx)
-			if !ok || !middleware.Permitted(ctx, nil, nil, sess, "org.manage.audit", func(string) string { return "" }) {
+			if !ok || !middleware.Permitted(ctx, nil, nil, sess, "org.manage.audit", middleware.PathIDs("", "")) {
 				return nil, huma.Error403Forbidden("Changing how long audit events are kept also needs permission to manage the audit log.")
 			}
 			if d := v.AuditDays; d != nil && *d != 0 && (deps.AuditRetentionDefault == 0 || domain.AuditDaysDuration(*d) < deps.AuditRetentionDefault) {
@@ -97,8 +92,4 @@ func registerOrgRetention(api huma.API, deps Deps) {
 		}
 		return out(v), nil
 	})
-}
-
-func ptrEqual(a, b *int) bool {
-	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }

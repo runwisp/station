@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
-    import { onMount, untrack, type Snippet } from "svelte";
+    import { onMount, untrack, type ComponentProps, type Snippet } from "svelte";
     import { PageContainer, AlertDialog, TickingNow } from "@runwisp/ui";
     import { runHealthLine, type RunHealth } from "../../utils/run-health.js";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
@@ -10,7 +10,7 @@
     import RunnerSettings from "./RunnerSettings.svelte";
     import RunnerVariables from "./RunnerVariables.svelte";
     import RunHistory from "../tasks/RunHistory.svelte";
-    import type { TaskRun, RunQuery, RunBulkOp, SecretPatch } from "../tasks/types.js";
+    import type { SecretPatch } from "../tasks/types.js";
 
     import {
         Activity,
@@ -51,14 +51,7 @@
         activeTokens = [],
         systemStats = null,
         daemonStats = [],
-        runs = [],
-        runPages,
-        runsLoading = false,
-        runsInitialQuery,
-        onRunsQueryChange,
-        onRunsBulk,
-        runsBulkOps,
-        onRunClick,
+        runHistory,
         onSave,
         onSaveEnv,
         secretsBlockedReason,
@@ -87,14 +80,8 @@
         activeTokens?: RunnerToken[];
         systemStats?: RunnerSystemStats | null;
         daemonStats?: RunnerSystemStats[];
-        runs?: TaskRun[];
-        runPages: CursorPages;
-        runsLoading?: boolean;
-        runsInitialQuery?: RunQuery;
-        onRunsQueryChange?: (query: RunQuery) => void;
-        onRunsBulk?: (op: RunBulkOp, ids: string[]) => Promise<void>;
-        runsBulkOps?: RunBulkOp[];
-        onRunClick?: (run: TaskRun) => void;
+        /** The Runs tab's list. */
+        runHistory: ComponentProps<typeof RunHistory>;
         /** Write actions; omit for read-only members to hide their controls. */
         onSave?: (updatedRunner: Runner) => Promise<void>;
         /** Saves the runner's variables; omit to show them read-only. */
@@ -128,15 +115,11 @@
     const clock = new TickingNow(1000);
     $effect(() => clock.start());
 
-    const pageState = new DetailPageState<Runner, RunnerForm, "config">({
-        entityKey: "runner",
+    const pageState = new DetailPageState<Runner, RunnerForm>({
         draftKeyPrefix: "runwisp:runner-detail-draft",
         pickFormFields: pickRunnerEditFields,
         createSnapshot: createRunnerEditSnapshot,
         isDraftPayload: isDraftPayload<RunnerEditFields>,
-        sectionSnapshots: {
-            config: createRunnerEditSnapshot,
-        },
     });
 
     // Settings is one field, so it sits on Overview instead of a tab of its own.
@@ -223,10 +206,7 @@
     async function handleSave() {
         if (!onSave) return;
         // A failure throws through to pageState, which toasts it once.
-        await pageState.handleSave(async () => {
-            await onSave?.(currentRunner);
-            return { success: true };
-        });
+        await pageState.handleSave(() => onSave(currentRunner));
     }
 </script>
 
@@ -309,7 +289,7 @@
                                 bind:concurrencyLimit={pageState.form.concurrencyLimit}
                                 onSave={onSave ? handleSave : undefined}
                                 isSaving={pageState.isSaving}
-                                dirty={pageState.getSectionDirty("config")}
+                                dirty={pageState.hasUnsavedChanges}
                             />
                         {/snippet}
                     </RunnerOverview>
@@ -326,17 +306,7 @@
                 {:else if tabId === "changes"}
                     {@render changes?.()}
                 {:else if tabId === "runs"}
-                    <RunHistory
-                        {runs}
-                        pages={runPages}
-                        loading={runsLoading}
-                        initialQuery={runsInitialQuery}
-                        onQueryChange={onRunsQueryChange}
-                        onRowClick={onRunClick}
-                        onBulk={onRunsBulk}
-                        bulkOps={runsBulkOps}
-                        showTask
-                    />
+                    <RunHistory {...runHistory} showTask />
                 {/if}
             </div>
         {/snippet}
@@ -352,19 +322,17 @@
             : ""
     }`}
     confirmLabel="Restart daemons"
-    cancelLabel="Cancel"
     onConfirm={async () => {
         await onRestartAgent?.();
     }}
 />
 
 <AlertDialog
-    bind:open={pageState.leaveGuardModalOpen}
+    bind:open={pageState.editController.leaveGuardModalOpen}
     title="Leave with unsaved changes?"
     description="You have unsaved runner edits. If you leave now, those changes will be lost."
     confirmLabel="Leave without saving"
     cancelLabel="Stay"
-    confirmVariant="danger"
-    onConfirm={() => pageState.confirmLeaveNavigation()}
-    onCancel={() => pageState.cancelLeaveNavigation()}
+    onConfirm={() => pageState.editController.confirmLeaveNavigation()}
+    onCancel={() => pageState.editController.cancelLeaveNavigation()}
 />

@@ -122,6 +122,11 @@ design is probably wrong.
    `internal/core/license.go`). Refactors that keep every gate fully working
    are fine. A gate checks `LicenseStatus.Has(core.GrantX)`; a new licensed
    feature gets a `Grant` there and an entry in each kind that unlocks it.
+9. **Every user-facing change goes in [CHANGELOG.md](CHANGELOG.md)**, under
+   `[Unreleased]`, in the same PR. That covers anything a user, operator or API
+   client can notice: dashboard, REST API, config, notifications, deployment,
+   docs. Write what changed for them, not how. Internal refactors, tests and
+   tooling stay out.
 
 ## Design rules
 
@@ -155,9 +160,9 @@ design is probably wrong.
   metrics, audit actions). Backend internals, the database and the daemon
   protocol call it an *execution*; the REST DTOs map between the two. A
   *runner* is a runner. Don't introduce other synonyms ("history", "job").
-- **DTO slice fields**: initialize to `[]T{}`, never leave them `nil`. Go
-  marshals a nil slice as JSON `null`, and the dashboard expects an array (see
-  the `if x == nil { x = []T{} }` guards in `handlers/*/dto.go`).
+- **DTO slice fields**: initialize to `[]T{}` or wrap in `ptr.OrEmpty`, never
+  leave them `nil`: Go marshals a nil slice as JSON `null`, and the dashboard
+  expects an array.
 - **Behaviour-preserving refactors**: keep them small (about 400 changed
   lines at most) and independently revertable. A behaviour change is its
   own, clearly labelled commit. If you find a bug in the middle of a cleanup,
@@ -165,9 +170,12 @@ design is probably wrong.
   tests disagree on what is intended, ask.
 - **Reuse before writing**: logic that shows up a third time gets one home.
   Check first for what already exists, e.g. `toastFailure` (station-ui, a
-  failed action's toast), `PagedList` (dash, a list page), `RunList`
-  (dash, a Runs tab), `CursorPages` (paging), `pagecursor` and
-  `httpx.ErrDetail` (Go handlers). Export only what another module imports.
+  failed action's toast), `PagedList` and `listLoad` (dash, a list page and
+  its load), `LoadError` (dash, a failed load), `RunList` (dash, a Runs tab),
+  `CursorPages` (paging), `pagecursor`, `httpx.ErrDetail` and
+  `middleware.PathIDs` (Go handlers), `core.Query` (an org database read),
+  `wire.Handler` (an event subscriber), `testutil/{orgfake,platformfake,pubrec}`
+  (Go test fakes). Export only what another module imports.
 - **Comment load-bearing oddities** instead of removing them: code that looks
   droppable but isn't gets a comment saying why it must stay.
 - **`RunInTx` closures may run more than once**: transactions are

@@ -10,20 +10,13 @@
         serializeFailures,
         type ExitRule,
     } from "./failures.js";
-    import type { TaskKind } from "./types.js";
+    import type { TaskEditFields } from "./task-detail-state.js";
 
-    let {
-        failures = $bindable(),
-        kind,
-    }: {
-        /** null: the built-in default (or the runwisp.toml's); []: nothing fails. */
-        failures?: string[] | null;
-        kind?: TaskKind;
-    } = $props();
+    let { form = $bindable() }: { form: TaskEditFields } = $props();
 
     const overrides = getTaskOverrides();
     const fromToml = $derived(overrides?.toml ?? false);
-    const isService = $derived(kind === "service");
+    const isService = $derived(form.kind === "service");
     const reasons = $derived(
         FAILURE_REASONS.filter((r) => !r.only || r.only === (isService ? "service" : "task")),
     );
@@ -31,21 +24,21 @@
     // Edits write `failures` only from user input (commit), so loading a task
     // never rewrites its list. A `failures` change the form didn't make (a
     // reset to the runwisp.toml value) re-seeds it.
-    let custom = $state(failures != null);
-    let rules = $state(parseFailures(failures));
-    let written = JSON.stringify(failures ?? null);
-    let open = $state(failures != null);
+    let custom = $state(form.failures != null);
+    let rules = $state(parseFailures(form.failures));
+    let written = JSON.stringify(form.failures ?? null);
+    let open = $state(form.failures != null);
 
     function commit() {
-        failures = custom ? serializeFailures(rules) : null;
-        written = JSON.stringify(failures);
+        form.failures = custom ? serializeFailures(rules) : null;
+        written = JSON.stringify(form.failures);
     }
     $effect(() => {
-        const incoming = JSON.stringify(failures ?? null);
+        const incoming = JSON.stringify(form.failures ?? null);
         if (incoming === written) return;
         written = incoming;
-        custom = failures != null;
-        rules = parseFailures(failures);
+        custom = form.failures != null;
+        rules = parseFailures(form.failures);
     });
 
     function setMode(mode: string) {

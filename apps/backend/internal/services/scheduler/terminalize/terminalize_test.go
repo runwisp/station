@@ -15,6 +15,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/metrics"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/triggers"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // fakeRepo mimics the guarded terminal UPDATE: rows + err are configurable so
@@ -44,7 +45,7 @@ func (r *fakeRepo) InsertExecutionEvent(_ context.Context, ev domain.ExecutionEv
 // slotHeld returns a checker holding one slot of org1's runner r1 and task t1.
 func slotHeld() *memstate.ConcurrencyChecker {
 	c := memstate.NewConcurrencyChecker(nil)
-	_, _ = c.TryClaim(context.Background(), "org1", "r1", "t1", 0, 0)
+	c.TryClaim("org1", "r1", "t1", 0, 0)
 	return c
 }
 
@@ -54,14 +55,7 @@ func released(c *memstate.ConcurrencyChecker) bool {
 	return runner == 0 && task == 0
 }
 
-type fakePublisher struct{ published int }
-
-func (f *fakePublisher) Publish(context.Context, string, any) error {
-	f.published++
-	return nil
-}
-
-func newTerminalizer(conc *memstate.ConcurrencyChecker, pub *fakePublisher, reg *metrics.Registry) *Terminalizer {
+func newTerminalizer(conc *memstate.ConcurrencyChecker, pub *pubrec.Publisher, reg *metrics.Registry) *Terminalizer {
 	return New(Deps{
 		Concurrency: conc,
 		Publisher:   pub,
@@ -76,7 +70,7 @@ func newTerminalizer(conc *memstate.ConcurrencyChecker, pub *fakePublisher, reg 
 func TestApply_WinRunsAllSideEffects(t *testing.T) {
 	repo := &fakeRepo{rows: 1}
 	conc := slotHeld()
-	pub := &fakePublisher{}
+	pub := &pubrec.Publisher{}
 	reg := metrics.New(metrics.ServiceStation)
 	term := newTerminalizer(conc, pub, reg)
 
@@ -101,8 +95,8 @@ func TestApply_WinRunsAllSideEffects(t *testing.T) {
 	if len(repo.events) != 1 || repo.events[0].Kind != domain.ExecutionEventTerminal {
 		t.Errorf("events=%v want one terminal event", repo.events)
 	}
-	if pub.published != 1 {
-		t.Errorf("published=%d want 1", pub.published)
+	if len(pub.Events()) != 1 {
+		t.Errorf("published=%d want 1", len(pub.Events()))
 	}
 	if got := testutil.ToFloat64(reg.ExecutionsTerminal.WithLabelValues(string(domain.EndReasonTimeout))); got != 1 {
 		t.Errorf("metric=%v want 1", got)
@@ -114,7 +108,7 @@ func TestApply_WinRunsAllSideEffects(t *testing.T) {
 func TestApply_LostRaceNoSideEffects(t *testing.T) {
 	repo := &fakeRepo{rows: 0}
 	conc := slotHeld()
-	pub := &fakePublisher{}
+	pub := &pubrec.Publisher{}
 	reg := metrics.New(metrics.ServiceStation)
 	term := newTerminalizer(conc, pub, reg)
 
@@ -128,9 +122,9 @@ func TestApply_LostRaceNoSideEffects(t *testing.T) {
 	if won {
 		t.Error("won=true, want false on a lost race")
 	}
-	if released(conc) || len(repo.events) != 0 || pub.published != 0 || len(repo.rewound) != 0 {
+	if released(conc) || len(repo.events) != 0 || len(pub.Events()) != 0 || len(repo.rewound) != 0 {
 		t.Errorf("lost race ran side effects: released=%v events=%d published=%d rewound=%v",
-			released(conc), len(repo.events), pub.published, repo.rewound)
+			released(conc), len(repo.events), len(pub.Events()), repo.rewound)
 	}
 	if got := testutil.ToFloat64(reg.ExecutionsTerminal.WithLabelValues(string(domain.EndReasonTimeout))); got != 0 {
 		t.Errorf("metric incremented on a lost race: %v", got)
@@ -143,7 +137,7 @@ func TestApply_UpdateErrorPropagates(t *testing.T) {
 	wantErr := errors.New("db down")
 	repo := &fakeRepo{err: wantErr}
 	conc := slotHeld()
-	pub := &fakePublisher{}
+	pub := &pubrec.Publisher{}
 	term := newTerminalizer(conc, pub, nil)
 
 	won, err := term.Apply(context.Background(), repo, "org1",
@@ -155,9 +149,9 @@ func TestApply_UpdateErrorPropagates(t *testing.T) {
 	if won {
 		t.Error("won=true on error")
 	}
-	if released(conc) || len(repo.events) != 0 || pub.published != 0 {
+	if released(conc) || len(repo.events) != 0 || len(pub.Events()) != 0 {
 		t.Errorf("error path ran side effects: released=%v events=%d published=%d",
-			released(conc), len(repo.events), pub.published)
+			released(conc), len(repo.events), len(pub.Events()))
 	}
 }
 
@@ -166,7 +160,7 @@ func TestApply_UpdateErrorPropagates(t *testing.T) {
 func TestApply_NonSlotStatusSkipsRelease(t *testing.T) {
 	conc := slotHeld()
 	repo := &fakeRepo{rows: 1}
-	term := newTerminalizer(conc, &fakePublisher{}, nil)
+	term := newTerminalizer(conc, &pubrec.Publisher{}, nil)
 	won, err := term.Apply(context.Background(), repo, "org1",
 		domain.Execution{ID: "e1", TaskID: "t1", RunnerID: "r1", Status: domain.ExecutionStatusPending},
 		Terminal{Status: domain.ExecutionStatusSkip})
@@ -186,7 +180,7 @@ func TestApply_NonSlotStatusSkipsRelease(t *testing.T) {
 func TestApply_ServiceRunSkipsRelease(t *testing.T) {
 	conc := slotHeld()
 	repo := &fakeRepo{rows: 1}
-	term := newTerminalizer(conc, &fakePublisher{}, nil)
+	term := newTerminalizer(conc, &pubrec.Publisher{}, nil)
 	won, err := term.Apply(context.Background(), repo, "org1",
 		domain.Execution{ID: "e1", TaskID: "t1", RunnerID: "r1", Status: domain.ExecutionStatusRunning, TriggeredBy: domain.TriggerCodeService},
 		Terminal{Status: domain.ExecutionStatusErr})
@@ -201,7 +195,7 @@ func TestApply_ServiceRunSkipsRelease(t *testing.T) {
 // TestApply_PublishFalseSkipsPublish: writers reacting to an update already on
 // the bus leave Publish false so no synthesized event is re-emitted.
 func TestApply_PublishFalseSkipsPublish(t *testing.T) {
-	pub := &fakePublisher{}
+	pub := &pubrec.Publisher{}
 	term := newTerminalizer(memstate.NewConcurrencyChecker(nil), pub, nil)
 	won, err := term.Apply(context.Background(), &fakeRepo{rows: 1}, "org1",
 		domain.Execution{ID: "e1", Status: domain.ExecutionStatusRunning},
@@ -209,8 +203,8 @@ func TestApply_PublishFalseSkipsPublish(t *testing.T) {
 	if err != nil || !won {
 		t.Fatalf("Apply: won=%v err=%v", won, err)
 	}
-	if pub.published != 0 {
-		t.Errorf("published=%d want 0 when Publish=false", pub.published)
+	if len(pub.Events()) != 0 {
+		t.Errorf("published=%d want 0 when Publish=false", len(pub.Events()))
 	}
 }
 
@@ -218,7 +212,7 @@ func TestApply_PublishFalseSkipsPublish(t *testing.T) {
 // "unknown" metric label.
 func TestApply_NoEndReasonMetricUnknown(t *testing.T) {
 	reg := metrics.New(metrics.ServiceStation)
-	term := newTerminalizer(memstate.NewConcurrencyChecker(nil), &fakePublisher{}, reg)
+	term := newTerminalizer(memstate.NewConcurrencyChecker(nil), &pubrec.Publisher{}, reg)
 	if _, err := term.Apply(context.Background(), &fakeRepo{rows: 1}, "org1",
 		domain.Execution{ID: "e1", Status: domain.ExecutionStatusRunning},
 		Terminal{Status: domain.ExecutionStatusStopped}); err != nil {
@@ -297,7 +291,7 @@ func TestRunPostEffects_RetryInheritsParentRunAndChain(t *testing.T) {
 	sched, user := "s1", "u1"
 	parent.ScheduleID, parent.TriggeredByUserID, parent.Priority = &sched, &user, 7
 
-	term := newTerminalizer(memstate.NewConcurrencyChecker(nil), &fakePublisher{}, nil)
+	term := newTerminalizer(memstate.NewConcurrencyChecker(nil), &pubrec.Publisher{}, nil)
 	deps := PostEffectsDeps{Tasks: repo, Triggers: repo, Execs: repo, Inserter: repo}
 	fail := Terminal{Status: domain.ExecutionStatusErr}
 	term.RunPostEffects(context.Background(), deps, "org1", parent, repo.task, fail)
@@ -340,7 +334,7 @@ func TestRunPostEffects_RunnerTaskRetriesFromMaxRetries(t *testing.T) {
 		task := tc.task
 		task.ID, task.RunnerID, task.Enabled, task.MaxRetries = "t1", "r1", true, &maxRetries
 		repo := &chainRepo{execs: map[string]domain.Execution{"e0": {ID: "e0", TaskID: "t1"}}, task: task}
-		term := newTerminalizer(memstate.NewConcurrencyChecker(nil), &fakePublisher{}, nil)
+		term := newTerminalizer(memstate.NewConcurrencyChecker(nil), &pubrec.Publisher{}, nil)
 		deps := PostEffectsDeps{Tasks: repo, Triggers: repo, Execs: repo, Inserter: repo}
 		term.RunPostEffects(context.Background(), deps, "org1", repo.execs["e0"], task, Terminal{Status: domain.ExecutionStatusErr})
 		if got := len(repo.inserted) == 1; got != tc.retry {

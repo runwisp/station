@@ -6,6 +6,7 @@ package daemon
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"time"
 )
 
@@ -141,3 +142,20 @@ func TimeFromMs(ms int64) *time.Time {
 
 // Error makes a result's error usable as a Go error: "code: message".
 func (e *ErrorInfo) Error() string { return string(e.Code) + ": " + e.Message }
+
+// Checked is o without the knobs the protocol refuses (a negative stop window
+// or log cap, an unknown logOnFull), nil when none is left: an omitted knob
+// keeps the daemon's default. Failures and Env nil are unset, empty is a value.
+func (o RunOptions) Checked() *RunOptions {
+	if o.GracefulStopMs != nil && *o.GracefulStopMs < 0 {
+		o.GracefulStopMs = nil
+	}
+	o.LogMaxBytes = max(o.LogMaxBytes, 0)
+	if !slices.Contains(LogOnFullValues, o.LogOnFull) {
+		o.LogOnFull = ""
+	}
+	if o.Env == nil && o.Secrets == nil && o.Failures == nil && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" {
+		return nil
+	}
+	return &o
+}

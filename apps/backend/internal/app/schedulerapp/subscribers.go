@@ -29,69 +29,70 @@ func subscribeWakeEvents(ctx context.Context, bus core.Subscriber, repos *orgrep
 		if orgID == "" {
 			return
 		}
-		if err := wake.Bump(ctx, orgID, clock.Now().UnixMilli()); err != nil {
-			logger.Warn("wake event: bump", "orgId", orgID, "err", err)
-		}
+		wake.Bump(orgID, clock.Now().UnixMilli())
 		if nudge != nil {
 			nudge()
 		}
 	}
 
 	inventories := &orgSlots{max: maxOrgInventories}
+	connected := wire.Handler(logger, "wake event: bad runner.connected", func(ev msg.RunnerConnectedEvent) {
+		handleRunnerConnected(ctx, repos, reg, rn, disconnectGrace, clock, logger, ev)
+		bump(ev.OrgID)
+	})
+	disconnected := wire.Handler(logger, "wake event: bad runner.disconnected", func(ev msg.RunnerDisconnectedEvent) {
+		// Reconcile off the subscription goroutine: the grace wait must not
+		// stall other wake events.
+		go func() {
+			if reconcileDisconnect(ctx, repos, reg, term, disconnectGrace, rn, clock, logger, ev) {
+				bump(ev.OrgID)
+			}
+		}()
+	})
+	inventory := wire.Handler(logger, "wake event: bad runner.inventory", func(ev msg.RunnerInventoryEvent) {
+		if !inventories.take(ev.OrgID) {
+			logger.Warn("inventory: too many in flight for the org, skipped", "orgId", ev.OrgID, "connId", ev.ConnectionID)
+			return
+		}
+		go func() {
+			defer inventories.give(ev.OrgID)
+			if handleRunnerInventory(ctx, repos, reg, term, clock, logger, ev) {
+				bump(ev.OrgID)
+			}
+		}()
+	})
 	if err := bus.Subscribe(ctx, msg.TopicFilterEventsRunner, "scheduler", func(m core.InboundMessage) {
 		switch {
 		case strings.HasSuffix(m.Topic, ".connected"):
-			var ev msg.RunnerConnectedEvent
-			if err := wire.Decode(m.Data, &ev); err != nil {
-				logger.Warn("wake event: bad runner.connected", "err", err)
-				return
-			}
-			handleRunnerConnected(ctx, repos, reg, rn, disconnectGrace, clock, logger, ev)
-			bump(ev.OrgID)
+			connected(m)
 		case strings.HasSuffix(m.Topic, ".disconnected"):
-			var ev msg.RunnerDisconnectedEvent
-			if err := wire.Decode(m.Data, &ev); err != nil {
-				logger.Warn("wake event: bad runner.disconnected", "err", err)
-				return
-			}
-			// Reconcile off the subscription goroutine: the grace wait must not
-			// stall other wake events.
-			go func() {
-				if reconcileDisconnect(ctx, repos, reg, term, disconnectGrace, rn, clock, logger, ev) {
-					bump(ev.OrgID)
-				}
-			}()
+			disconnected(m)
 		case strings.HasSuffix(m.Topic, ".inventory"):
-			var ev msg.RunnerInventoryEvent
-			if err := wire.Decode(m.Data, &ev); err != nil {
-				logger.Warn("wake event: bad runner.inventory", "err", err)
-				return
-			}
-			if !inventories.take(ev.OrgID) {
-				logger.Warn("inventory: too many in flight for the org, skipped", "orgId", ev.OrgID, "connId", ev.ConnectionID)
-				return
-			}
-			go func() {
-				defer inventories.give(ev.OrgID)
-				if handleRunnerInventory(ctx, repos, reg, term, clock, logger, ev) {
-					bump(ev.OrgID)
-				}
-			}()
+			inventory(m)
 		}
 	}); err != nil {
 		return fmt.Errorf("subscribe runner events: %w", err)
 	}
 
-	if err := bus.Subscribe(ctx, msg.TopicFilterEventsSchedule, "scheduler", func(m core.InboundMessage) {
-		var ev msg.ScheduleEvent
-		if err := wire.Decode(m.Data, &ev); err != nil {
-			logger.Warn("wake event: bad schedule event", "err", err)
-			return
-		}
+	if err := bus.Subscribe(ctx, msg.TopicFilterEventsSchedule, "scheduler", wire.Handler(logger, "wake event: bad schedule event", func(ev msg.ScheduleEvent) {
 		bump(ev.OrgID)
-	}); err != nil {
+	})); err != nil {
 		return fmt.Errorf("subscribe schedule events: %w", err)
 	}
+	return nil
+}
+
+// consume runs handler on the queue consumer cfg describes, until ctx ends.
+func consume(ctx context.Context, consumers core.QueueConsumerFactory, name string, cfg core.QueueConsumerConfig, logger *slog.Logger, handler func(context.Context, core.InboundMessage) error) error {
+	consumer, err := consumers.NewQueueConsumer(ctx, cfg)
+	if err != nil {
+		return fmt.Errorf("create %s consumer: %w", name, err)
+	}
+	go func() {
+		if err := consumer.Run(ctx, handler); err != nil && !errors.Is(err, context.Canceled) {
+			logger.Error(name+" consumer exited", "err", err)
+		}
+	}()
 	return nil
 }
 
@@ -102,39 +103,30 @@ func subscribeWakeEvents(ctx context.Context, bus core.Subscriber, repos *orgrep
 // event and this copy converges.
 func subscribeReports(ctx context.Context, consumers core.QueueConsumerFactory, sw *statewriter.Writer, publisher core.EventPublisher, logger *slog.Logger) error {
 	const maxDeliver = 5
-	consumer, err := consumers.NewQueueConsumer(ctx, core.QueueConsumerConfig{
+	return consume(ctx, consumers, "report", core.QueueConsumerConfig{
 		Consumer:    msg.ConsumerSchedulerReport,
 		FilterTopic: msg.TopicFilterCmdExecutionReport,
 		Batch:       8,
 		MaxDeliver:  maxDeliver,
 		AckWait:     30 * time.Second,
-	})
-	if err != nil {
-		return fmt.Errorf("create report consumer: %w", err)
-	}
-	go func() {
-		if err := consumer.Run(ctx, func(c context.Context, m core.InboundMessage) error {
-			// A report that panics on its last delivery is dropped by the
-			// queue: announce it failed first, or Hub waits on it for good
-			// and the connection's acks stall. The bus logs the panic.
-			defer func() {
-				if r := recover(); r != nil {
-					if m.NumDelivered >= maxDeliver {
-						reportDone(c, publisher, m.Data, true, logger)
-					}
-					panic(r)
+	}, logger, func(c context.Context, m core.InboundMessage) error {
+		// A report that panics on its last delivery is dropped by the
+		// queue: announce it failed first, or Hub waits on it for good
+		// and the connection's acks stall. The bus logs the panic.
+		defer func() {
+			if r := recover(); r != nil {
+				if m.NumDelivered >= maxDeliver {
+					reportDone(c, publisher, m.Data, true, logger)
 				}
-			}()
-			err := sw.HandleReport(c, m.Data)
-			if err == nil || m.NumDelivered >= maxDeliver {
-				reportDone(c, publisher, m.Data, err != nil, logger)
+				panic(r)
 			}
-			return err
-		}); err != nil && !errors.Is(err, context.Canceled) {
-			logger.Error("report consumer exited", "err", err)
+		}()
+		err := sw.HandleReport(c, m.Data)
+		if err == nil || m.NumDelivered >= maxDeliver {
+			reportDone(c, publisher, m.Data, err != nil, logger)
 		}
-	}()
-	return nil
+		return err
+	})
 }
 
 // reportDone tells Hub a daemon's queued report is done with, so it can ack
@@ -162,7 +154,7 @@ const notifyWorkers = 8
 // already-served sinks so a redelivery only re-attempts what failed.
 func subscribeNotifications(ctx context.Context, consumers core.QueueConsumerFactory, nc *notifydelivery.Consumer, logger *slog.Logger) error {
 	for range notifyWorkers {
-		consumer, err := consumers.NewQueueConsumer(ctx, core.QueueConsumerConfig{
+		if err := consume(ctx, consumers, "notify", core.QueueConsumerConfig{
 			Consumer:    msg.ConsumerNotifyDelivery,
 			FilterTopic: msg.TopicNotificationRaisedAll,
 			// One at a time: a claimed batch would wait out a slow channel
@@ -172,15 +164,9 @@ func subscribeNotifications(ctx context.Context, consumers core.QueueConsumerFac
 			// must agree, so both read notifydelivery.MaxDeliver.
 			MaxDeliver: notifydelivery.MaxDeliver,
 			AckWait:    30 * time.Second,
-		})
-		if err != nil {
-			return fmt.Errorf("create notify consumer: %w", err)
+		}, logger, nc.Handle); err != nil {
+			return err
 		}
-		go func() {
-			if err := consumer.Run(ctx, nc.Handle); err != nil && !errors.Is(err, context.Canceled) {
-				logger.Error("notify consumer exited", "err", err)
-			}
-		}()
 	}
 	return nil
 }

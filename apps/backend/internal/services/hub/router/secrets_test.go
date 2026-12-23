@@ -20,7 +20,7 @@ func TestDispatch_Secrets(t *testing.T) {
 	if err := r.dispatchBytes(encode(t, cmd)); err != nil {
 		t.Fatal(err)
 	}
-	if ev := pub.events[0].(msg.ExecutionDiagnosticEvent); !ev.Fatal || !strings.Contains(ev.Message, daemon.FeatureSecrets) {
+	if ev := pub.Events()[0].Payload.(msg.ExecutionDiagnosticEvent); !ev.Fatal || !strings.Contains(ev.Message, daemon.FeatureSecrets) {
 		t.Fatalf("old daemon: diagnostic = %+v", ev)
 	}
 
@@ -36,7 +36,7 @@ func TestDispatch_Secrets(t *testing.T) {
 	if err := r.dispatchBytes(encode(t, cmd)); err != nil {
 		t.Fatal(err)
 	}
-	if ev := pub.events[len(pub.events)-1].(msg.ExecutionDiagnosticEvent); !ev.Fatal || ev.Code != codeSecretsUnreadable || !strings.Contains(ev.Message, "TOKEN") {
+	if ev := pub.Events()[len(pub.Events())-1].Payload.(msg.ExecutionDiagnosticEvent); !ev.Fatal || ev.Code != codeSecretsUnreadable || !strings.Contains(ev.Message, "TOKEN") {
 		t.Fatalf("unreadable: diagnostic = %+v", ev)
 	}
 }

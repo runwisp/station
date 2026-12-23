@@ -1,9 +1,10 @@
 import { randomUUID } from "crypto";
+import { expect, type Page } from "@playwright/test";
 
 /**
  * Generate a unique organization name to avoid collisions in parallel tests
  */
-export function generateUniqueOrgName(prefix = "TestOrg"): string {
+function generateUniqueOrgName(prefix = "TestOrg"): string {
     const uuid = randomUUID().slice(0, 8);
     const timestamp = Date.now().toString(36);
     return `${prefix}-${uuid}-${timestamp}`;
@@ -37,4 +38,18 @@ export function createTestContext(orgPrefix = "TestOrg"): TestContext {
         name: "Test User",
         orgName: generateUniqueOrgName(orgPrefix),
     };
+}
+
+/** The signed-in user's organization. */
+export async function activeOrgId(page: Page): Promise<string> {
+    const me = (await (await page.request.get("/api/v1/me")).json()) as { activeOrgId: string };
+    return me.activeOrgId;
+}
+
+/** Creates a runner over the API; returns its organization. */
+export async function seedRunner(page: Page, id: string): Promise<string> {
+    const orgId = await activeOrgId(page);
+    const res = await page.request.post(`/api/v1/orgs/${orgId}/runners`, { data: { id } });
+    expect(res.ok(), `runner seed failed: ${res.status()}`).toBeTruthy();
+    return orgId;
 }

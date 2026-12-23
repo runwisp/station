@@ -26,8 +26,7 @@ func TestOIDCLinksExistingUserByEmail(t *testing.T) {
 	hash := "x"
 	verifiedAt := time.Unix(0, 0).UTC()
 	existing := domain.User{ID: "u1", Name: "Alice", Email: "alice@example.com", PasswordHash: &hash, EmailVerifiedAt: &verifiedAt}
-	e.repo.users[existing.ID] = existing
-	e.repo.usersByEmail[existing.Email] = existing.ID
+	e.repo.Users[existing.ID] = existing
 	ctx := context.Background()
 	earlier, _ := e.sessions.Create(ctx, existing, "", "", "", nil)
 
@@ -41,18 +40,18 @@ func TestOIDCLinksExistingUserByEmail(t *testing.T) {
 	if _, ok, _ := e.sessions.Lookup(ctx, earlier); ok {
 		t.Error("linking a verified account kept its password session")
 	}
-	if got := e.repo.users["u1"].PasswordHash; got == nil || *got != hash || len(e.repo.apiTokensRevoked) != 0 {
+	if got := e.repo.Users["u1"].PasswordHash; got == nil || *got != hash || len(e.repo.apiTokensRevoked) != 0 {
 		t.Errorf("linking a verified account touched its password or tokens: %v, %v", got, e.repo.apiTokensRevoked)
 	}
 	if res.User.ID != "u1" || res.SessionID == "" || res.Next != "/tasks?x=1" {
 		t.Fatalf("result = %+v", res)
 	}
-	u := e.repo.users["u1"]
+	u := e.repo.Users["u1"]
 	if u.OIDCIssuer != e.idp.srv.URL || u.OIDCSubject != "sub-1" || u.EmailVerifiedAt == nil {
 		t.Errorf("user not linked: %+v", u)
 	}
-	if len(e.repo.users) != 1 {
-		t.Errorf("users = %d, want the existing one only", len(e.repo.users))
+	if len(e.repo.Users) != 1 {
+		t.Errorf("users = %d, want the existing one only", len(e.repo.Users))
 	}
 	if rt := e.oidcSess.refresh[res.SessionID]; rt == nil || *rt == "" {
 		t.Error("refresh token not stored with the session")
@@ -69,8 +68,7 @@ func TestOIDCTakesOverUnverifiedAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	squatter := domain.User{ID: "u1", Name: "Mallory", Email: "alice@example.com", PasswordHash: &hash}
-	e.repo.users[squatter.ID] = squatter
-	e.repo.usersByEmail[squatter.Email] = squatter.ID
+	e.repo.Users[squatter.ID] = squatter
 	ctx := context.Background()
 	old, err := e.svc.Login(ctx, squatter.Email, "correct horse battery", "", "", "")
 	if err != nil {
@@ -96,7 +94,7 @@ func TestOIDCTakesOverUnverifiedAccount(t *testing.T) {
 	if _, err := e.svc.Login(ctx, squatter.Email, "correct horse battery", "", "", ""); !errors.Is(err, ErrInvalidCredentials) {
 		t.Errorf("squatter's password after takeover: err = %v, want ErrInvalidCredentials", err)
 	}
-	u := e.repo.users["u1"]
+	u := e.repo.Users["u1"]
 	if u.OIDCSubject != "sub-1" || u.EmailVerifiedAt == nil || u.PasswordHash != nil {
 		t.Errorf("user not taken over: %+v", u)
 	}
@@ -113,8 +111,8 @@ func TestOIDCSecondLoginMatchesBySubject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second login: %v", err)
 	}
-	if second.User.ID != first.User.ID || len(e.repo.users) != 1 {
-		t.Errorf("second login user %q, first %q, %d users", second.User.ID, first.User.ID, len(e.repo.users))
+	if second.User.ID != first.User.ID || len(e.repo.Users) != 1 {
+		t.Errorf("second login user %q, first %q, %d users", second.User.ID, first.User.ID, len(e.repo.Users))
 	}
 }
 
@@ -125,7 +123,7 @@ func TestOIDCRefusesUnverifiedEmail(t *testing.T) {
 	if _, err := e.login(t, claims, "", testSetup); !errors.Is(err, oidc.ErrEmailUnverified) {
 		t.Fatalf("err = %v, want ErrEmailUnverified", err)
 	}
-	if len(e.repo.users) != 0 || len(e.sessions.byID) != 0 {
+	if len(e.repo.Users) != 0 || len(e.sessions.All()) != 0 {
 		t.Error("refused sign-in left a user or session behind")
 	}
 }
@@ -160,7 +158,7 @@ func TestOIDCSignupRules(t *testing.T) {
 		t.Fatalf("no invite: err = %v, want ErrSignupInviteOnly", err)
 	}
 	// An invite for this address creates it.
-	e.repo.verifications["v1"] = domain.Verification{
+	e.repo.Verifications["v1"] = domain.Verification{
 		ID: "v1", Identifier: "invite:org1:bob@example.com",
 		Value: magiclink.TokenHash("tok1.payload"), ExpiresAt: time.Now().Add(time.Hour),
 	}
@@ -196,7 +194,7 @@ func TestOIDCRefusesStateOrNonceMismatch(t *testing.T) {
 	if _, err := e.svc.FinishOIDC(ctx, cookie, state, code, "", ""); !errors.Is(err, oidc.ErrInvalidToken) {
 		t.Fatalf("nonce mismatch: err = %v, want ErrInvalidToken", err)
 	}
-	if len(e.sessions.byID) != 0 {
+	if len(e.sessions.All()) != 0 {
 		t.Error("refused sign-in started a session")
 	}
 }
@@ -226,7 +224,7 @@ func TestOIDCRefreshFailureEndsSession(t *testing.T) {
 	if *e.oidcSess.refresh[res.SessionID] == before || !e.oidcSess.at[res.SessionID].After(e.clock.Now()) {
 		t.Error("renewal did not store the rotated token and the next check time")
 	}
-	if at := e.repo.oidcCheckedAt[res.User.ID]; at == nil || !at.Equal(e.clock.Now()) {
+	if at := e.repo.OIDCCheckedAt[res.User.ID]; at == nil || !at.Equal(e.clock.Now()) {
 		t.Errorf("renewal recorded checked-at %v, want now", at)
 	}
 
@@ -238,10 +236,10 @@ func TestOIDCRefreshFailureEndsSession(t *testing.T) {
 	if e.svc.RevalidateSession(ctx, session()) {
 		t.Fatal("session survived a refused refresh")
 	}
-	if _, ok := e.sessions.byID[res.SessionID]; ok {
+	if _, ok := e.sessions.All()[res.SessionID]; ok {
 		t.Error("session not revoked")
 	}
-	if at, ok := e.repo.oidcCheckedAt[res.User.ID]; !ok || at != nil {
+	if at, ok := e.repo.OIDCCheckedAt[res.User.ID]; !ok || at != nil {
 		t.Errorf("refusal recorded checked-at %v (set %v), want it cleared so the user's API tokens pause", at, ok)
 	}
 }
@@ -316,8 +314,7 @@ func TestOIDCLinkedAccountRefusesPassword(t *testing.T) {
 	}
 	verifiedAt := time.Unix(0, 0).UTC()
 	u := domain.User{ID: "u1", Email: "alice@example.com", PasswordHash: &hash, EmailVerifiedAt: &verifiedAt}
-	e.repo.users[u.ID] = u
-	e.repo.usersByEmail[u.Email] = u.ID
+	e.repo.Users[u.ID] = u
 	ctx := context.Background()
 	old, err := e.svc.Login(ctx, u.Email, "correct horse battery", "", "", "")
 	if err != nil {

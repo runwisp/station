@@ -9,6 +9,8 @@ import (
 
 	"github.com/runwisp/station-backend/internal/auth/middleware"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/httpx"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/rbac"
 )
 
@@ -32,10 +34,6 @@ type NotificationDTO struct {
 }
 
 func toNotificationDTO(n domain.Notification) NotificationDTO {
-	occ := n.Occurrences
-	if occ == nil {
-		occ = []time.Time{}
-	}
 	return NotificationDTO{
 		ID:             n.ID,
 		Fingerprint:    n.Fingerprint,
@@ -48,7 +46,7 @@ func toNotificationDTO(n domain.Notification) NotificationDTO {
 		Title:          n.Title,
 		Body:           n.Body,
 		Count:          n.Count,
-		Occurrences:    occ,
+		Occurrences:    ptr.OrEmpty(n.Occurrences),
 		CreatedAt:      n.CreatedAt,
 		LastOccurredAt: n.LastOccurredAt,
 		ReadAt:         n.ReadAt,
@@ -65,7 +63,7 @@ func RegisterInbox(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/notifications",
 		Summary:     "List in-app notifications",
 		Tags:        []string{"notifications"},
-		Metadata:    map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:    middleware.Needs(permRead),
 	}, func(ctx context.Context, in *ListInboxInput) (*ListInboxOutput, error) {
 		filter := domain.NotificationFilter{TaskIDs: in.TaskIDs, RunnerID: in.RunnerID}
 		page, err := deps.Service.ListInbox(ctx, in.OrgID, callerID(ctx), callerScope(ctx), filter, in.Limit, in.After)
@@ -73,10 +71,7 @@ func RegisterInbox(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &ListInboxOutput{}
-		out.Body.Notifications = make([]NotificationDTO, len(page.Notifications))
-		for i, n := range page.Notifications {
-			out.Body.Notifications[i] = toNotificationDTO(n)
-		}
+		out.Body.Notifications = httpx.MapSlice(page.Notifications, toNotificationDTO)
 		out.Body.UnreadCount = page.UnreadCount
 		out.Body.NextCursor = page.NextCursor
 		return out, nil
@@ -88,7 +83,7 @@ func RegisterInbox(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/notifications/unread-count",
 		Summary:     "Count unread in-app notifications",
 		Tags:        []string{"notifications"},
-		Metadata:    map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:    middleware.Needs(permRead),
 	}, func(ctx context.Context, in *UnreadCountInput) (*UnreadCountOutput, error) {
 		n, err := deps.Service.UnreadCount(ctx, in.OrgID, callerID(ctx), callerScope(ctx))
 		if err != nil {
@@ -106,7 +101,7 @@ func RegisterInbox(api huma.API, deps Deps) {
 		Summary:       "Mark a notification read",
 		Tags:          []string{"notifications"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:      middleware.Needs(permRead),
 	}, func(ctx context.Context, in *NotificationPathInput) (*DeleteOutput, error) {
 		if err := deps.Service.MarkRead(ctx, in.OrgID, callerID(ctx), callerScope(ctx), in.NotificationID); err != nil {
 			return nil, mapErr(err)
@@ -121,7 +116,7 @@ func RegisterInbox(api huma.API, deps Deps) {
 		Summary:       "Mark a notification unread",
 		Tags:          []string{"notifications"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:      middleware.Needs(permRead),
 	}, func(ctx context.Context, in *NotificationPathInput) (*DeleteOutput, error) {
 		if err := deps.Service.MarkUnread(ctx, in.OrgID, callerID(ctx), callerScope(ctx), in.NotificationID); err != nil {
 			return nil, mapErr(err)
@@ -136,7 +131,7 @@ func RegisterInbox(api huma.API, deps Deps) {
 		Summary:       "Mark all notifications read",
 		Tags:          []string{"notifications"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:      middleware.Needs(permRead),
 	}, func(ctx context.Context, in *MarkAllReadInput) (*DeleteOutput, error) {
 		if err := deps.Service.MarkAllRead(ctx, in.OrgID, callerID(ctx), callerScope(ctx)); err != nil {
 			return nil, mapErr(err)

@@ -62,50 +62,14 @@ type RetentionInserter interface {
 	InsertCapped(ctx context.Context, exec domain.Execution, task domain.Task) (domain.Execution, bool, error)
 }
 
-// expander applies trigger fan-out at terminal time.
-type expander struct {
-	triggers TaskTriggerRepo
-	tasks    TaskRepo
-	execs    ExecutionRepo
-	inserter RetentionInserter
-	clock    timex.Clock
-	logger   *slog.Logger
-}
-
-// New wires the expander.
-func newExpander(triggers TaskTriggerRepo, tasks TaskRepo, execs ExecutionRepo, inserter RetentionInserter, clock timex.Clock, logger *slog.Logger) *expander {
-	if logger == nil {
-		logger = slog.Default()
-	}
-	return &expander{
-		triggers: triggers,
-		tasks:    tasks,
-		execs:    execs,
-		inserter: inserter,
-		clock:    clock,
-		logger:   logger,
-	}
-}
-
-// ExpandTerminalDeps bundles the four org-DB surfaces trigger fan-out needs.
-// Every terminal path (worker, statewriter, runner-disconnect) already holds
-// these on its per-org repo bundle.
-type ExpandTerminalDeps struct {
+// Expander applies trigger fan-out at terminal time.
+type Expander struct {
 	Triggers TaskTriggerRepo
 	Tasks    TaskRepo
 	Execs    ExecutionRepo
 	Inserter RetentionInserter
-}
-
-// ExpandTerminal stamps exec.Status to status, builds an expander from d, and
-// runs trigger fan-out, returning any error (and the inserted children) for
-// the caller to log at its own level. It exists so the newExpander(...).Expand(...)
-// construction (six positional args) lives in exactly one place; the three
-// terminal callers can't drift apart when that signature changes. exec is
-// taken by value, so the status stamp never leaks back to the caller.
-func ExpandTerminal(ctx context.Context, d ExpandTerminalDeps, clock timex.Clock, logger *slog.Logger, exec domain.Execution, status domain.ExecutionStatus) ([]domain.Execution, error) {
-	exec.Status = status
-	return newExpander(d.Triggers, d.Tasks, d.Execs, d.Inserter, clock, logger).Expand(ctx, exec)
+	Clock    timex.Clock
+	Logger   *slog.Logger
 }
 
 // Expand inserts pending child executions for every enabled, in-sync task
@@ -116,7 +80,7 @@ func ExpandTerminal(ctx context.Context, d ExpandTerminalDeps, clock timex.Clock
 //
 // If the chain depth (walking parent.triggered_by_execution_id back) is at
 // or beyond MaxChainHops, expansion is skipped and a warn log is emitted.
-func (e *expander) Expand(ctx context.Context, parent domain.Execution) ([]domain.Execution, error) {
+func (e Expander) Expand(ctx context.Context, parent domain.Execution) ([]domain.Execution, error) {
 	if !parent.Status.IsTerminal() {
 		return nil, nil
 	}
@@ -125,13 +89,13 @@ func (e *expander) Expand(ctx context.Context, parent domain.Execution) ([]domai
 		return nil, fmt.Errorf("triggers: chain depth: %w", err)
 	}
 	if depth >= MaxChainHops {
-		e.logger.Warn("triggers: max chain hops reached, skipping expansion",
+		e.Logger.Warn("triggers: max chain hops reached, skipping expansion",
 			"executionId", parent.ID, "depth", depth)
 		return nil, nil
 	}
 
 	cond := conditionFor(parent.Status)
-	rows, err := e.triggers.ListTaskTriggersBySource(ctx, parent.TaskID)
+	rows, err := e.Triggers.ListTaskTriggersBySource(ctx, parent.TaskID)
 	if err != nil {
 		return nil, fmt.Errorf("triggers: list: %w", err)
 	}
@@ -139,14 +103,14 @@ func (e *expander) Expand(ctx context.Context, parent domain.Execution) ([]domai
 	// One target's failure must not cost the others their run: the parent's
 	// terminal is already committed and nothing re-runs this expansion, so
 	// every target is tried and the errors are joined.
-	now := e.clock.Now()
+	now := e.Clock.Now()
 	out := make([]domain.Execution, 0, len(rows))
 	var errs []error
 	for _, tr := range rows {
 		if tr.Condition != domain.TaskTriggerAlways && tr.Condition != cond {
 			continue
 		}
-		target, err := e.tasks.GetTaskByID(ctx, tr.TargetTaskID)
+		target, err := e.Tasks.GetTaskByID(ctx, tr.TargetTaskID)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("triggers: get target task %s: %w", tr.TargetTaskID, err))
 			continue
@@ -158,7 +122,7 @@ func (e *expander) Expand(ctx context.Context, parent domain.Execution) ([]domai
 		if !target.Enabled {
 			continue
 		}
-		ok, err := CanStart(ctx, e.tasks, target)
+		ok, err := CanStart(ctx, e.Tasks, target)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("triggers: target %s: %w", tr.TargetTaskID, err))
 			continue
@@ -166,7 +130,7 @@ func (e *expander) Expand(ctx context.Context, parent domain.Execution) ([]domai
 		if !ok {
 			continue
 		}
-		child, inserted, err := e.inserter.InsertCapped(ctx, buildChild(parent, target, cond, now), target)
+		child, inserted, err := e.Inserter.InsertCapped(ctx, buildChild(parent, target, cond, now), target)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("triggers: insert child of %s: %w", tr.TargetTaskID, err))
 			continue
@@ -178,12 +142,12 @@ func (e *expander) Expand(ctx context.Context, parent domain.Execution) ([]domai
 	return out, errors.Join(errs...)
 }
 
-func (e *expander) chainDepth(ctx context.Context, parent domain.Execution) (int, error) {
+func (e Expander) chainDepth(ctx context.Context, parent domain.Execution) (int, error) {
 	depth := 0
 	cur := parent
 	for cur.TriggeredByExecutionID != nil && depth < MaxChainHops {
 		depth++
-		next, err := e.execs.GetExecutionByID(ctx, *cur.TriggeredByExecutionID)
+		next, err := e.Execs.GetExecutionByID(ctx, *cur.TriggeredByExecutionID)
 		if err != nil {
 			if errors.Is(err, core.ErrNotFound) {
 				return depth, nil

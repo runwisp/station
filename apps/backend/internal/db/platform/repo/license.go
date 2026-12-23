@@ -55,7 +55,7 @@ func (r *Repo) LicenseLease(ctx context.Context) (core.LicenseLease, error) {
 // SetLicenseLease replaces the stored license key and lease.
 func (r *Repo) SetLicenseLease(ctx context.Context, l core.LicenseLease) error {
 	return r.q.SetLicenseLease(ctx, platformsqlc.SetLicenseLeaseParams{
-		ID: rand.Text(), LicenseKey: nonEmpty(l.Key), LicenseLease: nonEmpty(l.Lease),
-		LicenseRenewedAt: nullableTimeToEpochMS(l.RenewedAt), LicenseError: nonEmpty(l.Error),
+		ID: rand.Text(), LicenseKey: ptr.NilIfZero(l.Key), LicenseLease: ptr.NilIfZero(l.Lease),
+		LicenseRenewedAt: nullableTimeToEpochMS(l.RenewedAt), LicenseError: ptr.NilIfZero(l.Error),
 	})
 }

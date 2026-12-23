@@ -2,6 +2,7 @@ package wsserver
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -38,7 +39,7 @@ func TestThrottleHoldsAFloodingConnection(t *testing.T) {
 // A connection with maxUnapplied updates waiting to apply has its read loop
 // held until one applies.
 func TestAwaitAppliedHoldsReadLoop(t *testing.T) {
-	srv := New(Config{Registry: newRecordingRegistry().ConnectionRegistry, Logger: discardLogger(), Clock: timex.System()})
+	srv := New(Config{Registry: newRecordingRegistry().ConnectionRegistry, Logger: slog.New(slog.DiscardHandler), Clock: timex.System()})
 	conn := &WSConn{ID: "c1"}
 	for seq := int64(1); seq <= maxUnapplied; seq++ {
 		conn.acks.received(seq, false)
@@ -65,7 +66,7 @@ func TestAwaitAppliedHoldsReadLoop(t *testing.T) {
 // every heartbeat interval, or the daemon drops the connection.
 func TestAwaitAppliedPongsWhileHolding(t *testing.T) {
 	clk := timex.NewFake()
-	srv := New(Config{Registry: newRecordingRegistry().ConnectionRegistry, Logger: discardLogger(), Clock: clk})
+	srv := New(Config{Registry: newRecordingRegistry().ConnectionRegistry, Logger: slog.New(slog.DiscardHandler), Clock: clk})
 	conn := &WSConn{ID: "c1", send: make(chan []byte, 8)}
 	for seq := int64(1); seq <= maxUnapplied; seq++ {
 		conn.acks.received(seq, false)
@@ -91,7 +92,7 @@ func TestAwaitAppliedPongsWhileHolding(t *testing.T) {
 // restarts the stall clock.
 func TestAwaitAppliedGivesUpWhenNothingApplies(t *testing.T) {
 	clk := timex.NewFake()
-	srv := New(Config{Registry: newRecordingRegistry().ConnectionRegistry, Logger: discardLogger(), Clock: clk})
+	srv := New(Config{Registry: newRecordingRegistry().ConnectionRegistry, Logger: slog.New(slog.DiscardHandler), Clock: clk})
 	conn := &WSConn{ID: "c1"}
 	for seq := int64(1); seq <= maxUnapplied+1; seq++ {
 		conn.acks.received(seq, false)
@@ -127,7 +128,7 @@ func TestAwaitAppliedGivesUpWhenNothingApplies(t *testing.T) {
 // since too, holds a fresh connection's read loop until one applies; another
 // org's isn't held.
 func TestAwaitAppliedHoldsOrgAtItsCap(t *testing.T) {
-	srv := New(Config{Registry: newRecordingRegistry().ConnectionRegistry, Logger: discardLogger(), Clock: timex.System()})
+	srv := New(Config{Registry: newRecordingRegistry().ConnectionRegistry, Logger: slog.New(slog.DiscardHandler), Clock: timex.System()})
 	srv.addUnapplied("org-a", maxUnappliedPerOrg)
 	other := &WSConn{ID: "c2", OrgID: "org-b"}
 	srv.awaitApplied(context.Background(), other) // returns at once
@@ -153,7 +154,7 @@ func TestAwaitAppliedHoldsOrgAtItsCap(t *testing.T) {
 // last connection goes it starts over, so a reconnect isn't held for good.
 // Another org's count is kept.
 func TestUnappliedResetWithTheOrgsLastConnection(t *testing.T) {
-	srv := New(Config{Registry: newRecordingRegistry().ConnectionRegistry, Logger: discardLogger(), Clock: timex.System()})
+	srv := New(Config{Registry: newRecordingRegistry().ConnectionRegistry, Logger: slog.New(slog.DiscardHandler), Clock: timex.System()})
 	a1, a2 := &WSConn{ID: "a1", OrgID: "org-a", RunnerID: "r"}, &WSConn{ID: "a2", OrgID: "org-a", RunnerID: "r"}
 	b := &WSConn{ID: "b1", OrgID: "org-b", RunnerID: "r"}
 	for _, c := range []*WSConn{a1, a2, b} {

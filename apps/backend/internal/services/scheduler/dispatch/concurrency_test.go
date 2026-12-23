@@ -7,18 +7,21 @@ import (
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
 	"github.com/runwisp/station-backend/internal/services/scheduler/timeouts"
+	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func TestDecide_ConcurrencySkip(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
-	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 	conc := atLimit()
-	pub := &fakePublisher{}
+	pub := &pubrec.Publisher{}
 	repo := &fakeRepo{}
 	d := newDispatcher(reg, conc, pub, clk)
 
@@ -49,10 +52,10 @@ func TestDecide_TaskCannotStartRunsSkips(t *testing.T) {
 		{domain.Task{ID: "t1", Enabled: true, DeletedAt: &time.Time{}}, domain.Execution{ID: "x1", TriggeredBy: domain.TriggerCodeManual}},
 	} {
 		clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-		reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+		reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 		conc := memstate.NewConcurrencyChecker(nil)
 		repo := &fakeRepo{}
-		d := newDispatcher(reg, conc, &fakePublisher{}, clk)
+		d := newDispatcher(reg, conc, &pubrec.Publisher{}, clk)
 		got, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", tc.exec, tc.task, domain.Runner{ID: "r1"}, PostEffectsRepos{})
 		if err != nil || got != DecisionSkipTaskDisabled {
 			t.Fatalf("%+v: got %v, %v want %v", tc, got, err, DecisionSkipTaskDisabled)
@@ -70,10 +73,10 @@ func TestDecide_DisabledTaskRunsManualAndRetry(t *testing.T) {
 		{ID: "x1", TriggeredBy: domain.TriggerCodeSchedule, RetryAttempt: 1},
 	} {
 		clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-		reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+		reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 		conc := memstate.NewConcurrencyChecker(nil)
 		repo := &fakeRepo{}
-		d := newDispatcher(reg, conc, &fakePublisher{}, clk)
+		d := newDispatcher(reg, conc, &pubrec.Publisher{}, clk)
 		got, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", exec, domain.Task{ID: "t1"}, domain.Runner{ID: "r1", Enabled: true}, PostEffectsRepos{})
 		if err != nil || got != DecisionDispatch {
 			t.Fatalf("%+v: got %v, %v want %v", exec, got, err, DecisionDispatch)
@@ -85,8 +88,8 @@ func TestDecide_DisabledTaskRunsManualAndRetry(t *testing.T) {
 // skips of the same task coalesce (same kind, task, and end reason).
 func TestDecide_ConcurrencySkip_RaisesQueueFull(t *testing.T) {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
-	pub := &fakePublisher{}
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
+	pub := &pubrec.Publisher{}
 	repo := &fakeRepo{}
 	d := newDispatcher(reg, atLimit(), pub, clk)
 
@@ -94,10 +97,10 @@ func TestDecide_ConcurrencySkip_RaisesQueueFull(t *testing.T) {
 	if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{}); err != nil {
 		t.Fatalf("Decide: %v", err)
 	}
-	if len(pub.raised) != 1 {
-		t.Fatalf("raised = %+v, want 1 run.queue_full", pub.raised)
+	if raised := pubrec.Payloads[msg.NotificationRaisedEvent](pub); len(raised) != 1 {
+		t.Fatalf("raised = %+v, want 1 run.queue_full", raised)
 	}
-	got := pub.raised[0]
+	got := pubrec.Payloads[msg.NotificationRaisedEvent](pub)[0]
 	if got.Kind != string(domain.KindRunQueueFull) || got.TaskName != "nightly" || got.ExecutionID != "x1" ||
 		got.RunnerID != "r1" || got.EndReason != string(domain.EndReasonConcurrencyLimit) || got.OrgID != "org1" {
 		t.Errorf("raised event = %+v", got)
@@ -107,8 +110,8 @@ func TestDecide_ConcurrencySkip_RaisesQueueFull(t *testing.T) {
 // queue / terminate overflow is not a skip: no run.queue_full.
 func TestDecide_ConcurrencyQueue_DoesNotRaiseQueueFull(t *testing.T) {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
-	pub := &fakePublisher{}
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
+	pub := &pubrec.Publisher{}
 	repo := &fakeRepo{}
 	d := newDispatcher(reg, atLimit(), pub, clk)
 
@@ -116,8 +119,8 @@ func TestDecide_ConcurrencyQueue_DoesNotRaiseQueueFull(t *testing.T) {
 	if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{}); err != nil {
 		t.Fatalf("Decide: %v", err)
 	}
-	if len(pub.raised) != 0 {
-		t.Fatalf("raised = %+v, want none", pub.raised)
+	if raised := pubrec.Payloads[msg.NotificationRaisedEvent](pub); len(raised) != 0 {
+		t.Fatalf("raised = %+v, want none", raised)
 	}
 }
 
@@ -128,9 +131,9 @@ func TestDecide_ConcurrencyQueue_DoesNotRaiseQueueFull(t *testing.T) {
 func TestDecide_ConcurrencyTerminate(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
-	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 	conc := atLimit()
-	stops := &stopCapture{}
+	stops := &pubrec.Publisher{}
 	conn := "c1"
 	repo := &fakeRepo{terminateCandidate: &domain.Execution{
 		ID: "old", TaskID: "t1", RunnerID: "r1", Status: domain.ExecutionStatusRunning, RunnerConnectionID: &conn,
@@ -153,8 +156,9 @@ func TestDecide_ConcurrencyTerminate(t *testing.T) {
 			t.Errorf("Decide %s = %v want %v", id, got, DecisionDeferQueue)
 		}
 	}
-	if len(repo.stopping) != 1 || repo.stopping[0] != "old" || len(stops.cmds) != 1 || stops.cmds[0].ExecutionID != "old" {
-		t.Fatalf("stopping=%v stop cmds=%+v, want the oldest sibling stopped once", repo.stopping, stops.cmds)
+	cmds := pubrec.Payloads[msg.ExecutionStopCmd](stops)
+	if len(repo.stopping) != 1 || repo.stopping[0] != "old" || len(cmds) != 1 || cmds[0].ExecutionID != "old" {
+		t.Fatalf("stopping=%v stop cmds=%+v, want the oldest sibling stopped once", repo.stopping, cmds)
 	}
 	if want := timeouts.StopDeadline(now, nil); !repo.stopDeadline.Equal(want) {
 		t.Errorf("stop deadline=%v want %v", repo.stopDeadline, want)
@@ -172,9 +176,9 @@ func TestDecide_ConcurrencyTerminate(t *testing.T) {
 func TestDecide_ConcurrencyQueueBackoff(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
-	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 	conc := atLimit()
-	pub := &fakePublisher{}
+	pub := &pubrec.Publisher{}
 	repo := &fakeRepo{}
 	d := newDispatcher(reg, conc, pub, clk)
 
@@ -206,9 +210,9 @@ func TestDecide_ConcurrencyQueueBackoff(t *testing.T) {
 // one per deferral.
 func TestDecide_QueueDeferralRecordsOneEvent(t *testing.T) {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	reg := liveRegistry(domain.RunnerConnection{ID: "c1"})
+	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 	repo := &fakeRepo{}
-	d := newDispatcher(reg, atLimit(), &fakePublisher{}, clk)
+	d := newDispatcher(reg, atLimit(), &pubrec.Publisher{}, clk)
 	task := domain.Task{ID: "t1", Enabled: true, ConcurrencyLimit: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorQueue}
 
 	for range 3 {

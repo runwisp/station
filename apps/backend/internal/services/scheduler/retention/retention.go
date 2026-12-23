@@ -4,7 +4,7 @@
 // columns, or the org's default run count when the task sets neither: the
 // org's override, else the station-wide one). Soft-deleted rows keep their log archive and appear in the trash
 // view until the worker's 7-day hard-delete sweep
-// (internal/services/scheduler/worker.purgeSoftDeleted) reaps them, archives
+// (internal/services/scheduler/worker.Worker.purge) reaps them, archives
 // first. Restoring a
 // retention-evicted row does not stick the way restoring a user-trashed row
 // is: the same retention_runs cutoff re-evicts it on the task's next
@@ -21,6 +21,7 @@
 package retention
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"sync"
@@ -59,9 +60,7 @@ type Inserter struct {
 // the org doesn't override it; 0 keeps them all. queueFull (nil-safe) raises run.queue_full when
 // InsertCapped drops a row.
 func New(repo Repo, orgID string, defaultRuns int, queueFull *QueueFullAlert, clock timex.Clock, logger *slog.Logger) *Inserter {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	return &Inserter{
 		repo:        repo,
 		orgID:       orgID,

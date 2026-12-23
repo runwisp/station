@@ -93,10 +93,7 @@ func registerBulk(api huma.API, deps Deps) {
 			Summary:     op.summary,
 			Description: op.desc,
 			Tags:        []string{"runs"},
-			Metadata: map[string]any{
-				middleware.MetaPermissions: []string{op.perm},
-				middleware.MetaScopedList:  true,
-			},
+			Metadata:    middleware.NeedsScoped(op.perm),
 		}, func(ctx context.Context, in *BulkInput) (*BulkOutput, error) {
 			forbidden, err := deps.Service.ForbiddenByScope(ctx, in.OrgID, in.Body.ExecutionIDs, middleware.TaskScopeFrom(ctx))
 			if err != nil {

@@ -10,6 +10,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // TestScheduleChangesBumpWake: schedule mutations bump the wake directly, so
@@ -18,7 +19,7 @@ import (
 func TestScheduleChangesBumpWake(t *testing.T) {
 	repo := newFakeRepoFor()
 	wake := memstate.NewWakeIndex()
-	svc := New(repo, &recordingPublisher{}, wake, memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), timex.System(), nil)
+	svc := New(repo, &pubrec.Publisher{}, wake, memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), timex.System(), nil)
 	seedRunner(t, repo, "org-1", "r")
 	ctx := context.Background()
 
@@ -37,18 +38,17 @@ func TestScheduleChangesBumpWake(t *testing.T) {
 	if _, err := svc.UpdateTask(ctx, "org-1", created.Task.ID, UpdateTaskInput{}); err != nil {
 		t.Fatal(err)
 	}
-	r, _, _ := repo.Open(ctx, "org-1")
-	store := r.(*fakeRepo).s
-	if testutil.Bumped(wake, "org-1") || len(store.rewound) != 0 {
-		t.Fatalf("no-op edit bumped the wake or rewound %v", store.rewound)
+	store := repo.Get("org-1")
+	if testutil.Bumped(wake, "org-1") || len(store.Rewound) != 0 {
+		t.Fatalf("no-op edit bumped the wake or rewound %v", store.Rewound)
 	}
 
 	limit := 3
 	if _, err := svc.UpdateTask(ctx, "org-1", created.Task.ID, UpdateTaskInput{ConcurrencyLimit: &limit}); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(store.rewound, []string{"r"}) || !testutil.Bumped(wake, "org-1") {
-		t.Fatalf("concurrency edit: rewound=%v, want a bump too", store.rewound)
+	if !slices.Equal(store.Rewound, []string{"r"}) || !testutil.Bumped(wake, "org-1") {
+		t.Fatalf("concurrency edit: rewound=%v, want a bump too", store.Rewound)
 	}
 
 	if err := svc.DeleteTask(ctx, "org-1", created.Task.ID); err != nil {

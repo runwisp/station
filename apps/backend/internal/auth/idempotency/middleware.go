@@ -10,7 +10,6 @@ import (
 	"net/http"
 
 	"github.com/runwisp/station-backend/internal/core"
-	applog "github.com/runwisp/station-backend/internal/platform/log"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 )
 
@@ -85,12 +84,7 @@ func Middleware(
 			fingerprint := r.Method + " " + r.URL.Path + " " + hex.EncodeToString(sum[:])
 			scope := sess.ID
 
-			cached, state, err := store.Begin(r.Context(), scope, key)
-			if err != nil {
-				applog.FromContext(r.Context()).Warn("idempotency: begin failed", "err", err)
-				next.ServeHTTP(w, r)
-				return
-			}
+			cached, state := store.Begin(scope, key)
 			switch state {
 			case memstate.BeginReplay:
 				if cached.Fingerprint != "" && cached.Fingerprint != fingerprint {
@@ -117,7 +111,7 @@ func Middleware(
 			finished := false
 			defer func() {
 				if !finished {
-					release(r.Context(), store, scope, key)
+					release(store, scope, key)
 				}
 			}()
 
@@ -126,7 +120,7 @@ func Middleware(
 			finished = true
 
 			if cw.status >= 500 || cw.body.Len() > maxCachedBody {
-				release(r.Context(), store, scope, key)
+				release(store, scope, key)
 				return
 			}
 			resp := memstate.IdempotencyResponse{
@@ -135,17 +129,13 @@ func Middleware(
 				Body:        cw.body.Bytes(),
 				Fingerprint: fingerprint,
 			}
-			if err := store.Finish(r.Context(), scope, key, resp, true); err != nil {
-				applog.FromContext(r.Context()).Warn("idempotency: cache failed", "err", err)
-			}
+			store.Finish(scope, key, resp, true)
 		})
 	}
 }
 
-func release(ctx context.Context, store *memstate.IdempotencyStore, scope, key string) {
-	if err := store.Finish(ctx, scope, key, memstate.IdempotencyResponse{}, false); err != nil {
-		applog.FromContext(ctx).Warn("idempotency: release failed", "err", err)
-	}
+func release(store *memstate.IdempotencyStore, scope, key string) {
+	store.Finish(scope, key, memstate.IdempotencyResponse{}, false)
 }
 
 // writeProblem emits the huma-style application/problem+json error envelope.

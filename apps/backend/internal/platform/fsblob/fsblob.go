@@ -1,6 +1,6 @@
 // Package fsblob is the log-archive blob store: archives are local files,
 // served over HTTP via HMAC-signed URLs. Its surface
-// (Key/LogPutURL/LogGetURL/PresignGetByKey/PresignPutByKey + DeleteBatch/ListKeys) is what the
+// (Key/LogPutURL/PresignGetByKey/PresignPutByKey + DeleteBatch/ListKeys) is what the
 // dispatch, download, and retention call sites consume; OpenKey/OpenRange/Put
 // serve log search and the log index.
 //
@@ -106,15 +106,6 @@ func (s *Store) LogPutURL(_ context.Context, orgID, executionID string, ttl time
 		return "", errors.New("fsblob: missing org or execution id")
 	}
 	return s.publicBase + s.signPath("PUT", s.Key(orgID, executionID), ttl), nil
-}
-
-// LogGetURL returns a signed, origin-relative GET URL computed from the same
-// clock as PUT. Callers holding the stored key should prefer PresignGetByKey.
-func (s *Store) LogGetURL(_ context.Context, orgID, executionID string, ttl time.Duration) (string, error) {
-	if orgID == "" || executionID == "" {
-		return "", errors.New("fsblob: missing org or execution id")
-	}
-	return s.signPath("GET", s.Key(orgID, executionID), ttl), nil
 }
 
 // PresignGetByKey returns a signed, origin-relative GET URL for an explicit

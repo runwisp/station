@@ -1,19 +1,15 @@
 package taskshandlers_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
-	"strings"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/testutil"
 
-	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/config"
@@ -21,6 +17,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/api/router"
 	"github.com/runwisp/station-backend/internal/services/api/taskmgmt"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // ---------- harness ----------
@@ -29,14 +26,14 @@ type harness struct {
 	srv      *httptest.Server
 	sessions *testutil.Sessions
 	repo     *fakeRepoFor
-	pub      *recordingPublisher
+	pub      *pubrec.Publisher
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	sessions := testutil.NewSessions(nil)
 	repo := newFakeRepoFor()
-	pub := &recordingPublisher{}
+	pub := &pubrec.Publisher{}
 	svc := taskmgmt.New(repo, pub, memstate.NewWakeIndex(), memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{}), timex.System(), nil)
 
 	cfg := config.APIConfig{AuditRetention: 90 * 24 * time.Hour}
@@ -51,38 +48,23 @@ func newHarness(t *testing.T) *harness {
 }
 
 func (h *harness) seedRunner(orgID, runnerID string) {
-	repo, _, _ := h.repo.Open(context.Background(), orgID)
-	store := repo.(*fakeRepo).s
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	store.runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true}
+	store := h.repo.Get(orgID)
+	store.Lock()
+	defer store.Unlock()
+	store.Runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true}
 }
 
 func (h *harness) authedClient(t *testing.T, orgID string, perms ...string) *http.Client {
 	t.Helper()
-	sessID := "test-session-" + orgID + "-" + strings.Join(perms, ",")
-	h.sessions.Put(core.Session{
-		ID:          sessID,
-		UserID:      "user-1",
-		ActiveOrgID: orgID,
-		Permissions: perms,
-		ExpiresAt:   time.Now().Add(time.Hour),
-	})
-	jar, _ := cookiejar.New(nil)
-	u, _ := url.Parse(h.srv.URL)
-	jar.SetCookies(u, []*http.Cookie{{Name: "runwisp_session", Value: sessID, Path: "/"}})
-	return &http.Client{Jar: jar}
+	return testutil.AuthedClient(t, h.srv.URL, h.sessions, orgID, perms...)
 }
 
 // ---------- helpers ----------
 
-func decode(t *testing.T, res *http.Response, v any) {
-	t.Helper()
-	defer res.Body.Close()
-	if err := json.NewDecoder(res.Body).Decode(v); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-}
+var (
+	do     = testutil.Do
+	decode = testutil.Decode
+)
 
 // decodeCreated decodes a create response's one copy as {"task": copy}.
 func decodeCreated(t *testing.T, res *http.Response, v any) {
@@ -95,26 +77,6 @@ func decodeCreated(t *testing.T, res *http.Response, v any) {
 	if err := json.Unmarshal([]byte(`{"task":`+string(out.Tasks[0])+`}`), v); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-}
-
-func do(t *testing.T, c *http.Client, method, url, body string) *http.Response {
-	t.Helper()
-	var req *http.Request
-	var err error
-	if body != "" {
-		req, err = http.NewRequest(method, url, strings.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-	} else {
-		req, err = http.NewRequest(method, url, nil)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res
 }
 
 // ---------- tests ----------
@@ -221,11 +183,8 @@ func TestCreateTaskHappyPathWithSchedule(t *testing.T) {
 	}
 
 	// Schedule upsert event was published.
-	if len(h.pub.events) != 1 {
-		t.Fatalf("publish events = %d, want 1", len(h.pub.events))
-	}
-	if h.pub.events[0].Topic != msg.TopicScheduleUpsert("org-1") {
-		t.Fatalf("topic = %q", h.pub.events[0].Topic)
+	if got := pubrec.Topics[msg.ScheduleEvent](h.pub); !slices.Equal(got, []string{msg.TopicScheduleUpsert("org-1")}) {
+		t.Fatalf("schedule events = %v, want one %s", got, msg.TopicScheduleUpsert("org-1"))
 	}
 }
 
@@ -395,9 +354,8 @@ func TestCreateTaskOnSeveralRunnersNamesTheOneThatRefuses(t *testing.T) {
 func TestCreateTaskRefusesAScriptItCantRun(t *testing.T) {
 	h := newHarness(t)
 	h.seedRunner("org-1", "docker-box")
-	repo, _, _ := h.repo.Open(context.Background(), "org-1")
 	reason := "docker backend unavailable"
-	repo.(*fakeRepo).s.runners["bare-metal"] = domain.Runner{ID: "bare-metal", Enabled: true, Capabilities: &domain.RunnerCapabilities{
+	h.repo.Get("org-1").Runners["bare-metal"] = domain.Runner{ID: "bare-metal", Enabled: true, Capabilities: &domain.RunnerCapabilities{
 		Container: domain.BackendCapability{Reason: &reason},
 	}}
 	c := h.authedClient(t, "org-1", "*")

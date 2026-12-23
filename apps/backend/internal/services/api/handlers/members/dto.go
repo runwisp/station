@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/services/api/orgmgmt"
 )
 
@@ -34,22 +35,14 @@ type MemberDTO struct {
 
 func toMemberDTO(mu orgmgmt.MemberWithUser) MemberDTO {
 	m := mu.Member
-	roles := m.Roles
-	if roles == nil {
-		roles = []string{}
-	}
-	perms := m.Permissions
-	if perms == nil {
-		perms = []string{}
-	}
 	dto := MemberDTO{
 		ID:           m.ID,
 		OrgID:        m.OrgID,
 		UserID:       m.UserID,
 		InvitedEmail: m.InvitedEmail,
 		InvitedName:  m.InvitedName,
-		Roles:        roles,
-		Permissions:  perms,
+		Roles:        ptr.OrEmpty(m.Roles),
+		Permissions:  ptr.OrEmpty(m.Permissions),
 		Status:       string(m.Status),
 		LastOwner:    mu.LastOwner,
 		UpdatedAt:    m.UpdatedAt,

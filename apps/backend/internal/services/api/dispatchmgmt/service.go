@@ -9,11 +9,13 @@
 package dispatchmgmt
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -77,10 +79,8 @@ type Repo interface {
 	GetOrgLogStorage(ctx context.Context) (domain.LogStorage, error)
 }
 
-// RepoFor opens a Repo bound to a single org. The closer must be invoked.
-type RepoFor interface {
-	Open(ctx context.Context, orgID string) (Repo, func(), error)
-}
+// RepoFor opens a Repo bound to a single org.
+type RepoFor = core.RepoFor[Repo]
 
 // Publisher publishes an at-least-once message onto the dispatch work queue.
 type Publisher interface {
@@ -118,6 +118,7 @@ type Service struct {
 
 	searchMu sync.Mutex
 	searches map[string]chan struct{} // org -> its stored-log scan slots (logsearch.go)
+	logger   *slog.Logger
 }
 
 // Deps groups Service constructor arguments.
@@ -139,7 +140,8 @@ type Deps struct {
 	Audit core.AuditRecorder
 	// Live (optional) is the live registry: a run no connected daemon of
 	// its runner can run is refused up front.
-	Live core.LiveConnectionLister
+	Live   core.LiveConnectionLister
+	Logger *slog.Logger
 }
 
 // New constructs a Service.
@@ -154,6 +156,7 @@ func New(d Deps) *Service {
 		clock:             d.Clock,
 		audit:             d.Audit,
 		live:              d.Live,
+		logger:            cmp.Or(d.Logger, slog.Default()),
 	}
 }
 
@@ -178,17 +181,11 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) (string, error
 	if err := s.withRepo(ctx, in.OrgID, func(repo Repo) error {
 		runner, err := repo.GetRunnerByID(ctx, in.RunnerID)
 		if err != nil {
-			if errors.Is(err, core.ErrNotFound) {
-				return ErrRunnerNotFound
-			}
-			return err
+			return core.NotFoundAs(err, ErrRunnerNotFound)
 		}
 		task, err = resolveTask(ctx, repo, in.RunnerID, in.TaskID)
 		if err != nil {
-			if errors.Is(err, core.ErrNotFound) {
-				return ErrTaskNotFound
-			}
-			return err
+			return core.NotFoundAs(err, ErrTaskNotFound)
 		}
 		if task.RunnerID != in.RunnerID {
 			return ErrTaskRunnerMismatch
@@ -204,7 +201,7 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) (string, error
 	}); err != nil {
 		return "", err
 	}
-	if why := s.cantRun(ctx, in.OrgID, in.RunnerID, task.Script); why != "" {
+	if why := s.cantRun(in.OrgID, in.RunnerID, task.Script); why != "" {
 		return "", fmt.Errorf("%w: runner %s %s", ErrRunnerCantRun, in.RunnerID, why)
 	}
 
@@ -254,19 +251,14 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) (string, error
 // cantRun is why no live daemon of the runner can run script ("" when one
 // can): each lacks its type's backend, so the hub would refuse the dispatch
 // and the run end rejected. An offline runner is left to queue, as it may
-// come back able to; so is a registry read that fails, which the hub's own
-// check still covers.
-func (s *Service) cantRun(ctx context.Context, orgID, runnerID string, script json.RawMessage) string {
+// come back able to.
+func (s *Service) cantRun(orgID, runnerID string, script json.RawMessage) string {
 	typ := domain.ScriptType(script)
 	if s.live == nil || typ == "" {
 		return ""
 	}
-	conns, err := s.live.ListForOrg(ctx, orgID, runnerID)
-	if err != nil {
-		return ""
-	}
 	why := ""
-	for _, c := range conns {
+	for _, c := range s.live.ListForOrg(orgID, runnerID) {
 		ok, reason := c.Feature(domain.FeatureExecPrefix + typ)
 		if ok {
 			return ""
@@ -326,13 +318,11 @@ const (
 //     ended crashed/connection-lost: its runner may still be running it.
 //   - otherwise → the "stopping" intent (StopOutcomeStopped); see convergeStop.
 func (s *Service) Stop(ctx context.Context, in StopInput) (StopOutcome, error) {
-	var exec domain.Execution
-	if e := s.withRepo(ctx, in.OrgID, func(repo Repo) error {
-		var err error
-		exec, err = requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
-		return err
-	}); e != nil {
-		return StopOutcomeNoOp, e
+	exec, err := core.Query(ctx, s.repo, in.OrgID, func(repo Repo) (domain.Execution, error) {
+		return requireOwnedExecution(ctx, repo, in.RunnerID, in.ExecutionID)
+	})
+	if err != nil {
+		return StopOutcomeNoOp, err
 	}
 
 	// A run ended on a disconnect may still be running on its runner, so
@@ -419,22 +409,14 @@ func stopReasonOrDefault(s string) string {
 
 // withRepo opens a per-org Repo, runs fn, then closes the underlying handle.
 func (s *Service) withRepo(ctx context.Context, orgID string, fn func(Repo) error) error {
-	repo, closeFn, err := s.repo.Open(ctx, orgID)
-	if err != nil {
-		return err
-	}
-	defer closeFn()
-	return fn(repo)
+	return core.WithRepo(ctx, s.repo, orgID, fn)
 }
 
 // requireRunner returns ErrRunnerNotFound if the runner row is absent; other
 // errors pass through. Shared ownership gate for every runner-scoped use-case.
 func requireRunner(ctx context.Context, repo Repo, runnerID string) error {
 	if _, err := repo.GetRunnerByID(ctx, runnerID); err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return ErrRunnerNotFound
-		}
-		return err
+		return core.NotFoundAs(err, ErrRunnerNotFound)
 	}
 	return nil
 }
@@ -443,10 +425,7 @@ func requireRunner(ctx context.Context, repo Repo, runnerID string) error {
 func getExecution(ctx context.Context, repo Repo, executionID string) (domain.Execution, error) {
 	exec, err := repo.GetExecutionByID(ctx, executionID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return domain.Execution{}, ErrExecutionNotFound
-		}
-		return domain.Execution{}, err
+		return domain.Execution{}, core.NotFoundAs(err, ErrExecutionNotFound)
 	}
 	return exec, nil
 }

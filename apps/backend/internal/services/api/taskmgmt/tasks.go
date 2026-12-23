@@ -96,7 +96,7 @@ func (s *Service) CreateTask(ctx context.Context, orgID string, in CreateTaskInp
 
 	for _, c := range out {
 		if len(c.Schedules) > 0 {
-			s.publishSchedule(ctx, msg.TopicScheduleUpsert(orgID), msg.ScheduleEvent{OrgID: orgID, TaskID: c.Task.ID})
+			s.publishSchedule(ctx, orgID, c.Task.ID, true)
 		}
 		// Declare the service on its runner's daemon; its desired state was
 		// seeded from Autostart.
@@ -160,7 +160,7 @@ func prepareCreate(in *CreateTaskInput) error {
 	if in.RestartPolicy == "" {
 		in.RestartPolicy = domain.RestartNever
 	}
-	if err := validateTaskFields(taskFields{
+	if err := validateTaskFields(UpdateTaskInput{
 		Description:         &in.Description,
 		Script:              &in.Script,
 		Env:                 &in.Env,
@@ -255,10 +255,7 @@ func createOnRunner(ctx context.Context, tx Repo, task domain.Task, in CreateTas
 	var out TaskWithChildren
 	runner, err := tx.GetRunnerByID(ctx, task.RunnerID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return out, ErrUnknownRunner
-		}
-		return out, err
+		return out, core.NotFoundAs(err, ErrUnknownRunner)
 	}
 	// The daemon would reject every dispatch of it.
 	if runner.StationDispatch != nil && !*runner.StationDispatch {
@@ -304,14 +301,19 @@ func checkRunnerCanRun(runner domain.Runner, script json.RawMessage) error {
 	return fmt.Errorf("%w: runner %s can't run %s scripts: %s", ErrRunnerCantRun, runner.ID, typ, reason)
 }
 
-// publishSchedule fires a schedule event and bumps the org's wake. Publish
-// failures are logged but non-fatal: the data plane is committed already.
-func (s *Service) publishSchedule(ctx context.Context, topic string, payload msg.ScheduleEvent) {
-	s.bumpWake(ctx, payload.OrgID)
-	if err := s.publisher.Publish(ctx, topic, payload); err != nil {
+// publishSchedule announces a task's changed schedules (scheduled: it has any
+// left) and bumps the org's wake. Publish failures are logged but non-fatal:
+// the data plane is committed already.
+func (s *Service) publishSchedule(ctx context.Context, orgID, taskID string, scheduled bool) {
+	topic := msg.TopicScheduleDelete(orgID)
+	if scheduled {
+		topic = msg.TopicScheduleUpsert(orgID)
+	}
+	s.bumpWake(orgID)
+	if err := s.publisher.Publish(ctx, topic, msg.ScheduleEvent{OrgID: orgID, TaskID: taskID}); err != nil {
 		if s.logger != nil {
 			s.logger.Warn("taskmgmt: publish schedule event failed",
-				"err", err, "topic", topic, "taskId", payload.TaskID)
+				"err", err, "topic", topic, "taskId", taskID)
 		}
 	}
 }
@@ -321,8 +323,6 @@ func (s *Service) publishSchedule(ctx context.Context, topic string, payload msg
 // during startup) it is dropped, and an idle org stays parked indefinitely.
 // The wake index is not lossy, so the bump survives. The event stays too: its
 // subscriber nudges the scheduler's idle worker. Best-effort like the publish.
-func (s *Service) bumpWake(ctx context.Context, orgID string) {
-	if err := s.wake.Bump(ctx, orgID, s.clock.Now().UnixMilli()); err != nil && s.logger != nil {
-		s.logger.Warn("taskmgmt: wake bump failed", "err", err, "orgId", orgID)
-	}
+func (s *Service) bumpWake(orgID string) {
+	s.wake.Bump(orgID, s.clock.Now().UnixMilli())
 }

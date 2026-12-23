@@ -8,53 +8,51 @@ import (
 )
 
 func TestConcurrencyClaimReleaseSync(t *testing.T) {
-	ctx := context.Background()
 	c := NewConcurrencyChecker(nil)
 
 	// runnerLimit 2, taskLimit unlimited.
-	ok, _ := c.TryClaim(ctx, "o", "r", "t", 2, 0)
+	ok := c.TryClaim("o", "r", "t", 2, 0)
 	if !ok {
 		t.Fatal("first claim should succeed")
 	}
-	ok, _ = c.TryClaim(ctx, "o", "r", "t2", 2, 0)
+	ok = c.TryClaim("o", "r", "t2", 2, 0)
 	if !ok {
 		t.Fatal("second claim under runner limit should succeed")
 	}
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t3", 2, 0); ok {
+	if c.TryClaim("o", "r", "t3", 2, 0) {
 		t.Fatal("third claim should breach runner limit")
 	}
 
 	// Release one runner slot → a claim fits again.
-	_ = c.Release(ctx, "o", "r", "t")
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t4", 2, 0); !ok {
+	c.Release("o", "r", "t")
+	if !c.TryClaim("o", "r", "t4", 2, 0) {
 		t.Fatal("claim after release should succeed")
 	}
 
 	// Task limit: two on the same task, third refused.
-	_ = c.Sync(ctx, "o", map[string]int{"r": 0}, map[string]int{"task": 0}) // reset
-	ok1, _ := c.TryClaim(ctx, "o", "ra", "task", 0, 1)
+	c.Sync("o", map[string]int{"r": 0}, map[string]int{"task": 0}) // reset
+	ok1 := c.TryClaim("o", "ra", "task", 0, 1)
 	if !ok1 {
 		t.Fatal("first task claim should succeed")
 	}
-	if ok, _ := c.TryClaim(ctx, "o", "rb", "task", 0, 1); ok {
+	if c.TryClaim("o", "rb", "task", 0, 1) {
 		t.Fatal("second task claim should breach task limit")
 	}
 
 	// Sync lowers a counter to the authoritative truth.
-	_ = c.Sync(ctx, "o", nil, map[string]int{"task": 0})
-	if ok, _ := c.TryClaim(ctx, "o", "rc", "task", 0, 1); !ok {
+	c.Sync("o", nil, map[string]int{"task": 0})
+	if !c.TryClaim("o", "rc", "task", 0, 1) {
 		t.Fatal("after sync-to-zero a task claim should fit")
 	}
 }
 
 func TestConcurrencyCounterTTL(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	c := NewConcurrencyChecker(clk.now)
-	_, _ = c.TryClaim(ctx, "o", "r", "t", 1, 0)
+	c.TryClaim("o", "r", "t", 1, 0)
 	// Past CounterTTL the orphaned counter is treated as absent.
 	clk.advance(concCounterTTL + time.Second)
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t2", 1, 0); !ok {
+	if !c.TryClaim("o", "r", "t2", 1, 0) {
 		t.Fatal("expired counter should free the slot")
 	}
 }
@@ -62,20 +60,19 @@ func TestConcurrencyCounterTTL(t *testing.T) {
 // Sync keeps a counter backed by live rows alive past the original TTL, but
 // never resurrects one that already expired (lower-only).
 func TestConcurrencySyncRefreshesTTL(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	c := NewConcurrencyChecker(clk.now)
-	_, _ = c.TryClaim(ctx, "o", "r", "t", 1, 0)
+	c.TryClaim("o", "r", "t", 1, 0)
 	clk.advance(concCounterTTL - time.Minute)
-	_ = c.Sync(ctx, "o", map[string]int{"r": 1}, nil)
+	c.Sync("o", map[string]int{"r": 1}, nil)
 	clk.advance(concCounterTTL - time.Minute)
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t2", 1, 0); ok {
+	if c.TryClaim("o", "r", "t2", 1, 0) {
 		t.Fatal("held slot expired despite sync")
 	}
 
 	clk.advance(concCounterTTL + time.Second)
-	_ = c.Sync(ctx, "o", map[string]int{"r": 1}, nil)
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t2", 1, 0); !ok {
+	c.Sync("o", map[string]int{"r": 1}, nil)
+	if !c.TryClaim("o", "r", "t2", 1, 0) {
 		t.Fatal("sync resurrected an expired counter")
 	}
 }
@@ -84,22 +81,21 @@ func TestConcurrencySyncRefreshesTTL(t *testing.T) {
 // freed by the first Sync past the grace, not the 2h TTL; a fresh claim the
 // counts can't see yet survives, and so does another org's counter.
 func TestConcurrencySyncDropsAbsentCounters(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	c := NewConcurrencyChecker(clk.now)
-	_, _ = c.TryClaim(ctx, "o", "r", "gone", 1, 1)
-	_, _ = c.TryClaim(ctx, "other", "r", "t", 1, 1)
-	_ = c.Sync(ctx, "o", nil, nil)
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t2", 1, 0); ok {
+	c.TryClaim("o", "r", "gone", 1, 1)
+	c.TryClaim("other", "r", "t", 1, 1)
+	c.Sync("o", nil, nil)
+	if c.TryClaim("o", "r", "t2", 1, 0) {
 		t.Fatal("a claim within the grace was dropped")
 	}
 
 	clk.advance(absentGrace)
-	_ = c.Sync(ctx, "o", nil, nil)
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t2", 1, 0); !ok {
+	c.Sync("o", nil, nil)
+	if !c.TryClaim("o", "r", "t2", 1, 0) {
 		t.Fatal("leaked runner slot still held after sync")
 	}
-	if ok, _ := c.TryClaim(ctx, "other", "r", "t", 1, 1); ok {
+	if c.TryClaim("other", "r", "t", 1, 1) {
 		t.Fatal("sync of one org dropped another org's counter")
 	}
 }
@@ -108,19 +104,18 @@ func TestConcurrencySyncDropsAbsentCounters(t *testing.T) {
 // truth so executions still running across a restart hold their slots; later
 // Syncs are lower-only again.
 func TestConcurrencyFirstSyncRaises(t *testing.T) {
-	ctx := context.Background()
 	c := NewConcurrencyChecker(nil)
-	_ = c.Sync(ctx, "o", map[string]int{"r": 1}, map[string]int{"t": 1})
-	if ok, _ := c.TryClaim(ctx, "o", "r2", "t", 0, 1); ok {
+	c.Sync("o", map[string]int{"r": 1}, map[string]int{"t": 1})
+	if c.TryClaim("o", "r2", "t", 0, 1) {
 		t.Fatal("task limit ignored an execution running since before boot")
 	}
-	if ok, _ := c.TryClaim(ctx, "o", "r", "t2", 1, 0); ok {
+	if c.TryClaim("o", "r", "t2", 1, 0) {
 		t.Fatal("runner limit ignored an execution running since before boot")
 	}
 
-	_ = c.Sync(ctx, "o", nil, map[string]int{"t": 0})
-	_ = c.Sync(ctx, "o", nil, map[string]int{"t": 2})
-	if ok, _ := c.TryClaim(ctx, "o", "r2", "t", 0, 1); !ok {
+	c.Sync("o", nil, map[string]int{"t": 0})
+	c.Sync("o", nil, map[string]int{"t": 2})
+	if !c.TryClaim("o", "r2", "t", 0, 1) {
 		t.Fatal("a later sync raised a counter")
 	}
 }
@@ -128,12 +123,11 @@ func TestConcurrencyFirstSyncRaises(t *testing.T) {
 // A lookup that read the token row before a revoke can't put the revoked
 // token back in the cache after Del.
 func TestRunnerAuthCacheDelBlocksSet(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	c := NewRunnerAuthCache(clk.now)
-	_ = c.Del(ctx, "hash")
-	_ = c.Set(ctx, "hash", RunnerAuthEntry{OrgID: "o"}, time.Minute)
-	if _, ok, _ := c.Get(ctx, "hash"); ok {
+	c.Del("hash")
+	c.Set("hash", RunnerAuthEntry{OrgID: "o"}, time.Minute)
+	if _, ok := c.Get("hash"); ok {
 		t.Fatal("deleted token cached again")
 	}
 	if !c.Dropped("hash") || c.Dropped("other") {
@@ -143,78 +137,76 @@ func TestRunnerAuthCacheDelBlocksSet(t *testing.T) {
 	if c.Dropped("hash") {
 		t.Fatal("Dropped outlived delHold")
 	}
-	_ = c.Set(ctx, "hash", RunnerAuthEntry{OrgID: "o"}, time.Minute)
-	if _, ok, _ := c.Get(ctx, "hash"); !ok {
+	c.Set("hash", RunnerAuthEntry{OrgID: "o"}, time.Minute)
+	if _, ok := c.Get("hash"); !ok {
 		t.Fatal("token still uncacheable after delHold")
 	}
 }
 
 func TestRunnerAuthCacheTTL(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	c := NewRunnerAuthCache(clk.now)
 	ent := RunnerAuthEntry{OrgID: "o", RunnerID: "r"}
-	_ = c.Set(ctx, "hash", ent, time.Minute)
-	if got, ok, _ := c.Get(ctx, "hash"); !ok || got.OrgID != "o" {
+	c.Set("hash", ent, time.Minute)
+	if got, ok := c.Get("hash"); !ok || got.OrgID != "o" {
 		t.Fatalf("get after set = %+v %v", got, ok)
 	}
 	clk.advance(2 * time.Minute)
-	if _, ok, _ := c.Get(ctx, "hash"); ok {
+	if _, ok := c.Get("hash"); ok {
 		t.Fatal("entry should have expired")
 	}
 	// Zero TTL is a no-op.
-	_ = c.Set(ctx, "h2", ent, 0)
-	if _, ok, _ := c.Get(ctx, "h2"); ok {
+	c.Set("h2", ent, 0)
+	if _, ok := c.Get("h2"); ok {
 		t.Fatal("zero-ttl set should store nothing")
 	}
 }
 
 func TestNotifyDedup(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	d := NewNotifyDedup(clk.now)
 
-	if n, _ := d.Coalesce(ctx, "k", time.Minute); n != 1 {
+	if n := d.Coalesce("k", time.Minute); n != 1 {
 		t.Fatalf("first coalesce = %d want 1", n)
 	}
-	if n, _ := d.Coalesce(ctx, "k", time.Minute); n != 2 {
+	if n := d.Coalesce("k", time.Minute); n != 2 {
 		t.Fatalf("second coalesce = %d want 2", n)
 	}
 	clk.advance(2 * time.Minute) // window lapses → resets
-	if n, _ := d.Coalesce(ctx, "k", time.Minute); n != 1 {
+	if n := d.Coalesce("k", time.Minute); n != 1 {
 		t.Fatalf("coalesce after window = %d want 1", n)
 	}
 
-	if was, _ := d.WasSent(ctx, "s"); was {
+	if d.WasSent("s") {
 		t.Fatal("sent marker should be absent")
 	}
-	_ = d.MarkSent(ctx, "s", time.Minute)
-	if was, _ := d.WasSent(ctx, "s"); !was {
+	d.MarkSent("s", time.Minute)
+	if !d.WasSent("s") {
 		t.Fatal("sent marker should be present")
 	}
 	clk.advance(2 * time.Minute)
-	if was, _ := d.WasSent(ctx, "s"); was {
+	if d.WasSent("s") {
 		t.Fatal("sent marker should have expired")
 	}
 
-	if ok, _ := d.ClaimSent(ctx, "c", time.Hour); !ok {
+	if !d.ClaimSent("c", time.Hour) {
 		t.Fatal("first claim should win")
 	}
-	if ok, _ := d.ClaimSent(ctx, "c", time.Hour); ok {
+	if d.ClaimSent("c", time.Hour) {
 		t.Fatal("second claim of a live marker should lose")
 	}
-	if was, _ := d.ClearSent(ctx, "c"); !was {
+	if !d.ClearSent("c") {
 		t.Fatal("clearing a live marker should report it existed")
 	}
-	if was, _ := d.WasSent(ctx, "c"); was {
+	if d.WasSent("c") {
 		t.Fatal("cleared marker should be absent")
 	}
-	if was, err := d.ClearSent(ctx, "never-set"); err != nil || was {
-		t.Fatalf("clearing an absent marker must be a no-op: was=%v err=%v", was, err)
+	if d.ClearSent("never-set") {
+		t.Fatal("clearing an absent marker must be a no-op")
 	}
-	_ = d.MarkSent(ctx, "e", time.Minute)
+	d.MarkSent("e", time.Minute)
 	clk.advance(2 * time.Minute)
-	if ok, _ := d.ClaimSent(ctx, "e", time.Hour); !ok {
+	if !d.ClaimSent("e", time.Hour) {
 		t.Fatal("an expired marker should be claimable")
 	}
 }
@@ -245,22 +237,21 @@ func TestRateLimiterFixedWindow(t *testing.T) {
 // TestIdempotencySweepsExpired: one-shot keys are never read again, so only
 // the amortized sweep on Begin reclaims them.
 func TestIdempotencySweepsExpired(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	s := NewIdempotencyStore(clk.now)
 	for i := range 50 {
 		k := fmt.Sprint("done-", i)
-		_, _, _ = s.Begin(ctx, "u", k)
-		_ = s.Finish(ctx, "u", k, IdempotencyResponse{StatusCode: 200}, true)
-		_, _, _ = s.Begin(ctx, "u", fmt.Sprint("orphan-", i)) // crashed handler
+		s.Begin("u", k)
+		s.Finish("u", k, IdempotencyResponse{StatusCode: 200}, true)
+		s.Begin("u", fmt.Sprint("orphan-", i)) // crashed handler
 	}
 	clk.advance(idemInflightTTL + time.Second)
-	_, _, _ = s.Begin(ctx, "u", "new")
+	s.Begin("u", "new")
 	if n := len(s.entries); n != 51 { // 50 cached responses (24h) + "new"
 		t.Fatalf("after inflight TTL: %d entries, want 51 (orphaned reservations swept)", n)
 	}
 	clk.advance(idemResponseTTL)
-	_, _, _ = s.Begin(ctx, "u", "newer")
+	s.Begin("u", "newer")
 	if n := len(s.entries); n != 1 {
 		t.Fatalf("after response TTL: %d entries, want 1", n)
 	}
@@ -269,20 +260,19 @@ func TestIdempotencySweepsExpired(t *testing.T) {
 // TestNotifyDedupSweepsExpired: per-execution markers and coalesce keys are
 // reclaimed by the write-path sweep, but not more than once per sweepEvery.
 func TestNotifyDedupSweepsExpired(t *testing.T) {
-	ctx := context.Background()
 	clk := newClock()
 	d := NewNotifyDedup(clk.now)
 	for i := range 20 {
-		_ = d.MarkSent(ctx, fmt.Sprint("exec-", i), 10*time.Second)
-		_, _ = d.Coalesce(ctx, fmt.Sprint("fp-", i), 10*time.Second)
+		d.MarkSent(fmt.Sprint("exec-", i), 10*time.Second)
+		d.Coalesce(fmt.Sprint("fp-", i), 10*time.Second)
 	}
 	clk.advance(30 * time.Second) // expired, but the last sweep was < sweepEvery ago
-	_ = d.MarkSent(ctx, "a", time.Hour)
+	d.MarkSent("a", time.Hour)
 	if len(d.sent) != 21 {
 		t.Fatalf("sweep ran before sweepEvery: %d sent markers", len(d.sent))
 	}
 	clk.advance(sweepEvery)
-	if ok, _ := d.ClaimSent(ctx, "b", time.Hour); !ok {
+	if !d.ClaimSent("b", time.Hour) {
 		t.Fatal("claim should win")
 	}
 	if len(d.sent) != 2 || len(d.coalesce) != 0 {

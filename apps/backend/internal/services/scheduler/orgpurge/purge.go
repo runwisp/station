@@ -9,6 +9,7 @@
 package orgpurge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -65,9 +66,7 @@ type Purger struct {
 
 // New builds a Purger.
 func New(d Deps) *Purger {
-	if d.Logger == nil {
-		d.Logger = slog.Default()
-	}
+	d.Logger = cmp.Or(d.Logger, slog.Default())
 	return &Purger{d: d, pending: map[string]struct{}{}}
 }
 
@@ -83,7 +82,7 @@ func (p *Purger) Load(ctx context.Context) error {
 		return fmt.Errorf("orgpurge: list deleting orgs: %w", err)
 	}
 	for _, id := range ids {
-		p.add(ctx, id)
+		p.add(id)
 	}
 	gone, err := p.d.Platform.ListOrganizationIDsByStatus(ctx, domain.OrgDeleted)
 	if err != nil {
@@ -106,17 +105,15 @@ func (p *Purger) Deleted(ctx context.Context, orgID string) {
 		return
 	}
 	// On a lookup error queue it anyway: Purge reads the status again.
-	p.add(ctx, orgID)
+	p.add(orgID)
 }
 
 // add queues orgID and wakes it now, so the worker's next claim purges it.
-func (p *Purger) add(ctx context.Context, orgID string) {
+func (p *Purger) add(orgID string) {
 	p.mu.Lock()
 	p.pending[orgID] = struct{}{}
 	p.mu.Unlock()
-	if err := p.d.Wake.Bump(ctx, orgID, p.d.Clock.Now().UnixMilli()); err != nil {
-		p.d.Logger.Warn("orgpurge: wake deleted org", "orgId", orgID, "err", err)
-	}
+	p.d.Wake.Bump(orgID, p.d.Clock.Now().UnixMilli())
 }
 
 // PurgeIfPending is the worker's hook for a claimed org. It returns false for

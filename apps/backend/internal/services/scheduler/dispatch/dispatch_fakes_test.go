@@ -1,7 +1,6 @@
 package dispatch
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -12,19 +11,8 @@ import (
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
-
-// liveRegistry returns a registry with conns live; a conn without an org or
-// runner is org1's r1.
-func liveRegistry(conns ...domain.RunnerConnection) *memstate.ConnectionRegistry {
-	reg := memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{})
-	for _, c := range conns {
-		c.OrgID = cmp.Or(c.OrgID, "org1")
-		c.RunnerID = cmp.Or(c.RunnerID, "r1")
-		_ = reg.Register(context.Background(), c)
-	}
-	return reg
-}
 
 // one and two are concurrency limits for task literals.
 var one, two = 1, 2
@@ -33,7 +21,7 @@ var one, two = 1, 2
 // ConcurrencyLimit: &one) of runner r1 already holds its one slot.
 func atLimit() *memstate.ConcurrencyChecker {
 	c := memstate.NewConcurrencyChecker(nil)
-	_, _ = c.TryClaim(context.Background(), "org1", "r1", "t1", 0, 0)
+	c.TryClaim("org1", "r1", "t1", 0, 0)
 	return c
 }
 
@@ -41,19 +29,6 @@ func atLimit() *memstate.ConcurrencyChecker {
 func held(c *memstate.ConcurrencyChecker) int {
 	n, _ := c.Held("org1", "r1", "t1")
 	return n
-}
-
-type fakePublisher struct {
-	// raised captures notification-raised events (the default Terminalizer
-	// falls back to this publisher as its notifier).
-	raised []msg.NotificationRaisedEvent
-}
-
-func (f *fakePublisher) Publish(_ context.Context, _ string, payload any) error {
-	if e, ok := payload.(msg.NotificationRaisedEvent); ok {
-		f.raised = append(f.raised, e)
-	}
-	return nil
 }
 
 type fakeRepo struct {
@@ -245,7 +220,7 @@ func (f *fakeDispatchPublisher) PublishDispatchCmd(_ context.Context, cmd msg.Ex
 	return f.err
 }
 
-func newDispatcher(reg *memstate.ConnectionRegistry, conc *memstate.ConcurrencyChecker, pub *fakePublisher, clk timex.Clock) *Dispatcher {
+func newDispatcher(reg *memstate.ConnectionRegistry, conc *memstate.ConcurrencyChecker, pub *pubrec.Publisher, clk timex.Clock) *Dispatcher {
 	return New(Deps{
 		Registry:    reg,
 		Concurrency: conc,
@@ -255,7 +230,7 @@ func newDispatcher(reg *memstate.ConnectionRegistry, conc *memstate.ConcurrencyC
 	})
 }
 
-func newDispatcherWithQueue(reg *memstate.ConnectionRegistry, conc *memstate.ConcurrencyChecker, pub *fakePublisher, dp *fakeDispatchPublisher, clk timex.Clock) *Dispatcher {
+func newDispatcherWithQueue(reg *memstate.ConnectionRegistry, conc *memstate.ConcurrencyChecker, pub *pubrec.Publisher, dp *fakeDispatchPublisher, clk timex.Clock) *Dispatcher {
 	return New(Deps{
 		Registry:          reg,
 		Concurrency:       conc,
@@ -264,13 +239,4 @@ func newDispatcherWithQueue(reg *memstate.ConnectionRegistry, conc *memstate.Con
 		Clock:             clk,
 		Logger:            slog.Default(),
 	})
-}
-
-type stopCapture struct{ cmds []msg.ExecutionStopCmd }
-
-func (c *stopCapture) Publish(_ context.Context, _ string, payload any) error {
-	if cmd, ok := payload.(msg.ExecutionStopCmd); ok {
-		c.cmds = append(c.cmds, cmd)
-	}
-	return nil
 }

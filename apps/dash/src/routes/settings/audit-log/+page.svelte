@@ -48,6 +48,7 @@
         { value: "service.", label: "Services" },
         { value: "run.", label: "Runs and stops" },
         { value: "runner.", label: "Runners" },
+        { value: "check_in.", label: "Check-ins" },
         { value: "member.", label: "Members" },
         { value: "role.", label: "Roles" },
         { value: "api_token.", label: "API tokens" },

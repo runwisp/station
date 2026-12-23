@@ -104,12 +104,9 @@ func (s *Service) resolveInvite(ctx context.Context, fullToken string, now time.
 	}
 	row, err := s.repo.GetVerificationByValueHash(ctx, magiclink.TokenHash(fullToken), now)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return fail(ErrInvalidInviteToken)
-		}
-		return fail(fmt.Errorf("orgmgmt: resolve invite: lookup: %w", err))
+		return fail(notFoundAs(err, ErrInvalidInviteToken, "resolve invite: lookup"))
 	}
-	orgID, email, ok := parseInviteIdentifier(row.Identifier)
+	orgID, email, ok := magiclink.ParseOrgInviteIdentifier(row.Identifier)
 	if !ok {
 		return fail(ErrInvalidInviteToken)
 	}
@@ -118,25 +115,9 @@ func (s *Service) resolveInvite(ctx context.Context, fullToken string, now time.
 	}
 	member, err := s.repo.GetMemberByOrgEmail(ctx, orgID, email)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return fail(ErrInvalidInviteToken)
-		}
-		return fail(fmt.Errorf("orgmgmt: resolve invite: member lookup: %w", err))
+		return fail(notFoundAs(err, ErrInvalidInviteToken, "resolve invite: member lookup"))
 	}
 	return row, member, email, nil
-}
-
-func parseInviteIdentifier(s string) (orgID, email string, ok bool) {
-	const prefix = "invite:"
-	if !strings.HasPrefix(s, prefix) {
-		return "", "", false
-	}
-	rest := s[len(prefix):]
-	colon := strings.IndexByte(rest, ':')
-	if colon <= 0 || colon == len(rest)-1 {
-		return "", "", false
-	}
-	return rest[:colon], rest[colon+1:], true
 }
 
 // invitedName is the name the inviter gave the invitee, "" when none.

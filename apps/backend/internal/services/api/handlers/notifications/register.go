@@ -44,7 +44,7 @@ func registerNotifierRoutes(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/notifiers",
 		Summary:     "List notification channels",
 		Tags:        []string{"notifications"},
-		Metadata:    map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:    middleware.Needs(permRead),
 	}, func(ctx context.Context, in *ListNotifiersInput) (*ListNotifiersOutput, error) {
 		var after string
 		if err := pagecursor.Decode(in.After, idListSort, &after); err != nil {
@@ -55,16 +55,11 @@ func registerNotifierRoutes(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &ListNotifiersOutput{}
-		out.Body.Notifiers = make([]NotifierDTO, len(list))
-		for i, n := range list {
-			out.Body.Notifiers[i] = toNotifierDTO(n)
-		}
+		out.Body.Notifiers = httpx.MapSlice(list, toNotifierDTO)
 		if more {
 			out.Body.NextCursor = pagecursor.Encode(idListSort, list[len(list)-1].ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 
@@ -75,7 +70,7 @@ func registerNotifierRoutes(api huma.API, deps Deps) {
 		Summary:       "Create a notification channel",
 		Tags:          []string{"notifications"},
 		DefaultStatus: http.StatusCreated,
-		Metadata:      map[string]any{middleware.MetaPermissions: []string{permChannels}},
+		Metadata:      middleware.Needs(permChannels),
 	}, func(ctx context.Context, in *CreateNotifierInput) (*NotifierOutput, error) {
 		n, err := deps.Service.CreateNotifier(ctx, notifymgmt.CreateNotifierInput{
 			OrgID:       in.OrgID,
@@ -98,7 +93,7 @@ func registerNotifierRoutes(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/notifiers/{notifierId}",
 		Summary:     "Get a notification channel",
 		Tags:        []string{"notifications"},
-		Metadata:    map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:    middleware.Needs(permRead),
 	}, func(ctx context.Context, in *NotifierPathInput) (*NotifierOutput, error) {
 		n, err := deps.Service.GetNotifier(ctx, in.OrgID, in.NotifierID)
 		if err != nil {
@@ -115,7 +110,7 @@ func registerNotifierRoutes(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/notifiers/{notifierId}",
 		Summary:     "Update a notification channel",
 		Tags:        []string{"notifications"},
-		Metadata:    map[string]any{middleware.MetaPermissions: []string{permChannels}},
+		Metadata:    middleware.Needs(permChannels),
 	}, func(ctx context.Context, in *UpdateNotifierInput) (*NotifierOutput, error) {
 		n, err := deps.Service.UpdateNotifier(ctx, notifymgmt.UpdateNotifierInput{
 			OrgID:       in.OrgID,
@@ -139,7 +134,7 @@ func registerNotifierRoutes(api huma.API, deps Deps) {
 		Summary:       "Delete a notification channel",
 		Tags:          []string{"notifications"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPermissions: []string{permChannels}},
+		Metadata:      middleware.Needs(permChannels),
 	}, func(ctx context.Context, in *NotifierPathInput) (*DeleteOutput, error) {
 		if err := deps.Service.DeleteNotifier(ctx, in.OrgID, in.NotifierID); err != nil {
 			return nil, mapErr(err)
@@ -155,7 +150,7 @@ func registerNotifierRoutes(api huma.API, deps Deps) {
 		Description:   "Deliver a test message through the channel right away, bypassing routing rules. Fails with the channel's error.",
 		Tags:          []string{"notifications"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPermissions: []string{permChannels}},
+		Metadata:      middleware.Needs(permChannels),
 	}, func(ctx context.Context, in *NotifierPathInput) (*DeleteOutput, error) {
 		if err := deps.Service.TestNotifier(ctx, in.OrgID, in.NotifierID); err != nil {
 			return nil, mapErr(err)
@@ -171,7 +166,7 @@ func registerRouteRoutes(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/notification-routes",
 		Summary:     "List notification routing rules",
 		Tags:        []string{"notifications"},
-		Metadata:    map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:    middleware.Needs(permRead),
 	}, func(ctx context.Context, in *ListRoutesInput) (*ListRoutesOutput, error) {
 		var after string
 		if err := pagecursor.Decode(in.After, idListSort, &after); err != nil {
@@ -182,16 +177,11 @@ func registerRouteRoutes(api huma.API, deps Deps) {
 			return nil, mapErr(err)
 		}
 		out := &ListRoutesOutput{}
-		out.Body.Routes = make([]RouteDTO, len(list))
-		for i, r := range list {
-			out.Body.Routes[i] = toRouteDTO(r)
-		}
+		out.Body.Routes = httpx.MapSlice(list, toRouteDTO)
 		if more {
 			out.Body.NextCursor = pagecursor.Encode(idListSort, list[len(list)-1].ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 
@@ -202,7 +192,7 @@ func registerRouteRoutes(api huma.API, deps Deps) {
 		Summary:       "Create a notification routing rule",
 		Tags:          []string{"notifications"},
 		DefaultStatus: http.StatusCreated,
-		Metadata:      map[string]any{middleware.MetaPermissions: []string{permRules}},
+		Metadata:      middleware.Needs(permRules),
 	}, func(ctx context.Context, in *CreateRouteInput) (*RouteOutput, error) {
 		r, err := deps.Service.CreateRoute(ctx, notifymgmt.RouteInput{
 			OrgID:       in.OrgID,
@@ -227,7 +217,7 @@ func registerRouteRoutes(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/notification-routes/{routeId}",
 		Summary:     "Update a notification routing rule",
 		Tags:        []string{"notifications"},
-		Metadata:    map[string]any{middleware.MetaPermissions: []string{permRules}},
+		Metadata:    middleware.Needs(permRules),
 	}, func(ctx context.Context, in *UpdateRouteInput) (*RouteOutput, error) {
 		r, err := deps.Service.UpdateRoute(ctx, notifymgmt.RouteInput{
 			OrgID:       in.OrgID,
@@ -254,7 +244,7 @@ func registerRouteRoutes(api huma.API, deps Deps) {
 		Summary:       "Delete a notification routing rule",
 		Tags:          []string{"notifications"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPermissions: []string{permRules}},
+		Metadata:      middleware.Needs(permRules),
 	}, func(ctx context.Context, in *RoutePathInput) (*DeleteOutput, error) {
 		if err := deps.Service.DeleteRoute(ctx, in.OrgID, in.RouteID); err != nil {
 			return nil, mapErr(err)

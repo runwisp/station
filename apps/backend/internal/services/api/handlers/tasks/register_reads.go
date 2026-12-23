@@ -26,11 +26,9 @@ func registerListRuns(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/tasks/{taskId}/runs",
 		Summary:     "List task runs",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-		},
+		Metadata:    middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *ListTaskRunsInput) (*ListTaskRunsOutput, error) {
-		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID, deps.Logger)
+		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID)
 		out := &ListTaskRunsOutput{}
 		if in.Around != "" {
 			return out, runsAround(ctx, deps, in, liveness, out)
@@ -43,7 +41,7 @@ func registerListRuns(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, mapErr(err)
 		}
-		out.Body.RunListPage = runshandlers.ToRunListPage(ctx, in.RunListParams, execs, more, total, liveness)
+		out.Body.RunListPage = runshandlers.ToRunListPage(in.RunListParams, execs, more, total, liveness)
 		return out, nil
 	})
 }
@@ -72,7 +70,7 @@ func runsAround(ctx context.Context, deps Deps, in *ListTaskRunsInput, liveness 
 	window := append(append(newer, run), older...)
 	out.Body.Executions = make([]runshandlers.RunDTO, len(window))
 	for i, e := range window {
-		out.Body.Executions[i] = runshandlers.ToRunDTO(e, liveness.Resolve(ctx, e))
+		out.Body.Executions[i] = runshandlers.ToRunDTO(e, liveness.Resolve(e))
 	}
 	out.Body.ReachesFirst = !moreOlder
 	return nil
@@ -85,17 +83,15 @@ func registerGetRun(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/tasks/{taskId}/runs/{runId}",
 		Summary:     "Get a single task run",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-		},
+		Metadata:    middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *GetTaskRunInput) (*GetTaskRunOutput, error) {
 		exec, err := deps.Service.GetExecution(ctx, in.OrgID, in.TaskID, in.ExecutionID)
 		if err != nil {
 			return nil, mapErr(err)
 		}
 		out := &GetTaskRunOutput{}
-		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID, deps.Logger)
-		out.Body.Execution = runshandlers.ToRunDTO(exec, liveness.Resolve(ctx, exec))
+		liveness := runshandlers.NewRunnerLivenessResolver(deps.Registry, in.OrgID)
+		out.Body.Execution = runshandlers.ToRunDTO(exec, liveness.Resolve(exec))
 		runshandlers.NameActors(ctx, deps.Users, &out.Body.Execution)
 		return out, nil
 	})
@@ -109,9 +105,7 @@ func registerGetServiceStatus(api huma.API, deps Deps) {
 		Summary:     "Get a service's latest supervisor status",
 		Description: "Latest per-instance state, restart counts, and rollup health the daemon reported for an always-on service, straight from the in-memory live registry, never the durable DB. available=false means no snapshot is on hand: the runner is offline (the snapshot expired with its connection) or the service has never reported. 400 if the task is not a service.",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-		},
+		Metadata:    middleware.Needs("tasks.read"),
 	}, func(ctx context.Context, in *TaskPathInput) (*GetServiceStatusOutput, error) {
 		st, ok, err := deps.Service.GetServiceStatus(ctx, in.OrgID, in.TaskID)
 		if err != nil {
@@ -135,10 +129,7 @@ func registerListUpcoming(api huma.API, deps Deps) {
 		Summary:     "List upcoming scheduled runs",
 		Description: "The soonest scheduled fires of enabled tasks, soonest first. A task with several schedules may appear once per schedule.",
 		Tags:        []string{"tasks"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-			middleware.MetaScopedList:  true,
-		},
+		Metadata:    middleware.NeedsScoped("tasks.read"),
 	}, func(ctx context.Context, in *ListUpcomingInput) (*ListUpcomingOutput, error) {
 		runs, err := deps.Service.ListUpcoming(ctx, in.OrgID, middleware.TaskScopeFrom(ctx), in.Limit)
 		if err != nil {

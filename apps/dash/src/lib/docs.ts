@@ -32,7 +32,7 @@ export interface DocPage {
     plain?: boolean;
 }
 
-export interface DocSection {
+interface DocSection {
     title: string;
     pages: DocPage[];
 }

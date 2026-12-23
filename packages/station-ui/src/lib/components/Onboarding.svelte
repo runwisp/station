@@ -4,18 +4,18 @@
     import { Alert, AlertDialog, Avatar, Button, Input, Select } from "@runwisp/ui";
     import AuthCard from "./AuthCard.svelte";
 
-    export interface OnboardingUser {
+    interface OnboardingUser {
         name?: string;
         email?: string;
     }
 
-    export interface OnboardingOrganization {
+    interface OnboardingOrganization {
         id: string;
         name: string;
         memberCount?: number;
     }
 
-    export interface OnboardingInvite {
+    interface OnboardingInvite {
         id: string;
         orgId: string;
         orgName: string;
@@ -37,7 +37,6 @@
         busy?: boolean;
         error?: string;
 
-        autoContinueSingleOrg?: boolean;
         /** Show the create form even when the user already has organizations. */
         createOnly?: boolean;
         /** The station's very first account: it creates the first org, nobody invites it. */
@@ -49,8 +48,6 @@
         onDeclineInvite?: (inviteId: string) => void | Promise<void>;
         onSignOut?: () => void | Promise<void>;
         onCancel?: () => void;
-
-        class?: string;
     }
 
     function formatInviteSubtitle(invite: OnboardingInvite): string {
@@ -69,7 +66,6 @@
         invites = [],
         busy = false,
         error,
-        autoContinueSingleOrg = false,
         createOnly = false,
         firstOwner = false,
         onContinueToOrg,
@@ -78,7 +74,6 @@
         onDeclineInvite,
         onSignOut,
         onCancel,
-        class: className = "",
     }: Props = $props();
 
     let selectedOrgId = $state("");
@@ -101,15 +96,7 @@
     });
 
     $effect(() => {
-        if (
-            autoContinueSingleOrg &&
-            !createOnly &&
-            !hasInvites &&
-            singleOrg &&
-            onContinueToOrg &&
-            !busy &&
-            user?.name
-        ) {
+        if (!createOnly && !hasInvites && singleOrg && onContinueToOrg && !busy && user?.name) {
             failed = "Couldn't open the organization";
             onContinueToOrg(singleOrg.id);
         }
@@ -135,7 +122,7 @@
     }
 </script>
 
-<AuthCard class={className} brand={false}>
+<AuthCard brand={false}>
     <!-- Header -->
     <div class="space-y-2">
         <h1 class="text-on-surface truncate text-lg font-semibold">

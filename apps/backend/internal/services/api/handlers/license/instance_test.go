@@ -2,7 +2,6 @@ package licensehandlers_test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -43,7 +42,7 @@ func (live) LiveMachines() []string { return []string{"m1", "m2"} }
 // Only the installation operator's own session reads the instance overview.
 func TestInstanceOnlyForTheOperator(t *testing.T) {
 	cfg := config.APIConfig{}
-	cfg.Auth = config.AuthConfig{CookieName: "s"}
+	cfg.Auth = config.AuthConfig{CookieName: testutil.SessionCookie}
 	cfg.Access.SignupMode = "disabled"
 	mux, _ := router.New(router.Deps{
 		Sessions: testutil.NewSessions(map[string]core.Session{
@@ -61,16 +60,7 @@ func TestInstanceOnlyForTheOperator(t *testing.T) {
 
 	get := func(sess string, path ...string) (int, map[string]any) {
 		t.Helper()
-		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/instance"+strings.Join(path, ""), nil)
-		req.AddCookie(&http.Cookie{Name: "s", Value: sess})
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
-		var body map[string]any
-		_ = json.NewDecoder(res.Body).Decode(&body)
-		return res.StatusCode, body
+		return testutil.GetJSON(t, srv.URL+"/api/v1/instance"+strings.Join(path, ""), sess)
 	}
 
 	for _, sess := range []string{"owner", "token"} {

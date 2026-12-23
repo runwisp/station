@@ -49,7 +49,7 @@ func TestCreateOrgProvisionsAndSeedsRoles(t *testing.T) {
 	}
 
 	// Active org switched on the session.
-	updated := f.sessions.byID[sess.ID]
+	updated := f.sessions.All()[sess.ID]
 	if updated.ActiveOrgID != org.ID {
 		t.Errorf("active org = %q, want %q", updated.ActiveOrgID, org.ID)
 	}
@@ -93,10 +93,11 @@ func TestCreateOrgProvisionFailureLeavesProvisioning(t *testing.T) {
 		t.Fatalf("CreateOrg err = %v, want ErrProvisioningFailed", err)
 	}
 
-	org, err := f.repo.GetOrganizationByName(context.Background(), "Acme")
-	if err != nil {
-		t.Fatalf("org row missing after failure: %v", err)
+	orgs := f.repo.orgsNamed("Acme")
+	if len(orgs) != 1 {
+		t.Fatalf("orgs named Acme after failure = %v, want 1", orgs)
 	}
+	org := orgs[0]
 	if org.Status != domain.OrgProvisioning {
 		t.Errorf("org status = %q, want %q", org.Status, domain.OrgProvisioning)
 	}
@@ -110,7 +111,7 @@ func TestCreateOrgProvisionFailureLeavesProvisioning(t *testing.T) {
 	}
 
 	// A provisioning org must not surface to the caller's listing.
-	listed, _ := f.repo.ListOrganizationsByUserID(context.Background(), sess.UserID)
+	listed := f.repo.activeOrgs(sess.UserID)
 	if len(listed) != 0 {
 		t.Errorf("ListOrgs returned a provisioning org: %v", listed)
 	}
@@ -127,10 +128,11 @@ func TestCreateOrgResumesHalfProvisioned(t *testing.T) {
 	if _, err := f.svc.CreateOrg(context.Background(), sess, "Acme"); !errors.Is(err, ErrProvisioningFailed) {
 		t.Fatalf("first CreateOrg err = %v, want ErrProvisioningFailed", err)
 	}
-	first, err := f.repo.GetOrganizationByName(context.Background(), "Acme")
-	if err != nil {
-		t.Fatalf("provisioning org missing: %v", err)
+	provisioning := f.repo.orgsNamed("Acme")
+	if len(provisioning) != 1 {
+		t.Fatalf("orgs named Acme after failure = %v, want 1", provisioning)
 	}
+	first := provisioning[0]
 
 	// Provisioning is now healthy; retry the same create.
 	f.provisioner.mu.Lock()
@@ -149,7 +151,7 @@ func TestCreateOrgResumesHalfProvisioned(t *testing.T) {
 	}
 
 	// Exactly one org exists for this name (no duplicate allocation).
-	if n, _ := f.repo.countOrganizationsByName(context.Background(), "Acme"); n != 1 {
+	if n := len(f.repo.orgsNamed("Acme")); n != 1 {
 		t.Errorf("orgs named Acme = %d, want 1", n)
 	}
 
@@ -162,10 +164,10 @@ func TestCreateOrgResumesHalfProvisioned(t *testing.T) {
 	}
 
 	// Session now points at the resumed (active) org, and it's visible.
-	if got := f.sessions.byID[sess.ID]; got.ActiveOrgID != resumed.ID {
+	if got := f.sessions.All()[sess.ID]; got.ActiveOrgID != resumed.ID {
 		t.Errorf("active org = %q, want %q", got.ActiveOrgID, resumed.ID)
 	}
-	listed, _ := f.repo.ListOrganizationsByUserID(context.Background(), sess.UserID)
+	listed := f.repo.activeOrgs(sess.UserID)
 	if len(listed) != 1 || listed[0].ID != resumed.ID {
 		t.Errorf("ListOrgs = %v, want [%q]", listed, resumed.ID)
 	}
@@ -196,6 +198,16 @@ func TestInviteAndAcceptFlow(t *testing.T) {
 	pending, err := f.repo.GetMemberByOrgEmail(context.Background(), org.ID, "bob@x.com")
 	if err != nil || pending.InvitedName == nil || *pending.InvitedName != "Bob B" {
 		t.Fatalf("invited name not persisted: %+v, err %v", pending, err)
+	}
+	// Inviting the address again renames it, or keeps the name when none is given.
+	for _, name := range []string{"Bobby", ""} {
+		if link, err = f.svc.InviteMember(context.Background(), f.fresh(owner), org.ID, "bob@x.com", name, time.UTC, []string{devID}, nil); err != nil {
+			t.Fatalf("InviteMember again: %v", err)
+		}
+		pending, err = f.repo.GetMemberByOrgEmail(context.Background(), org.ID, "bob@x.com")
+		if err != nil || pending.InvitedName == nil || *pending.InvitedName != "Bobby" {
+			t.Fatalf("invited name after inviting as %q again: %+v, err %v, want Bobby", name, pending, err)
+		}
 	}
 	token := f.sender.lastToken()
 	if token == "" {
@@ -246,7 +258,7 @@ func TestInviteAndAcceptFlow(t *testing.T) {
 	}
 
 	// Session reflects perms (tasks.* + runners.*).
-	updated := f.sessions.byID[bobSess.ID]
+	updated := f.sessions.All()[bobSess.ID]
 	if updated.ActiveOrgID != org.ID {
 		t.Errorf("Bob's active org = %q", updated.ActiveOrgID)
 	}

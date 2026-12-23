@@ -7,7 +7,7 @@ import type { RunnerDrafts } from "./runner-drafts.svelte.js";
  * What the per-field "Overridden" marks of a runwisp.toml task read. Set by
  * the task detail page; absent (create page, Station tasks) means no marks.
  */
-export interface TaskOverrides {
+interface TaskOverrides {
     /** The task comes from runwisp.toml (TaskDTO.source === "toml"). */
     readonly toml: boolean;
     /** Override keys (TaskDTO.overriddenFields) currently pinned. */
@@ -21,7 +21,7 @@ export interface TaskOverrides {
 }
 
 /** What a field's "Mixed" mark and the rename hint read, on a task on several runners. */
-export interface CopyScope {
+interface CopyScope {
     /** Every copy, by runner. */
     readonly copies: TaskCopy[];
     /** The runners picked, the one on screen first. */
@@ -49,7 +49,7 @@ export const getTaskOverrides = () => getContext<TaskOverrides | undefined>(KEY)
  * Human labels for the override keys (the JSON field names the dashboard
  * PATCHes). An unmapped key renders raw, so a newer server field still shows.
  */
-export const OVERRIDE_LABELS: Record<string, string> = {
+const OVERRIDE_LABELS: Record<string, string> = {
     group: "Group",
     description: "Description",
     distribution: "Distribution",

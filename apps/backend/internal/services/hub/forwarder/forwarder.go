@@ -25,6 +25,7 @@
 package forwarder
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -94,14 +95,8 @@ type Deps struct {
 
 // New builds a Forwarder.
 func New(d Deps) *Forwarder {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	clock := d.Clock
-	if clock == nil {
-		clock = timex.System()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
+	clock := cmp.Or(d.Clock, timex.System())
 	expiry := d.ViewerExpiry
 	if expiry <= 0 {
 		expiry = DefaultViewerExpiry

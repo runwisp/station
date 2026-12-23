@@ -144,7 +144,7 @@ func Permissions(api huma.API, tasks TaskRunners, runs ExecutionTasks, orgs OrgP
 		op := ctx.Operation()
 		meta := op.Metadata
 
-		if asBool(meta, MetaPublic) {
+		if meta[MetaPublic] == true {
 			next(ctx)
 			return
 		}
@@ -155,7 +155,7 @@ func Permissions(api huma.API, tasks TaskRunners, runs ExecutionTasks, orgs OrgP
 			return
 		}
 
-		needOrg := asBool(meta, MetaRequireActiveOrg)
+		needOrg := meta[MetaRequireActiveOrg] == true
 		orgID := ctx.Param("orgId")
 		if sess.APIToken && orgID == "" {
 			_ = huma.WriteErr(api, ctx, 403, "API tokens only work on organization endpoints.")
@@ -186,11 +186,12 @@ func Permissions(api huma.API, tasks TaskRunners, runs ExecutionTasks, orgs OrgP
 			ctx = huma.WithContext(ctx, WithSession(ctx.Context(), sess))
 		}
 
-		for _, p := range asStringSlice(meta, MetaPermissions) {
+		perms, _ := meta[MetaPermissions].([]string)
+		for _, p := range perms {
 			if Permitted(ctx.Context(), tasks, runs, sess, p, ctx.Param) {
 				continue
 			}
-			if asBool(meta, MetaScopedList) && strings.HasPrefix(p, "tasks.") {
+			if meta[MetaScopedList] == true && strings.HasPrefix(p, "tasks.") {
 				if scope := rbac.TaskScope(sess.Permissions, p); !scope.Empty() {
 					ctx = huma.WithContext(ctx, context.WithValue(ctx.Context(), taskScopeKey{}, scope))
 					continue
@@ -271,12 +272,7 @@ func taskByNamePermitted(ctx context.Context, runs ExecutionTasks, sess core.Ses
 }
 
 func hasScopedGrant(granted []string, group string) bool {
-	for _, p := range granted {
-		if strings.HasPrefix(p, group+".[") {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(granted, func(p string) bool { return strings.HasPrefix(p, group+".[") })
 }
 
 // runnerTaskPermitted reports whether a "runners.[<id>].tasks.verb" grant
@@ -285,7 +281,7 @@ func hasScopedGrant(granted []string, group string) bool {
 // another runner) or else from {taskId}'s owning runner. The lookup only runs
 // for callers that hold a runner-scoped task grant at all.
 func runnerTaskPermitted(ctx context.Context, tasks TaskRunners, granted []string, orgID, required string, param func(string) string) bool {
-	if !hasRunnerTaskGrant(granted) {
+	if !slices.ContainsFunc(granted, rbac.IsRunnerTaskPermission) {
 		return false
 	}
 	runnerID := param("runnerId")
@@ -306,13 +302,18 @@ func runnerTaskPermitted(ctx context.Context, tasks TaskRunners, granted []strin
 	return rbac.HasPermission(granted, rbac.RunnerTaskPermission(runnerID, required))
 }
 
-func hasRunnerTaskGrant(granted []string) bool {
-	for _, p := range granted {
-		if rbac.IsRunnerTaskPermission(p) {
-			return true
+// PathIDs is Permitted's param for a check on a task and a runner that don't
+// come from the route's own path; "" leaves one out.
+func PathIDs(taskID, runnerID string) func(string) string {
+	return func(name string) string {
+		switch name {
+		case "taskId":
+			return taskID
+		case "runnerId":
+			return runnerID
 		}
+		return ""
 	}
-	return false
 }
 
 // permitted reports whether granted satisfies the required permission, either
@@ -342,35 +343,20 @@ func scopedPermission(required, resourceID string) (string, bool) {
 	return group + ".[" + resourceID + "]." + verb, true
 }
 
-func asBool(m map[string]any, key string) bool {
-	if m == nil {
-		return false
-	}
-	v, ok := m[key]
-	if !ok {
-		return false
-	}
-	b, _ := v.(bool)
-	return b
+// Needs is the operation Metadata of a route whose caller must hold perm.
+func Needs(perm string) map[string]any {
+	return map[string]any{MetaPermissions: []string{perm}}
 }
 
-func asStringSlice(m map[string]any, key string) []string {
-	if m == nil {
-		return nil
-	}
-	v, ok := m[key]
-	if !ok {
-		return nil
-	}
-	switch t := v.(type) {
-	case []string:
-		return t
-	case string:
-		if t == "" {
-			return nil
-		}
-		return strings.Split(t, ",")
-	default:
-		return nil
-	}
+// NeedsActiveOrg is Needs for a route that also requires an active org.
+func NeedsActiveOrg(perm string) map[string]any {
+	return map[string]any{MetaPermissions: []string{perm}, MetaRequireActiveOrg: true}
 }
+
+// NeedsScoped is Needs for a MetaScopedList route.
+func NeedsScoped(perm string) map[string]any {
+	return map[string]any{MetaPermissions: []string{perm}, MetaScopedList: true}
+}
+
+// Public is the operation Metadata of a route anyone may call.
+func Public() map[string]any { return map[string]any{MetaPublic: true} }

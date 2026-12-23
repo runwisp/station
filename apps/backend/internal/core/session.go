@@ -23,7 +23,6 @@ type Session struct {
 	IP          string
 	UserAgent   string
 	CreatedAt   time.Time
-	LastSeenAt  time.Time
 	ExpiresAt   time.Time
 	// RevalidateAt is when a session started by single sign-on is next
 	// checked with the provider; zero for every other session.
@@ -49,16 +48,6 @@ type SessionStore interface {
 	// RevokeAllForUser deletes every session for a user (used on
 	// password change / explicit log-out-everywhere).
 	RevokeAllForUser(ctx context.Context, userID string) error
-
-	// RefreshPermissions updates the cached permission slice on every
-	// session for a user. Called when membership or roles change.
-	RefreshPermissions(ctx context.Context, userID string, perms []string) error
-
-	// RefreshPermissionsForOrg is the per-org variant of RefreshPermissions:
-	// it rewrites permissions only on sessions whose ActiveOrgID matches
-	// orgID. Used when a member's role or permissions change in one org but
-	// they hold sessions in another.
-	RefreshPermissionsForOrg(ctx context.Context, userID, orgID string, perms []string) error
 
 	// UpdateActiveOrg atomically sets the active org and refreshes the
 	// permission blob on a single session. Called by POST /me/active-org.

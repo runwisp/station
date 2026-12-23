@@ -1,7 +1,6 @@
 package wsserver
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -13,53 +12,32 @@ import (
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 )
 
-// registryWriteTimeout bounds the connection-registry writes issued from the
-// read loop (heartbeat, stats, service status). Without a bound, a stalled
-// write wedges the read goroutine, and with it everything the daemon sends.
-const registryWriteTimeout = 3 * time.Second
-
-// boundedRegistryWrite runs fn with a short deadline derived from ctx, a
-// defensive bound so a slow registry update can never wedge the read loop.
-func (s *Server) boundedRegistryWrite(ctx context.Context, fn func(context.Context) error) error {
-	wctx, cancel := context.WithTimeout(ctx, registryWriteTimeout)
-	defer cancel()
-	return fn(wctx)
-}
-
 // heartbeatWriteInterval is the least time between two registry heartbeat
 // writes for one connection: a ping more often than this only refreshes the
 // socket's own idle clock. The live record's TTL (RUNWISP_HUB_CONNECTION_TTL)
 // must exceed the heartbeat interval plus this.
 const heartbeatWriteInterval = 25 * time.Second
 
-// heartbeat refreshes conn's live registry record unless the last successful
-// write is younger than heartbeatWriteInterval (force skips that check). A
-// failed write is not recorded, so the next ping retries it. No DB write.
-func (s *Server) heartbeat(ctx context.Context, conn *WSConn, force bool) error {
+// heartbeat refreshes conn's live registry record unless the last write is
+// younger than heartbeatWriteInterval (force skips that check). No DB write.
+func (s *Server) heartbeat(conn *WSConn, force bool) {
 	now := s.clock.Now().UnixMilli()
 	if last := conn.lastHeartbeatWriteMs.Load(); !force && last != 0 && now-last < heartbeatWriteInterval.Milliseconds() {
-		return nil
+		return
 	}
-	if err := s.boundedRegistryWrite(ctx, func(c context.Context) error {
-		return s.registry.Heartbeat(c, conn.snapshot())
-	}); err != nil {
-		return err
-	}
+	s.registry.Heartbeat(conn.snapshot())
 	conn.lastHeartbeatWriteMs.Store(now)
-	return nil
 }
 
 // pongFrame is the heartbeat reply.
 var pongFrame, _ = encodeFrame(daemon.Envelope{Type: daemon.TypePong}, nil)
 
-func (s *Server) handlePing(ctx context.Context, conn *WSConn) {
+func (s *Server) handlePing(conn *WSConn) {
 	if s.dropped != nil && conn.tokenHash != "" && s.dropped(conn.tokenHash) {
 		s.CloseRunner(conn.OrgID, conn.RunnerID, conn.tokenHash, msg.DisconnectReasonTokenRevoked)
 		return
 	}
-	if err := s.heartbeat(ctx, conn, false); err != nil {
-		s.logger.Warn("registry heartbeat", "connId", conn.ID, "err", err)
-	}
+	s.heartbeat(conn, false)
 	select {
 	case conn.send <- pongFrame:
 	default:
@@ -68,7 +46,7 @@ func (s *Server) handlePing(ctx context.Context, conn *WSConn) {
 
 // handleAgentUpdate applies what changed about the daemon mid-session (its
 // version, features, labels or run limit) and republishes its live record.
-func (s *Server) handleAgentUpdate(ctx context.Context, conn *WSConn, data json.RawMessage) {
+func (s *Server) handleAgentUpdate(conn *WSConn, data json.RawMessage) {
 	var up daemon.AgentUpdate
 	if err := json.Unmarshal(data, &up); err != nil {
 		s.logger.Warn("wsserver: decode agent:update", "connId", conn.ID, "err", err)
@@ -79,15 +57,12 @@ func (s *Server) handleAgentUpdate(ctx context.Context, conn *WSConn, data json.
 		return
 	}
 	conn.identify(up.Agent, up.Features)
-	if err := s.heartbeat(ctx, conn, true); err != nil {
-		s.logger.Warn("registry heartbeat (agent update)", "connId", conn.ID, "err", err)
-	}
+	s.heartbeat(conn, true)
 }
 
 // recordStats stores the daemon's latest host snapshot (agent:stats) in the
-// live registry, with its identity from the handshake. Best-effort: a failure
-// is logged and dropped. Never a DB write.
-func (s *Server) recordStats(ctx context.Context, conn *WSConn, data json.RawMessage) {
+// live registry, with its identity from the handshake. Never a DB write.
+func (s *Server) recordStats(conn *WSConn, data json.RawMessage) {
 	var st daemon.AgentStats
 	if err := json.Unmarshal(data, &st); err != nil {
 		s.logger.Warn("wsserver: decode agent:stats", "connId", conn.ID, "err", err)
@@ -97,24 +72,20 @@ func (s *Server) recordStats(ctx context.Context, conn *WSConn, data json.RawMes
 	host, self := ptr.Deref(st.Host), ptr.Deref(st.Daemon)
 	// Stats are kept per connection: several daemons can connect as the same
 	// runner, each with its own host.
-	if err := s.boundedRegistryWrite(ctx, func(c context.Context) error {
-		return s.registry.SetSystemStats(c, conn.OrgID, conn.RunnerID, domain.SystemStats{
-			ConnectionID: conn.ID,
-			InstanceName: agent.Name,
-			CPUUsage:     loadPercent(host.Load1, host.CpuCores),
-			MemUsage:     percent(host.MemUsedBytes, host.MemTotalBytes),
-			MemTotal:     host.MemTotalBytes,
-			MemUsed:      host.MemUsedBytes,
-			CPUCores:     host.CpuCores,
-			Uptime:       formatUptime(self.UptimeMs),
-			Version:      agent.Version,
-			Host:         agent.Host,
-			OS:           agent.Os,
-			Arch:         agent.Arch,
-		})
-	}); err != nil {
-		s.logger.Warn("wsserver: record system stats", "connId", conn.ID, "err", err)
-	}
+	s.registry.SetSystemStats(conn.OrgID, conn.RunnerID, domain.SystemStats{
+		ConnectionID: conn.ID,
+		InstanceName: agent.Name,
+		CPUUsage:     loadPercent(host.Load1, host.CpuCores),
+		MemUsage:     percent(host.MemUsedBytes, host.MemTotalBytes),
+		MemTotal:     host.MemTotalBytes,
+		MemUsed:      host.MemUsedBytes,
+		CPUCores:     host.CpuCores,
+		Uptime:       formatUptime(self.UptimeMs),
+		Version:      agent.Version,
+		Host:         agent.Host,
+		OS:           agent.Os,
+		Arch:         agent.Arch,
+	})
 }
 
 // formatUptime renders the two largest units, the way the dashboard writes
@@ -134,7 +105,6 @@ func formatUptime(ms int64) string {
 	}
 }
 
-// percent is part of whole in percent, 0 when whole is unknown.
 // loadPercent shows a load average as the share of cores busy, capped at 100:
 // the CPU figure the dashboard has. 0 when the daemon can't measure load.
 func loadPercent(load1 *float64, cores int) float64 {
@@ -144,6 +114,7 @@ func loadPercent(load1 *float64, cores int) float64 {
 	return min(*load1*100/float64(cores), 100)
 }
 
+// percent is part of whole in percent, 0 when whole is unknown.
 func percent(part, whole int64) float64 {
 	if whole <= 0 {
 		return 0

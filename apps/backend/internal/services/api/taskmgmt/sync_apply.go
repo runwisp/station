@@ -2,7 +2,6 @@ package taskmgmt
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -53,10 +52,7 @@ func applySync(ctx context.Context, tx Repo, runnerID string, snap syncSnapshot,
 	a := &syncApply{tx: tx, runnerID: runnerID, syncID: syncID, now: now}
 	runner, err := tx.GetRunnerByID(ctx, runnerID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return syncResult{}, ErrUnknownRunner
-		}
-		return syncResult{}, err
+		return syncResult{}, core.NotFoundAs(err, ErrUnknownRunner)
 	}
 	byName, err := a.existingByName(ctx, snap.leftOut)
 	if err != nil {

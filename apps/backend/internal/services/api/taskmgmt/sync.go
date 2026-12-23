@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
@@ -55,9 +55,8 @@ type SyncTaskInput struct {
 	RestartDelay      *int
 	RestartBackoff    *domain.ServiceRestartBackoff
 	BackoffResetAfter *int
-	// Scheduler knobs from the daemon's TOML (add-only on the wire): CatchUp
-	// empty and Jitter/MaxCatchUpRuns nil mean "not sent" (an older daemon, or
-	// the key is unset), in which case the stored value is left untouched.
+	// Scheduler knobs from the daemon's TOML; empty or nil means the key is
+	// unset.
 	CatchUp        domain.MissedRunPolicy
 	MaxCatchUpRuns *int
 	Jitter         *int // milliseconds
@@ -77,8 +76,8 @@ const (
 // it used to drop): every runner's recorded hash then stops matching, so each
 // daemon sends one full sync after the upgrade and its catalog lands with
 // what this station now understands. 3: station-declared services left the
-// catalog (hello reports them).
-const syncIngestVersion = 3
+// catalog (hello reports them). 4: a key taken out of the TOML clears its field.
+const syncIngestVersion = 4
 
 // knownTasksHash is the form a daemon's catalog hash is recorded in.
 func knownTasksHash(hash string) string {
@@ -92,11 +91,8 @@ func (s *Service) TasksHashKnown(ctx context.Context, orgID, runnerID, hash stri
 	if hash == "" {
 		return false, nil
 	}
-	var stored string
-	err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		var err error
-		stored, err = repo.GetRunnerTasksHash(ctx, runnerID)
-		return err
+	stored, err := core.Query(ctx, s.repo, orgID, func(repo Repo) (string, error) {
+		return repo.GetRunnerTasksHash(ctx, runnerID)
 	})
 	return err == nil && stored == knownTasksHash(hash), err
 }
@@ -162,17 +158,13 @@ func (s *Service) SyncRunnerTasks(ctx context.Context, orgID, runnerID string, i
 // entries, and the removal of station declarations a TOML service adopted.
 func (s *Service) publishSyncResult(ctx context.Context, orgID, runnerID string, res syncResult) {
 	for _, ev := range res.schedules {
-		subj := msg.TopicScheduleUpsert(orgID)
-		if !ev.hasNow {
-			subj = msg.TopicScheduleDelete(orgID)
-		}
-		s.publishSchedule(ctx, subj, msg.ScheduleEvent{OrgID: orgID, TaskID: ev.taskID})
+		s.publishSchedule(ctx, orgID, ev.taskID, ev.hasNow)
 	}
 	// The trash purge is a wake deadline of the org (deleted_at + grace), and an
 	// idle org may be parked indefinitely: wake it so its next park includes the
 	// new deadline.
 	if res.summary.MarkedOutOfSync > 0 {
-		s.bumpWake(ctx, orgID)
+		s.bumpWake(orgID)
 	}
 	for _, r := range res.renamed {
 		s.recordTask(ctx, orgID, "task.rename", r.task, map[string]any{"from": r.from, "source": "toml"})

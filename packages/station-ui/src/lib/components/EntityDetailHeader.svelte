@@ -35,18 +35,18 @@
               variant?: StatusVariant;
           };
 
-    export interface Action {
+    interface Action {
         label: string;
         onClick: () => void | Promise<void>;
         loading?: boolean;
         disabled?: boolean;
         title?: string;
         icon?: Component;
-        shortcut?: boolean | string;
+        shortcut?: boolean;
         dot?: boolean;
     }
 
-    export interface DropdownAction {
+    interface DropdownAction {
         label?: string;
         icon?: Component;
         onClick?: () => void;
@@ -57,7 +57,7 @@
         disabledReason?: string;
     }
 
-    export interface DeleteAction {
+    interface DeleteAction {
         label?: string;
         modalTitle: string;
         modalDescription: string;
@@ -256,9 +256,7 @@
                             <kbd
                                 class="border-primary/25 text-primary/70 ml-1 inline-flex items-center rounded-[3px] border px-1 font-mono text-[10px] leading-4"
                             >
-                                {primaryAction.shortcut === true
-                                    ? getSaveShortcutText()
-                                    : primaryAction.shortcut}
+                                {getSaveShortcutText()}
                             </kbd>
                         {/if}
                     </Button>

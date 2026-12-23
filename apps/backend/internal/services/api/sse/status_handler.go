@@ -1,6 +1,7 @@
 package sse
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -51,9 +52,7 @@ type ServiceStatusHandler struct {
 
 // NewServiceStatusHandler builds a ServiceStatusHandler.
 func NewServiceStatusHandler(broker ServiceStatusSubscriber, resolver ServiceTaskKeyResolver, logger *slog.Logger) *ServiceStatusHandler {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	return &ServiceStatusHandler{broker: broker, resolver: resolver, logger: logger, keepalive: keepaliveInterval}
 }
 
@@ -128,7 +127,7 @@ func (h *ServiceStatusHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			// Restamp the station ULID so the dashboard sees the same task identity it
 			// seeded from the snapshot GET, regardless of the daemon-side key.
 			ev.TaskID = taskID
-			if !writeDataFrame(w, flusher, ev) {
+			if !writeSSE(w, flusher, "", ev) {
 				return
 			}
 		case <-ticker.C:

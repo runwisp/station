@@ -26,10 +26,7 @@ type Deps struct {
 const apiTokenListSort = "id.desc"
 
 func Register(api huma.API, deps Deps) {
-	meta := map[string]any{
-		middleware.MetaPermissions:      []string{"org.manage.tokens"},
-		middleware.MetaRequireActiveOrg: true,
-	}
+	meta := middleware.NeedsActiveOrg("org.manage.tokens")
 
 	huma.Register(api, huma.Operation{
 		OperationID: "api-tokens-list",
@@ -48,16 +45,11 @@ func Register(api huma.API, deps Deps) {
 			return nil, err
 		}
 		out := &ListAPITokensOutput{}
-		out.Body.Tokens = make([]APITokenDTO, len(tokens))
-		for i, t := range tokens {
-			out.Body.Tokens[i] = toAPITokenDTO(t)
-		}
+		out.Body.Tokens = httpx.MapSlice(tokens, toAPITokenDTO)
 		if more {
 			out.Body.NextCursor = pagecursor.Encode(apiTokenListSort, tokens[len(tokens)-1].ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 

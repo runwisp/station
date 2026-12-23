@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/rbac"
 	"github.com/runwisp/station-backend/internal/util"
 )
@@ -67,10 +68,7 @@ func (s *Service) ListMembers(ctx context.Context, orgID string, f domain.Member
 func (s *Service) MyMember(ctx context.Context, orgID, userID string) (MemberWithUser, error) {
 	m, err := s.repo.GetMemberByOrgUser(ctx, orgID, userID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return MemberWithUser{}, ErrMemberNotFound
-		}
-		return MemberWithUser{}, fmt.Errorf("orgmgmt: my member: %w", err)
+		return MemberWithUser{}, notFoundAs(err, ErrMemberNotFound, "my member")
 	}
 	return s.GetMember(ctx, orgID, m.ID)
 }
@@ -147,10 +145,7 @@ func (s *Service) InviteMember(ctx context.Context, sess core.Session, orgID, em
 
 	org, err := s.repo.GetOrganizationByID(ctx, orgID)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			return "", ErrOrgNotFound
-		}
-		return "", fmt.Errorf("orgmgmt: invite member: org: %w", err)
+		return "", notFoundAs(err, ErrOrgNotFound, "invite member: org")
 	}
 
 	now := s.clock.Now().UTC()
@@ -167,8 +162,8 @@ func (s *Service) InviteMember(ctx context.Context, sess core.Session, orgID, em
 	row := domain.Member{
 		OrgID:        orgID,
 		InvitedEmail: &emailCopy,
-		Roles:        defaultStringSlice(roleIDs),
-		Permissions:  defaultStringSlice(perms),
+		Roles:        ptr.OrEmpty(roleIDs),
+		Permissions:  ptr.OrEmpty(perms),
 		Status:       domain.MemberInvited,
 		UpdatedAt:    now,
 	}
@@ -186,7 +181,9 @@ func (s *Service) InviteMember(ctx context.Context, sess core.Session, orgID, em
 		}
 		row.ID = existing.ID
 		row.UserID = existing.UserID
-		row.InvitedName = existing.InvitedName
+		if name == "" {
+			row.InvitedName = existing.InvitedName
+		}
 		if _, err := s.repo.UpdateMember(ctx, row); err != nil {
 			return "", fmt.Errorf("orgmgmt: invite member: update existing: %w", err)
 		}
@@ -249,8 +246,8 @@ func (s *Service) UpdateMember(ctx context.Context, sess core.Session, orgID, me
 	}
 
 	next := target
-	next.Roles = defaultStringSlice(roleIDs)
-	next.Permissions = defaultStringSlice(perms)
+	next.Roles = ptr.OrEmpty(roleIDs)
+	next.Permissions = ptr.OrEmpty(perms)
 	next.UpdatedAt = s.clock.Now().UTC()
 	newPerms := rbac.ResolvePermissions(next, roles)
 	if err := requireHeld(sess, newPerms); err != nil {
@@ -446,11 +443,4 @@ func (s *Service) activateInvite(ctx context.Context, sess core.Session, member 
 	}
 	s.recordMember(ctx, "member.join", updated, nil)
 	return org, nil
-}
-
-func defaultStringSlice(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
 }

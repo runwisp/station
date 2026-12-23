@@ -33,7 +33,7 @@ type LicenseInput struct{}
 // LicenseOutput is the installation's license and where its meter stands.
 type LicenseOutput struct {
 	Body struct {
-		Kind              string     `json:"kind" enum:"community,pro,trial,noncommercial,enterprise,early_access" doc:"community when no valid key is set"`
+		Kind              string     `json:"kind" enum:"community,pro,trial,noncommercial,enterprise,early_access,pioneer" doc:"community when no valid key is set"`
 		Licensee          string     `json:"licensee,omitempty"`
 		ExpiresAt         *time.Time `json:"expiresAt,omitempty" doc:"when the license expires; absent on Community"`
 		EarlyAccessEndsAt *time.Time `json:"earlyAccessEndsAt,omitempty" doc:"when an Early Access key stops working on this release; updating to a newer Early Access release moves it. Absent unless kind is early_access"`
@@ -55,10 +55,7 @@ func Register(api huma.API, deps Deps) {
 		Summary:     "Get the license",
 		Description: "The installation's license and its machine meter. Machines and people are never limited; a license unlocks the licensed features and says how many machines it is sized for. The counts span every org, so only the installation operator sees them.",
 		Tags:        []string{"license"},
-		Metadata: map[string]any{
-			middleware.MetaRequireActiveOrg: true,
-			middleware.MetaPermissions:      []string{"org.manage.settings"},
-		},
+		Metadata:    middleware.NeedsActiveOrg("org.manage.settings"),
 	}, func(ctx context.Context, _ *LicenseInput) (*LicenseOutput, error) {
 		st := deps.License.Status()
 		out := &LicenseOutput{}

@@ -3,7 +3,9 @@ package notifymgmt
 import (
 	"context"
 	"fmt"
+	"maps"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
 )
@@ -86,7 +88,7 @@ func (s *Service) UpdateNotifier(ctx context.Context, in UpdateNotifierInput) (d
 
 	existing, err := repo.GetNotifierByID(ctx, in.ID)
 	if err != nil {
-		return domain.Notifier{}, mapNotifierNotFound(err)
+		return domain.Notifier{}, core.NotFoundAs(err, ErrNotifierNotFound)
 	}
 
 	config, newSecrets := splitSecrets(existing.Type, in.Fields)
@@ -98,9 +100,7 @@ func (s *Service) UpdateNotifier(ctx context.Context, in UpdateNotifierInput) (d
 	if k := staleSecret(existing.Type, existing.Config, merged, config, newSecrets); k != "" {
 		return domain.Notifier{}, fmt.Errorf("%w: %s", ErrMissingField, fieldLabel(existing.Type, k))
 	}
-	for k, v := range newSecrets {
-		merged[k] = v
-	}
+	maps.Copy(merged, newSecrets)
 	if err := s.validateRequired(existing.Type, config, merged); err != nil {
 		return domain.Notifier{}, err
 	}
@@ -117,7 +117,7 @@ func (s *Service) UpdateNotifier(ctx context.Context, in UpdateNotifierInput) (d
 
 	saved, err := repo.UpdateNotifier(ctx, existing)
 	if err != nil {
-		return domain.Notifier{}, mapNotifierNotFound(err)
+		return domain.Notifier{}, core.NotFoundAs(err, ErrNotifierNotFound)
 	}
 	s.record(ctx, in.OrgID, "notifier.update", "notifier", saved.ID, saved.DisplayName)
 	return s.decorate(saved), nil
@@ -132,7 +132,7 @@ func (s *Service) GetNotifier(ctx context.Context, orgID, id string) (domain.Not
 	defer closeFn()
 	n, err := repo.GetNotifierByID(ctx, id)
 	if err != nil {
-		return domain.Notifier{}, mapNotifierNotFound(err)
+		return domain.Notifier{}, core.NotFoundAs(err, ErrNotifierNotFound)
 	}
 	return s.decorate(n), nil
 }
@@ -166,7 +166,7 @@ func (s *Service) DeleteNotifier(ctx context.Context, orgID, id string) error {
 	}
 	defer closeFn()
 	if err := repo.DeleteNotifier(ctx, id); err != nil {
-		return mapNotifierNotFound(err)
+		return core.NotFoundAs(err, ErrNotifierNotFound)
 	}
 	s.record(ctx, orgID, "notifier.delete", "notifier", id, "")
 	return nil

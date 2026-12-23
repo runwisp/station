@@ -5,12 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/runwisp/station-backend/internal/testutil"
 
@@ -20,6 +17,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/api/dispatchmgmt"
 	"github.com/runwisp/station-backend/internal/services/api/router"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // ---------- harness ----------
@@ -30,7 +28,7 @@ type harness struct {
 	repo     *fakeRepoFor
 	pub      *fakePublisher
 	reg      *fakeRegistry
-	events   *fakeEvents
+	events   *pubrec.Publisher
 	replay   *stubReplayer
 	search   *stubSearcher
 }
@@ -41,7 +39,7 @@ func newHarness(t *testing.T) *harness {
 	repo := newFakeRepoFor()
 	pub := &fakePublisher{}
 	reg := newFakeRegistry()
-	events := &fakeEvents{}
+	events := &pubrec.Publisher{}
 	replay := &stubReplayer{}
 	search := &stubSearcher{}
 
@@ -69,50 +67,35 @@ func newHarness(t *testing.T) *harness {
 
 func (h *harness) authedClient(t *testing.T, orgID string, perms ...string) *http.Client {
 	t.Helper()
-	sessID := "test-session-" + orgID + "-" + strings.Join(perms, ",")
-	h.sessions.Put(core.Session{
-		ID:          sessID,
-		UserID:      "user-1",
-		ActiveOrgID: orgID,
-		Permissions: perms,
-		ExpiresAt:   time.Now().Add(time.Hour),
-	})
-	jar, _ := cookiejar.New(nil)
-	u, _ := url.Parse(h.srv.URL)
-	jar.SetCookies(u, []*http.Cookie{{Name: "runwisp_session", Value: sessID, Path: "/"}})
-	return &http.Client{Jar: jar}
+	return testutil.AuthedClient(t, h.srv.URL, h.sessions, orgID, perms...)
 }
 
 func (h *harness) seedRunner(orgID, runnerID string) {
-	store, _, _ := h.repo.Open(context.Background(), orgID)
-	r := store.(*fakeRepo)
-	r.s.mu.Lock()
-	r.s.runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true}
-	r.s.mu.Unlock()
+	r := h.repo.Get(orgID)
+	r.mu.Lock()
+	r.runners[runnerID] = domain.Runner{ID: runnerID, Enabled: true}
+	r.mu.Unlock()
 }
 
 func (h *harness) seedTask(orgID, runnerID, taskID string) {
-	store, _, _ := h.repo.Open(context.Background(), orgID)
-	r := store.(*fakeRepo)
-	r.s.mu.Lock()
-	r.s.tasks[taskID] = domain.Task{ID: taskID, RunnerID: runnerID, Enabled: true}
-	r.s.mu.Unlock()
+	r := h.repo.Get(orgID)
+	r.mu.Lock()
+	r.tasks[taskID] = domain.Task{ID: taskID, RunnerID: runnerID, Enabled: true}
+	r.mu.Unlock()
 }
 
 func (h *harness) seedExecution(orgID string, e domain.Execution) {
-	store, _, _ := h.repo.Open(context.Background(), orgID)
-	r := store.(*fakeRepo)
-	r.s.mu.Lock()
-	r.s.executions[e.ID] = e
-	r.s.mu.Unlock()
+	r := h.repo.Get(orgID)
+	r.mu.Lock()
+	r.executions[e.ID] = e
+	r.mu.Unlock()
 }
 
 func (h *harness) seedEvents(orgID, executionID string, evs ...domain.ExecutionEvent) {
-	store, _, _ := h.repo.Open(context.Background(), orgID)
-	r := store.(*fakeRepo)
-	r.s.mu.Lock()
-	r.s.events[executionID] = append(r.s.events[executionID], evs...)
-	r.s.mu.Unlock()
+	r := h.repo.Get(orgID)
+	r.mu.Lock()
+	r.events[executionID] = append(r.events[executionID], evs...)
+	r.mu.Unlock()
 }
 
 // tokenAuth accepts one API token, created by user "token-owner".
@@ -129,32 +112,7 @@ func (tokenAuth) AuthenticateAPIToken(_ context.Context, tok string) (core.Sessi
 
 // ---------- helpers ----------
 
-func do(t *testing.T, c *http.Client, method, urlStr, body string, headers map[string]string) *http.Response {
-	t.Helper()
-	var rdr *strings.Reader
-	if body != "" {
-		rdr = strings.NewReader(body)
-	}
-	var req *http.Request
-	var err error
-	if rdr != nil {
-		req, err = http.NewRequest(method, urlStr, rdr)
-		req.Header.Set("Content-Type", "application/json")
-	} else {
-		req, err = http.NewRequest(method, urlStr, nil)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	res, err := c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res
-}
+var do = testutil.Do
 
 // ---------- dispatch tests ----------
 
@@ -187,13 +145,12 @@ func TestDispatchInputValuesNeedInputsPermission(t *testing.T) {
 	h := newHarness(t)
 	h.seedRunner("org-1", "r")
 	h.seedTask("org-1", "r", "t")
-	store, _, _ := h.repo.Open(context.Background(), "org-1")
-	fr := store.(*fakeRepo)
-	fr.s.mu.Lock()
-	task := fr.s.tasks["t"]
+	fr := h.repo.Get("org-1")
+	fr.mu.Lock()
+	task := fr.tasks["t"]
 	task.InputDefinition = domain.InputDefinition{"k": {}}
-	fr.s.tasks["t"] = task
-	fr.s.mu.Unlock()
+	fr.tasks["t"] = task
+	fr.mu.Unlock()
 	url := h.srv.URL + "/api/v1/orgs/org-1/runners/r/tasks/t/dispatch"
 	withInputs := testutil.MustJSON(t, map[string]any{"inputValues": map[string]string{"k": "v"}})
 
@@ -222,13 +179,12 @@ func TestDispatchHappyPath_PublishesEnqueueCmd(t *testing.T) {
 	c := h.authedClient(t, "org-1", "*")
 	h.seedRunner("org-1", "r")
 	h.seedTask("org-1", "r", "t")
-	store, _, _ := h.repo.Open(context.Background(), "org-1")
-	fr := store.(*fakeRepo)
-	fr.s.mu.Lock()
-	task := fr.s.tasks["t"]
+	fr := h.repo.Get("org-1")
+	fr.mu.Lock()
+	task := fr.tasks["t"]
 	task.InputDefinition = domain.InputDefinition{"k": {}}
-	fr.s.tasks["t"] = task
-	fr.s.mu.Unlock()
+	fr.tasks["t"] = task
+	fr.mu.Unlock()
 
 	body := testutil.MustJSON(t, map[string]any{
 		"inputValues": map[string]string{"k": "v"},

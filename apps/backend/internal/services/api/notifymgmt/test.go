@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/notifyx"
 )
@@ -54,7 +55,7 @@ func (s *Service) TestNotifier(ctx context.Context, orgID, id string) error {
 	n, err := repo.GetNotifierByID(ctx, id)
 	closeFn()
 	if err != nil {
-		return mapNotifierNotFound(err)
+		return core.NotFoundAs(err, ErrNotifierNotFound)
 	}
 	if n.Type == domain.NotifierInApp {
 		return ErrTestUnsupported

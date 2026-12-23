@@ -20,7 +20,7 @@ func RegisterSignup(api huma.API, deps Deps) {
 		Summary:     "Sign up",
 		Description: "Create a new user. When email verification is required, dispatch a verification email and start no session; otherwise start a session. When email verification is required, an address that already has an account gets the same response and its owner is emailed a note instead; otherwise it gets 409.",
 		Tags:        []string{"auth"},
-		Metadata:    map[string]any{middleware.MetaPublic: true},
+		Metadata:    middleware.Public(),
 	}, func(ctx context.Context, in *SignupInput) (*SignupOutput, error) {
 		ip, ua := remoteContext(ctx)
 

@@ -3,7 +3,7 @@
 
 import type { LogSearchHit, LogSearchLine } from "./types.js";
 
-export interface BlockLine extends LogSearchLine {
+interface BlockLine extends LogSearchLine {
     hit: boolean;
 }
 

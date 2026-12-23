@@ -1,6 +1,7 @@
 package sse
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -26,9 +27,7 @@ type EventBroker[T any] struct {
 // the constructor does not subscribe so callers can register the
 // dependency before the bus is reachable.
 func newEventBroker[T any](bus core.Subscriber, logger *slog.Logger, name string, bufSize int, topic string, keyOf func(T) string) *EventBroker[T] {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	return &EventBroker[T]{
 		bus:    bus,
 		logger: logger,
@@ -41,23 +40,16 @@ func newEventBroker[T any](bus core.Subscriber, logger *slog.Logger, name string
 
 // Start opens the subscription, which stays alive until ctx is cancelled.
 func (b *EventBroker[T]) Start(ctx context.Context) error {
-	if err := b.bus.Subscribe(ctx, b.topic, "", b.handle); err != nil {
+	if err := b.bus.Subscribe(ctx, b.topic, "", wire.Handler(b.logger, fmt.Sprintf("sse %s: bad event", b.name), b.handle)); err != nil {
 		return fmt.Errorf("sse %s: subscribe %s: %w", b.name, b.topic, err)
 	}
 	return nil
 }
 
-func (b *EventBroker[T]) handle(m core.InboundMessage) {
-	var ev T
-	if err := wire.Decode(m.Data, &ev); err != nil {
-		b.logger.Warn(fmt.Sprintf("sse %s: bad event", b.name), "topic", m.Topic, "err", err)
-		return
+func (b *EventBroker[T]) handle(ev T) {
+	if key := b.keyOf(ev); key != "" {
+		b.dispatch(key, ev)
 	}
-	key := b.keyOf(ev)
-	if key == "" {
-		return
-	}
-	b.dispatch(key, ev)
 }
 
 // Subscribe registers a viewer for key. The returned channel is buffered;

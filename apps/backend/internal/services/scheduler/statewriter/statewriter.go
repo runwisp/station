@@ -37,7 +37,6 @@ type ExecutionRepo interface {
 
 	GetExecutionByID(ctx context.Context, id string) (domain.Execution, error)
 	FindPendingRetryChild(ctx context.Context, parentID string) (domain.Execution, error)
-	InsertExecutionPending(ctx context.Context, exec domain.Execution) (domain.Execution, error)
 	// runnerID ("" skips the check) scopes ack/running to the execution's
 	// own runner: another runner's frame must not move it.
 	MarkExecutionAcked(ctx context.Context, id, runnerID string, ackedAt, updatedAt time.Time) (int64, error)
@@ -88,7 +87,6 @@ type RepoFactory interface {
 type Writer struct {
 	archives     logobject.ArchiveDeleter
 	repos        RepoFactory
-	concurrency  *memstate.ConcurrencyChecker
 	wake         *memstate.WakeIndex
 	nudge        func()
 	terminalizer *terminalize.Terminalizer
@@ -128,10 +126,7 @@ type Deps struct {
 // is configured on the shared Terminalizer, not here: every terminal path
 // publishes through the same notification queue publisher.
 func New(d Deps) *Writer {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
 	term := d.Terminalizer
 	if term == nil {
 		term = terminalize.New(terminalize.Deps{
@@ -147,7 +142,6 @@ func New(d Deps) *Writer {
 	return &Writer{
 		archives:     d.Archives,
 		repos:        d.Repos,
-		concurrency:  d.Concurrency,
 		wake:         d.Wake,
 		nudge:        d.Nudge,
 		terminalizer: term,
@@ -164,28 +158,18 @@ func New(d Deps) *Writer {
 // mailbox, and neither matches the live-log or log-response topics that share
 // the events.execution prefix (see msg.TopicFilterEventsExecutionUpdate).
 func (w *Writer) Subscribe(ctx context.Context, bus core.Subscriber) error {
-	if err := bus.Subscribe(ctx, msg.TopicFilterEventsExecutionUpdate, "scheduler", func(m core.InboundMessage) {
-		var ev msg.ExecutionUpdateEvent
-		if err := wire.Decode(m.Data, &ev); err != nil {
-			w.logger.Warn("statewriter: drop malformed update", "topic", m.Topic, "err", err)
-			return
-		}
+	if err := bus.Subscribe(ctx, msg.TopicFilterEventsExecutionUpdate, "scheduler", wire.Handler(w.logger, "statewriter: drop malformed update", func(ev msg.ExecutionUpdateEvent) {
 		if err := w.handleEvent(ctx, ev); err != nil {
 			w.logger.Error("statewriter: handle", "executionId", ev.ExecutionID, "err", err)
 		}
-	}); err != nil {
+	})); err != nil {
 		return err
 	}
-	return bus.Subscribe(ctx, msg.TopicFilterEventsExecutionDiagnostic, "scheduler", func(m core.InboundMessage) {
-		var ev msg.ExecutionDiagnosticEvent
-		if err := wire.Decode(m.Data, &ev); err != nil {
-			w.logger.Warn("statewriter: drop malformed diagnostic", "topic", m.Topic, "err", err)
-			return
-		}
+	return bus.Subscribe(ctx, msg.TopicFilterEventsExecutionDiagnostic, "scheduler", wire.Handler(w.logger, "statewriter: drop malformed diagnostic", func(ev msg.ExecutionDiagnosticEvent) {
 		if err := w.handleDiagnostic(ctx, ev); err != nil {
 			w.logger.Error("statewriter: diagnostic", "executionId", ev.ExecutionID, "err", err)
 		}
-	})
+	}))
 }
 
 // HandleReport applies one queued report from the cmd.execution.report.>
@@ -435,9 +419,7 @@ func (w *Writer) applyStopping(ctx context.Context, ev msg.ExecutionUpdateEvent,
 			"orgId", ev.OrgID, "executionId", ev.ExecutionID, "status", exec.Status)
 		return nil
 	}
-	if err := w.wake.Bump(ctx, ev.OrgID, deadline.UnixMilli()); err != nil {
-		w.logger.Warn("statewriter: wake bump for stop deadline", "err", err)
-	}
+	w.wake.Bump(ev.OrgID, deadline.UnixMilli())
 	return nil
 }
 

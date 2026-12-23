@@ -13,6 +13,7 @@
 package notifymgmt
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -85,11 +86,8 @@ type Repo interface {
 	MarkAllNotificationsRead(ctx context.Context, userID string, scope *domain.NotificationScope, at time.Time) error
 }
 
-// RepoFor opens a Repo bound to a single org. The closer must be invoked even
-// if the caller errors out.
-type RepoFor interface {
-	Open(ctx context.Context, orgID string) (Repo, func(), error)
-}
+// RepoFor opens a Repo bound to a single org.
+type RepoFor = core.RepoFor[Repo]
 
 // Service is the notifymgmt use-case façade.
 type Service struct {
@@ -114,9 +112,7 @@ func (s *Service) SetAllowPrivate(allow bool) { s.allowPrivate = allow }
 // deliverer sends test messages (nil: TestNotifier is unavailable). A nil
 // clock defaults to the system clock.
 func New(repos RepoFor, box *secretbox.Box, deliverer Deliverer, clock timex.Clock) *Service {
-	if clock == nil {
-		clock = timex.System()
-	}
+	clock = cmp.Or(clock, timex.System())
 	if box == nil {
 		box, _ = secretbox.New(nil)
 	}
@@ -190,18 +186,3 @@ func (s *Service) secretKeys(enc string) []string {
 }
 
 func (s *Service) now() time.Time { return s.clock.Now().UTC() }
-
-// mapNotFound normalizes a repo not-found into the package sentinel.
-func mapNotifierNotFound(err error) error {
-	if errors.Is(err, core.ErrNotFound) {
-		return ErrNotifierNotFound
-	}
-	return err
-}
-
-func mapRouteNotFound(err error) error {
-	if errors.Is(err, core.ErrNotFound) {
-		return ErrRouteNotFound
-	}
-	return err
-}

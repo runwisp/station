@@ -1,6 +1,5 @@
 import { apiClient } from "#lib/api/client.js";
 import { unwrap } from "#lib/api/errors.js";
-import { toTaskRunner } from "#lib/api/mappers.js";
 import { newestAgentVersion } from "#lib/secrets-blocked.js";
 import type { TaskRunner } from "@runwisp/station-ui";
 
@@ -12,7 +11,7 @@ export async function listTaskRunners(orgId: string, q = ""): Promise<TaskRunner
             params: { path: { orgId }, query: { q: q.trim() || undefined, limit: 20 } },
         }),
     );
-    return res.runners.map((r) => ({ ...toTaskRunner(r), online: r.activeConnections > 0 }));
+    return res.runners.map((r) => ({ ...r, online: r.activeConnections > 0 }));
 }
 
 // One runner as a task's page shows it: its settings and whether it is online.
@@ -26,7 +25,7 @@ export async function getTaskRunner(orgId: string, runnerId: string): Promise<Ta
             .catch(() => null),
     ]);
     return {
-        ...toTaskRunner(res.runner),
+        ...res.runner,
         online: live ? live.connections.length > 0 : undefined,
         version: newestAgentVersion(live?.connections ?? []),
     };

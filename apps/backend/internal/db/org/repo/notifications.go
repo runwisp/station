@@ -12,18 +12,11 @@ import (
 )
 
 func encodeOccurrences(ts []time.Time) string {
-	if len(ts) == 0 {
-		return "[]"
-	}
 	out := make([]string, len(ts))
 	for i, t := range ts {
 		out[i] = t.UTC().Format(time.RFC3339Nano)
 	}
-	b, err := json.Marshal(out)
-	if err != nil {
-		return "[]"
-	}
-	return string(b)
+	return idsJSON(out)
 }
 
 func decodeOccurrences(s string) []time.Time {
@@ -61,7 +54,7 @@ func (r *Repo) InsertNotification(ctx context.Context, n domain.Notification) (d
 		RunnerID:       n.RunnerID,
 		Title:          n.Title,
 		Body:           n.Body,
-		Count:          int64(maxInt(n.Count, 1)),
+		Count:          int64(max(n.Count, 1)),
 		Occurrences:    encodeOccurrences(n.Occurrences),
 		CreatedAt:      timeToEpochMS(n.CreatedAt),
 		LastOccurredAt: timeToEpochMS(n.LastOccurredAt),
@@ -118,7 +111,7 @@ func (r *Repo) ResolveNotifications(ctx context.Context, taskID, runnerID, taskN
 	return r.q.ResolveNotifications(ctx, orgsqlc.ResolveNotificationsParams{
 		ResolvedAt: timeToEpochMS(at),
 		OrgID:      r.orgID,
-		KindsJson:  encodeStringList(kinds),
+		KindsJson:  idsJSON(kinds),
 		TaskID:     taskID,
 		RunnerID:   runnerID,
 		TaskName:   taskName,
@@ -152,11 +145,4 @@ func toDomainNotification(row orgsqlc.Notification) domain.Notification {
 		CreatedAt:      epochMSToTime(row.CreatedAt),
 		LastOccurredAt: epochMSToTime(row.LastOccurredAt),
 	}
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

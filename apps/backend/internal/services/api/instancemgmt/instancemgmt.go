@@ -29,22 +29,19 @@ type RunnerCounter interface {
 }
 
 // Runners is the production RunnerCounter over the org tables.
-type Runners struct{ orgrepo.Opener }
+type Runners struct{ orgrepo.For[*orgrepo.Repo] }
 
 // NewRunners wires the runner count to a per-org DB opener. reg may be nil.
 func NewRunners(opener core.OrgDBOpener, reg *metrics.Registry) Runners {
-	return Runners{orgrepo.NewOpener(opener, reg)}
+	return Runners{orgrepo.NewFor[*orgrepo.Repo](opener, reg)}
 }
 
 // RunnerCount implements RunnerCounter.
 func (r Runners) RunnerCount(ctx context.Context, orgID string) (int, error) {
-	repo, closeFn, err := r.OpenRepo(ctx, orgID)
-	if err != nil {
-		return 0, err
-	}
-	defer closeFn()
-	runners, _, err := repo.UsageCounts(ctx)
-	return int(runners), err
+	return core.Query(ctx, r, orgID, func(repo *orgrepo.Repo) (int, error) {
+		runners, _, err := repo.UsageCounts(ctx)
+		return int(runners), err
+	})
 }
 
 // Service reads the overview.

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/orgfake"
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
@@ -17,8 +18,8 @@ import (
 	"github.com/runwisp/station-backend/internal/services/api/logsearch"
 )
 
-// fakeStore is an in-memory backing store for the dispatchmgmt.Repo.
-type fakeStore struct {
+// fakeRepo is an in-memory dispatchmgmt.Repo.
+type fakeRepo struct {
 	mu         sync.Mutex
 	runners    map[string]domain.Runner
 	tasks      map[string]domain.Task
@@ -26,8 +27,8 @@ type fakeStore struct {
 	events     map[string][]domain.ExecutionEvent
 }
 
-func newFakeStore() *fakeStore {
-	return &fakeStore{
+func newFakeRepo() *fakeRepo {
+	return &fakeRepo{
 		runners:    map[string]domain.Runner{},
 		tasks:      map[string]domain.Task{},
 		executions: map[string]domain.Execution{},
@@ -35,14 +36,12 @@ func newFakeStore() *fakeStore {
 	}
 }
 
-type fakeRepo struct{ s *fakeStore }
-
 func (r *fakeRepo) GetOrgLogStorage(context.Context) (domain.LogStorage, error) { return "", nil }
 
 func (r *fakeRepo) GetRunnerByID(_ context.Context, id string) (domain.Runner, error) {
-	r.s.mu.Lock()
-	defer r.s.mu.Unlock()
-	v, ok := r.s.runners[id]
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	v, ok := r.runners[id]
 	if !ok {
 		return domain.Runner{}, core.ErrNotFound
 	}
@@ -50,9 +49,9 @@ func (r *fakeRepo) GetRunnerByID(_ context.Context, id string) (domain.Runner, e
 }
 
 func (r *fakeRepo) GetTaskByID(_ context.Context, id string) (domain.Task, error) {
-	r.s.mu.Lock()
-	defer r.s.mu.Unlock()
-	v, ok := r.s.tasks[id]
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	v, ok := r.tasks[id]
 	if !ok {
 		return domain.Task{}, core.ErrNotFound
 	}
@@ -60,9 +59,9 @@ func (r *fakeRepo) GetTaskByID(_ context.Context, id string) (domain.Task, error
 }
 
 func (r *fakeRepo) GetTaskByRunnerName(_ context.Context, runnerID, name string) (domain.Task, error) {
-	r.s.mu.Lock()
-	defer r.s.mu.Unlock()
-	for _, v := range r.s.tasks {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, v := range r.tasks {
 		if v.RunnerID == runnerID && v.Name == name {
 			return v, nil
 		}
@@ -71,9 +70,9 @@ func (r *fakeRepo) GetTaskByRunnerName(_ context.Context, runnerID, name string)
 }
 
 func (r *fakeRepo) GetExecutionByID(_ context.Context, id string) (domain.Execution, error) {
-	r.s.mu.Lock()
-	defer r.s.mu.Unlock()
-	v, ok := r.s.executions[id]
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	v, ok := r.executions[id]
 	if !ok {
 		return domain.Execution{}, core.ErrNotFound
 	}
@@ -81,18 +80,18 @@ func (r *fakeRepo) GetExecutionByID(_ context.Context, id string) (domain.Execut
 }
 
 func (r *fakeRepo) ListExecutionEventsByExecution(_ context.Context, executionID string) ([]domain.ExecutionEvent, error) {
-	r.s.mu.Lock()
-	defer r.s.mu.Unlock()
-	return append([]domain.ExecutionEvent(nil), r.s.events[executionID]...), nil
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]domain.ExecutionEvent(nil), r.events[executionID]...), nil
 }
 
 // matching mirrors the org-wide list's runner/task/status narrowing (the SQL
 // itself is covered by the orgrepo tests).
 func (r *fakeRepo) matching(f domain.ExecutionListFilter) []domain.Execution {
-	r.s.mu.Lock()
-	defer r.s.mu.Unlock()
-	out := make([]domain.Execution, 0, len(r.s.executions))
-	for _, e := range r.s.executions {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]domain.Execution, 0, len(r.executions))
+	for _, e := range r.executions {
 		if (f.RunnerID != "" && e.RunnerID != f.RunnerID) ||
 			(f.TaskID != "" && e.TaskID != f.TaskID) ||
 			(f.Status != "" && string(e.Status) != f.Status) {
@@ -115,11 +114,11 @@ func (r *fakeRepo) CountExecutionsFiltered(_ context.Context, f domain.Execution
 }
 
 func (r *fakeRepo) SummarizeExecutions(_ context.Context, _ time.Time, f domain.ExecutionSummaryFilter) (domain.ExecutionSummary, error) {
-	r.s.mu.Lock()
-	defer r.s.mu.Unlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	var s domain.ExecutionSummary
 	var totalSuccessMs int64
-	for _, e := range r.s.executions {
+	for _, e := range r.executions {
 		if e.DeletedAt != nil || (len(f.TaskIDs) > 0 && !slices.Contains(f.TaskIDs, e.TaskID)) || (f.RunnerID != "" && e.RunnerID != f.RunnerID) ||
 			(f.Scope != nil && !slices.Contains(f.Scope.TaskIDs, e.TaskID) && !slices.Contains(f.Scope.RunnerIDs, e.RunnerID)) {
 			continue
@@ -154,10 +153,10 @@ func (r *fakeRepo) CountExecutionsByHour(context.Context, time.Time, domain.Exec
 }
 
 func (r *fakeRepo) ListExecutionsByTaskID(_ context.Context, taskID string, f domain.ExecutionListFilter) ([]domain.Execution, error) {
-	r.s.mu.Lock()
-	defer r.s.mu.Unlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	out := make([]domain.Execution, 0)
-	for _, e := range r.s.executions {
+	for _, e := range r.executions {
 		if e.TaskID == taskID && e.DeletedAt == nil {
 			out = append(out, e)
 		}
@@ -167,38 +166,38 @@ func (r *fakeRepo) ListExecutionsByTaskID(_ context.Context, taskID string, f do
 }
 
 func (r *fakeRepo) SoftDeleteExecution(_ context.Context, id string, now time.Time) (bool, error) {
-	r.s.mu.Lock()
-	defer r.s.mu.Unlock()
-	e, ok := r.s.executions[id]
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e, ok := r.executions[id]
 	if !ok || e.DeletedAt != nil || !e.Status.IsTerminal() {
 		return false, nil
 	}
 	e.DeletedAt = &now
-	r.s.executions[id] = e
+	r.executions[id] = e
 	return true, nil
 }
 
 func (r *fakeRepo) RestoreExecution(_ context.Context, id string, _ time.Time) (bool, error) {
-	r.s.mu.Lock()
-	defer r.s.mu.Unlock()
-	e, ok := r.s.executions[id]
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e, ok := r.executions[id]
 	if !ok || e.DeletedAt == nil {
 		return false, nil
 	}
 	e.DeletedAt = nil
-	r.s.executions[id] = e
+	r.executions[id] = e
 	return true, nil
 }
 
 func (r *fakeRepo) SetExecutionStoppedBy(_ context.Context, id, userID string) (bool, error) {
-	r.s.mu.Lock()
-	defer r.s.mu.Unlock()
-	e, ok := r.s.executions[id]
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e, ok := r.executions[id]
 	if !ok || e.Status.IsTerminal() || e.StoppedByUserID != nil {
 		return false, nil
 	}
 	e.StoppedByUserID = &userID
-	r.s.executions[id] = e
+	r.executions[id] = e
 	return true, nil
 }
 
@@ -206,22 +205,12 @@ func (r *fakeRepo) StreamServiceExecutionLog(context.Context, string, string) (b
 	return false, nil
 }
 
-type fakeRepoFor struct {
-	mu     sync.Mutex
-	stores map[string]*fakeStore
-}
+type fakeRepoFor struct{ *orgfake.ByOrg[*fakeRepo] }
 
-func newFakeRepoFor() *fakeRepoFor { return &fakeRepoFor{stores: map[string]*fakeStore{}} }
+func newFakeRepoFor() *fakeRepoFor { return &fakeRepoFor{orgfake.NewByOrg(newFakeRepo)} }
 
 func (f *fakeRepoFor) Open(_ context.Context, orgID string) (dispatchmgmt.Repo, func(), error) {
-	f.mu.Lock()
-	s, ok := f.stores[orgID]
-	if !ok {
-		s = newFakeStore()
-		f.stores[orgID] = s
-	}
-	f.mu.Unlock()
-	return &fakeRepo{s: s}, func() {}, nil
+	return f.Get(orgID), func() {}, nil
 }
 
 // fakeRegistry returns the live connections seeded per runner. Stop resolves
@@ -241,37 +230,10 @@ func (r *fakeRegistry) put(c domain.RunnerConnection) {
 	r.conns[c.RunnerID] = append(r.conns[c.RunnerID], c)
 }
 
-func (r *fakeRegistry) ListForOrg(_ context.Context, _, runnerID string) ([]domain.RunnerConnection, error) {
+func (r *fakeRegistry) ListForOrg(_, runnerID string) []domain.RunnerConnection {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]domain.RunnerConnection(nil), r.conns[runnerID]...), nil
-}
-
-// fakeEvents captures execution:update events the Stop path publishes.
-type fakeEvents struct {
-	mu    sync.Mutex
-	calls []fakeEvent
-}
-
-type fakeEvent struct {
-	topic string
-	ev    msg.ExecutionUpdateEvent
-}
-
-func (e *fakeEvents) Publish(_ context.Context, topic string, payload any) error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	ev, _ := payload.(msg.ExecutionUpdateEvent)
-	e.calls = append(e.calls, fakeEvent{topic: topic, ev: ev})
-	return nil
-}
-
-func (e *fakeEvents) snapshot() []fakeEvent {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	out := make([]fakeEvent, len(e.calls))
-	copy(out, e.calls)
-	return out
+	return append([]domain.RunnerConnection(nil), r.conns[runnerID]...)
 }
 
 // fakePublisher captures every publish call.

@@ -13,6 +13,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // keyed gives svc a token-key box, without which it refuses to mint.
@@ -155,11 +156,11 @@ func TestRevokeTokenPurgesAuthCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = cache.Set(ctx, minted.Hash, memstate.RunnerAuthEntry{OrgID: "org-1", RunnerID: "r"}, time.Hour)
+	cache.Set(minted.Hash, memstate.RunnerAuthEntry{OrgID: "org-1", RunnerID: "r"}, time.Hour)
 	if err := svc.RevokeToken(ctx, "org-1", "r", minted.Hash); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := cache.Get(ctx, minted.Hash); ok {
+	if _, ok := cache.Get(minted.Hash); ok {
 		t.Fatal("revoke should purge the token hash from the auth cache")
 	}
 }
@@ -179,14 +180,14 @@ func TestDeleteRunnerPurgesAuthCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, h := range []string{t1.Hash, t2.Hash} {
-		_ = cache.Set(ctx, h, memstate.RunnerAuthEntry{OrgID: "org-1", RunnerID: "r"}, time.Hour)
+		cache.Set(h, memstate.RunnerAuthEntry{OrgID: "org-1", RunnerID: "r"}, time.Hour)
 	}
 	if err := svc.DeleteRunner(ctx, "org-1", "r"); err != nil {
 		t.Fatal(err)
 	}
 	// Both of the runner's token hashes must be purged.
 	for _, h := range []string{t1.Hash, t2.Hash} {
-		if _, ok, _ := cache.Get(ctx, h); ok {
+		if _, ok := cache.Get(h); ok {
 			t.Fatalf("delete should purge runner token hash %s", h)
 		}
 	}
@@ -206,8 +207,8 @@ func TestListConnectionsReconcilesOrphans(t *testing.T) {
 	old := now.Add(-time.Hour)
 	recent := now.Add(-time.Minute)
 	stamped := now.Add(-30 * time.Minute)
-	store := repo.stores["org-1"]
-	store.connections["r"] = []domain.RunnerConnection{
+	store := repo.Get("org-1")
+	store.Connections["r"] = []domain.RunnerConnection{
 		// Orphan: open for an hour, no live record: the station stopped with it.
 		{ID: "conn-orphan", RunnerID: "r", ConnectedAt: old},
 		// Genuinely live: open and present in the registry.
@@ -239,7 +240,7 @@ func TestListConnectionsReconcilesOrphans(t *testing.T) {
 		t.Fatalf("closed row stamp changed: %v", got)
 	}
 	// The stamp must be persisted, not just projected onto the response.
-	for _, c := range store.connections["r"] {
+	for _, c := range store.Connections["r"] {
 		if c.ID == "conn-orphan" && c.DisconnectedAt == nil {
 			t.Fatal("orphan stamp not persisted to the store")
 		}
@@ -254,7 +255,7 @@ func TestListConnectionsNoLiveRegistryLeavesRows(t *testing.T) {
 	if _, err := svc.CreateRunner(ctx, "org-1", CreateRunnerInput{ID: "r"}); err != nil {
 		t.Fatal(err)
 	}
-	repo.stores["org-1"].connections["r"] = []domain.RunnerConnection{
+	repo.Get("org-1").Connections["r"] = []domain.RunnerConnection{
 		{ID: "conn-old", RunnerID: "r", ConnectedAt: time.Now().UTC().Add(-time.Hour)},
 	}
 	conns, _, _, err := svc.ListConnections(ctx, "org-1", "r", false, nil, 50)
@@ -291,7 +292,7 @@ func TestListExecutionsAndConnectionsEmpty(t *testing.T) {
 // Revoking a token drops the sockets that used it; deleting the runner drops
 // all of them.
 func TestRevokeAndDeleteDisconnectSockets(t *testing.T) {
-	pub := &capturePublisher{}
+	pub := &pubrec.Publisher{}
 	svc := keyed(New(newFakeRepoFor(), pub, nil, nil, nil, nil, timex.System()))
 	ctx := context.Background()
 	if _, err := svc.CreateRunner(ctx, "org-1", CreateRunnerInput{ID: "r"}); err != nil {
@@ -311,8 +312,8 @@ func TestRevokeAndDeleteDisconnectSockets(t *testing.T) {
 		{OrgID: "org-1", RunnerID: "r", TokenHash: minted.Hash, Reason: msg.DisconnectReasonTokenRevoked},
 		{OrgID: "org-1", RunnerID: "r", Reason: msg.DisconnectReasonRunnerDeleted},
 	}
-	if !slices.Equal(pub.cmds, want) {
-		t.Fatalf("disconnect cmds = %+v, want %+v", pub.cmds, want)
+	if cmds := pubrec.Payloads[msg.RunnerDisconnectCmd](pub); !slices.Equal(cmds, want) {
+		t.Fatalf("disconnect cmds = %+v, want %+v", cmds, want)
 	}
 }
 

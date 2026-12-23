@@ -23,13 +23,12 @@ import (
 // Sentinel errors returned by runnermgmt operations. Handlers map them to
 // HTTP status codes; tests assert via errors.Is.
 var (
-	ErrRunnerNotFound       = errors.New("runnermgmt: runner not found")
-	ErrTokenNotFound        = errors.New("runnermgmt: runner token not found")
-	ErrInvalidExpiresInDays = errors.New("runnermgmt: invalid expiresInDays")
-	ErrRunnerAlreadyExists  = errors.New("runnermgmt: runner already exists")
-	ErrRunnerLimit          = errors.New("runnermgmt: too many runners")
-	ErrTokenLimit           = errors.New("runnermgmt: too many runner tokens")
-	ErrInvalidEnv           = errors.New("runnermgmt: invalid env")
+	ErrRunnerNotFound      = errors.New("runnermgmt: runner not found")
+	ErrTokenNotFound       = errors.New("runnermgmt: runner token not found")
+	ErrRunnerAlreadyExists = errors.New("runnermgmt: runner already exists")
+	ErrRunnerLimit         = errors.New("runnermgmt: too many runners")
+	ErrTokenLimit          = errors.New("runnermgmt: too many runner tokens")
+	ErrInvalidEnv          = errors.New("runnermgmt: invalid env")
 )
 
 // Bounds on an org's runners and on one runner's unexpired tokens, far above
@@ -74,11 +73,8 @@ type Repo interface {
 	CountExecutionsFiltered(ctx context.Context, f domain.ExecutionListFilter, limit int) (int, error)
 }
 
-// RepoFor opens a Repo bound to a single org. The closer must be invoked even
-// if the caller errors out.
-type RepoFor interface {
-	Open(ctx context.Context, orgID string) (Repo, func(), error)
-}
+// RepoFor opens a Repo bound to a single org.
+type RepoFor = core.RepoFor[Repo]
 
 // Service is the runnermgmt use-case façade.
 //
@@ -114,11 +110,11 @@ func New(repo RepoFor, publisher core.EventPublisher, live core.LiveConnectionLi
 	return &Service{repo: repo, publisher: publisher, live: live, systemStats: systemStats, authCache: authCache, wake: wake, clock: clock}
 }
 
-// invalidateAuthCache best-effort purges the positive-auth cache entries for
+// invalidateAuthCache purges the positive-auth cache entries for
 // the given token hashes so a revocation / deletion takes effect immediately
-// rather than waiting for the TTL. A nil cache or an error is non-fatal: the
-// DB is already the source of truth and entries expire on their own.
-func (s *Service) invalidateAuthCache(ctx context.Context, hashes ...string) {
+// rather than waiting for the TTL. A nil cache
+// is fine: the DB is the source of truth.
+func (s *Service) invalidateAuthCache(hashes ...string) {
 	if s.authCache == nil {
 		return
 	}
@@ -126,24 +122,11 @@ func (s *Service) invalidateAuthCache(ctx context.Context, hashes ...string) {
 		if h == "" {
 			continue
 		}
-		_ = s.authCache.Del(ctx, h)
+		s.authCache.Del(h)
 	}
 }
 
 // withRepo opens a per-org Repo, runs fn, then closes the underlying handle.
 func (s *Service) withRepo(ctx context.Context, orgID string, fn func(Repo) error) error {
-	repo, closeFn, err := s.repo.Open(ctx, orgID)
-	if err != nil {
-		return err
-	}
-	defer closeFn()
-	return fn(repo)
-}
-
-// mapRunnerNotFound translates core.ErrNotFound into the runnermgmt sentinel.
-func mapRunnerNotFound(err error) error {
-	if errors.Is(err, core.ErrNotFound) {
-		return ErrRunnerNotFound
-	}
-	return err
+	return core.WithRepo(ctx, s.repo, orgID, fn)
 }

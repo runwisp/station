@@ -5,13 +5,15 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/runwisp/station-backend/internal/testutil/orgfake"
+
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
 // A new org gets an in-app channel and one rule sending failures to it, and
 // provisioning again (a resumed CreateOrg) adds nothing.
 func TestProvisionOrgSeedsInboxAndFailureRoute(t *testing.T) {
-	repo := newFakeRepo()
+	repo := orgfake.NewNotifyRepo()
 	svc := newService(t, repo)
 	ctx := context.Background()
 	for range 2 {

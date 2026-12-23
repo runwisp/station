@@ -8,6 +8,7 @@
 package runnerauth
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"errors"
@@ -47,12 +48,8 @@ type TokenRepo interface {
 	TouchRunnerTokenLastUsedAt(ctx context.Context, runnerID, hash string, t time.Time) error
 }
 
-// RepoFor opens a TokenRepo bound to a single org. The returned closer must
-// be invoked. Tests substitute a map-backed fake; production wraps
-// *orgrepo.Repo via orgrepo.For.
-type RepoFor interface {
-	Open(ctx context.Context, orgID string) (TokenRepo, func(), error)
-}
+// RepoFor opens a TokenRepo bound to a single org.
+type RepoFor = core.RepoFor[TokenRepo]
 
 // Responder is the long-lived subscriber that handles req.runner.auth.
 type Responder struct {
@@ -84,10 +81,7 @@ type Deps struct {
 
 // New builds a Responder.
 func New(d Deps) *Responder {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
 	return &Responder{repo: d.Repo, keys: d.TokenKeys, cache: d.Cache, pub: d.Publisher, clock: d.Clock, logger: logger}
 }
 
@@ -137,8 +131,8 @@ func (r *Responder) authorize(ctx context.Context, req msg.RunnerAuthRequest) ms
 	if _, gone := r.gone.Load(req.OrgID); gone {
 		// Drop only the gone org's own entry: the request names the org, so
 		// an unchecked delete would let anyone evict any token's entry.
-		if e, ok := r.cacheGet(ctx, hash); ok && e.OrgID == req.OrgID {
-			r.cacheDel(ctx, hash)
+		if e, ok := r.cacheGet(hash); ok && e.OrgID == req.OrgID {
+			r.cacheDel(hash)
 		}
 		return msg.RunnerAuthReply{Authorized: false, Reason: ReasonUnknownToken}
 	}
@@ -191,11 +185,11 @@ func (r *Responder) tokenEntry(ctx context.Context, orgID, hash string, now time
 	// through to the authoritative lookup.
 	// A hit for another org falls through untouched: deleting it would let
 	// anyone who names a token's hash with the wrong org evict its entry.
-	if entry, ok := r.cacheGet(ctx, hash); ok && entry.OrgID == orgID {
+	if entry, ok := r.cacheGet(hash); ok && entry.OrgID == orgID {
 		if entry.ExpiresAt.After(now) {
 			return entry, verify(entry)
 		}
-		r.cacheDel(ctx, hash)
+		r.cacheDel(hash)
 	}
 
 	repo, closeFn, err := r.repo.Open(ctx, orgID)
@@ -239,49 +233,31 @@ func (r *Responder) tokenEntry(ctx context.Context, orgID, hash string, now time
 	}
 
 	// Populate the cache. Cap the TTL so the entry never outlives the token.
-	r.cacheSet(ctx, hash, entry, now)
+	r.cacheSet(hash, entry, now)
 	return entry, ""
 }
 
-// cacheGet reads the positive-auth cache. A nil cache or any error is a miss:
-// the caller falls through to the DB, so the cache never denies auth.
-func (r *Responder) cacheGet(ctx context.Context, hash string) (memstate.RunnerAuthEntry, bool) {
+// cacheGet reads the positive-auth cache. A nil cache is a miss: the caller
+// falls through to the DB, so the cache never denies auth.
+func (r *Responder) cacheGet(hash string) (memstate.RunnerAuthEntry, bool) {
 	if r.cache == nil {
 		return memstate.RunnerAuthEntry{}, false
 	}
-	entry, ok, err := r.cache.Get(ctx, hash)
-	if err != nil {
-		r.logger.Warn("runnerauth: cache get", "err", err)
-		return memstate.RunnerAuthEntry{}, false
-	}
-	return entry, ok
+	return r.cache.Get(hash)
 }
 
 // cacheSet stores a positive decision, capping the TTL to the lesser of
-// authCacheTTL and the token's remaining lifetime. Best-effort.
-func (r *Responder) cacheSet(ctx context.Context, hash string, entry memstate.RunnerAuthEntry, now time.Time) {
-	if r.cache == nil {
-		return
-	}
-	ttl := authCacheTTL
-	if remaining := entry.ExpiresAt.Sub(now); remaining < ttl {
-		ttl = remaining
-	}
-	if ttl <= 0 {
-		return
-	}
-	if err := r.cache.Set(ctx, hash, entry, ttl); err != nil {
-		r.logger.Warn("runnerauth: cache set", "err", err)
+// authCacheTTL and the token's remaining lifetime.
+func (r *Responder) cacheSet(hash string, entry memstate.RunnerAuthEntry, now time.Time) {
+	if r.cache != nil {
+		r.cache.Set(hash, entry, min(authCacheTTL, entry.ExpiresAt.Sub(now)))
 	}
 }
 
-// cacheDel invalidates a cache entry. Best-effort.
-func (r *Responder) cacheDel(ctx context.Context, hash string) {
-	if r.cache == nil {
-		return
-	}
-	if err := r.cache.Del(ctx, hash); err != nil {
-		r.logger.Warn("runnerauth: cache del", "err", err)
+// cacheDel invalidates a cache entry.
+func (r *Responder) cacheDel(hash string) {
+	if r.cache != nil {
+		r.cache.Del(hash)
 	}
 }
 

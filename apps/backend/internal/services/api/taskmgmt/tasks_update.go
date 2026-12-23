@@ -8,14 +8,14 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
-	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // UpdateTask applies a partial patch + (optional) full schedule/trigger
 // replace-all. RunnerID is immutable. Publishes events.schedule.{orgID}.*
 // when the schedule set changed.
 func (s *Service) UpdateTask(ctx context.Context, orgID, taskID string, in UpdateTaskInput) (TaskWithChildren, error) {
-	if err := validateUpdate(in); err != nil {
+	if err := validateTaskFields(in); err != nil {
 		return TaskWithChildren{}, err
 	}
 	var err error
@@ -37,31 +37,6 @@ func (s *Service) UpdateTask(ctx context.Context, orgID, taskID string, in Updat
 	}
 	s.afterUpdate(ctx, orgID, res)
 	return res.out, nil
-}
-
-// validateUpdate checks the fields an update sets, before any read.
-func validateUpdate(in UpdateTaskInput) error {
-	return validateTaskFields(taskFields{
-		Description:         in.Description,
-		Script:              in.Script,
-		Env:                 in.Env,
-		Distribution:        in.Distribution,
-		ConcurrencyBehavior: in.ConcurrencyBehavior,
-		RestartPolicy:       in.RestartPolicy,
-		RetryBackoff:        in.RetryBackoff,
-		CatchUp:             in.CatchUp,
-		MaxCatchUpRuns:      in.MaxCatchUpRuns,
-		Jitter:              in.Jitter,
-		Kind:                in.Kind,
-		Instances:           in.Instances,
-		RestartBackoff:      in.RestartBackoff,
-		RetentionRuns:       in.RetentionRuns,
-		RetentionInterval:   in.RetentionInterval,
-		Schedules:           in.Schedules,
-		Triggers:            in.Triggers,
-		InputDefinition:     in.InputDefinition,
-		Failures:            in.Failures,
-	})
 }
 
 // updateResult is what one task's update leaves for afterUpdate.
@@ -223,13 +198,9 @@ func updateTriggers(ctx context.Context, tx Repo, taskID string, in UpdateTaskIn
 func (s *Service) afterUpdate(ctx context.Context, orgID string, res updateResult) {
 	out := res.out
 	if res.schedulesChange {
-		subj := msg.TopicScheduleUpsert(orgID)
-		if !res.afterHasSched {
-			subj = msg.TopicScheduleDelete(orgID)
-		}
-		s.publishSchedule(ctx, subj, msg.ScheduleEvent{OrgID: orgID, TaskID: out.Task.ID})
+		s.publishSchedule(ctx, orgID, out.Task.ID, res.afterHasSched)
 	} else if res.concurrencyChange {
-		s.bumpWake(ctx, orgID)
+		s.bumpWake(orgID)
 	}
 	// Re-declare the updated service so a config edit (instances, env, backoff)
 	// reaches the daemon's supervisor. Disabling it stops it; enabling it again
@@ -244,6 +215,5 @@ func (s *Service) afterUpdate(ctx context.Context, orgID string, res updateResul
 // concurrency slot (and so must hand queued executions a fresh decision).
 func concurrencyChanged(before, after domain.Task) bool {
 	return before.ConcurrencyBehavior != after.ConcurrencyBehavior ||
-		(before.ConcurrencyLimit == nil) != (after.ConcurrencyLimit == nil) ||
-		(before.ConcurrencyLimit != nil && *before.ConcurrencyLimit != *after.ConcurrencyLimit)
+		!ptr.Equal(before.ConcurrencyLimit, after.ConcurrencyLimit)
 }

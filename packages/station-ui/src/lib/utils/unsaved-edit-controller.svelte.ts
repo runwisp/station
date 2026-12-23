@@ -1,6 +1,5 @@
 import { attachBeforeUnloadGuard, attachNavigationGuard } from "./navigation-guard.js";
 import { isSaveShortcut } from "./keyboard.js";
-import { formatSavedSince } from "./save-indicator.js";
 
 interface SaveShortcutOptions {
     hasUnsavedChanges: boolean;
@@ -12,10 +11,9 @@ export class UnsavedEditController {
     leaveGuardModalOpen = $state(false);
     pendingNavigationHref = $state<string | null>(null);
     allowLeaving = $state(false);
-    private lastSavedAt = $state<number | null>(null);
-    private saveIndicatorNow = $state(Date.now());
 
-    constructor() {
+    /** onLeave runs when the user chose to leave without saving. */
+    constructor(private onLeave?: () => void) {
         $effect(() => {
             if (!this.leaveGuardModalOpen && this.pendingNavigationHref) {
                 this.pendingNavigationHref = null;
@@ -25,12 +23,6 @@ export class UnsavedEditController {
 
     shouldBlockNavigation(hasUnsavedChanges: boolean): boolean {
         return hasUnsavedChanges && !this.allowLeaving;
-    }
-
-    getSaveIndicatorLabel(hasUnsavedChanges: boolean): string {
-        if (hasUnsavedChanges) return "Unsaved changes";
-        if (!this.lastSavedAt) return "All changes saved";
-        return `All changes saved - Saved ${formatSavedSince(this.lastSavedAt, this.saveIndicatorNow)}`;
     }
 
     queueLeaveNavigation(href: string): void {
@@ -52,6 +44,7 @@ export class UnsavedEditController {
         this.leaveGuardModalOpen = false;
         this.allowLeaving = true;
         this.pendingNavigationHref = null;
+        this.onLeave?.();
         window.location.assign(href);
 
         window.setTimeout(() => {
@@ -74,14 +67,10 @@ export class UnsavedEditController {
             isBlocked,
             onBlockedNavigation: (href) => this.queueLeaveNavigation(href),
         });
-        const intervalId = window.setInterval(() => {
-            this.saveIndicatorNow = Date.now();
-        }, 15000);
 
         return () => {
             stopBeforeUnloadGuard();
             stopNavigationGuard();
-            window.clearInterval(intervalId);
         };
     }
 
@@ -89,11 +78,9 @@ export class UnsavedEditController {
         this.leaveGuardModalOpen = false;
         this.pendingNavigationHref = null;
         this.allowLeaving = false;
-        this.lastSavedAt = null;
     }
 
     markSaved(): void {
         this.allowLeaving = false;
-        this.lastSavedAt = Date.now();
     }
 }

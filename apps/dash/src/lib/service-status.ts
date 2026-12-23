@@ -2,6 +2,7 @@ import type { ServiceStatus } from "@runwisp/station-ui";
 import { apiClient } from "#lib/api/client.js";
 import { unwrap } from "#lib/api/errors.js";
 import { toServiceStatus, type ServiceStatusFrame } from "#lib/api/mappers.js";
+import { streamWhileShown } from "#lib/stream-while-shown.js";
 
 /**
  * Watches a service's supervisor snapshot: one GET for the cold-start
@@ -43,10 +44,19 @@ export function watchServiceStatus(
         }
     }
 
-    void refresh();
     const url = `/api/v1/orgs/${encodeURIComponent(orgId)}/tasks/${encodeURIComponent(taskId)}/service/status/stream`;
-    const es = new EventSource(url, { withCredentials: true });
-    es.onmessage = (ev) => {
+    let es: EventSource | null = null;
+    function open() {
+        es?.close();
+        void refresh();
+        if (document.hidden) return;
+        es = new EventSource(url, { withCredentials: true });
+        es.onmessage = onFrame;
+        // On error the browser auto-reconnects; a snapshot reload covers any gap
+        // missed while disconnected.
+        es.onerror = () => void refresh();
+    }
+    function onFrame(ev: MessageEvent) {
         try {
             const frame = JSON.parse(ev.data) as ServiceStatusFrame;
             // removed: no daemon has the service any more, as if never reported.
@@ -55,16 +65,16 @@ export function watchServiceStatus(
         } catch (err) {
             console.error("Failed to apply service status frame", err);
         }
-    };
-    // On error the browser auto-reconnects; a snapshot reload covers any gap
-    // missed while disconnected.
-    es.onerror = () => void refresh();
+    }
+    open();
+    const unwatch = streamWhileShown(open, () => es?.close(), "close");
 
     return {
         refresh: () => void refresh(),
         stop: () => {
             stopped = true;
-            es.close();
+            unwatch();
+            es?.close();
         },
     };
 }

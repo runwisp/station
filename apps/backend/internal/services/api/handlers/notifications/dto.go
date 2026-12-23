@@ -7,10 +7,12 @@
 package notificationshandlers
 
 import (
+	"maps"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // NotifierDTO is the JSON shape for a configured channel. Secret values are
@@ -36,17 +38,13 @@ func toNotifierDTO(n domain.Notifier) NotifierDTO {
 	if cfg == nil {
 		cfg = map[string]string{}
 	}
-	keys := n.SecretKeys
-	if keys == nil {
-		keys = []string{}
-	}
 	return NotifierDTO{
 		ID:          n.ID,
 		Type:        string(n.Type),
 		Enabled:     n.Enabled,
 		DisplayName: n.DisplayName,
 		Config:      cfg,
-		SecretKeys:  keys,
+		SecretKeys:  ptr.OrEmpty(n.SecretKeys),
 		CreatedAt:   n.CreatedAt,
 		UpdatedAt:   n.UpdatedAt,
 		LastOKAt:    n.LastOKAt,
@@ -69,26 +67,14 @@ type RouteDTO struct {
 }
 
 func toRouteDTO(r domain.NotificationRoute) RouteDTO {
-	kinds := r.Kinds
-	if kinds == nil {
-		kinds = []string{}
-	}
-	ids := r.NotifierIDs
-	if ids == nil {
-		ids = []string{}
-	}
-	runners := r.RunnerIDs
-	if runners == nil {
-		runners = []string{}
-	}
 	return RouteDTO{
 		ID:          r.ID,
 		Enabled:     r.Enabled,
-		Kinds:       kinds,
+		Kinds:       ptr.OrEmpty(r.Kinds),
 		MinSeverity: r.MinSeverity,
 		TaskGlob:    r.TaskGlob,
-		RunnerIDs:   runners,
-		NotifierIDs: ids,
+		RunnerIDs:   ptr.OrEmpty(r.RunnerIDs),
+		NotifierIDs: ptr.OrEmpty(r.NotifierIDs),
 		CreatedAt:   r.CreatedAt,
 		UpdatedAt:   r.UpdatedAt,
 	}
@@ -189,11 +175,7 @@ type UpdateRouteInput struct {
 // the single field map the service partitions. Secrets win on key collision.
 func mergeFields(config, secrets map[string]string) map[string]string {
 	out := make(map[string]string, len(config)+len(secrets))
-	for k, v := range config {
-		out[k] = v
-	}
-	for k, v := range secrets {
-		out[k] = v
-	}
+	maps.Copy(out, config)
+	maps.Copy(out, secrets)
 	return out
 }

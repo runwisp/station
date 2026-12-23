@@ -163,33 +163,10 @@ func validateTaskSize(desc *string, script *json.RawMessage, env *map[string]str
 	return nil
 }
 
-// taskFields is the validatable subset of Create/Update task input. Nil
-// pointers mean "not supplied" and are skipped (Update semantics); Create
-// passes the address of every defaulted value.
-type taskFields struct {
-	Description         *string
-	Script              *json.RawMessage
-	Env                 *map[string]string
-	Distribution        *domain.Distribution
-	ConcurrencyBehavior *domain.ConcurrencyBehavior
-	RestartPolicy       *domain.RestartPolicy
-	RetryBackoff        *domain.RetryBackoff
-	CatchUp             *domain.MissedRunPolicy
-	MaxCatchUpRuns      *int
-	Jitter              *int
-	Kind                *domain.TaskKind
-	Instances           *int
-	RestartBackoff      *domain.ServiceRestartBackoff
-	RetentionRuns       *int
-	RetentionInterval   *time.Duration
-	Schedules           *[]ScheduleInput
-	Triggers            *[]TriggerInput
-	InputDefinition     *domain.InputDefinition
-	Failures            *[]string
-}
-
 // validateTaskFields is the shared Create/Update field validation sequence.
-func validateTaskFields(f taskFields) error {
+// A nil field is not supplied and skipped; Create passes the address of every
+// defaulted value.
+func validateTaskFields(f UpdateTaskInput) error {
 	if err := validateTaskSize(f.Description, f.Script, f.Env); err != nil {
 		return err
 	}

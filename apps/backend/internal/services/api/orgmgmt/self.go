@@ -47,10 +47,8 @@ func (s *Service) AcceptMyInvite(ctx context.Context, sess core.Session, memberI
 	}
 	now := s.clock.Now().UTC()
 	v, err := s.repo.GetLiveVerificationByIdentifier(ctx, magiclink.OrgInviteIdentifier(member.OrgID, email), now)
-	if errors.Is(err, core.ErrNotFound) {
-		return domain.Organization{}, ErrInvalidInviteToken
-	} else if err != nil {
-		return domain.Organization{}, fmt.Errorf("orgmgmt: accept invite: token: %w", err)
+	if err != nil {
+		return domain.Organization{}, notFoundAs(err, ErrInvalidInviteToken, "accept invite: token")
 	}
 	return s.activateInvite(ctx, sess, member, v.ID, now)
 }
@@ -83,10 +81,8 @@ func (s *Service) myInvite(ctx context.Context, sess core.Session, memberID stri
 		return domain.Member{}, "", ErrInvalidInviteToken
 	}
 	m, err := s.repo.GetMemberByID(ctx, memberID)
-	if errors.Is(err, core.ErrNotFound) {
-		return domain.Member{}, "", ErrInvalidInviteToken
-	} else if err != nil {
-		return domain.Member{}, "", fmt.Errorf("orgmgmt: invite: %w", err)
+	if err != nil {
+		return domain.Member{}, "", notFoundAs(err, ErrInvalidInviteToken, "invite")
 	}
 	if m.Status != domain.MemberInvited || m.InvitedEmail == nil || *m.InvitedEmail != email {
 		return domain.Member{}, "", ErrInvalidInviteToken
@@ -112,10 +108,8 @@ func (s *Service) callerEmail(ctx context.Context, sess core.Session) (string, e
 // the org would be left with nobody to run it.
 func (s *Service) LeaveOrg(ctx context.Context, sess core.Session, orgID string) error {
 	m, err := s.repo.GetMemberByOrgUser(ctx, orgID, sess.UserID)
-	if errors.Is(err, core.ErrNotFound) {
-		return ErrMemberNotFound
-	} else if err != nil {
-		return fmt.Errorf("orgmgmt: leave: %w", err)
+	if err != nil {
+		return notFoundAs(err, ErrMemberNotFound, "leave")
 	}
 	roles, err := s.repo.GetRolesByOrgID(ctx, orgID)
 	if err != nil {

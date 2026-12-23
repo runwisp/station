@@ -19,13 +19,12 @@
             avatarUrl?: string;
         };
         items: UserMenuItem[];
-        class?: string;
     }
 
-    let { user, items, class: className = "" }: Props = $props();
+    let { user, items }: Props = $props();
 </script>
 
-<Dropdown items={[]} align="right" class={className}>
+<Dropdown items={[]} align="right">
     {#snippet trigger()}
         <div class="flex items-center gap-2 rounded-[3px]">
             <Avatar name={user.name} src={user.avatarUrl} size="sm" />

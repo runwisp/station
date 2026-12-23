@@ -91,7 +91,7 @@ type StoredLogResult struct {
 // SearchStoredLog greps the execution's stored log parts in order.
 // ErrLogNotAvailable when the station stores nothing for it (still running,
 // or the log stays on the runner); the caller then asks the daemon.
-func (s *Service) SearchStoredLog(ctx context.Context, in LogDownloadInput, q StoredLogSearch) (StoredLogResult, error) {
+func (s *Service) SearchStoredLog(ctx context.Context, in RunRef, q StoredLogSearch) (StoredLogResult, error) {
 	match, err := newLineMatcher(q.Query, q.Regex, q.CaseSensitive)
 	if err != nil {
 		return StoredLogResult{}, err

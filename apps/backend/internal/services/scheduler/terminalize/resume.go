@@ -71,9 +71,7 @@ func (t *Terminalizer) Resume(ctx context.Context, repo ResumeRepo, orgID string
 	if exec.TriggeredBy != domain.TriggerCodeService {
 		// Limits 0: always claims. The run holds a slot whatever the limit
 		// says, since it is running regardless.
-		if _, err := t.concurrency.TryClaim(ctx, orgID, exec.RunnerID, exec.TaskID, 0, 0); err != nil {
-			t.logger.Warn("terminalize: reclaim slot of resumed run", "orgId", orgID, "executionId", exec.ID, "err", err)
-		}
+		t.concurrency.TryClaim(orgID, exec.RunnerID, exec.TaskID, 0, 0)
 	}
 	if err := t.SupersedeRetry(ctx, repo, orgID, exec.ID, now); err != nil {
 		t.logger.Warn("terminalize: supersede retry of resumed run", "orgId", orgID, "executionId", exec.ID, "err", err)

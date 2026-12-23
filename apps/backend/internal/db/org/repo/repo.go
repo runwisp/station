@@ -26,14 +26,14 @@ type Repo struct {
 // runwisp_db_queries_total{db="org"}.
 func New(db core.OrgDB, orgID string, reg *metrics.Registry) *Repo {
 	dbtx := pgdb.Counting(db, pgdb.DBKindOrg, orgID, reg)
-	return &Repo{db: db, orgID: orgID, q: orgsqlc.New(asSQLCDBTX(dbtx)), reg: reg}
+	return &Repo{db: db, orgID: orgID, q: orgsqlc.New(dbtx), reg: reg}
 }
 
 // WithTx returns a Repo bound to tx. The DB handle is preserved so RunInTx can
 // still reach it; Begin* on a tx-bound Repo is unsupported.
 func (r *Repo) WithTx(tx *sql.Tx) *Repo {
 	dbtx := pgdb.Counting(tx, pgdb.DBKindOrg, r.orgID, r.reg)
-	return &Repo{db: r.db, orgID: r.orgID, q: orgsqlc.New(asSQLCDBTX(dbtx)), reg: r.reg}
+	return &Repo{db: r.db, orgID: r.orgID, q: orgsqlc.New(dbtx), reg: r.reg}
 }
 
 // RunInTx runs fn in a SERIALIZABLE transaction on a tx-bound *Repo and
@@ -42,10 +42,6 @@ func (r *Repo) WithTx(tx *sql.Tx) *Repo {
 // pgdb.RunTx).
 func (r *Repo) RunInTx(ctx context.Context, fn func(*Repo) error) error {
 	return pgdb.RunTx(ctx, r.db, func(tx *sql.Tx) error { return fn(r.WithTx(tx)) })
-}
-
-func asSQLCDBTX(c pgdb.CoreDBTX) orgsqlc.DBTX {
-	return c
 }
 
 // mapRows converts a slice of sqlc rows into domain values with conv,

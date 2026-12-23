@@ -41,7 +41,7 @@ func registerMuteRoutes(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/notification-mutes",
 		Summary:     "List the tasks and runners with notifications off",
 		Tags:        []string{"notifications"},
-		Metadata:    map[string]any{middleware.MetaPermissions: []string{permRead}},
+		Metadata:    middleware.Needs(permRead),
 	}, func(ctx context.Context, in *ListMutesInput) (*ListMutesOutput, error) {
 		list, err := deps.Service.ListMutes(ctx, in.OrgID)
 		if err != nil {
@@ -71,7 +71,7 @@ func registerMuteRoutes(api huma.API, deps Deps) {
 		Summary:       "Turn a task's or runner's notifications off",
 		Tags:          []string{"notifications"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPermissions: []string{permRules}},
+		Metadata:      middleware.Needs(permRules),
 	}, set(true))
 	huma.Register(api, huma.Operation{
 		OperationID:   "notification-mutes-delete",
@@ -80,6 +80,6 @@ func registerMuteRoutes(api huma.API, deps Deps) {
 		Summary:       "Turn a task's or runner's notifications back on",
 		Tags:          []string{"notifications"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPermissions: []string{permRules}},
+		Metadata:      middleware.Needs(permRules),
 	}, set(false))
 }

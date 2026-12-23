@@ -15,8 +15,7 @@ import (
 func TestUpdateProfileEmailWithoutPassword(t *testing.T) {
 	svc, repo, _, _, clock := newSvc(t, "http://dash.local")
 	ctx := context.Background()
-	repo.users["u-sso"] = domain.User{ID: "u-sso", Email: "sso@example.com", Name: "S"}
-	repo.usersByEmail["sso@example.com"] = "u-sso"
+	repo.Users["u-sso"] = domain.User{ID: "u-sso", Email: "sso@example.com", Name: "S"}
 	now := clock.Now()
 
 	old := core.Session{UserID: "u-sso", CreatedAt: now.Add(-11 * time.Minute)}
@@ -40,14 +39,13 @@ func TestUpdateProfileEmailClearsVerification(t *testing.T) {
 		t.Fatal(err)
 	}
 	verifiedAt := time.Unix(0, 0).UTC()
-	repo.users["u1"] = domain.User{ID: "u1", Email: "me@example.com", Name: "M", PasswordHash: &hash, EmailVerifiedAt: &verifiedAt}
-	repo.usersByEmail["me@example.com"] = "u1"
+	repo.Users["u1"] = domain.User{ID: "u1", Email: "me@example.com", Name: "M", PasswordHash: &hash, EmailVerifiedAt: &verifiedAt}
 
 	got, err := svc.UpdateProfile(ctx, core.Session{UserID: "u1"}, "M", "boss@example.com", false, "hunter2!")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.EmailVerifiedAt != nil || repo.users["u1"].EmailVerifiedAt != nil {
+	if got.EmailVerifiedAt != nil || repo.Users["u1"].EmailVerifiedAt != nil {
 		t.Error("changed email still reads as verified")
 	}
 	// The previous address hears about it: resets now go to the new one.

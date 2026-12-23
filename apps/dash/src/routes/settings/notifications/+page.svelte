@@ -2,7 +2,7 @@
     import { Button, PageContainer } from "@runwisp/ui";
     import { PageTabs, PageTitle } from "@runwisp/station-ui";
     import { page } from "$app/state";
-    import { goto } from "$app/navigation";
+    import { setParam } from "#lib/table-state.js";
     import { MailCheck, Plus, Radio } from "@lucide/svelte";
     import { can } from "#lib/auth/permissions.js";
     import RequireOrg from "#lib/components/RequireOrg.svelte";
@@ -29,10 +29,7 @@
     let initial = $derived(data.initial);
     function setTab(id: string) {
         initial = { channels: null, routing: null };
-        const url = new URL(page.url.href);
-        if (id === "routing") url.searchParams.delete("tab");
-        else url.searchParams.set("tab", id);
-        void goto(url, { replace: true, reset: false });
+        void setParam("tab", id === "routing" ? "" : id);
     }
 
     let channelsTab = $state<ChannelsTab>();

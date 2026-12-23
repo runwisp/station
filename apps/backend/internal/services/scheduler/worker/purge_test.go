@@ -4,16 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"math"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/runwisp/station-backend/internal/platform/cron"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
-	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
+	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 // A claimed org being deleted is purged instead of cycled: a failed purge is
@@ -22,9 +21,7 @@ func TestPurgeRunsOnTheClaimedCycle(t *testing.T) {
 	ctx := t.Context()
 	clk := timex.NewFakeAt(time.Unix(1_000_000, 0))
 	wake := memstate.NewWakeIndex()
-	if err := wake.Bump(ctx, "gone", clk.Now().UnixMilli()); err != nil {
-		t.Fatal(err)
-	}
+	wake.Bump("gone", clk.Now().UnixMilli())
 	var calls int
 	purgeErr := errors.New("store down")
 	w := New(Deps{
@@ -48,7 +45,7 @@ func TestPurgeRunsOnTheClaimedCycle(t *testing.T) {
 	if n := w.tick(ctx); n != 1 || calls != 2 {
 		t.Fatalf("retry tick claimed %d, purged %d times; want 1, 2", n, calls)
 	}
-	if ids, _, _ := wake.Claim(ctx, math.MaxInt64, 10); len(ids) != 0 {
+	if ids, _ := wake.Claim(math.MaxInt64, 10); len(ids) != 0 {
 		t.Errorf("purged org still in the wake index: %v", ids)
 	}
 }
@@ -61,9 +58,7 @@ func TestPurgeYieldsAfterItsSlice(t *testing.T) {
 	purgeSlice = 10 * time.Millisecond
 	clk := timex.NewFakeAt(time.Unix(1_000_000, 0))
 	wake := memstate.NewWakeIndex()
-	if err := wake.Bump(ctx, "huge", clk.Now().UnixMilli()); err != nil {
-		t.Fatal(err)
-	}
+	wake.Bump("huge", clk.Now().UnixMilli())
 	var calls int
 	w := New(Deps{
 		Wake:  wake,
@@ -87,27 +82,14 @@ func TestPurgeKeepsLogIndexInStep(t *testing.T) {
 	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
 	execs := &memExecs{purgedPaths: []string{"org1/2026-01/x0.log.gz"}}
 	var checked []string
-	w := New(Deps{
-		Wake:        memstate.NewWakeIndex(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   &capturePublisher{},
-		Archives:    &recordingArchives{},
-		Repos: &memFactory{bundle: OrgRepos{
-			Schedules: &memSchedules{}, Tasks: &memTasks{}, Runners: &memRunners{},
-			Executions: execs, Triggers: &memTriggers{}, Inserter: &memInserter{execs: execs},
-		}},
-		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry: liveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default(),
-		}),
-		Cron:  cron.NewEvaluator(),
-		Clock: clk,
-		LogIndexCheck: func(orgID string) {
+	w := newTestWorker(clk, testBundle(&memSchedules{}, execs), func(d *Deps) {
+		d.Archives = &testutil.Archives{}
+		d.LogIndexCheck = func(orgID string) {
 			if len(execs.hardDeleted) == 0 {
 				t.Error("log index checked before the rows were deleted")
 			}
 			checked = append(checked, orgID)
-		},
+		}
 	})
 	if _, err := w.processOrg(t.Context(), "org1"); err != nil {
 		t.Fatal(err)
@@ -125,37 +107,16 @@ func TestProcessOrg_PurgesSoftDeletedArchivesFirst(t *testing.T) {
 		now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 		clk := timex.NewFakeAt(now)
 		execs := &memExecs{purgedPaths: []string{"org1/task1/e1.log.gz", "org1/task1/e2.log.gz"}}
-		bundle := OrgRepos{
-			Schedules:  &memSchedules{},
-			Tasks:      &memTasks{},
-			Runners:    &memRunners{},
-			Executions: execs,
-			Triggers:   &memTriggers{},
-			Inserter:   &memInserter{execs: execs},
-		}
-		archives := &recordingArchives{}
+		archives := &testutil.Archives{}
 		if failArchives {
-			archives.err = errors.New("disk gone")
+			archives.Err = errors.New("disk gone")
 		}
-		w := New(Deps{
-			Wake:        memstate.NewWakeIndex(),
-			Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher:   &capturePublisher{},
-			Archives:    archives,
-			Repos:       &memFactory{bundle: bundle},
-			Dispatcher: dispatch.New(dispatch.Deps{
-				Registry: liveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
-				Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default(),
-			}),
-			Cron:   cron.NewEvaluator(),
-			Clock:  clk,
-			Logger: slog.Default(),
-		})
+		w := newTestWorker(clk, testBundle(&memSchedules{}, execs), func(d *Deps) { d.Archives = archives })
 		if _, err := w.processOrg(context.Background(), "org1"); err != nil {
 			t.Fatalf("ProcessOrg: %v", err)
 		}
-		if execs.purgeCalled != 1 || len(archives.deletes) != 1 || len(archives.deletes[0]) != 2 {
-			t.Fatalf("list calls = %d, archive deletes = %v", execs.purgeCalled, archives.deletes)
+		if execs.purgeCalled != 1 || len(archives.Deletes) != 1 || len(archives.Deletes[0]) != 2 {
+			t.Fatalf("list calls = %d, archive deletes = %v", execs.purgeCalled, archives.Deletes)
 		}
 		if want := map[bool]int{false: 2, true: 0}[failArchives]; len(execs.hardDeleted) != want {
 			t.Fatalf("failArchives=%v: hard-deleted %v, want %d rows", failArchives, execs.hardDeleted, want)
@@ -170,34 +131,14 @@ func TestProcessOrg_PurgeSoftDeletedErrorDoesNotFailCycle(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
 	execs := &memExecs{purgeErr: fmt.Errorf("db down")}
-	bundle := OrgRepos{
-		Schedules:  &memSchedules{},
-		Tasks:      &memTasks{},
-		Runners:    &memRunners{},
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: execs},
-	}
-	pub := &capturePublisher{}
-	w := New(Deps{
-		Wake:        memstate.NewWakeIndex(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   pub,
-		Repos:       &memFactory{bundle: bundle},
-		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry: liveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default(),
-		}),
-		Cron:   cron.NewEvaluator(),
-		Clock:  clk,
-		Logger: slog.Default(),
-	})
+	pub := &pubrec.Publisher{}
+	w := newTestWorker(clk, testBundle(&memSchedules{}, execs), func(d *Deps) { d.Publisher = pub })
 	next, err := w.processOrg(context.Background(), "org1")
 	if err != nil {
 		t.Fatalf("ProcessOrg must not fail on sweep error: %v", err)
 	}
-	if len(pub.topics) != 0 {
-		t.Fatalf("must not publish on sweep error, got %v", pub.topics)
+	if got := pub.Events(); len(got) != 0 {
+		t.Fatalf("must not publish on sweep error, got %v", got)
 	}
 	// The unpurged rows' deadline is past; retry at WakeRetry, not MinRewake.
 	if want := now.Add(WakeRetry); !next.Equal(want) {
@@ -212,28 +153,9 @@ func TestProcessOrg_PurgeSoftDeletedErrorDoesNotFailCycle(t *testing.T) {
 func TestProcessOrg_PurgeSoftDeletedCappedParksShort(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	clk := timex.NewFakeAt(now)
-	execs := &memExecs{purgeTotal: MaxExpiredPerCycle}
-	bundle := OrgRepos{
-		Schedules:  &memSchedules{},
-		Tasks:      &memTasks{},
-		Runners:    &memRunners{},
-		Executions: execs,
-		Triggers:   &memTriggers{},
-		Inserter:   &memInserter{execs: execs},
-	}
-	w := New(Deps{
-		Wake:        memstate.NewWakeIndex(),
-		Concurrency: memstate.NewConcurrencyChecker(nil),
-		Publisher:   &capturePublisher{},
-		Repos:       &memFactory{bundle: bundle},
-		Dispatcher: dispatch.New(dispatch.Deps{
-			Registry: liveRegistry(), Concurrency: memstate.NewConcurrencyChecker(nil),
-			Publisher: fakePublisher{}, Clock: clk, Logger: slog.Default(),
-		}),
-		Cron:   cron.NewEvaluator(),
-		Clock:  clk,
-		Logger: slog.Default(),
-	})
+	expired, soon := now.Add(-2*SoftDeleteGrace), now.Add(5*time.Second)
+	execs := &memExecs{purgeTotal: MaxExpiredPerCycle, trashedAt: &expired}
+	w := newTestWorker(clk, testBundle(&memSchedules{}, execs))
 	next, err := w.processOrg(context.Background(), "org1")
 	if err != nil {
 		t.Fatalf("processOrg: %v", err)
@@ -241,25 +163,32 @@ func TestProcessOrg_PurgeSoftDeletedCappedParksShort(t *testing.T) {
 	if want := now.Add(WakeRetry); !next.Equal(want) {
 		t.Fatalf("nextWake = %v, want %v (WakeRetry short-park on capped batch)", next, want)
 	}
+
+	// A deadline before that still wakes the org on time.
+	execs.ackDeadline = &soon
+	if next, _ = w.processOrg(context.Background(), "org1"); !next.Equal(soon) {
+		t.Fatalf("nextWake = %v, want the earlier deadline %v", next, soon)
+	}
 }
 
-// TestEarliestWake_IdleAndTrash: an org with no deadline parks at the far
+// TestNextWake_IdleAndTrash: an org with no deadline parks at the far
 // future (no periodic idle pass), and a trashed row pulls the park in to the
-// instant its grace lapses so purgeSoftDeleted runs on time.
-func TestEarliestWake_IdleAndTrash(t *testing.T) {
+// instant its grace lapses so purge runs on time.
+func TestNextWake_IdleAndTrash(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	execs := &memExecs{}
 	bundle := OrgRepos{Schedules: &memSchedules{}, Executions: execs}
 
-	got, err := EarliestWake(context.Background(), bundle, now, time.Time{}, nil)
-	if err != nil || !got.Equal(now.Add(FarFutureWake)) {
-		t.Fatalf("idle: got %v, %v; want %v", got, err, now.Add(FarFutureWake))
+	w := newTestWorker(timex.NewFakeAt(now), bundle)
+	got := w.nextWake(context.Background(), bundle, now, time.Time{}, false)
+	if !got.Equal(now.Add(FarFutureWake)) {
+		t.Fatalf("idle: got %v; want %v", got, now.Add(FarFutureWake))
 	}
 
 	trashed := now.Add(-time.Hour)
 	execs.trashedAt = &trashed
-	got, err = EarliestWake(context.Background(), bundle, now, time.Time{}, nil)
-	if want := trashed.Add(SoftDeleteGrace); err != nil || !got.Equal(want) {
-		t.Fatalf("trash: got %v, %v; want %v", got, err, want)
+	got = w.nextWake(context.Background(), bundle, now, time.Time{}, false)
+	if want := trashed.Add(SoftDeleteGrace); !got.Equal(want) {
+		t.Fatalf("trash: got %v; want %v", got, want)
 	}
 }

@@ -11,11 +11,11 @@
 package logsearch
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-	"sync"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
@@ -110,14 +110,8 @@ type Deps struct {
 
 // New builds a search Service.
 func New(d Deps) *Service {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	clock := d.Clock
-	if clock == nil {
-		clock = timex.System()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
+	clock := cmp.Or(d.Clock, timex.System())
 	return &Service{
 		publisher: d.Publisher,
 		bus:       d.Bus,
@@ -156,25 +150,14 @@ func (s *Service) Search(ctx context.Context, in Input) (Result, error) {
 	subCtx, cancelSub := context.WithCancel(ctx)
 	defer cancelSub()
 
-	var (
-		mu      sync.Mutex
-		result  Result
-		refusal string
-	)
-	done := make(chan struct{})
-	var doneOnce sync.Once
+	replies := make(chan msg.LogSearchChunkEvent, 1)
 
-	err = s.bus.Subscribe(subCtx, msg.TopicExecutionLogSearchResponse(requestID), "", func(m core.InboundMessage) {
-		var ev msg.LogSearchChunkEvent
-		if derr := wire.Decode(m.Data, &ev); derr != nil {
-			s.logger.Warn("logsearch: bad chunk", "requestId", requestID, "err", derr)
-			return
+	err = s.bus.Subscribe(subCtx, msg.TopicExecutionLogSearchResponse(requestID), "", wire.Handler(s.logger.With("requestId", requestID), "logsearch: bad chunk", func(ev msg.LogSearchChunkEvent) {
+		select {
+		case replies <- ev:
+		default: // answered already
 		}
-		mu.Lock()
-		result, refusal = Result{Hits: ev.Hits, NextLine: ev.NextLine, Exhausted: ev.Exhausted}, ev.Error
-		mu.Unlock()
-		doneOnce.Do(func() { close(done) })
-	})
+	}))
 	if err != nil {
 		return Result{}, fmt.Errorf("logsearch: subscribe: %w", err)
 	}
@@ -194,20 +177,15 @@ func (s *Service) Search(ctx context.Context, in Input) (Result, error) {
 		return Result{}, fmt.Errorf("logsearch: publish: %w", perr)
 	}
 
-	timer := time.NewTimer(s.timeout)
-	defer timer.Stop()
 	select {
-	case <-done:
-	case <-timer.C:
+	case ev := <-replies:
+		if ev.Error != "" {
+			return Result{}, fmt.Errorf("%w: %s", ErrRefused, ev.Error)
+		}
+		return Result{Hits: ev.Hits, NextLine: ev.NextLine, Exhausted: ev.Exhausted}, nil
+	case <-time.After(s.timeout):
 		return Result{}, fmt.Errorf("%w within %s", ErrNoReply, s.timeout)
 	case <-ctx.Done():
 		return Result{}, ctx.Err()
 	}
-
-	mu.Lock()
-	defer mu.Unlock()
-	if refusal != "" {
-		return Result{}, fmt.Errorf("%w: %s", ErrRefused, refusal)
-	}
-	return result, nil
 }

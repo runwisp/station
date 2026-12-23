@@ -2,7 +2,6 @@ package notifymgmt
 
 import (
 	"context"
-	"errors"
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
@@ -78,7 +77,7 @@ func (s *Service) MarkRead(ctx context.Context, orgID, userID string, scope *dom
 	}
 	defer closeFn()
 	if err := repo.MarkNotificationRead(ctx, userID, scope, id, s.now()); err != nil {
-		return mapNotificationNotFound(err)
+		return core.NotFoundAs(err, ErrNotificationNotFound)
 	}
 	return nil
 }
@@ -92,7 +91,7 @@ func (s *Service) MarkUnread(ctx context.Context, orgID, userID string, scope *d
 	}
 	defer closeFn()
 	if err := repo.MarkNotificationUnread(ctx, userID, scope, id); err != nil {
-		return mapNotificationNotFound(err)
+		return core.NotFoundAs(err, ErrNotificationNotFound)
 	}
 	return nil
 }
@@ -105,11 +104,4 @@ func (s *Service) MarkAllRead(ctx context.Context, orgID, userID string, scope *
 	}
 	defer closeFn()
 	return repo.MarkAllNotificationsRead(ctx, userID, scope, s.now())
-}
-
-func mapNotificationNotFound(err error) error {
-	if errors.Is(err, core.ErrNotFound) {
-		return ErrNotificationNotFound
-	}
-	return err
 }

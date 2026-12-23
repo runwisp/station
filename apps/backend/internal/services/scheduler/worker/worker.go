@@ -8,6 +8,7 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -38,17 +39,17 @@ const (
 )
 
 // SoftDeleteGrace is how long a soft-deleted execution (retention-evicted or
-// user-trashed: one unified trash) stays restorable before purgeSoftDeleted
+// user-trashed: one unified trash) stays restorable before purge
 // hard-deletes it and its log archive. A task its runner's runwisp.toml
-// dropped stays in the trash just as long (purgeTrashedTasks).
+// dropped stays in the trash just as long.
 //
-// Read by both purgeSoftDeleted and its wake candidate (EarliestWake); if it
+// Read by both purge and its wake candidate (nextWake); if it
 // ever becomes configurable, both sites must read the same value.
 const SoftDeleteGrace = 7 * 24 * time.Hour
 
 // FarFutureWake parks an org with no deadline at all: an idle org costs no
 // DB reads until an event bumps it. That holds only while every time-based
-// duty of processOrg is a wake candidate in EarliestWake (schedules, pending
+// duty of processOrg is a wake candidate in nextWake (schedules, pending
 // dispatch_after, run/ack deadlines, trash purge, check-in deadlines) and every state change that
 // creates one bumps the wake (enqueue, schedule/task/runner edits, runner
 // connect/disconnect, terminal reports, bulk trash). A new periodic duty must
@@ -111,10 +112,7 @@ type Worker struct {
 
 // New builds a Worker.
 func New(d Deps) *Worker {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
 	if d.SleepIdle <= 0 {
 		d.SleepIdle = 5 * time.Second
 	}
@@ -225,11 +223,7 @@ func (w *Worker) Run(ctx context.Context) error {
 // before.
 func (w *Worker) tick(ctx context.Context) int {
 	now := w.clock.Now()
-	ids, leaseExpiry, err := w.wake.Claim(ctx, now.UnixMilli(), w.claimMax)
-	if err != nil {
-		w.logger.Error("worker: claim", "err", err)
-		return 0
-	}
+	ids, leaseExpiry := w.wake.Claim(now.UnixMilli(), w.claimMax)
 	var g errgroup.Group
 	for _, orgID := range ids {
 		g.Go(func() error {
@@ -255,7 +249,7 @@ func (w *Worker) processAndPark(ctx context.Context, orgID string, leaseExpiry i
 		w.logger.Error("worker: processOrg", "orgId", orgID, "err", err)
 		nextWake = w.clock.Now().Add(WakeRetry)
 	}
-	w.park(ctx, orgID, leaseExpiry, nextWake)
+	w.park(orgID, leaseExpiry, nextWake)
 }
 
 // purgeSlice bounds one claim's share of an org's purge. A big org's purge
@@ -278,25 +272,21 @@ func (w *Worker) purgeAndPark(ctx context.Context, orgID string, leaseExpiry int
 	}
 	if err != nil && sliceOver {
 		w.logger.Info("worker: purge of deleted org continues next claim", "orgId", orgID)
-		w.park(ctx, orgID, leaseExpiry, w.clock.Now())
+		w.park(orgID, leaseExpiry, w.clock.Now())
 		return true
 	}
 	if err != nil {
 		w.logger.Error("worker: purge deleted org", "orgId", orgID, "err", err)
-		w.park(ctx, orgID, leaseExpiry, w.clock.Now().Add(WakeRetry))
+		w.park(orgID, leaseExpiry, w.clock.Now().Add(WakeRetry))
 		return true
 	}
-	if err := w.wake.Remove(ctx, orgID); err != nil {
-		w.logger.Warn("worker: remove deleted org", "orgId", orgID, "err", err)
-	}
+	w.wake.Remove(orgID)
 	w.firstCycles.Forget(orgID)
 	return true
 }
 
-func (w *Worker) park(ctx context.Context, orgID string, leaseExpiry int64, nextWake time.Time) {
-	if err := w.wake.Park(ctx, orgID, leaseExpiry, nextWake.UnixMilli()); err != nil {
-		w.logger.Warn("worker: park", "orgId", orgID, "err", err)
-	}
+func (w *Worker) park(orgID string, leaseExpiry int64, nextWake time.Time) {
+	w.wake.Park(orgID, leaseExpiry, nextWake.UnixMilli())
 }
 
 func (w *Worker) processOrg(ctx context.Context, orgID string) (time.Time, error) {
@@ -372,26 +362,22 @@ func (w *Worker) processOrg(ctx context.Context, orgID string) (time.Time, error
 	}
 
 	// Purge soft-deleted rows past their 7-day grace (retention-evicted
-	// or user-trashed alike) and their log archives. EarliestWake parks the
-	// org at the oldest trashed row's deadline. A capped or failed batch
-	// short-parks instead of re-waking every MinRewake on that past deadline.
-	if w.purgeSoftDeleted(ctx, orgID, bundle, now) || w.purgeTrashedTasks(ctx, orgID, bundle, now) {
-		return now.Add(WakeRetry), nil
-	}
+	// or user-trashed alike) and their log archives. nextWake parks the
+	// org at the oldest trashed row's deadline.
+	runsLeft := w.purge(ctx, orgID, "runs", now, bundle.Executions.ListExpiredSoftDeleted, bundle.Executions.HardDeleteExecutionsByIDs)
+	tasksLeft := w.purge(ctx, orgID, "tasks", now, bundle.Tasks.ListExpiredTrashedTasks, bundle.Tasks.HardDeleteTrashedTasks)
 
 	// Compute the next wake. Held slots cap it at HeldSlotRewake so the next
 	// sync refreshes their counters' TTL before it lapses.
-	wake, err := w.nextWake(ctx, bundle, now, reconcileAt)
+	wake := w.nextWake(ctx, bundle, now, reconcileAt, runsLeft || tasksLeft)
 	if retry := now.Add(WakeRetry); sweepFailed && wake.After(retry) {
 		wake = retry
 	}
-	if held && err == nil {
-		if limit := now.Add(HeldSlotRewake); wake.After(limit) {
-			wake = limit
-		}
+	if limit := now.Add(HeldSlotRewake); held && wake.After(limit) {
+		wake = limit
 	}
 	if limit := now.Add(MinRewake); moreToSeed && wake.After(limit) {
 		wake = limit
 	}
-	return wake, err
+	return wake, nil
 }

@@ -17,7 +17,6 @@
         onSso?: () => void | Promise<void>;
         /** False hides the email and password form (single sign-on only). */
         passwordLogin?: boolean;
-        class?: string;
     }
 
     let {
@@ -31,7 +30,6 @@
         ssoName = "SSO",
         onSso,
         passwordLogin = true,
-        class: className = "",
     }: Props = $props();
 
     let email = $state("");
@@ -51,7 +49,7 @@
     }
 </script>
 
-<AuthCard class={className} {subtitle}>
+<AuthCard {subtitle}>
     {#if error}
         <Alert variant="danger" title="Sign-in failed">
             {error}

@@ -96,11 +96,11 @@ func (s *Server) handleFrame(ctx context.Context, conn *WSConn, data []byte) {
 	}
 	switch env.Type {
 	case daemon.TypePing:
-		s.handlePing(ctx, conn)
+		s.handlePing(conn)
 	case daemon.TypeAgentStats:
-		s.recordStats(ctx, conn, env.Data)
+		s.recordStats(conn, env.Data)
 	case daemon.TypeAgentUpdate:
-		s.handleAgentUpdate(ctx, conn, env.Data)
+		s.handleAgentUpdate(conn, env.Data)
 	case daemon.TypeServiceStatus:
 		// Latest supervisor snapshot: kept in the live registry, no DB write.
 		s.recordServiceStatus(ctx, conn, env.Data)

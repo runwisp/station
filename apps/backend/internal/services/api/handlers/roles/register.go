@@ -35,10 +35,7 @@ func registerList(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/roles",
 		Summary:     "List roles",
 		Tags:        []string{"roles"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"members.read"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("members.read"),
 	}, func(ctx context.Context, in *ListRolesInput) (*ListRolesOutput, error) {
 		var after string
 		if err := pagecursor.Decode(in.After, roleListSort, &after); err != nil {
@@ -64,9 +61,7 @@ func registerList(api huma.API, deps Deps) {
 		if more {
 			out.Body.NextCursor = pagecursor.Encode(roleListSort, roles[len(roles)-1].Name)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 }
@@ -81,10 +76,7 @@ func registerCreate(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/roles",
 		Summary:     "Create role",
 		Tags:        []string{"roles"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"org.manage.roles"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("org.manage.roles"),
 	}, func(ctx context.Context, in *CreateRoleInput) (*CreateRoleOutput, error) {
 		sess, err := middleware.RequireSession(ctx)
 		if err != nil {
@@ -107,10 +99,7 @@ func registerGet(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/roles/{roleId}",
 		Summary:     "Get role",
 		Tags:        []string{"roles"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"members.read"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("members.read"),
 	}, func(ctx context.Context, in *RolePathInput) (*GetRoleOutput, error) {
 		role, err := deps.Service.GetRole(ctx, in.OrgID, in.RoleID)
 		if err != nil {
@@ -133,10 +122,7 @@ func registerUpdate(api huma.API, deps Deps) {
 		Path:        "/api/v1/orgs/{orgId}/roles/{roleId}",
 		Summary:     "Update role",
 		Tags:        []string{"roles"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"org.manage.roles"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("org.manage.roles"),
 	}, func(ctx context.Context, in *UpdateRoleInput) (*UpdateRoleOutput, error) {
 		sess, err := middleware.RequireSession(ctx)
 		if err != nil {
@@ -164,10 +150,7 @@ func registerDelete(api huma.API, deps Deps) {
 		Summary:       "Delete role",
 		Tags:          []string{"roles"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"org.manage.roles"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:      middleware.NeedsActiveOrg("org.manage.roles"),
 	}, func(ctx context.Context, in *DeleteRoleInput) (*DeleteRoleOutput, error) {
 		sess, err := middleware.RequireSession(ctx)
 		if err != nil {

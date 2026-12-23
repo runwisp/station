@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
@@ -212,24 +213,6 @@ func InviteLink(dashURL, token string) string {
 	return dashURL + "/invite/" + url.PathEscape(token)
 }
 
-// VerifyOrgInvite validates fullToken against (orgID, email) and the stored
-// verifications row, returning the row (single-use; caller is responsible for
-// calling DeleteVerification once the membership has been activated). The
-// identifier in the row is OrgInviteIdentifier(orgID, email).
-func (s *Sender) VerifyOrgInvite(ctx context.Context, orgID, email, fullToken string) (domain.Verification, error) {
-	now := s.clock.Now().UTC()
-	identifier := OrgInviteIdentifier(orgID, email)
-
-	row, err := s.repo.GetVerificationByValue(ctx, identifier, TokenHash(fullToken), now)
-	if err != nil {
-		return domain.Verification{}, fmt.Errorf("magiclink: verify invite: lookup: %w", err)
-	}
-	if err := verify([]byte(s.auth.SecretKey), identifier, fullToken, row.ExpiresAt, now); err != nil {
-		return domain.Verification{}, err
-	}
-	return row, nil
-}
-
 // VerifyTokenForIdentifier checks the HMAC of fullToken against identifier,
 // using the row's expiresAt. It does not touch the database. Useful when the
 // caller has already loaded the verifications row by token-prefix lookup
@@ -242,11 +225,23 @@ func (s *Sender) VerifyTokenForIdentifier(identifier, fullToken string, expiresA
 }
 
 // OrgInviteIdentifier formats the verifications row identifier for an invite
-// token. Exported so callers that have only the token and want to look up the
-// row by prefix can rebuild the expected identifier after parsing.
+// token.
 func OrgInviteIdentifier(orgID, email string) string {
-	return "invite:" + orgID + ":" + email
+	return orgInvitePrefix + orgID + ":" + email
 }
+
+// ParseOrgInviteIdentifier is the inverse of OrgInviteIdentifier; ok is false
+// for any other identifier.
+func ParseOrgInviteIdentifier(s string) (orgID, email string, ok bool) {
+	rest, ok := strings.CutPrefix(s, orgInvitePrefix)
+	if !ok {
+		return "", "", false
+	}
+	orgID, email, _ = strings.Cut(rest, ":")
+	return orgID, email, orgID != "" && email != ""
+}
+
+const orgInvitePrefix = "invite:"
 
 // EmailVerificationTTL is how long an email-verification link stays valid.
 // Longer than the reset links (RUNWISP_AUTH_MAGIC_LINK_TTL): a

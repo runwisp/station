@@ -42,15 +42,15 @@ func TestStopHappyPath_PublishesStoppingIntent(t *testing.T) {
 		t.Errorf("report: %+v", got)
 	}
 	// The best-effort twin lets SSE viewers converge.
-	evs := h.events.snapshot()
+	evs := h.events.Events()
 	if len(evs) != 1 {
 		t.Fatalf("events=%d, want 1", len(evs))
 	}
-	if evs[0].topic != msg.TopicExecutionUpdate("org-1", "exe-1") {
-		t.Errorf("event topic=%q", evs[0].topic)
+	if evs[0].Topic != msg.TopicExecutionUpdate("org-1", "exe-1") {
+		t.Errorf("event topic=%q", evs[0].Topic)
 	}
-	if evs[0].ev.Status != string(domain.ExecutionStatusStopping) || evs[0].ev.Reconciled {
-		t.Errorf("event=%+v want stopping/reconciled=false", evs[0].ev)
+	if ev, _ := evs[0].Payload.(msg.ExecutionUpdateEvent); ev.Status != string(domain.ExecutionStatusStopping) || ev.Reconciled {
+		t.Errorf("event=%+v want stopping/reconciled=false", ev)
 	}
 }
 
@@ -91,7 +91,7 @@ func TestStopAlreadyTerminal_NoOp(t *testing.T) {
 	if len(h.pub.reports) != 0 {
 		t.Errorf("expected zero queued reports, got %d", len(h.pub.reports))
 	}
-	if len(h.events.snapshot()) != 0 {
+	if len(h.events.Events()) != 0 {
 		t.Errorf("expected zero update events for terminal stop")
 	}
 }

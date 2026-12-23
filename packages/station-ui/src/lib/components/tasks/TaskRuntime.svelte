@@ -1,15 +1,7 @@
 <script lang="ts">
     import SectionHeading from "../SectionHeading.svelte";
-    import type {
-        ConcurrencyBehavior,
-        RestartPolicy,
-        LogOnFull,
-        LogStorage,
-        TaskKind,
-        ServiceRestartBackoff,
-        SecretPatch,
-        SecretRef,
-    } from "./types.js";
+    import type { SecretRef } from "./types.js";
+    import type { TaskEditFields } from "./task-detail-state.js";
     import { Card, Input, Select, DurationInput } from "@runwisp/ui";
     import UnitInput from "./UnitInput.svelte";
     import TaskConcurrency from "./TaskConcurrency.svelte";
@@ -28,69 +20,24 @@
     import { untrack } from "svelte";
 
     let {
-        concurrencyLimit = $bindable(),
-        timeout = $bindable(),
-        concurrencyBehavior = $bindable(),
-        maxQueueSize = $bindable(),
-        restartPolicy = $bindable(),
-        maxRetries = $bindable(),
-        retryDelay = $bindable(),
-        retryBackoff = $bindable(),
-        retentionInterval = $bindable(),
-        retentionRuns = $bindable(),
-        env = $bindable(),
-        secrets = undefined,
-        secretPatch = $bindable(),
-        secretCoverage = undefined,
-        secretsBlockedReason = undefined,
+        form = $bindable(),
+        secrets,
+        secretCoverage,
+        secretsBlockedReason,
         readonly = false,
-        gracefulStop = $bindable(),
-        logMaxSize = $bindable(),
-        logOnFull = $bindable(),
-        logStorage = $bindable(),
-        failures = $bindable(),
-        instances = $bindable(),
-        autostart = $bindable(),
-        restartDelay = $bindable(),
-        restartBackoff = $bindable(),
-        backoffResetAfter = $bindable(),
-        kind = undefined,
-    } = $props<{
-        concurrencyLimit: number | null;
-        timeout: number | null;
-        concurrencyBehavior: ConcurrencyBehavior;
-        maxQueueSize: number | null;
-        restartPolicy: RestartPolicy;
-        maxRetries: number | null;
-        retryDelay: number | null;
-        retryBackoff: "linear" | "exponential" | null;
-        retentionInterval: number | null;
-        retentionRuns: number | null;
-        env?: Record<string, string>;
+    }: {
+        /** Its kind is read-only here; the Task/Service switch lives on the Definition tab. */
+        form: TaskEditFields;
         /** The saved secrets' names; read-only. */
         secrets?: SecretRef[];
-        /** What a save changes in the secrets; written by the editor. */
-        secretPatch?: SecretPatch;
         /** Several runners: how many have each saved secret. */
         secretCoverage?: Record<string, { have: number; of: number }>;
         /** Why runs won't get the secrets (an old daemon); shown under the variables. */
         secretsBlockedReason?: string;
         readonly?: boolean;
-        gracefulStop?: number | null;
-        logMaxSize?: number | null;
-        logOnFull?: LogOnFull;
-        logStorage?: LogStorage;
-        failures?: string[] | null;
-        instances?: number | null;
-        autostart?: boolean;
-        restartDelay?: number | null;
-        restartBackoff?: ServiceRestartBackoff | null;
-        backoffResetAfter?: number | null;
-        /** Read-only here; the Task/Service switch lives on the Definition tab. */
-        kind?: TaskKind;
-    }>();
+    } = $props();
 
-    const isService = $derived(kind === "service");
+    const isService = $derived(form.kind === "service");
 
     // env is a map on the wire and secrets a patch over the saved ones; the
     // editor edits both as rows, written back on every change. Blank keys are
@@ -98,62 +45,42 @@
     // something the editor didn't write itself (a reset to the runwisp.toml
     // value, a discard, a save), or the saved secrets change, so a parent
     // update never clobbers an in-progress edit.
-    const envKey = (e: typeof env, p: typeof secretPatch) =>
+    const envKey = (e: typeof form.env, p: typeof form.secretPatch) =>
         JSON.stringify(e ?? {}) + canonPatch(p);
-    let envRows = $state<EnvRow[]>(untrack(() => toEnvRows(env, secrets, secretPatch)));
-    let envWritten = untrack(() => envKey(env, secretPatch));
+    let envRows = $state<EnvRow[]>(untrack(() => toEnvRows(form.env, secrets, form.secretPatch)));
+    let envWritten = untrack(() => envKey(form.env, form.secretPatch));
     let secretsSeen = untrack(() => JSON.stringify(secrets ?? []));
-    // Only the rows may re-run the write: assigning a bound prop reads the
-    // parent's form, so a tracked write re-ran when the page loaded another
-    // copy and put the old rows over its env.
+    // Only the rows may re-run the write: assigning to the form reads it,
+    // so a tracked write re-ran when the page loaded another copy and put the
+    // old rows over its env.
     $effect(() => {
         const rows = $state.snapshot(envRows);
         untrack(() => {
             const next = fromEnvRows(rows, savedSecretNames(secrets));
             envWritten = envKey(next.env, next.secrets);
-            env = Object.keys(next.env).length ? next.env : undefined;
-            secretPatch = next.secrets;
+            form.env = Object.keys(next.env).length ? next.env : undefined;
+            form.secretPatch = next.secrets;
         });
     });
     $effect(() => {
-        const incoming = envKey(env, secretPatch);
+        const incoming = envKey(form.env, form.secretPatch);
         const seen = JSON.stringify(secrets ?? []);
         if (incoming !== envWritten || seen !== secretsSeen) {
             envWritten = incoming;
             secretsSeen = seen;
-            envRows = toEnvRows(env, secrets, secretPatch);
+            envRows = toEnvRows(form.env, secrets, form.secretPatch);
         }
     });
 </script>
 
 <div class="max-w-4xl space-y-8">
     {#if isService}
-        <ServiceRuntime
-            bind:instances
-            bind:autostart
-            bind:restartDelay
-            bind:restartBackoff
-            bind:backoffResetAfter
-            bind:failures
-            {kind}
-        />
+        <ServiceRuntime bind:form />
     {:else}
         <!-- Concurrency: how many run at once and what happens at the limit. -->
-        <TaskConcurrency
-            bind:concurrencyLimit
-            bind:timeout
-            bind:concurrencyBehavior
-            bind:maxQueueSize
-        />
+        <TaskConcurrency bind:form />
 
-        <TaskReliability
-            bind:restartPolicy
-            bind:maxRetries
-            bind:retryDelay
-            bind:retryBackoff
-            bind:failures
-            {kind}
-        />
+        <TaskReliability bind:form />
     {/if}
 
     <!-- Environment: overlaid on every run's process env (tasks and services). -->
@@ -163,7 +90,6 @@
             <div class="p-6">
                 <Overridable field="env">
                     <EnvEditor
-                        label="Environment variables"
                         bind:value={envRows}
                         {readonly}
                         {secretCoverage}
@@ -183,7 +109,7 @@
                 <Overridable field="logMaxSize">
                     <UnitInput
                         label="Log size cap"
-                        bind:value={logMaxSize}
+                        bind:value={form.logMaxSize}
                         units={byteUnits}
                         defaultUnit={KiB ** 2}
                         placeholder="Default (100 MB)"
@@ -192,7 +118,7 @@
                 <Overridable field="logOnFull">
                     <Select
                         label="On log overflow"
-                        bind:value={logOnFull}
+                        bind:value={form.logOnFull}
                         placeholder="Drop old (default)"
                         options={[
                             { value: "drop_new", label: "Drop new" },
@@ -204,7 +130,7 @@
                 <Overridable field="logStorage">
                     <Select
                         label="Log storage"
-                        bind:value={logStorage}
+                        bind:value={form.logStorage}
                         options={[
                             { value: "inherit", label: "Organization default" },
                             { value: "archive", label: "Upload when finished" },
@@ -216,7 +142,7 @@
                 <Overridable field="gracefulStop">
                     <DurationInput
                         label="Graceful stop"
-                        bind:value={gracefulStop}
+                        bind:value={form.gracefulStop}
                         placeholder="Default (5s)"
                     />
                 </Overridable>
@@ -235,7 +161,7 @@
                 >
                     <UnitInput
                         label="Keep for"
-                        bind:value={retentionInterval}
+                        bind:value={form.retentionInterval}
                         units={ageUnits}
                         defaultUnit={24 * HOUR}
                         placeholder="No age limit"
@@ -244,8 +170,10 @@
                         type="number"
                         min="0"
                         label="Max runs"
-                        bind:value={retentionRuns}
-                        placeholder={retentionInterval ? "No count limit" : "Organization default"}
+                        bind:value={form.retentionRuns}
+                        placeholder={form.retentionInterval
+                            ? "No count limit"
+                            : "Organization default"}
                     />
                 </Overridable>
             </div>

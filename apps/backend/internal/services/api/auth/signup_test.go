@@ -27,7 +27,7 @@ func TestSignupCreatesUserAndSession(t *testing.T) {
 	if res.SessionID == "" {
 		t.Error("expected session id")
 	}
-	if _, ok := sessions.byID[res.SessionID]; !ok {
+	if _, ok := sessions.All()[res.SessionID]; !ok {
 		t.Error("session not stored")
 	}
 	if _, err := repo.GetUserByEmail(context.Background(), "alice@example.com"); err != nil {
@@ -80,7 +80,7 @@ func TestSignupTakenEmailLooksLikeNewWhenEmailEnabled(t *testing.T) {
 	if _, err := svc.Signup(ctx, "a@b.c", "hunter2!", "A", "", "", "", testSetup); err != nil {
 		t.Fatalf("first signup: %v", err)
 	}
-	usersBefore := len(repo.users)
+	usersBefore := len(repo.Users)
 
 	res, err := svc.Signup(ctx, "A@b.c", "other-pass", "B", "", "", "", testSetup)
 	if err != nil {
@@ -92,8 +92,8 @@ func TestSignupTakenEmailLooksLikeNewWhenEmailEnabled(t *testing.T) {
 	if sender.existsCalls != 1 || sender.verifyCalls != 1 {
 		t.Errorf("exists notes = %d, verify links = %d; want 1, 1", sender.existsCalls, sender.verifyCalls)
 	}
-	if len(repo.users) != usersBefore {
-		t.Errorf("users = %d, want %d (no new row)", len(repo.users), usersBefore)
+	if len(repo.Users) != usersBefore {
+		t.Errorf("users = %d, want %d (no new row)", len(repo.Users), usersBefore)
 	}
 }
 
@@ -120,7 +120,7 @@ func TestSignupWithoutVerificationLeavesAddressUnproven(t *testing.T) {
 	}
 	// Signing in doesn't need it, but nothing proved the address, so it must
 	// not read as verified (invites and single sign-on trust that).
-	stored := repo.users[res.User.ID]
+	stored := repo.Users[res.User.ID]
 	if stored.EmailVerifiedAt != nil {
 		t.Error("EmailVerifiedAt set for an address nothing proved")
 	}
@@ -165,7 +165,7 @@ func TestSignupInviteOnlyAcceptsValidInviteToken(t *testing.T) {
 		Value:      magiclink.TokenHash("tok1.payload"),
 		ExpiresAt:  time.Now().Add(time.Hour).UTC(),
 	}
-	repo.verifications[row.ID] = row
+	repo.Verifications[row.ID] = row
 	sender.identifierVerify = func(identifier, fullToken string, expiresAt, now time.Time) error {
 		if identifier != row.Identifier || magiclink.TokenHash(fullToken) != row.Value {
 			return errors.New("token mismatch")
@@ -182,12 +182,12 @@ func TestSignupInviteOnlyAcceptsValidInviteToken(t *testing.T) {
 	}
 	// The inviter can copy the invite link and sign up as the invitee, so the
 	// invite proves nothing about the address.
-	if repo.users[res.User.ID].EmailVerifiedAt != nil {
+	if repo.Users[res.User.ID].EmailVerifiedAt != nil {
 		t.Error("invite signup marked the address verified")
 	}
 	// Verification row must NOT be consumed: the AcceptInvite flow runs
 	// after first login and is the single point where the token is deleted.
-	if _, ok := repo.verifications["v1"]; !ok {
+	if _, ok := repo.Verifications["v1"]; !ok {
 		t.Error("invite verification row was consumed during signup")
 	}
 }
@@ -204,7 +204,7 @@ func TestSignupInviteOnlyRejectsTokenForDifferentEmail(t *testing.T) {
 		t.Fatalf("first signup: %v", err)
 	}
 
-	repo.verifications["v1"] = domain.Verification{
+	repo.Verifications["v1"] = domain.Verification{
 		ID:         "v1",
 		Identifier: "invite:org1:invitee@x.y",
 		Value:      magiclink.TokenHash("tok1.payload"),
@@ -280,7 +280,7 @@ func TestSignupRequireVerifySurfacesDeliveryFailure(t *testing.T) {
 		t.Errorf("err = %v, want ErrEmailDeliveryFailed", err)
 	}
 	// User is inserted before the email send attempt; assert documented state.
-	if _, ok := repo.usersByEmail["x@y.z"]; !ok {
+	if _, err := repo.GetUserByEmail(context.Background(), "x@y.z"); err != nil {
 		t.Error("user row missing, current contract is to leave the row in place")
 	}
 }

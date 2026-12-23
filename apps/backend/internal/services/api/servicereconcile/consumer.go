@@ -17,6 +17,7 @@
 package servicereconcile
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -44,9 +45,7 @@ type Consumer struct {
 
 // New builds a Consumer.
 func New(consumers core.QueueConsumerFactory, reapplier Reapplier, logger *slog.Logger) *Consumer {
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger = cmp.Or(logger, slog.Default())
 	return &Consumer{consumers: consumers, reapplier: reapplier, logger: logger}
 }
 

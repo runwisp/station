@@ -41,13 +41,12 @@ var (
 // Repo is the subset of platform repo operations the auth service depends on.
 // Defined here so tests can substitute a fake without touching the database.
 type Repo interface {
-	InsertUser(ctx context.Context, u domain.User) (domain.User, error)
 	// InsertUserGated inserts u only if gate accepts the user count, read
 	// under a lock that serializes concurrent gated inserts.
 	InsertUserGated(ctx context.Context, u domain.User, gate func(users int64) error) (domain.User, error)
 	GetUserByID(ctx context.Context, id string) (domain.User, error)
 	GetUserByEmail(ctx context.Context, email string) (domain.User, error)
-	UpdateUserPasswordHash(ctx context.Context, userID, hash string) error
+	UpdateUserPasswordHash(ctx context.Context, userID, hash string, now time.Time) error
 	DeleteAPITokensByCreatorAll(ctx context.Context, userID string) error
 	UpdateUserEmailVerified(ctx context.Context, userID, email string, verifiedAt time.Time) error
 	UpdateUserProfile(ctx context.Context, u domain.User) error

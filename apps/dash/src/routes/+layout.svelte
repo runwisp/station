@@ -133,7 +133,7 @@
         const url = new URL(page.url.href);
         url.searchParams.delete("org");
         const runPage = /^\/tasks\/[^/]+\/runs\/[^/]+\/?$/.test(url.pathname);
-        const drop = () => goto(url.pathname + url.search + url.hash, { replaceState: true });
+        const drop = () => goto(url.pathname + url.search + url.hash, { replace: true });
         if (!runPage || org === user.activeOrgId) {
             drop();
             return;

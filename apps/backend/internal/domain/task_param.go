@@ -154,11 +154,5 @@ func (d InputDefinition) MissingRequired(values InputValues) []string {
 // run's caller-supplied overrides (manual dispatch, schedule fires). Returns
 // nil, not an empty map, when both sides are empty.
 func MergeInputValues(base, override InputValues) InputValues {
-	if len(base) == 0 && len(override) == 0 {
-		return nil
-	}
-	merged := make(InputValues, len(base)+len(override))
-	maps.Copy(merged, base)
-	maps.Copy(merged, override)
-	return merged
+	return MergeEnv(base, override)
 }

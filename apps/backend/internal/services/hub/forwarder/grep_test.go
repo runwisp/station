@@ -10,6 +10,7 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/wire"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
 	"github.com/runwisp/station-backend/internal/services/hub/wsserver"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
 func grepCmd() msg.LogGrepCmd {
@@ -21,14 +22,14 @@ func grepCmd() msg.LogGrepCmd {
 	}
 }
 
-func grepEvents(t *testing.T, pub *recPublisher) []msg.LogGrepEvent {
+func grepEvents(t *testing.T, pub *pubrec.Publisher) []msg.LogGrepEvent {
 	t.Helper()
 	var out []msg.LogGrepEvent
-	for _, c := range pub.snapshot() {
-		if c.topic != msg.TopicLogGrepEvents("q-1") {
-			t.Fatalf("published on %q", c.topic)
+	for _, c := range pub.Events() {
+		if c.Topic != msg.TopicLogGrepEvents("q-1") {
+			t.Fatalf("published on %q", c.Topic)
 		}
-		out = append(out, c.payload.(msg.LogGrepEvent))
+		out = append(out, c.Payload.(msg.LogGrepEvent))
 	}
 	return out
 }
@@ -37,7 +38,7 @@ func grepEvents(t *testing.T, pub *recPublisher) []msg.LogGrepEvent {
 // carrying the daemon's result.
 func TestGrep_FramesThenResult(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	f := newForwarder(sender, pub)
 
 	f.onGrepMsg(grepMsg{LogGrepCmd: grepCmd()})
@@ -71,7 +72,7 @@ func TestGrep_FramesThenResult(t *testing.T) {
 // result.
 func TestGrep_Cancel(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	f := newForwarder(sender, pub)
 
 	f.onGrepMsg(grepMsg{LogGrepCmd: grepCmd()})
@@ -93,7 +94,7 @@ func TestGrep_Cancel(t *testing.T) {
 // a failed Done event.
 func TestGrep_NotSent(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	f := newForwarder(sender, pub)
 
 	other := grepCmd()
@@ -115,7 +116,7 @@ func TestGrep_NotSent(t *testing.T) {
 // A connection that closes mid-grep ends it with a failed Done event.
 func TestGrep_ConnectionClosed(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	f := newForwarder(sender, pub)
 	f.onGrep(grepCmd())
 	sender.sent(daemon.TypeLogSearch)[0].cmd.OnResult(nil, wsserver.ErrConnectionClosed)
@@ -142,7 +143,7 @@ func TestGrepMsgDecodesBothPayloads(t *testing.T) {
 // search cancelled; the Done event says which cap ended it.
 func TestGrep_CapsHits(t *testing.T) {
 	sender := newSender(map[string][]string{"org-1:rnr-1": {"c-1"}})
-	pub := &recPublisher{}
+	pub := &pubrec.Publisher{}
 	f := newForwarder(sender, pub)
 	cmd := grepCmd()
 	cmd.MaxHits = 2

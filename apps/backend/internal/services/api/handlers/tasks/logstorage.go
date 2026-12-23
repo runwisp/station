@@ -50,10 +50,7 @@ func registerOrgLogStorage(api huma.API, deps Deps) {
 		Summary:     "Get the org's log storage mode",
 		Description: "The mode tasks inherit unless they pick their own: " + logStorageDoc + ".",
 		Tags:        []string{"orgs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"org.read"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("org.read"),
 	}, func(ctx context.Context, in *OrgLogStorageInput) (*OrgLogStorageOutput, error) {
 		mode, err := deps.Service.OrgLogStorage(ctx, in.OrgID)
 		if err != nil {
@@ -68,10 +65,7 @@ func registerOrgLogStorage(api huma.API, deps Deps) {
 		Summary:     "Set the org's log storage mode",
 		Description: "Applies to runs dispatched from now on: " + logStorageDoc + ".",
 		Tags:        []string{"orgs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions:      []string{"org.manage.settings"},
-			middleware.MetaRequireActiveOrg: true,
-		},
+		Metadata:    middleware.NeedsActiveOrg("org.manage.settings"),
 	}, func(ctx context.Context, in *SetOrgLogStorageInput) (*OrgLogStorageOutput, error) {
 		mode := domain.LogStorageFromAPI(in.Body.Mode)
 		if err := deps.Service.SetOrgLogStorage(ctx, in.OrgID, mode); err != nil {

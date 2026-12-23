@@ -3,7 +3,6 @@ package orgrepo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -18,15 +17,6 @@ import (
 // errLostClaim rolls back a shard swap whose rows another pass (or a purge)
 // changed since the caller read them.
 var errLostClaim = errors.New("orgrepo: log index rows changed")
-
-// idsJSON encodes ids as the JSON array the *_json query arguments take.
-func idsJSON(ids []string) string {
-	if ids == nil {
-		ids = []string{}
-	}
-	b, _ := json.Marshal(ids) // a []string always encodes
-	return string(b)
-}
 
 // ListPendingLogIndexEntries returns up to limit runs whose sketch is still to
 // be built.

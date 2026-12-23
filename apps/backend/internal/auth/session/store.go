@@ -52,7 +52,7 @@ func (s *DBStore) Create(ctx context.Context, user domain.User, activeOrgID, ip,
 		return "", fmt.Errorf("session: create: marshal perms: %w", err)
 	}
 	// The nullable TEXT columns store an empty string as non-NULL "" (so the
-	// active_org_id equality in RefreshPermissionsForOrg matches); a NULL
+	// active_org_id equality in RefreshSessionPermissionsForOrg matches); a NULL
 	// read maps back to "".
 	if err := s.q.InsertSession(ctx, platformsqlc.InsertSessionParams{
 		ID:          digest,
@@ -139,7 +139,6 @@ func (s *DBStore) Lookup(ctx context.Context, token string) (core.Session, bool,
 		IP:          ptr.Deref(row.IpAddress),
 		UserAgent:   ptr.Deref(row.UserAgent),
 		CreatedAt:   time.UnixMilli(row.CreatedAt).UTC(),
-		LastSeenAt:  now,
 		ExpiresAt:   expiresAt,
 	}
 	if row.OidcRevalidateAt != nil {
@@ -184,22 +183,6 @@ func (s *DBStore) OIDC(ctx context.Context, token string) (refreshToken *string,
 	return rows[0].OidcRefreshToken, time.UnixMilli(*rows[0].OidcRevalidateAt).UTC(), true, nil
 }
 
-// Touch slides the session's expiry forward from now, unconditionally, unlike
-// Lookup's own refresh, which is throttled to TouchEvery.
-func (s *DBStore) Touch(ctx context.Context, token string) error {
-	userID, suffix, ok := ParseToken(token)
-	if !ok {
-		return fmt.Errorf("session: touch: malformed token")
-	}
-	now := s.now().UTC()
-	return s.q.TouchSession(ctx, platformsqlc.TouchSessionParams{
-		UpdatedAt: now.UnixMilli(),
-		ExpiresAt: now.Add(TTL).UnixMilli(),
-		ID:        suffix,
-		UserID:    userID,
-	})
-}
-
 // Revoke deletes a single session.
 func (s *DBStore) Revoke(ctx context.Context, token string) error {
 	userID, suffix, ok := ParseToken(token)
@@ -216,39 +199,6 @@ func (s *DBStore) Revoke(ctx context.Context, token string) error {
 func (s *DBStore) RevokeAllForUser(ctx context.Context, userID string) error {
 	if err := s.q.DeleteSessionsForUser(ctx, userID); err != nil {
 		return fmt.Errorf("session: revoke all: %w", err)
-	}
-	return nil
-}
-
-// RefreshPermissions rewrites the cached permission slice on every session for
-// a user.
-func (s *DBStore) RefreshPermissions(ctx context.Context, userID string, perms []string) error {
-	permsJSON, err := json.Marshal(perms)
-	if err != nil {
-		return fmt.Errorf("session: refresh perms: marshal: %w", err)
-	}
-	if err := s.q.RefreshSessionPermissions(ctx, platformsqlc.RefreshSessionPermissionsParams{
-		Permissions: new(string(permsJSON)),
-		UserID:      userID,
-	}); err != nil {
-		return fmt.Errorf("session: refresh perms: %w", err)
-	}
-	return nil
-}
-
-// RefreshPermissionsForOrg rewrites permissions only on sessions whose active
-// org matches orgID.
-func (s *DBStore) RefreshPermissionsForOrg(ctx context.Context, userID, orgID string, perms []string) error {
-	permsJSON, err := json.Marshal(perms)
-	if err != nil {
-		return fmt.Errorf("session: refresh perms for org: marshal: %w", err)
-	}
-	if err := s.q.RefreshSessionPermissionsForOrg(ctx, platformsqlc.RefreshSessionPermissionsForOrgParams{
-		Permissions: new(string(permsJSON)),
-		UserID:      userID,
-		ActiveOrgID: new(orgID),
-	}); err != nil {
-		return fmt.Errorf("session: refresh perms for org: %w", err)
 	}
 	return nil
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import LoadError from "#lib/components/LoadError.svelte";
     import { pageTitle } from "#lib/page-title.svelte.js";
     import {
         allowedBulkOps,
@@ -15,7 +16,7 @@
     import { errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { liveRefresh } from "#lib/live-refresh.js";
     import { toast } from "@runwisp/ui/utils/toast.svelte.js";
-    import { Alert, ErrorState, Link, LinkButton } from "@runwisp/ui";
+    import { Alert, Link } from "@runwisp/ui";
     import { fetchRunnerDetail, type RunnerDetail } from "#lib/runner-detail.js";
     import { fetchRunHealth } from "#lib/api/run-health.js";
     import {
@@ -28,6 +29,7 @@
     } from "@runwisp/station-ui";
     import { dispatchTask } from "#lib/api/client.js";
     import { runBulk, writeRunQuery } from "#lib/run-query.js";
+    import { setParam } from "#lib/table-state.js";
     import { RunList } from "#lib/run-list.svelte.js";
     import { goto } from "$app/navigation";
     import { untrack } from "svelte";
@@ -168,7 +170,7 @@
             if (!runner) loadError = errorMessage(err, "This runner couldn't be loaded.");
             else if (!background) toastError(err, "Couldn't refresh the runner.");
         } finally {
-            refreshing = false;
+            if (seq === loadSeq) refreshing = false;
         }
     }
 
@@ -195,13 +197,6 @@
         return liveRefresh(() => Promise.all([loadData(true), runList.load(true), loadHealth()]));
     });
 
-    // The open tab lives in ?tab= so back from a run, or a reload, returns to it.
-    function setTab(id: string) {
-        const url = new URL(page.url.href);
-        url.searchParams.set("tab", id);
-        void goto(url, { replace: true, reset: false });
-    }
-
     // Refetch the runs when the filter, sort or page changes. Not behind the
     // error page: Retry brings the runner, then its runs.
     $effect(() => runList.refetch(!!user?.activeOrgId && !!runner));
@@ -210,10 +205,7 @@
     $effect(() => writeRunQuery(runList.query, runList.pages.trail));
 
     function handleRunClick(run: TaskRun) {
-        const taskId = (run as { taskId?: string }).taskId;
-        if (taskId) {
-            goto(`/tasks/${taskId}/runs/${run.id}?from=runner`);
-        }
+        if (run.taskId) goto(`/tasks/${run.taskId}/runs/${run.id}?from=runner`);
     }
 
     async function handleSave(updatedRunner: Runner) {
@@ -389,14 +381,16 @@
         {activeTokens}
         systemStats={daemonStats[0] ?? null}
         {daemonStats}
-        runs={runList.runs}
-        runPages={runList.pages}
-        runsLoading={runList.loading}
-        runsInitialQuery={data.runsQuery}
-        onRunsQueryChange={(q) => runList.setQuery(q)}
-        onRunsBulk={bulkOps.length > 0 ? handleRunsBulk : undefined}
-        runsBulkOps={bulkOps}
-        onRunClick={handleRunClick}
+        runHistory={{
+            runs: runList.runs,
+            pages: runList.pages,
+            loading: runList.loading,
+            initialQuery: data.runsQuery,
+            onQueryChange: (q) => runList.setQuery(q),
+            onBulk: bulkOps.length > 0 ? handleRunsBulk : undefined,
+            bulkOps,
+            onRowClick: handleRunClick,
+        }}
         onSave={canEdit ? handleSave : undefined}
         onToggle={canEdit ? handleToggle : undefined}
         onSaveEnv={canEditEnv ? handleSaveEnv : undefined}
@@ -410,7 +404,7 @@
               ])
             : undefined}
         initialTab={page.url.searchParams.get("tab") ?? undefined}
-        onTabChange={setTab}
+        onTabChange={(id) => setParam("tab", id)}
         onRestartAgent={canRestart ? handleRestartAgent : undefined}
         onCreateToken={canManageTokens ? handleCreateToken : undefined}
         onRevokeToken={canManageTokens ? handleRevokeToken : undefined}
@@ -437,15 +431,10 @@
         />
     {/snippet}
 {:else if loadError}
-    <div class="p-8">
-        <ErrorState
-            title="Couldn't open this runner"
-            message={loadError}
-            onRetry={() => loadData()}
-        >
-            {#snippet actions()}
-                <LinkButton variant="ghost" href="/runners">Back to runners</LinkButton>
-            {/snippet}
-        </ErrorState>
-    </div>
+    <LoadError
+        title="Couldn't open this runner"
+        message={loadError}
+        onRetry={() => loadData()}
+        back={{ href: "/runners", label: "Back to runners" }}
+    />
 {/if}

@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { test, expect } from "./fixtures";
 import { RUNNER_BINARY, startRunner, type RunnerHandle } from "./helpers/runner-process";
+import { seedRunner } from "./test-utils";
 
 interface TaskRow {
     id: string;
@@ -67,17 +68,8 @@ test.describe("Real runner e2e", () => {
             }
         };
         try {
-            const me = (await page.request.get("/api/v1/me").then((r) => r.json())) as {
-                activeOrgId: string;
-            };
-            const orgId = me.activeOrgId;
-
-            await test.step("Seed a runner via REST", async () => {
-                const res = await page.request.post(`/api/v1/orgs/${orgId}/runners`, {
-                    data: { id: runnerId },
-                });
-                expect(res.ok(), `runner seed failed: ${res.status()}`).toBeTruthy();
-            });
+            const orgId = await test.step("Seed a runner via REST", () =>
+                seedRunner(page, runnerId));
 
             const token = await test.step("Mint a runner token", async () => {
                 const res = await page.request.post(

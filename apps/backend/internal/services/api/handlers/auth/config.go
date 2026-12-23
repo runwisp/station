@@ -42,7 +42,7 @@ func RegisterConfig(api huma.API, deps Deps) {
 		Summary:     "Get public auth settings",
 		Description: "The instance's signup and email settings, for the sign-in and sign-up pages.",
 		Tags:        []string{"auth"},
-		Metadata:    map[string]any{middleware.MetaPublic: true},
+		Metadata:    middleware.Public(),
 	}, func(ctx context.Context, _ *AuthConfigInput) (*AuthConfigOutput, error) {
 		access := deps.Service.Access()
 		needsSetup, err := deps.Service.NeedsSetup(ctx)

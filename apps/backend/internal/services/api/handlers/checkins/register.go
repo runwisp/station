@@ -27,14 +27,12 @@ const (
 	pingsSort = "at.desc"
 )
 
-func perms(p string) map[string]any {
-	return map[string]any{middleware.MetaPermissions: []string{p}, middleware.MetaRequireActiveOrg: true}
-}
-
 // Register mounts the /api/v1/orgs/{orgId}/check-ins operations.
 func Register(api huma.API, deps Deps) {
 	const tag = "check-ins"
-	read, edit, del := perms("checkins.read"), perms("checkins.manage.edit"), perms("checkins.manage.delete")
+	read := middleware.NeedsActiveOrg("checkins.read")
+	edit := middleware.NeedsActiveOrg("checkins.manage.edit")
+	del := middleware.NeedsActiveOrg("checkins.manage.delete")
 
 	huma.Register(api, huma.Operation{
 		OperationID: "check-ins-list", Method: http.MethodGet, Path: "/api/v1/orgs/{orgId}/check-ins",
@@ -143,7 +141,7 @@ func Register(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "ping-key-rotate", Method: http.MethodPost, Path: "/api/v1/orgs/{orgId}/ping-key/rotate",
 		Summary: "Rotate the ping key", Description: "Replaces the ping key. The old one keeps working for 7 days.",
-		Tags: []string{tag}, Metadata: perms("checkins.manage.key"),
+		Tags: []string{tag}, Metadata: middleware.NeedsActiveOrg("checkins.manage.key"),
 	}, func(ctx context.Context, in *orgInput) (*PingKeyOutput, error) {
 		k, err := deps.Service.RotatePingKey(ctx, in.OrgID)
 		if err != nil {
@@ -169,10 +167,7 @@ func (deps Deps) list(ctx context.Context, in *ListInput) (*ListOutput, error) {
 	}
 	out := &ListOutput{}
 	b := &out.Body
-	b.CheckIns = make([]CheckInDTO, len(l.Rows))
-	for i, r := range l.Rows {
-		b.CheckIns[i] = toCheckInDTO(r)
-	}
+	b.CheckIns = httpx.MapSlice(l.Rows, toCheckInDTO)
 	b.MachineCount, b.MachineMatches, b.DownMachineCount = l.Machines, l.Matches, l.DownTotal
 	b.DownMachines = make([]DownMachineDTO, len(l.Down))
 	for i, m := range l.Down {
@@ -185,7 +180,7 @@ func (deps Deps) list(ctx context.Context, in *ListInput) (*ListOutput, error) {
 		b.NextCursor = pagecursor.Encode(listSort, l.Next.Rank, l.Next.Name)
 	}
 	if after == nil {
-		b.SetTotal(l.Total)
+		b.SetTotal(&l.Total)
 	}
 	return out, nil
 }
@@ -228,17 +223,10 @@ func mapErr(err error) error {
 	case errors.Is(err, checkinmgmt.ErrInvalidName):
 		return huma.Error400BadRequest("Check-in name: " + httpx.ErrDetail(err, checkinmgmt.ErrInvalidName) + ".")
 	case errors.Is(err, checkinmgmt.ErrInvalid):
-		return huma.Error400BadRequest(capitalize(httpx.ErrDetail(err, checkinmgmt.ErrInvalid)) + ".")
+		return huma.Error400BadRequest(httpx.ErrDetail(err, checkinmgmt.ErrInvalid) + ".")
 	case errors.Is(err, checkinmgmt.ErrLimit):
 		return huma.Error403Forbidden("Too many check-ins: " + httpx.ErrDetail(err, checkinmgmt.ErrLimit) + ".")
 	default:
 		return err
 	}
-}
-
-func capitalize(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
 }

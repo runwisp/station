@@ -7,7 +7,7 @@ import { isTerminalExecStatus, runNumber } from "@runwisp/station-common";
 import { getStatusDisplay } from "./status-display.js";
 import type { TaskRun } from "./types.js";
 
-export interface RunContext {
+interface RunContext {
     prev: TaskRun | null;
     next: TaskRun | null;
     /** Median duration of the task's recent successful runs, in ms. */

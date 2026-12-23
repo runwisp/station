@@ -59,7 +59,6 @@
     <Card padding="none">
         <div class="space-y-4 p-6">
             <EnvEditor
-                label="Environment variables"
                 bind:value={rows}
                 readonly={!onSave}
                 {blockedReason}

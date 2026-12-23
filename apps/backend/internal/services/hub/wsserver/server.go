@@ -10,6 +10,7 @@
 package wsserver
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -145,14 +146,8 @@ type Server struct {
 
 // New builds a Server.
 func New(cfg Config) *Server {
-	logger := cfg.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	clock := cfg.Clock
-	if clock == nil {
-		clock = timex.System()
-	}
+	logger := cmp.Or(cfg.Logger, slog.Default())
+	clock := cmp.Or(cfg.Clock, timex.System())
 	session := cfg.Session
 	session.HeartbeatInterval = orDefault(session.HeartbeatInterval, DefaultHeartbeatInterval)
 	session.HeartbeatTimeout = orDefault(session.HeartbeatTimeout, DefaultHeartbeatTimeout)
@@ -160,7 +155,7 @@ func New(cfg Config) *Server {
 	session.StatsInterval = max(session.StatsInterval, 0)
 	clientIP := cfg.ClientIP
 	if clientIP == nil {
-		clientIP = peerIP
+		clientIP = httpx.ClientIPResolver(nil, nil)
 	}
 	origin := cfg.Origin
 	if origin == nil {
@@ -276,7 +271,7 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		reason := conn.reason()
 		conn.failPending()
-		_ = s.registry.Unregister(context.Background(), conn.OrgID, conn.RunnerID, conn.ID, reason)
+		s.registry.Unregister(context.Background(), conn.OrgID, conn.RunnerID, conn.ID, reason)
 		// A clean close (the hub draining, the daemon leaving) logs at Info;
 		// Warn is for disconnects that might signal a fault.
 		logClosed := s.logger.Warn

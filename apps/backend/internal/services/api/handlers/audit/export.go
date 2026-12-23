@@ -43,9 +43,7 @@ func registerExport(api huma.API, deps Deps) {
 		Summary:     "Export the audit log as CSV",
 		Description: "Every event matching the filters, newest first, as CSV (one header row, details as JSON).",
 		Tags:        []string{"audit"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"org.manage.audit"},
-		},
+		Metadata:    middleware.Needs("org.manage.audit"),
 		Responses: map[string]*huma.Response{
 			"200": {Description: "CSV", Content: map[string]*huma.MediaType{"text/csv": {Schema: &huma.Schema{Type: "string"}}}},
 		},

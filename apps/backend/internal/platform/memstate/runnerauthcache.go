@@ -1,7 +1,6 @@
 package memstate
 
 import (
-	"context"
 	"sync"
 	"time"
 )
@@ -51,34 +50,33 @@ func NewRunnerAuthCache(now clock) *RunnerAuthCache {
 }
 
 // Get returns the cached decision for tokenHash, or ok=false on a miss/expiry.
-func (c *RunnerAuthCache) Get(_ context.Context, tokenHash string) (RunnerAuthEntry, bool, error) {
+func (c *RunnerAuthCache) Get(tokenHash string) (RunnerAuthEntry, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e, ok := c.entries[tokenHash]
 	if !ok {
-		return RunnerAuthEntry{}, false, nil
+		return RunnerAuthEntry{}, false
 	}
 	if c.now().After(e.expiresAt) {
 		delete(c.entries, tokenHash)
-		return RunnerAuthEntry{}, false, nil
+		return RunnerAuthEntry{}, false
 	}
-	return e.entry, true, nil
+	return e.entry, true
 }
 
 // Set stores entry under tokenHash with the given TTL. Callers cap the TTL so
 // a cached entry never outlives the token's own expiry. A non-positive ttl is
 // a no-op (nothing worth caching).
-func (c *RunnerAuthCache) Set(_ context.Context, tokenHash string, entry RunnerAuthEntry, ttl time.Duration) error {
+func (c *RunnerAuthCache) Set(tokenHash string, entry RunnerAuthEntry, ttl time.Duration) {
 	if ttl <= 0 {
-		return nil
+		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if at, ok := c.deleted[tokenHash]; ok && c.now().Sub(at) < delHold {
-		return nil
+		return
 	}
 	c.entries[tokenHash] = runnerAuthEntry{entry: entry, expiresAt: c.now().Add(ttl)}
-	return nil
 }
 
 // NoteExpiredToken records that a daemon proved it holds one of runnerID's
@@ -116,7 +114,7 @@ func (c *RunnerAuthCache) Dropped(tokenHash string) bool {
 // revocation does not wait for the TTL, and keeps it out of the cache for
 // delHold. A token dropped while still valid only goes uncached (each
 // handshake reads the DB) for that long.
-func (c *RunnerAuthCache) Del(_ context.Context, tokenHash string) error {
+func (c *RunnerAuthCache) Del(tokenHash string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.entries, tokenHash)
@@ -130,5 +128,4 @@ func (c *RunnerAuthCache) Del(_ context.Context, tokenHash string) error {
 		c.deleted = map[string]time.Time{}
 	}
 	c.deleted[tokenHash] = now
-	return nil
 }

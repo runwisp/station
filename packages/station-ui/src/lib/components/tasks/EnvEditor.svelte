@@ -12,9 +12,8 @@
 
     interface Props {
         value?: EnvRow[];
-        label?: string;
         readonly?: boolean;
-        emptyText?: string;
+        emptyText: string;
         /** Several runners: how many of them have each saved secret, by its saved name. */
         secretCoverage?: Record<string, { have: number; of: number }>;
         /** Why the secrets won't reach runs; shown while a row is a secret. */
@@ -23,9 +22,8 @@
 
     let {
         value = $bindable([]),
-        label,
         readonly = false,
-        emptyText = "No variables set.",
+        emptyText,
         secretCoverage,
         blockedReason,
     }: Props = $props();
@@ -129,17 +127,15 @@
 </script>
 
 <div class="space-y-2">
-    {#if label}
-        <div class="flex items-center justify-between gap-3">
-            <div class="text-on-surface text-sm font-medium">{label}</div>
-            {#if !readonly}
-                <Button variant="secondary" size="sm" onclick={addRow}>
-                    {#snippet icon()}<Plus size={16} />{/snippet}
-                    Add
-                </Button>
-            {/if}
-        </div>
-    {/if}
+    <div class="flex items-center justify-between gap-3">
+        <div class="text-on-surface text-sm font-medium">Environment variables</div>
+        {#if !readonly}
+            <Button variant="secondary" size="sm" onclick={addRow}>
+                {#snippet icon()}<Plus size={16} />{/snippet}
+                Add
+            </Button>
+        {/if}
+    </div>
 
     {#if value.length === 0}
         <p class="text-on-surface-muted text-sm">{emptyText}</p>

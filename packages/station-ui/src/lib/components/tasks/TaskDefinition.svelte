@@ -10,47 +10,34 @@
     import OptionCards from "./OptionCards.svelte";
     import SectionHeading from "../SectionHeading.svelte";
     import { containerRefusal, type TaskExecutionType } from "./task-script-schema.js";
-    import type { TaskKind, TaskDistribution, TaskRunner } from "./types.js";
+    import type { TaskEditFields } from "./task-detail-state.js";
+    import type { TaskRunner } from "./types.js";
     import type { RunnerCapabilities } from "../runners/types.js";
 
     let {
-        name = $bindable(),
-        group = $bindable(),
-        description = $bindable(),
-        runnerId = $bindable(),
+        form = $bindable(),
+        runnerId,
         runnerIds = $bindable([]),
-        kind = $bindable(),
-        distribution = $bindable(),
         editableRunner = false,
-        script = $bindable(),
         runners,
         onSearchRunners,
         resolvedScript = null,
-        executionAvailability = {},
         fromToml = false,
         readonly = false,
         takenRunners = [],
         variableNames = [],
     } = $props<{
-        name: string;
-        group?: string;
-        description?: string;
+        form: TaskEditFields;
         /** The task's runner, shown read-only when the runner isn't editable. */
         runnerId?: string;
         /** The runners picked when editableRunner: the task is created on each. */
         runnerIds?: string[];
-        kind?: TaskKind;
-        distribution: TaskDistribution;
         editableRunner?: boolean;
-        script: string;
         runners: TaskRunner[];
         /** With editableRunner: searches the runners; the host replaces runners. */
         onSearchRunners?: (query: string) => unknown;
         /** A runwisp.toml task's command, as its runner resolved it. */
         resolvedScript?: unknown;
-        executionAvailability?: Partial<
-            Record<TaskExecutionType, { disabled?: boolean; reason?: string }>
-        >;
         /** A runwisp.toml task: its name and kind follow the TOML. */
         fromToml?: boolean;
         /** View only: every control is locked, the script editor included. */
@@ -73,7 +60,7 @@
     let reverting = $state(false);
     async function revertScript() {
         if (!scriptSaved) {
-            script = "";
+            form.script = "";
             return;
         }
         if (!overrides?.reset || reverting) return;
@@ -92,13 +79,13 @@
             editableRunner ? runnerIds.includes(r.id) : r.id === runnerId,
         ),
     );
-    const isService = $derived(kind === "service");
+    const isService = $derived(form.kind === "service");
 
     // On a task on several runners, a rename on some of them splits those
     // copies off; on all of them it renames the task.
     const copyScope = $derived(overrides?.scope);
     const renameHint = $derived.by(() => {
-        if (!copyScope || name === copyScope.name) return undefined;
+        if (!copyScope || form.name === copyScope.name) return undefined;
         const { selected, copies } = copyScope;
         if (selected.length === copies.length) return "Renames it on every runner.";
         return `Renames it on ${selected.join(", ")} only; ${selected.length === 1 ? "it becomes" : "they become"} a separate task.`;
@@ -135,7 +122,6 @@
                   },
               }
             : {}),
-        ...executionAvailability,
     });
 
     // Usable runners first (online before offline), runners that refuse
@@ -197,7 +183,7 @@
                 <OptionCards
                     label="Type"
                     options={kinds}
-                    bind:value={() => (isService ? "service" : "task"), (v) => (kind = v)}
+                    bind:value={() => (isService ? "service" : "task"), (v) => (form.kind = v)}
                     disabled={fromToml}
                     hint={fromToml ? "Set in the runner's runwisp.toml" : undefined}
                 />
@@ -212,7 +198,7 @@
                     <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
                         <Input
                             label="Name"
-                            bind:value={name}
+                            bind:value={form.name}
                             placeholder="e.g. nightly-backup"
                             disabled={fromToml || adding}
                             hint={fromToml
@@ -222,11 +208,11 @@
                                   : renameHint}
                         />
                         <Overridable field="group">
-                            <Input label="Group" bind:value={group} placeholder="(none)" />
+                            <Input label="Group" bind:value={form.group} placeholder="(none)" />
                         </Overridable>
                     </div>
                     <Overridable field="description">
-                        <Textarea label="Description" bind:value={description} rows={2} />
+                        <Textarea label="Description" bind:value={form.description} rows={2} />
                     </Overridable>
 
                     <!-- Where it runs: which runner, and whether a run goes to one
@@ -293,7 +279,7 @@
                                 label="Distribution"
                                 showLabel
                                 options={distributions}
-                                bind:value={distribution}
+                                bind:value={form.distribution}
                             />
                         </Overridable>
                     {/if}
@@ -307,12 +293,12 @@
         <SectionHeading>Script</SectionHeading>
         <Overridable field="script">
             <!-- No script: the task runs its TOML's command. -->
-            {#if fromToml && !script}
+            {#if fromToml && !form.script}
                 <TomlScript
                     runnerId={runnerId ?? ""}
                     resolved={resolvedScript}
                     {readonly}
-                    onOverride={(execution) => (script = JSON.stringify(execution, null, 2))}
+                    onOverride={(execution) => (form.script = JSON.stringify(execution, null, 2))}
                 />
             {:else}
                 {#if fromToml}
@@ -336,7 +322,7 @@
                     </Alert>
                 {/if}
                 <TaskScriptEditor
-                    bind:value={script}
+                    bind:value={form.script}
                     class="min-h-[500px]"
                     executionAvailability={availability}
                     recommendContainer={containerCaps.length > 0 &&

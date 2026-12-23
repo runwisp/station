@@ -21,9 +21,7 @@ func registerRestart(api huma.API, deps Deps) {
 		Summary:     "Restart a runner's daemons",
 		Description: "Sends agent:restart to every connected daemon of the runner and returns each one's answer. delivered=false with no results means the runner was offline.",
 		Tags:        []string{"runners"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"runners.manage.restart"},
-		},
+		Metadata:    middleware.Needs("runners.manage.restart"),
 	}, func(ctx context.Context, in *RunnerPathInput) (*AgentCommandOutput, error) {
 		out, err := deps.agentCommand(ctx, msg.RunnerAgentRequest{OrgID: in.OrgID, RunnerID: in.RunnerID, Action: msg.RunnerAgentRestart})
 		if err == nil {
@@ -41,9 +39,7 @@ func registerUpgrade(api huma.API, deps Deps) {
 		Summary:     "Upgrade a runner's daemons",
 		Description: "Sends agent:upgrade to every connected daemon of the runner, asking it to install the given version and restart into it, and returns each one's answer. delivered=false with no results means the runner was offline.",
 		Tags:        []string{"runners"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"runners.manage.upgrade"},
-		},
+		Metadata:    middleware.Needs("runners.manage.upgrade"),
 	}, func(ctx context.Context, in *UpgradeRunnerInput) (*AgentCommandOutput, error) {
 		out, err := deps.agentCommand(ctx, msg.RunnerAgentRequest{
 			OrgID: in.OrgID, RunnerID: in.RunnerID, Action: msg.RunnerAgentUpgrade, Version: in.Body.Version,

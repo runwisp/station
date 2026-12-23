@@ -25,15 +25,15 @@ import { formatDuration } from "@runwisp/ui/utils/format.js";
 import { getEndReasonText, getExitCodeText, getStatusDisplay } from "./status-display.js";
 import type { TaskRun } from "./types.js";
 
-export type StoryTone = "calm" | "info" | "muted" | "warn" | "danger";
+type StoryTone = "calm" | "info" | "muted" | "warn" | "danger";
 
 /**
  * What fills the page under the header: the log, or a panel for a run that
  * has no log yet (waiting) or never will (never-ran).
  */
-export type StoryBody = "console" | "waiting" | "never-ran";
+type StoryBody = "console" | "waiting" | "never-ran";
 
-export interface StoryStop {
+interface StoryStop {
     label: string;
     confirmTitle: string;
     confirmText: string;
@@ -64,7 +64,7 @@ export interface RunStory {
     rerun: boolean;
 }
 
-export interface StoryContext {
+interface StoryContext {
     /** The task's time limit in ms, for a timed-out run. */
     timeoutMs?: number | null;
     /** The runner's own message for a rejected run (terminal timeline event). */

@@ -13,7 +13,7 @@ export function isLive(lastHeartbeat: Date | string | null | undefined): boolean
     return Date.now() - new Date(lastHeartbeat).getTime() <= FRESH_MS;
 }
 
-export interface Presence {
+interface Presence {
     online: boolean;
     label: string;
 }
@@ -45,7 +45,7 @@ export function onlineDaemonCount(live: RunnerLiveConnection[]): number {
 
 export type RunnerTone = "success" | "danger" | "muted";
 
-export interface RunnerStatus {
+interface RunnerStatus {
     /** A StatusDot tone; RUNNER_TONE_TEXT is the matching label ink. */
     tone: RunnerTone;
     label: string;

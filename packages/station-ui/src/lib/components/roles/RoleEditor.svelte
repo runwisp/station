@@ -8,33 +8,46 @@
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
     import PermissionSelector from "./PermissionSelector.svelte";
     import { Save, Users } from "@lucide/svelte";
-    import { type GranularPreset } from "./utils.js";
-    import type { Role } from "./utils.js";
-    import { SYSTEM_PERMISSIONS, DEFAULT_ORG_ROLES } from "@runwisp/station-common";
+    import {
+        type GranularPreset,
+        type Role,
+        LICENSE_ROLES_REASON,
+        MANAGE_ROLES_REASON,
+        OWN_ROLE_REASON,
+    } from "./utils.js";
+    import { DEFAULT_ORG_ROLES, can } from "@runwisp/station-common";
 
     interface Props {
-        initialRole?: Partial<Role>;
-        mode?: "create" | "edit";
-        readOnly?: boolean;
+        /** The role to edit; without one the page creates a role. */
+        role?: Role;
+        userRoleIds?: string[];
+        userPermissions: string[];
+        /** A license is in force; without one roles are read-only. */
+        licensed: boolean;
         onSave: (data: Partial<Role>) => Promise<void>;
         onDelete?: (id: string) => Promise<void>;
         onBack: () => void;
-        systemPermissions?: typeof SYSTEM_PERMISSIONS;
         granularPresets?: GranularPreset[];
-        readOnlyReason?: string;
     }
 
     let {
-        initialRole,
-        mode = "create",
-        readOnly = false,
+        role,
+        userRoleIds = [],
+        userPermissions,
+        licensed,
         onSave,
         onDelete,
         onBack,
-        systemPermissions = SYSTEM_PERMISSIONS,
         granularPresets = [],
-        readOnlyReason,
     }: Props = $props();
+
+    const readOnlyReason = $derived.by(() => {
+        if (!can(userPermissions, "org.manage.roles")) return MANAGE_ROLES_REASON;
+        if (role && userRoleIds.includes(role.id)) return OWN_ROLE_REASON;
+        if (!licensed) return LICENSE_ROLES_REASON;
+        return undefined;
+    });
+    const readOnly = $derived(!!readOnlyReason);
 
     let name = $state("");
     let description = $state("");
@@ -43,25 +56,25 @@
     let loading = $state(false);
     let error = $state<string | null>(null);
 
-    let lastRoleKey = $state<string | null>(null);
+    let lastRoleId = $state<string | null>(null);
 
     $effect(() => {
-        const roleKey = `${mode}:${initialRole?.id ?? ""}`;
-        if (lastRoleKey === roleKey) return;
-        lastRoleKey = roleKey;
-        name = initialRole?.name || "";
-        description = initialRole?.description || "";
-        selectedPermissions = initialRole?.permissions ? [...initialRole.permissions] : [];
+        const roleId = role?.id ?? "";
+        if (lastRoleId === roleId) return;
+        lastRoleId = roleId;
+        name = role?.name || "";
+        description = role?.description || "";
+        selectedPermissions = [...(role?.permissions ?? [])];
         error = null;
     });
 
-    const isEdit = $derived(mode === "edit");
+    const isEdit = $derived(!!role);
 
     const hasChanges = $derived(
-        name !== (initialRole?.name || "") ||
-            description !== (initialRole?.description || "") ||
+        name !== (role?.name || "") ||
+            description !== (role?.description || "") ||
             JSON.stringify([...selectedPermissions].sort()) !==
-                JSON.stringify([...(initialRole?.permissions || [])].sort()),
+                JSON.stringify([...(role?.permissions || [])].sort()),
     );
 
     // Warn before leaving with unsaved edits (links, back/forward, reload).
@@ -102,36 +115,35 @@
             { label: isEdit ? name : "Create role" },
         ]}
         meta={[
-            ...(isEdit && initialRole?.memberCount
+            ...(role?.memberCount
                 ? [
                       {
-                          label: `${initialRole.memberCount} ${initialRole.memberCount === 1 ? "member" : "members"}`,
+                          label: `${role.memberCount} ${role.memberCount === 1 ? "member" : "members"}`,
                           icon: Users,
-                          href: `/members?role=${encodeURIComponent(initialRole.id ?? "")}`,
+                          href: `/members?role=${encodeURIComponent(role.id)}`,
                       },
                   ]
                 : []),
-            ...(readOnly
+            ...(readOnlyReason
                 ? [
                       ...(description ? [{ type: "text" as const, label: description }] : []),
                       { type: "badge", label: "Read only", variant: "warning" } as const,
-                      ...(readOnlyReason ? [{ type: "text" as const, label: readOnlyReason }] : []),
+                      { type: "text" as const, label: readOnlyReason },
                   ]
                 : []),
         ]}
-        deleteAction={isEdit && onDelete && !readOnly
+        deleteAction={role && onDelete && !readOnly
             ? {
                   label: "Delete role",
                   // The server refuses to delete a role someone still holds.
-                  disabled: !!initialRole?.memberCount,
-                  disabledReason: `${initialRole?.memberCount === 1 ? "1 member has" : `${initialRole?.memberCount} members have`} this role. Take it away from them first.`,
+                  disabled: !!role.memberCount,
+                  disabledReason: `${role.memberCount === 1 ? "1 member has" : `${role.memberCount} members have`} this role. Take it away from them first.`,
                   modalTitle: "Delete role?",
                   modalDescription: `Delete the role "${name}"? This can't be undone.`,
                   onDelete: async () => {
-                      if (!initialRole?.id) return;
                       loading = true;
                       try {
-                          await onDelete(initialRole.id);
+                          await onDelete(role.id);
                           onBack();
                       } catch (e: unknown) {
                           toastFailure(e, "Couldn't delete the role.");
@@ -218,12 +230,7 @@
                             {/each}
                         </div>
                     {/if}
-                    <PermissionSelector
-                        {systemPermissions}
-                        bind:selectedPermissions
-                        {readOnly}
-                        {granularPresets}
-                    />
+                    <PermissionSelector bind:selectedPermissions {readOnly} {granularPresets} />
                 </div>
             </section>
         </div>
@@ -236,7 +243,6 @@
     description="Your edits to this role haven't been saved."
     confirmLabel="Leave without saving"
     cancelLabel="Stay"
-    confirmVariant="danger"
     onConfirm={() => editController.confirmLeaveNavigation()}
     onCancel={() => editController.cancelLeaveNavigation()}
 />

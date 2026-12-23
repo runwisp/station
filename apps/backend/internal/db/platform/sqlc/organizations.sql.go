@@ -36,7 +36,7 @@ SELECT count(*)::bigint FROM (
     SELECT 1 FROM members m
     JOIN organizations o ON o.id = m.org_id
     WHERE m.user_id = $1::text AND m.status = 'active'
-      AND o.status NOT IN ('deleting', 'deleted')
+      AND o.status = 'active'
       AND ($2::text = '' OR strpos(lower(o.name), $2::text) > 0)
     LIMIT $3::bigint
 ) AS matched
@@ -260,7 +260,7 @@ const listUserOrgPage = `-- name: ListUserOrgPage :many
 SELECT o.id, o.name, o.updated_at, o.status, o.created_at FROM members m
 JOIN organizations o ON o.id = m.org_id
 WHERE m.user_id = $1::text AND m.status = 'active'
-  AND o.status NOT IN ('deleting', 'deleted')
+  AND o.status = 'active'
   AND ($2::text = '' OR strpos(lower(o.name), $2::text) > 0)
   AND (o.name, o.id) > ($3::text, $4::text)
 ORDER BY o.name, o.id
@@ -277,7 +277,8 @@ type ListUserOrgPageParams struct {
 
 // One page of the orgs user_id is an active member of, by name then id,
 // after (after_name, after_id) (” and ” on the first page); q is a
-// lower-case substring of the name (” for any). Deleted orgs are left out.
+// lower-case substring of the name (” for any). Only active orgs: one
+// whose creation failed part-way ('provisioning') can't be opened.
 // A bounded scan of the user's memberships on members_user_id_idx.
 func (q *Queries) ListUserOrgPage(ctx context.Context, arg ListUserOrgPageParams) ([]Organization, error) {
 	rows, err := q.db.QueryContext(ctx, listUserOrgPage,

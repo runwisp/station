@@ -8,7 +8,6 @@
         units,
         defaultUnit,
         label,
-        hint,
         placeholder,
     } = $props<{
         /** Value in base units; null means unset. */
@@ -17,7 +16,6 @@
         /** Unit preselected while the value is unset. */
         defaultUnit: number;
         label?: string;
-        hint?: string;
         placeholder?: string;
     }>();
 
@@ -74,7 +72,4 @@
             <Select value={unit} options={units} onchange={onUnit} />
         </div>
     </div>
-    {#if hint}
-        <p class="text-on-surface-muted font-sans text-xs">{hint}</p>
-    {/if}
 </div>

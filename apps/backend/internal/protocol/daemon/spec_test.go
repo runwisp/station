@@ -79,3 +79,19 @@ func TestStoredScriptUnknownBodyKind(t *testing.T) {
 		t.Fatalf("round trip\n got %s\nwant %s", got, spec)
 	}
 }
+
+// Knobs the protocol refuses are left out; without any left there are no options.
+func TestRunOptionsChecked(t *testing.T) {
+	bad := RunOptions{GracefulStopMs: new(-1), LogMaxBytes: -1, LogOnFull: "explode"}
+	if got := bad.Checked(); got != nil {
+		t.Errorf("Checked of refused knobs = %+v, want nil", got)
+	}
+	bad.Failures = []string{}
+	if got := bad.Checked(); got == nil || got.GracefulStopMs != nil || got.LogMaxBytes != 0 || got.LogOnFull != "" {
+		t.Errorf("Checked = %+v, want only the empty failures list", got)
+	}
+	good := RunOptions{GracefulStopMs: new(0), LogMaxBytes: 5, LogOnFull: LogOnFullValues[0]}
+	if got := good.Checked(); got == nil || *got.GracefulStopMs != 0 || got.LogMaxBytes != 5 || got.LogOnFull != LogOnFullValues[0] {
+		t.Errorf("Checked = %+v, want it unchanged", got)
+	}
+}

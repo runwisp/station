@@ -39,7 +39,7 @@
         invitedEmail?: string | null;
         invitedName?: string | null;
         lastOwner?: boolean;
-        user: {
+        user?: {
             name: string;
             email: string;
             image?: string | null;
@@ -296,7 +296,7 @@
             {#snippet filters()}
                 <FilterBar fields={filterFields} bind:values={filterValues} />
             {/snippet}
-            {#snippet bulkActions(count)}
+            {#snippet bulkActions()}
                 <Button
                     variant="secondary"
                     size="sm"
@@ -310,7 +310,8 @@
                             : SELF_REASON}
                     onclick={() => listPromptDelete(removable.map((row) => row.id))}
                 >
-                    {#snippet icon()}<Trash size={14} />{/snippet} Remove {count}
+                    {#snippet icon()}<Trash size={14} />{/snippet} Remove
+                    {removable.length || ""}
                 </Button>
             {/snippet}
         </CrudToolbar>

@@ -69,9 +69,7 @@ func RegisterMyOrgs(api huma.API, deps Deps) {
 			last := orgs[len(orgs)-1]
 			out.Body.NextCursor = pagecursor.Encode(myOrgListSort, last.Name, last.ID)
 		}
-		if total != nil {
-			out.Body.SetTotal(*total)
-		}
+		out.Body.SetTotal(total)
 		return out, nil
 	})
 }

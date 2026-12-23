@@ -16,17 +16,9 @@
         /** Searches the orgs; the host answers by replacing organizations. Called with "" on open. */
         onSearch?: (query: string) => void;
         onCreate?: () => void;
-        class?: string;
     }
 
-    let {
-        organizations,
-        selectedId = $bindable(),
-        selected,
-        onSearch,
-        onCreate,
-        class: className = "",
-    }: Props = $props();
+    let { organizations, selectedId = $bindable(), selected, onSearch, onCreate }: Props = $props();
 
     let query = $state("");
 
@@ -98,7 +90,7 @@
     onscroll={updateMenuPosition}
 />
 
-<div class="relative {className}">
+<div class="relative">
     <button
         bind:this={triggerEl}
         onclick={toggle}

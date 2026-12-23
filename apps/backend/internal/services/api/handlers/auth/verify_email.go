@@ -21,7 +21,7 @@ func RegisterVerifyEmail(api huma.API, deps Deps) {
 		Description:   "Consume a single-use verification token and mark the user's email as verified.",
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusNoContent,
-		Metadata:      map[string]any{middleware.MetaPublic: true},
+		Metadata:      middleware.Public(),
 	}, func(ctx context.Context, in *VerifyEmailInput) (*VerifyEmailOutput, error) {
 		err := deps.Service.VerifyEmail(ctx, in.Body.Email, in.Body.Token)
 		switch {

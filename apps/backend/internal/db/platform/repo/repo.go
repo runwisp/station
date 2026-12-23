@@ -25,7 +25,7 @@ type Repo struct {
 // {db="platform"}.
 func New(db *sql.DB, reg *metrics.Registry) *Repo {
 	dbtx := pgdb.Counting(db, pgdb.DBKindPlatform, "", reg)
-	return &Repo{db: db, q: platformsqlc.New(asSQLCDBTX(dbtx)), reg: reg}
+	return &Repo{db: db, q: platformsqlc.New(dbtx), reg: reg}
 }
 
 // WithTx returns a Repo bound to tx. The returned Repo shares no state with
@@ -34,7 +34,7 @@ func New(db *sql.DB, reg *metrics.Registry) *Repo {
 // helpers can still reach it; Begin* on a tx-bound Repo is unsupported.
 func (r *Repo) WithTx(tx *sql.Tx) *Repo {
 	dbtx := pgdb.Counting(tx, pgdb.DBKindPlatform, "", r.reg)
-	return &Repo{db: r.db, q: platformsqlc.New(asSQLCDBTX(dbtx)), reg: r.reg}
+	return &Repo{db: r.db, q: platformsqlc.New(dbtx), reg: r.reg}
 }
 
 // RunInTx runs fn in a SERIALIZABLE transaction on a tx-bound *Repo and
@@ -43,13 +43,6 @@ func (r *Repo) WithTx(tx *sql.Tx) *Repo {
 // pgdb.RunTx).
 func (r *Repo) RunInTx(ctx context.Context, fn func(*Repo) error) error {
 	return pgdb.RunTx(ctx, r.db, func(tx *sql.Tx) error { return fn(r.WithTx(tx)) })
-}
-
-// asSQLCDBTX is a thin shim that lets a pgdb.CoreDBTX satisfy
-// platformsqlc.DBTX. The two interfaces are structurally identical;
-// the shim keeps pgdb from importing the sqlc-generated package.
-func asSQLCDBTX(c pgdb.CoreDBTX) platformsqlc.DBTX {
-	return c
 }
 
 // mapRows converts a slice of sqlc rows into domain values with conv,

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/runwisp/station-backend/internal/core"
 	orgsqlc "github.com/runwisp/station-backend/internal/db/org/sqlc"
 	"github.com/runwisp/station-backend/internal/domain"
 )
@@ -85,22 +84,13 @@ func (r *Repo) GetNotifierByID(ctx context.Context, id string) (domain.Notifier,
 // ListNotifiers returns all notifiers ordered by id.
 func (r *Repo) ListNotifiers(ctx context.Context) ([]domain.Notifier, error) {
 	rows, err := r.q.ListNotifiers(ctx, r.orgID)
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, toDomainNotifier), nil
+	return mapRowsOK(rows, toDomainNotifier), err
 }
 
 // DeleteNotifier removes a notifier. core.ErrNotFound when no row matched.
 func (r *Repo) DeleteNotifier(ctx context.Context, id string) error {
 	rows, err := r.q.DeleteNotifier(ctx, orgsqlc.DeleteNotifierParams{OrgID: r.orgID, ID: id})
-	if err != nil {
-		return err
-	}
-	if rows == 0 {
-		return core.ErrNotFound
-	}
-	return nil
+	return requireRow(rows, err)
 }
 
 func toDomainNotifier(row orgsqlc.Notifier) domain.Notifier {
@@ -135,10 +125,7 @@ func (r *Repo) RecordNotifierDelivery(ctx context.Context, id string, at time.Ti
 // after the id after ("" for the first page).
 func (r *Repo) ListNotifierPage(ctx context.Context, after string, limit int) ([]domain.Notifier, error) {
 	rows, err := r.q.ListNotifierPage(ctx, orgsqlc.ListNotifierPageParams{OrgID: r.orgID, After: after, Limit: int64(limit)})
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, toDomainNotifier), nil
+	return mapRowsOK(rows, toDomainNotifier), err
 }
 
 // CountNotifiers counts the org's notifiers, up to limit.

@@ -51,15 +51,10 @@ func reconcileDisconnect(ctx context.Context, repos *orgrepos.Factory, reg *mems
 // connections of the runner are live: they are other daemons, and this one's
 // runs would have moved to its new connection had it come back.
 func afterDisconnectGrace(ctx context.Context, repos *orgrepos.Factory, reg *memstate.ConnectionRegistry, term *terminalize.Terminalizer, rn *runnerNotifier, logger *slog.Logger, ev msg.RunnerDisconnectedEvent) bool {
-	conns, err := reg.ListForOrg(ctx, ev.OrgID, ev.RunnerID)
 	switch {
-	case err != nil:
-		// Don't alert off a transient registry hiccup.
-		logger.Warn("disconnect: registry list, skipping offline alert",
-			"orgId", ev.OrgID, "runnerId", ev.RunnerID, "err", err)
 	case ev.Reason == msg.DisconnectReasonRunnerDeleted || ev.Reason == msg.DisconnectReasonOrgDeleted:
 		// Gone on purpose: nothing is offline to alert about.
-	case len(conns) == 0:
+	case len(reg.ListForOrg(ev.OrgID, ev.RunnerID)) == 0:
 		rn.offline(ctx, ev)
 	}
 	return handleRunnerDisconnected(ctx, repos, term, logger, ev)
@@ -189,13 +184,11 @@ func adoptExecutions(ctx context.Context, execs worker.ExecutionRepo, reg core.L
 	if ev.Fingerprint == "" || ev.ConnectionID == "" {
 		return
 	}
-	if conns, err := reg.ListForOrg(ctx, ev.OrgID, ev.RunnerID); err == nil {
-		for _, c := range conns {
-			if c.ID != ev.ConnectionID && c.Fingerprint != nil && *c.Fingerprint == ev.Fingerprint {
-				logger.Warn("runner connected: another live connection has the same fingerprint",
-					"orgId", ev.OrgID, "runnerId", ev.RunnerID, "connId", ev.ConnectionID,
-					"otherConnectionId", c.ID, "fingerprint", ev.Fingerprint)
-			}
+	for _, c := range reg.ListForOrg(ev.OrgID, ev.RunnerID) {
+		if c.ID != ev.ConnectionID && c.Fingerprint != nil && *c.Fingerprint == ev.Fingerprint {
+			logger.Warn("runner connected: another live connection has the same fingerprint",
+				"orgId", ev.OrgID, "runnerId", ev.RunnerID, "connId", ev.ConnectionID,
+				"otherConnectionId", c.ID, "fingerprint", ev.Fingerprint)
 		}
 	}
 	n, err := execs.AdoptExecutionsByFingerprint(ctx, ev.RunnerID, ev.Fingerprint, ev.ConnectionID, now)

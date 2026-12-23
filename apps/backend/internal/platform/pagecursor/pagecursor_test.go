@@ -36,7 +36,7 @@ func TestDecodeEmptyIsFirstPage(t *testing.T) {
 
 func TestSetTotalCaps(t *testing.T) {
 	var p Page
-	p.SetTotal(CountCap + 1)
+	p.SetTotal(new(CountCap + 1))
 	if *p.Total != CountCap || !p.TotalCapped {
 		t.Fatalf("got %d capped=%v", *p.Total, p.TotalCapped)
 	}

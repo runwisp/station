@@ -303,3 +303,10 @@ func TestNotificationLeasedOnePerOrg(t *testing.T) {
 		t.Fatalf("after a nak claimed %v, want the org's next one", got)
 	}
 }
+
+// claimCount returns how many times claim() has run.
+func (q *workQueue) claimCount() int64 {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.claims
+}

@@ -62,10 +62,7 @@ func registerSummary(api huma.API, deps Deps) {
 		Summary:     "Get a run-health rollup",
 		Description: "Counts the org's runs (or some tasks' or one runner's) by outcome bucket (succeeded/failed/active/pending) with the success rate, the most recent failure and success, the mean and median successful-run duration, and a 24-hour breakdown. Outcome counts cover the last windowHours; active and pending are all-time. A single aggregate read powering the dashboard summary widget and the task and runner health lines.",
 		Tags:        []string{"runs"},
-		Metadata: map[string]any{
-			middleware.MetaPermissions: []string{"tasks.read"},
-			middleware.MetaScopedList:  true,
-		},
+		Metadata:    middleware.NeedsScoped("tasks.read"),
 	}, func(ctx context.Context, in *SummaryInput) (*SummaryOutput, error) {
 		summary, err := deps.Service.SummarizeExecutions(ctx, in.OrgID, domain.ExecutionSummaryFilter{
 			TaskIDs: in.TaskIDs, RunnerID: in.RunnerID, Scope: middleware.TaskScopeFrom(ctx),

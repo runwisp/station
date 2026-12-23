@@ -119,38 +119,23 @@ func Start(ctx context.Context, logger *slog.Logger, cfg config.HubConfig, in In
 
 	// A deleted org's daemons lose their sockets; their tokens are gone by the
 	// time the purge announces the org again, so they can't come back.
-	if err := in.MQ.Subscriber.Subscribe(ctx, msg.TopicFilterEventsOrgDeleted, "", func(m core.InboundMessage) {
-		var ev msg.OrgDeletedEvent
-		if err := wire.Decode(m.Data, &ev); err != nil {
-			logger.Warn("hub: bad org deleted event", "err", err)
-			return
-		}
+	if err := in.MQ.Subscriber.Subscribe(ctx, msg.TopicFilterEventsOrgDeleted, "", wire.Handler(logger, "hub: bad org deleted event", func(ev msg.OrgDeletedEvent) {
 		server.CloseOrg(ev.OrgID)
-	}); err != nil {
+	})); err != nil {
 		return nil, fmt.Errorf("subscribe org deleted: %w", err)
 	}
 
 	// The daemon's update is acked once the state writer has applied it.
-	if err := in.MQ.Subscriber.Subscribe(ctx, msg.TopicExecutionReportDone, "", func(m core.InboundMessage) {
-		var done msg.ExecutionReportDone
-		if err := wire.Decode(m.Data, &done); err != nil {
-			logger.Warn("hub: bad report done", "err", err)
-			return
-		}
+	if err := in.MQ.Subscriber.Subscribe(ctx, msg.TopicExecutionReportDone, "", wire.Handler(logger, "hub: bad report done", func(done msg.ExecutionReportDone) {
 		server.ReportDone(done.OrgID, done.ConnectionID, done.Seq, done.Failed)
-	}); err != nil {
+	})); err != nil {
 		return nil, fmt.Errorf("subscribe report done: %w", err)
 	}
 
 	// A revoked token or a deleted runner drops the sockets it authenticated.
-	if err := in.MQ.Subscriber.Subscribe(ctx, msg.TopicFilterCmdRunnerDisconnect, "", func(m core.InboundMessage) {
-		var cmd msg.RunnerDisconnectCmd
-		if err := wire.Decode(m.Data, &cmd); err != nil {
-			logger.Warn("hub: bad runner disconnect", "err", err)
-			return
-		}
+	if err := in.MQ.Subscriber.Subscribe(ctx, msg.TopicFilterCmdRunnerDisconnect, "", wire.Handler(logger, "hub: bad runner disconnect", func(cmd msg.RunnerDisconnectCmd) {
 		server.CloseRunner(cmd.OrgID, cmd.RunnerID, cmd.TokenHash, cmd.Reason)
-	}); err != nil {
+	})); err != nil {
 		return nil, fmt.Errorf("subscribe runner disconnect: %w", err)
 	}
 

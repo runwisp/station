@@ -9,22 +9,16 @@ import (
 	"github.com/runwisp/station-backend/internal/auth/password"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
-
-type recordedTopics []string
-
-func (p *recordedTopics) Publish(_ context.Context, topic string, _ any) error {
-	*p = append(*p, topic)
-	return nil
-}
 
 // Only an owner deletes an org, confirming their password; the delete marks
 // it deleting, revokes its API tokens and announces it.
 func TestDeleteOrgOwnerOnly(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	var published recordedTopics
-	f.svc.publisher = &published
+	var pub pubrec.Publisher
+	f.svc.publisher = &pub
 	alice, _ := f.signupUser("a@x.com", "Alice")
 	org, _ := f.svc.CreateOrg(ctx, alice, "Acme")
 	uid := "bob"
@@ -32,7 +26,7 @@ func TestDeleteOrgOwnerOnly(t *testing.T) {
 		Permissions: []string{"org.manage"}, Status: domain.MemberActive}); err != nil {
 		t.Fatal(err)
 	}
-	f.repo.apiTokens["t1"] = domain.APIToken{ID: "t1", OrgID: org.ID, CreatedBy: alice.UserID}
+	f.repo.APITokens["t1"] = domain.APIToken{ID: "t1", OrgID: org.ID, CreatedBy: alice.UserID}
 
 	bob := f.fresh(alice)
 	bob.ID, bob.UserID = "bob.s", uid
@@ -52,10 +46,10 @@ func TestDeleteOrgOwnerOnly(t *testing.T) {
 	if o, _ := f.repo.GetOrganizationByID(ctx, org.ID); o.Status != domain.OrgDeleting {
 		t.Errorf("status = %q, want deleting", o.Status)
 	}
-	if len(f.repo.apiTokens) != 0 {
-		t.Errorf("API tokens left: %v", f.repo.apiTokens)
+	if len(f.repo.APITokens) != 0 {
+		t.Errorf("API tokens left: %v", f.repo.APITokens)
 	}
-	if len(published) != 1 || published[0] != msg.TopicOrgDeleted(org.ID) {
+	if published := pubrec.Topics[any](&pub); len(published) != 1 || published[0] != msg.TopicOrgDeleted(org.ID) {
 		t.Errorf("published %v, want the org deleted event", published)
 	}
 }
@@ -67,11 +61,11 @@ func (f *fixture) withPassword(t *testing.T, userID, pw string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.repo.mu.Lock()
-	defer f.repo.mu.Unlock()
-	u := f.repo.users[userID]
+	f.repo.Lock()
+	defer f.repo.Unlock()
+	u := f.repo.Users[userID]
 	u.PasswordHash = &hash
-	f.repo.users[userID] = u
+	f.repo.Users[userID] = u
 }
 
 // Deleting an account is refused, naming the org, while the user is the last
@@ -110,14 +104,14 @@ func TestDeleteAccountRefusedForLastOwner(t *testing.T) {
 func TestDeleteAccount(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	var published recordedTopics
-	f.svc.publisher = &published
+	var pub pubrec.Publisher
+	f.svc.publisher = &pub
 	alice, _ := f.signupUser("a@x.com", "Alice")
 	f.withPassword(t, alice.UserID, "secret-pw")
 	solo, _ := f.svc.CreateOrg(ctx, alice, "Solo")
 	shared, _ := f.svc.CreateOrg(ctx, f.fresh(alice), "Shared")
 	f.addOwner(t, shared.ID, "bob")
-	f.repo.apiTokens["t1"] = domain.APIToken{ID: "t1", OrgID: shared.ID, CreatedBy: alice.UserID}
+	f.repo.APITokens["t1"] = domain.APIToken{ID: "t1", OrgID: shared.ID, CreatedBy: alice.UserID}
 
 	if bs, gone, err := f.svc.AccountDeleteImpact(ctx, alice.UserID); err != nil || len(bs) != 0 || len(gone) != 1 || gone[0].Name != "Solo" {
 		t.Fatalf("blockers = %v, deleted = %v, %v; want none, Solo", bs, gone, err)
@@ -131,8 +125,8 @@ func TestDeleteAccount(t *testing.T) {
 	if ms, _ := f.repo.ListMembersByUser(ctx, alice.UserID); len(ms) != 0 {
 		t.Errorf("memberships left: %+v", ms)
 	}
-	if len(f.repo.apiTokens) != 0 {
-		t.Errorf("API tokens left: %v", f.repo.apiTokens)
+	if len(f.repo.APITokens) != 0 {
+		t.Errorf("API tokens left: %v", f.repo.APITokens)
 	}
 	if o, _ := f.repo.GetOrganizationByID(ctx, solo.ID); o.Status != domain.OrgDeleting {
 		t.Errorf("solo org status = %q, want deleting", o.Status)
@@ -140,7 +134,7 @@ func TestDeleteAccount(t *testing.T) {
 	if o, _ := f.repo.GetOrganizationByID(ctx, shared.ID); o.Status != domain.OrgActive {
 		t.Errorf("shared org status = %q, want active", o.Status)
 	}
-	if len(published) != 1 || published[0] != msg.TopicOrgDeleted(solo.ID) {
+	if published := pubrec.Topics[any](&pub); len(published) != 1 || published[0] != msg.TopicOrgDeleted(solo.ID) {
 		t.Errorf("published %v, want only the solo org deleted", published)
 	}
 }

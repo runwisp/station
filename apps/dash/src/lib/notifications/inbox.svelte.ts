@@ -6,6 +6,7 @@ import {
     type NotificationDTO,
 } from "#lib/api/notifications.js";
 import { RECOVERY_KINDS } from "#lib/notifications/catalog.js";
+import { streamWhileShown } from "#lib/stream-while-shown.js";
 
 const SSE_RETRY_BASE_MS = 1000;
 const SSE_RETRY_MAX_MS = 30_000;
@@ -92,18 +93,35 @@ class InboxStore {
     #es: EventSource | null = null;
     #retry = 0;
     #retryTimer: ReturnType<typeof setTimeout> | null = null;
+    #unwatch: (() => void) | null = null;
 
     /** start (re)binds the store to an org: initial load + live stream. */
     start(orgId: string) {
         if (this.#orgId === orgId && this.#es) return;
         this.stop();
         this.#orgId = orgId;
-        void this.refresh();
-        this.#connect();
+        this.#open();
+        this.#unwatch = streamWhileShown(
+            () => this.#open(),
+            () => this.#disconnect(),
+            "close",
+        );
     }
 
     stop() {
         this.#orgId = null;
+        this.#unwatch?.();
+        this.#unwatch = null;
+        this.#disconnect();
+    }
+
+    #open() {
+        this.#disconnect();
+        void this.refresh();
+        if (!document.hidden) this.#connect();
+    }
+
+    #disconnect() {
         if (this.#retryTimer) {
             clearTimeout(this.#retryTimer);
             this.#retryTimer = null;

@@ -1,7 +1,6 @@
 package worker
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"sync"
@@ -9,24 +8,13 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/cron"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/platform/timex"
+	"github.com/runwisp/station-backend/internal/services/scheduler/dispatch"
+	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
-
-type fakePublisher struct{}
-
-func (fakePublisher) Publish(context.Context, string, any) error { return nil }
-
-// liveRegistry returns a registry with conns live; a conn without an org or
-// runner is org1's r1.
-func liveRegistry(conns ...domain.RunnerConnection) *memstate.ConnectionRegistry {
-	reg := memstate.NewConnectionRegistry(memstate.ConnRegistryDeps{})
-	for _, c := range conns {
-		c.OrgID = cmp.Or(c.OrgID, "org1")
-		c.RunnerID = cmp.Or(c.RunnerID, "r1")
-		_ = reg.Register(context.Background(), c)
-	}
-	return reg
-}
 
 type memSchedules struct {
 	due      []domain.Schedule
@@ -112,6 +100,55 @@ func (m *memFactory) Open(context.Context, string) (OrgRepos, func(), error) {
 	return m.bundle, func() {}, nil
 }
 
+// testBundle returns the repos of an org with tasks, each on an enabled runner.
+func testBundle(scheds *memSchedules, execs *memExecs, tasks ...domain.Task) OrgRepos {
+	ts, rs := map[string]domain.Task{}, map[string]domain.Runner{}
+	for _, t := range tasks {
+		ts[t.ID] = t
+		rs[t.RunnerID] = domain.Runner{ID: t.RunnerID, Enabled: true}
+	}
+	return OrgRepos{
+		Schedules:  scheds,
+		Tasks:      &memTasks{tasks: ts},
+		Runners:    &memRunners{runners: rs},
+		Executions: execs,
+		Triggers:   &memTriggers{},
+		Inserter:   &memInserter{execs: execs},
+	}
+}
+
+// newTestWorker returns a worker for an org with bundle and no live runner,
+// unless edit says otherwise.
+func newTestWorker(clk timex.Clock, bundle OrgRepos, edit ...func(*Deps)) *Worker {
+	d := Deps{
+		Wake:        memstate.NewWakeIndex(),
+		Concurrency: memstate.NewConcurrencyChecker(nil),
+		Publisher:   &pubrec.Publisher{},
+		Repos:       &memFactory{bundle: bundle},
+		Dispatcher:  testDispatcher(clk, memstate.NewConcurrencyChecker(nil)),
+		Cron:        cron.NewEvaluator(),
+		Clock:       clk,
+	}
+	for _, e := range edit {
+		e(&d)
+	}
+	return New(d)
+}
+
+// live makes conns the live runner connections a test worker dispatches to.
+func live(conns ...domain.RunnerConnection) func(*Deps) {
+	return func(d *Deps) { d.Dispatcher = testDispatcher(d.Clock, memstate.NewConcurrencyChecker(nil), conns...) }
+}
+
+func testDispatcher(clk timex.Clock, conc *memstate.ConcurrencyChecker, conns ...domain.RunnerConnection) *dispatch.Dispatcher {
+	return dispatch.New(dispatch.Deps{
+		Registry:    testutil.LiveRegistry(conns...),
+		Concurrency: conc,
+		Publisher:   &pubrec.Publisher{},
+		Clock:       clk,
+	})
+}
+
 // errEarliestExecs makes the wake-candidate read fail, emulating a transient
 // DB error mid-cycle.
 type errEarliestExecs struct {
@@ -120,28 +157,6 @@ type errEarliestExecs struct {
 
 func (e *errEarliestExecs) WakeCandidates(context.Context) (domain.WakeCandidates, error) {
 	return domain.WakeCandidates{}, fmt.Errorf("transient db error")
-}
-
-type capturePublisher struct {
-	topics   []string
-	payloads []any
-	err      error
-}
-
-func (c *capturePublisher) Publish(_ context.Context, topic string, payload any) error {
-	c.topics = append(c.topics, topic)
-	c.payloads = append(c.payloads, payload)
-	return c.err
-}
-
-type recordingArchives struct {
-	deletes [][]string
-	err     error
-}
-
-func (a *recordingArchives) Delete(_ context.Context, _ string, paths []string) error {
-	a.deletes = append(a.deletes, paths)
-	return a.err
 }
 
 // waitOpened reports whether f opened at least n org DBs within 5s.

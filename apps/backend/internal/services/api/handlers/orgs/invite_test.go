@@ -9,11 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/runwisp/station-backend/internal/testutil"
-
 	"github.com/runwisp/station-backend/internal/auth/magiclink"
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // emailedSender stands in for a Sender whose SMTP delivery succeeded.
@@ -59,7 +58,7 @@ func TestInviteWithoutSMTPReturnsInviteURL(t *testing.T) {
 		t.Fatalf("inviteUrl = %v, want %q", body["inviteUrl"], want)
 	}
 	// The store keeps only the token's hash: a leaked row is not a usable link.
-	for _, v := range h.repo.verifications {
+	for _, v := range h.repo.Verifications {
 		if strings.HasPrefix(v.Identifier, "invite:") && v.Value != magiclink.TokenHash(token) {
 			t.Errorf("stored value = %q, want the token's SHA-256", v.Value)
 		}
@@ -115,9 +114,7 @@ func sessionClient(t *testing.T, h *harness, userID, orgID string, perms ...stri
 	_, _ = h.repo.InsertMember(context.Background(), domain.Member{
 		ID: "m-" + id, OrgID: orgID, UserID: &uid, Permissions: perms, Status: domain.MemberActive,
 	})
-	h.sessions.mu.Lock()
-	h.sessions.byID[id] = core.Session{ID: id, UserID: userID, ActiveOrgID: orgID, Permissions: perms, ExpiresAt: time.Now().Add(time.Hour)}
-	h.sessions.mu.Unlock()
+	h.sessions.Put(core.Session{ID: id, UserID: userID, ActiveOrgID: orgID, Permissions: perms, ExpiresAt: time.Now().Add(time.Hour)})
 	c := newClient(t)
 	u, _ := url.Parse(h.srv.URL)
 	c.Jar.SetCookies(u, []*http.Cookie{{Name: "runwisp_session", Value: id, Path: "/"}})
@@ -313,7 +310,8 @@ func TestMemberInviteLinkRotatesToken(t *testing.T) {
 		t.Errorf("new token lookup = %d, want 200", got)
 	}
 
-	self, err := h.repo.GetMemberByOrgUser(context.Background(), orgID, h.repo.usersByEmail["a@x.com"])
+	aliceUser, _ := h.repo.GetUserByEmail(context.Background(), "a@x.com")
+	self, err := h.repo.GetMemberByOrgUser(context.Background(), orgID, aliceUser.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,11 +14,12 @@ import (
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/rbac"
+	"github.com/runwisp/station-backend/internal/testutil"
 )
 
 // helpers
 
-func newSvc(t *testing.T, dashURL string) (*Service, *fakeRepo, *fakeSender, *fakeSessions, timex.Clock) {
+func newSvc(t *testing.T, dashURL string) (*Service, *fakeRepo, *fakeSender, *testutil.Sessions, timex.Clock) {
 	t.Helper()
 	return newSvcWithAccess(t, dashURL, AccessPolicy{
 		RequireEmailVerification: dashURL != "",
@@ -27,11 +28,11 @@ func newSvc(t *testing.T, dashURL string) (*Service, *fakeRepo, *fakeSender, *fa
 	})
 }
 
-func newSvcWithAccess(t *testing.T, dashURL string, access AccessPolicy) (*Service, *fakeRepo, *fakeSender, *fakeSessions, timex.Clock) {
+func newSvcWithAccess(t *testing.T, dashURL string, access AccessPolicy) (*Service, *fakeRepo, *fakeSender, *testutil.Sessions, timex.Clock) {
 	t.Helper()
 	repo := newFakeRepo()
 	sender := &fakeSender{}
-	sessions := newFakeSessions()
+	sessions := testutil.NewSessions(nil)
 	clock := timex.System()
 	cfg := config.AuthConfig{SecretKey: "test", CookieName: "runwisp_session"}
 	svc := New(repo, sessions, sender, clock, cfg, dashurl.New(dashURL, nil, nil), access)
@@ -54,7 +55,7 @@ func TestLoginSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("login: %v", err)
 	}
-	if _, ok := sessions.byID[res.SessionID]; !ok {
+	if _, ok := sessions.All()[res.SessionID]; !ok {
 		t.Error("login session missing")
 	}
 }
@@ -133,12 +134,10 @@ func TestMeReturnsActiveOrgAndPermsFromSession(t *testing.T) {
 	}
 
 	// Seed an org + active membership so /me returns it.
-	repo.orgs["org1"] = domain.Organization{ID: "org1", Name: "Acme"}
-	repo.orgs["org2"] = domain.Organization{ID: "org2", Name: "Beta"}
-	repo.members[signup.User.ID] = []domain.Member{
-		{ID: "m1", OrgID: "org1", UserID: &signup.User.ID, Status: domain.MemberActive},
-		{ID: "m2", OrgID: "org2", UserID: &signup.User.ID, Status: domain.MemberActive},
-	}
+	repo.Orgs["org1"] = domain.Organization{ID: "org1", Name: "Acme", Status: domain.OrgActive}
+	repo.Orgs["org2"] = domain.Organization{ID: "org2", Name: "Beta", Status: domain.OrgActive}
+	repo.Members["m1"] = domain.Member{ID: "m1", OrgID: "org1", UserID: &signup.User.ID, Status: domain.MemberActive}
+	repo.Members["m2"] = domain.Member{ID: "m2", OrgID: "org2", UserID: &signup.User.ID, Status: domain.MemberActive}
 
 	sess := core.Session{ID: signup.SessionID, UserID: signup.User.ID, ActiveOrgID: "org1", Permissions: []string{"tasks.read"}}
 	me, err := svc.Me(context.Background(), sess)
@@ -168,17 +167,17 @@ func TestSetActiveOrgChecksMembership(t *testing.T) {
 	svc, repo, _, sessions, _ := newSvc(t, "")
 	signup, _ := svc.Signup(context.Background(), "a@b.c", "hunter2!", "A", "", "", "", testSetup)
 
-	repo.orgs["org1"] = domain.Organization{ID: "org1", Name: "Acme"}
-	repo.rolesByOrg["org1"] = []domain.Role{{ID: "r1", OrgID: "org1", Permissions: []string{"tasks.read"}}}
-	repo.members[signup.User.ID] = []domain.Member{{
+	repo.Orgs["org1"] = domain.Organization{ID: "org1", Name: "Acme", Status: domain.OrgActive}
+	repo.Roles["r1"] = domain.Role{ID: "r1", OrgID: "org1", Permissions: []string{"tasks.read"}}
+	repo.Members["m1"] = domain.Member{
 		ID:     "m1",
 		OrgID:  "org1",
 		UserID: &signup.User.ID,
 		Roles:  []string{"r1"},
 		Status: domain.MemberActive,
-	}}
+	}
 
-	sess := sessions.byID[signup.SessionID]
+	sess := sessions.All()[signup.SessionID]
 	me, err := svc.SetActiveOrg(context.Background(), sess, "org1")
 	if err != nil {
 		t.Fatalf("set active org: %v", err)
@@ -203,8 +202,8 @@ func TestSignInOpensLastActiveOrg(t *testing.T) {
 	signup, _ := svc.Signup(context.Background(), "a@b.c", "hunter2!", "A", "", "", "", testSetup)
 	uid := signup.User.ID
 	for _, id := range []string{"org1", "org2"} {
-		repo.orgs[id] = domain.Organization{ID: id}
-		repo.members[uid] = append(repo.members[uid], domain.Member{ID: "m-" + id, OrgID: id, UserID: &uid, Status: domain.MemberActive})
+		repo.Orgs[id] = domain.Organization{ID: id, Status: domain.OrgActive}
+		repo.Members["m-"+id] = domain.Member{ID: "m-" + id, OrgID: id, UserID: &uid, Status: domain.MemberActive}
 	}
 	login := func() string {
 		t.Helper()
@@ -212,7 +211,7 @@ func TestSignInOpensLastActiveOrg(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return sessions.byID[res.SessionID].ActiveOrgID
+		return sessions.All()[res.SessionID].ActiveOrgID
 	}
 	if got := login(); got != "org1" {
 		t.Fatalf("first sign-in opened %q", got)
@@ -223,7 +222,7 @@ func TestSignInOpensLastActiveOrg(t *testing.T) {
 	if got := login(); got != "org2" {
 		t.Fatalf("sign-in after switching opened %q, want org2", got)
 	}
-	repo.orgs["org2"] = domain.Organization{ID: "org2", Status: domain.OrgDeleted}
+	repo.Orgs["org2"] = domain.Organization{ID: "org2", Status: domain.OrgDeleted}
 	if got := login(); got != "org1" {
 		t.Fatalf("sign-in opened deleted org %q", got)
 	}
@@ -299,9 +298,9 @@ func TestUpdateProfile(t *testing.T) {
 	}
 	sess := core.Session{ID: res.SessionID, UserID: res.User.ID}
 	now := time.Now()
-	u := repo.users[res.User.ID]
+	u := repo.Users[res.User.ID]
 	u.EmailVerifiedAt = &now
-	repo.users[res.User.ID] = u
+	repo.Users[res.User.ID] = u
 
 	// Name + gravatar need no password.
 	got, err := svc.UpdateProfile(ctx, sess, "  Alice B  ", "alice@example.com", true, "")
@@ -345,9 +344,9 @@ func TestUpdateProfile(t *testing.T) {
 // answer as for an org that never existed.
 func TestDeletedOrgIsGoneOnlyToMembers(t *testing.T) {
 	svc, repo, _, _, _ := newSvc(t, "http://dash.local")
-	repo.orgs["dead"] = domain.Organization{ID: "dead", Status: domain.OrgDeleted}
+	repo.Orgs["dead"] = domain.Organization{ID: "dead", Status: domain.OrgDeleted}
 	member := "u-member"
-	repo.members[member] = []domain.Member{{ID: "m1", OrgID: "dead", UserID: &member, Status: domain.MemberActive}}
+	repo.Members["m1"] = domain.Member{ID: "m1", OrgID: "dead", UserID: &member, Status: domain.MemberActive}
 
 	if _, _, err := svc.MemberPermissions(context.Background(), member, "dead"); !errors.Is(err, core.ErrOrgDeleted) {
 		t.Fatalf("member: err = %v, want ErrOrgDeleted", err)

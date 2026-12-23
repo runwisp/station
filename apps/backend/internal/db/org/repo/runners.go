@@ -12,7 +12,7 @@ import (
 
 // InsertRunner writes a new runner row. core.ErrConflict when the ID is taken.
 func (r *Repo) InsertRunner(ctx context.Context, runner domain.Runner) (domain.Runner, error) {
-	taskNamesJSON, err := sliceToJSONString(runner.TaskNames)
+	taskNamesJSON, err := toJSON(runner.TaskNames)
 	if err != nil {
 		return domain.Runner{}, fmt.Errorf("encode task_names: %w", err)
 	}
@@ -32,15 +32,15 @@ func (r *Repo) InsertRunner(ctx context.Context, runner domain.Runner) (domain.R
 
 // UpdateRunner overwrites every mutable column on a runner row.
 func (r *Repo) UpdateRunner(ctx context.Context, runner domain.Runner) (domain.Runner, error) {
-	taskNamesJSON, err := sliceToJSONString(runner.TaskNames)
+	taskNamesJSON, err := toJSON(runner.TaskNames)
 	if err != nil {
 		return domain.Runner{}, fmt.Errorf("encode task_names: %w", err)
 	}
-	envJSON, err := mapToJSONString(runner.Env)
+	envJSON, err := toJSON(runner.Env)
 	if err != nil {
 		return domain.Runner{}, fmt.Errorf("encode env: %w", err)
 	}
-	secretsJSON, err := mapToJSONString(runner.Secrets)
+	secretsJSON, err := toJSON(runner.Secrets)
 	if err != nil {
 		return domain.Runner{}, fmt.Errorf("encode secrets: %w", err)
 	}
@@ -76,13 +76,9 @@ func (r *Repo) GetRunnerByID(ctx context.Context, id string) (domain.Runner, err
 
 // ListRunnerPage reads one page of the runner list.
 func (r *Repo) ListRunnerPage(ctx context.Context, f domain.RunnerListFilter) ([]domain.Runner, error) {
-	online, err := json.Marshal(nonNil(f.Online))
-	if err != nil {
-		return nil, err
-	}
 	rows, err := r.q.ListRunnerPage(ctx, orgsqlc.ListRunnerPageParams{
 		OrgID: r.orgID, After: f.After, Q: strings.ToLower(f.Q), Status: f.Status,
-		OnlineJson: string(online), Limit: int64(f.Limit),
+		OnlineJson: idsJSON(f.Online), Limit: int64(f.Limit),
 	})
 	if err != nil {
 		return nil, err
@@ -97,23 +93,11 @@ func (r *Repo) ListRunnerPage(ctx context.Context, f domain.RunnerListFilter) ([
 
 // CountRunners counts the runners f matches, ignoring its cursor, up to limit.
 func (r *Repo) CountRunners(ctx context.Context, f domain.RunnerListFilter, limit int) (int, error) {
-	online, err := json.Marshal(nonNil(f.Online))
-	if err != nil {
-		return 0, err
-	}
 	n, err := r.q.CountRunners(ctx, orgsqlc.CountRunnersParams{
 		OrgID: r.orgID, Q: strings.ToLower(f.Q), Status: f.Status,
-		OnlineJson: string(online), Limit: int64(limit),
+		OnlineJson: idsJSON(f.Online), Limit: int64(limit),
 	})
 	return int(n), err
-}
-
-// nonNil keeps a nil slice from marshalling as JSON null.
-func nonNil(ids []string) []string {
-	if ids == nil {
-		return []string{}
-	}
-	return ids
 }
 
 // RunnerTaskCounts counts the runner's live tasks, the disabled ones and the
@@ -161,15 +145,15 @@ func (r *Repo) DeleteRunner(ctx context.Context, id string) error {
 }
 
 func toDomainRunner(row orgsqlc.Runner) (domain.Runner, error) {
-	taskNames, err := jsonStringToSlice(row.TaskNames)
+	taskNames, err := fromJSON[[]string](row.TaskNames)
 	if err != nil {
 		return domain.Runner{}, fmt.Errorf("decode task_names: %w", err)
 	}
-	env, err := jsonStringToMap(row.Env)
+	env, err := fromJSON[map[string]string](row.Env)
 	if err != nil {
 		return domain.Runner{}, fmt.Errorf("decode env: %w", err)
 	}
-	secrets, err := jsonStringToMap(row.Secrets)
+	secrets, err := fromJSON[map[string]string](row.Secrets)
 	if err != nil {
 		return domain.Runner{}, fmt.Errorf("decode secrets: %w", err)
 	}

@@ -207,11 +207,11 @@ func (s *Service) validateRequired(t domain.NotifierType, config, secrets map[st
 // validateRoute checks a route's kinds, severity, and glob are well-formed.
 func validateRoute(r domain.NotificationRoute) error {
 	for _, k := range r.Kinds {
-		if !validKind(k) {
+		if !slices.Contains(domain.AllNotificationKinds, domain.NotificationKind(k)) {
 			return fmt.Errorf("%w: %q", ErrInvalidKind, k)
 		}
 	}
-	if r.MinSeverity != "" && !validSeverity(r.MinSeverity) {
+	if r.MinSeverity != "" && !slices.Contains(domain.AllSeverities, domain.Severity(r.MinSeverity)) {
 		return fmt.Errorf("%w: %q", ErrInvalidSeverity, r.MinSeverity)
 	}
 	if r.TaskGlob != "" {
@@ -231,22 +231,4 @@ func validateRoute(r domain.NotificationRoute) error {
 func parseHTTPURL(raw string) (*url.URL, bool) {
 	u, err := url.Parse(raw)
 	return u, err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
-}
-
-func validKind(k string) bool {
-	for _, valid := range domain.AllNotificationKinds {
-		if string(valid) == k {
-			return true
-		}
-	}
-	return false
-}
-
-func validSeverity(s string) bool {
-	for _, valid := range domain.AllSeverities {
-		if string(valid) == s {
-			return true
-		}
-	}
-	return false
 }

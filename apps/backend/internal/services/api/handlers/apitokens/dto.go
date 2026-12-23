@@ -8,6 +8,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
 
 // APITokenDTO is the list/create projection of a token. The plaintext is only
@@ -24,16 +25,12 @@ type APITokenDTO struct {
 }
 
 func toAPITokenDTO(t domain.APIToken) APITokenDTO {
-	perms := t.Permissions
-	if perms == nil {
-		perms = []string{}
-	}
 	return APITokenDTO{
 		ID:          t.ID,
 		Name:        t.Name,
 		Hint:        t.Hint,
 		CreatedBy:   t.CreatedBy,
-		Permissions: perms,
+		Permissions: ptr.OrEmpty(t.Permissions),
 		CreatedAt:   t.CreatedAt,
 		LastUsedAt:  t.LastUsedAt,
 		ExpiresAt:   t.ExpiresAt,

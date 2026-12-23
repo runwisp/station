@@ -63,7 +63,8 @@ export class RunnerDrafts {
 
     /** Gives runners from's value of each key. */
     copy(keys: readonly FieldKey[], runners: readonly string[], from: string) {
-        for (const k of keys) setValue(this.saved, this.edits, k, runners, this.value(from, k));
+        for (const k of keys)
+            setValue(this.saved, this.edits, k, runners, $state.snapshot(this.value(from, k)));
     }
 
     groups(keys: readonly FieldKey[], runners: readonly string[]) {

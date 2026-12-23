@@ -24,10 +24,7 @@ func (r *Repo) InsertTaskTrigger(ctx context.Context, tr domain.TaskTrigger) err
 // ListTaskTriggersBySource returns triggers fired by sourceTaskID.
 func (r *Repo) ListTaskTriggersBySource(ctx context.Context, sourceTaskID string) ([]domain.TaskTrigger, error) {
 	rows, err := r.q.ListTaskTriggersBySource(ctx, orgsqlc.ListTaskTriggersBySourceParams{OrgID: r.orgID, SourceTaskID: sourceTaskID})
-	if err != nil {
-		return nil, err
-	}
-	return mapRowsOK(rows, toDomainTaskTrigger), nil
+	return mapRowsOK(rows, toDomainTaskTrigger), err
 }
 
 // DeleteTaskTriggersBySource removes every trigger row whose source is sourceTaskID.

@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/dashurl"
+	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/notifyx"
 	"github.com/runwisp/station-backend/internal/platform/secretbox"
 	"github.com/runwisp/station-backend/internal/platform/timex"
@@ -72,21 +73,6 @@ type RepoFor interface {
 	Open(ctx context.Context, orgID string) (Repo, func(), error)
 }
 
-// Coalescer is the outbound coalescing counter port (atomic increment with an
-// expiry window), injected so this business package needs no store-specific
-// import. Returns the running count for key within the window.
-type Coalescer interface {
-	Coalesce(ctx context.Context, key string, window time.Duration) (int64, error)
-}
-
-// SentStore records and checks per-(execution, sink) delivery markers so a
-// queue redelivery does not re-notify a sink that was already served on a
-// prior delivery.
-type SentStore interface {
-	WasSent(ctx context.Context, key string) (bool, error)
-	MarkSent(ctx context.Context, key string, ttl time.Duration) error
-}
-
 // Deliverer is the outbound channel-send port (HTTP/SMTP), injected so this
 // business package needs no transport import. fields is the notifier's config
 // merged with its opened secrets.
@@ -102,30 +88,28 @@ type Deliverer interface {
 type Consumer struct {
 	repos      RepoFor
 	box        *secretbox.Box
-	coalescer  Coalescer
+	dedup      *memstate.NotifyDedup
 	deliverer  Deliverer
-	sent       SentStore
 	publisher  core.EventPublisher
 	clock      timex.Clock
 	logger     *slog.Logger
 	dash       *dashurl.URL
 	window     time.Duration
 	everyN     int
-	sentTTL    time.Duration
 	maxDeliver int
 	idFunc     func() string
 }
 
 // Deps groups Consumer constructor arguments. Window/EveryN fall back to the
 // defaults when zero; Box may be a disabled secretbox (outbound channels that
-// need a secret then error at delivery, in-app still works). Sent is the
-// per-sink redelivery-dedup store.
+// need a secret then error at delivery, in-app still works).
 type Deps struct {
-	Repos     RepoFor
-	Box       *secretbox.Box
-	Coalescer Coalescer
+	Repos RepoFor
+	Box   *secretbox.Box
+	// Dedup counts repeats for outbound coalescing and marks the (event, sink)
+	// pairs already served, so a redelivery does not notify a sink twice.
+	Dedup     *memstate.NotifyDedup
 	Deliverer Deliverer
-	Sent      SentStore
 	Publisher core.EventPublisher
 	Clock     timex.Clock
 	Logger    *slog.Logger
@@ -141,14 +125,8 @@ type Deps struct {
 
 // New builds a Consumer, filling defaults for the optional knobs.
 func New(d Deps) *Consumer {
-	logger := d.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	clock := d.Clock
-	if clock == nil {
-		clock = timex.System()
-	}
+	logger := cmp.Or(d.Logger, slog.Default())
+	clock := cmp.Or(d.Clock, timex.System())
 	box := d.Box
 	if box == nil {
 		box, _ = secretbox.New(nil)
@@ -168,16 +146,14 @@ func New(d Deps) *Consumer {
 	return &Consumer{
 		repos:      d.Repos,
 		box:        box,
-		coalescer:  d.Coalescer,
+		dedup:      d.Dedup,
 		deliverer:  d.Deliverer,
-		sent:       d.Sent,
 		publisher:  d.Publisher,
 		clock:      clock,
 		logger:     logger,
 		dash:       d.DashURL,
 		window:     window,
 		everyN:     everyN,
-		sentTTL:    sentMarkerTTL,
 		maxDeliver: maxDeliver,
 		idFunc:     func() string { return ulid.Make().String() },
 	}
@@ -324,18 +300,14 @@ func (c *Consumer) deliver(ctx context.Context, repo Repo, ev msg.NotificationRa
 // write, so a failed write is retried on the next delivery.
 func (c *Consumer) deliverInAppGuarded(ctx context.Context, repo Repo, de deliveryEvent) error {
 	key := notifySentKey(de.OrgID, de.EventID, inAppSink)
-	served, err := c.wasSent(ctx, key)
-	if err != nil {
-		return err // transient store error: Nak and retry
-	}
-	if served {
+	if c.dedup.WasSent(key) {
 		return nil
 	}
 	if err := c.deliverInApp(ctx, repo, de); err != nil {
 		c.logger.Error("notifydelivery: in-app", "orgId", de.OrgID, "err", err)
 		return err
 	}
-	c.markSent(ctx, key)
+	c.dedup.MarkSent(key, sentMarkerTTL)
 	return nil
 }
 
@@ -356,28 +328,21 @@ func (c *Consumer) deliverInAppGuarded(ctx context.Context, repo Repo, de delive
 // (bad config, or a send that still fails on the final delivery attempt) also
 // raises a delivery-failed in-app row so the operator is not left in the dark.
 func (c *Consumer) deliverOutboundCoalesced(ctx context.Context, repo Repo, n domain.Notifier, de deliveryEvent, redelivery, finalAttempt bool) error {
-	if c.coalescer == nil || c.deliverer == nil {
-		return nil // outbound disabled (no coalescing store / sender wired)
+	if c.deliverer == nil {
+		return nil // outbound disabled (no sender wired)
 	}
 	sentKey := notifySentKey(de.OrgID, de.EventID, n.ID)
-	served, err := c.wasSent(ctx, sentKey)
-	if err != nil {
-		return err // transient store error: Nak and retry
-	}
-	if served {
+	if c.dedup.WasSent(sentKey) {
 		return nil
 	}
 
 	count := 1 // rendered "repeated N times"; redelivery loses the exact count
 	if !redelivery {
-		decision, err := c.decideOutbound(ctx, de.OrgID, n.ID, de.fingerprint())
-		if err != nil {
-			return err
-		}
+		decision := c.decideOutbound(de.OrgID, n.ID, de.fingerprint())
 		if !decision.deliver {
 			// Suppressed by coalescing: mark served so a later redelivery does
 			// not mistake a deliberately-dropped repeat for a failed send.
-			c.markSent(ctx, sentKey)
+			c.dedup.MarkSent(sentKey, sentMarkerTTL)
 			return nil
 		}
 		count = decision.count
@@ -390,7 +355,7 @@ func (c *Consumer) deliverOutboundCoalesced(ctx context.Context, repo Repo, n do
 		c.logger.Warn("notifydelivery: notifier config", "orgId", de.OrgID, "notifier", n.ID, "type", n.Type, "err", err)
 		c.surfaceDeliveryFailure(ctx, repo, n, de, err)
 		c.recordDelivery(ctx, repo, n, err)
-		c.markSent(ctx, sentKey)
+		c.dedup.MarkSent(sentKey, sentMarkerTTL)
 		return nil
 	}
 	m := de.render(count, c.dash.Get())
@@ -401,13 +366,13 @@ func (c *Consumer) deliverOutboundCoalesced(ctx context.Context, repo Repo, n do
 			// in-app inbox and mark served + Ack so the queue stops looping.
 			c.surfaceDeliveryFailure(ctx, repo, n, de, err)
 			c.recordDelivery(ctx, repo, n, err)
-			c.markSent(ctx, sentKey)
+			c.dedup.MarkSent(sentKey, sentMarkerTTL)
 			return nil
 		}
 		return err // transient: Nak and retry only this unserved sink
 	}
 	c.recordDelivery(ctx, repo, n, nil)
-	c.markSent(ctx, sentKey)
+	c.dedup.MarkSent(sentKey, sentMarkerTTL)
 	return nil
 }
 
@@ -416,20 +381,6 @@ func (c *Consumer) deliverOutboundCoalesced(ctx context.Context, repo Repo, n do
 func (c *Consumer) recordDelivery(ctx context.Context, repo Repo, n domain.Notifier, deliveryErr error) {
 	if err := repo.RecordNotifierDelivery(ctx, n.ID, c.clock.Now(), deliveryErr); err != nil {
 		c.logger.Warn("notifydelivery: record delivery status", "notifier", n.ID, "err", err)
-	}
-}
-
-// wasSent reports whether a sink was already served for this event.
-func (c *Consumer) wasSent(ctx context.Context, key string) (bool, error) {
-	return c.sent.WasSent(ctx, key)
-}
-
-// markSent records a served sink, best-effort: a marker write failure only
-// risks a future duplicate (or a re-suppressed repeat), never a lost delivery,
-// so it must not Nak the message.
-func (c *Consumer) markSent(ctx context.Context, key string) {
-	if err := c.sent.MarkSent(ctx, key, c.sentTTL); err != nil {
-		c.logger.Warn("notifydelivery: mark sent", "key", key, "err", err)
 	}
 }
 
