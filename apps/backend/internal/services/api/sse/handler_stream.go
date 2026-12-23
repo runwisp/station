@@ -30,7 +30,7 @@ func (h *Handler) runReplay(r *http.Request, w http.ResponseWriter, flusher http
 		return highestN, false, false
 	}
 
-	writeStatus(w, flusher, p.executionID, statusReplayStarted, "")
+	h.writeStatus(w, flusher, p.executionID, statusReplayStarted, "")
 	page, rerr := h.replay.Replay(r.Context(), logreplay.Input{
 		OrgID:       p.orgID,
 		RunnerID:    p.runnerID,
@@ -47,13 +47,13 @@ func (h *Handler) runReplay(r *http.Request, w http.ResponseWriter, flusher http
 		// console backfills via the on-demand fetcher.
 		switch {
 		case errors.Is(rerr, core.ErrRunnerOffline):
-			writeStatus(w, flusher, p.executionID, statusReplayTimeout, "the runner is offline")
+			h.writeStatus(w, flusher, p.executionID, statusReplayTimeout, "the runner is offline")
 		case errors.Is(rerr, core.ErrRunDaemonOffline):
-			writeStatus(w, flusher, p.executionID, statusReplayTimeout, "the daemon that ran this run is offline")
+			h.writeStatus(w, flusher, p.executionID, statusReplayTimeout, "the daemon that ran this run is offline")
 		case errors.Is(rerr, logreplay.ErrNoReply):
-			writeStatus(w, flusher, p.executionID, statusReplayTimeout, "runner did not reply within 5s")
+			h.writeStatus(w, flusher, p.executionID, statusReplayTimeout, "runner did not reply within 5s")
 		default:
-			writeStatus(w, flusher, p.executionID, statusReplayError, rerr.Error())
+			h.writeStatus(w, flusher, p.executionID, statusReplayError, rerr.Error())
 		}
 	}
 	// Distrust a daemon-claimed Final while the row is still active, but
@@ -90,7 +90,7 @@ func (h *Handler) runReplay(r *http.Request, w http.ResponseWriter, flusher http
 		if page.Final {
 			// Replay only reports final on a terminal run whose page
 			// reached the end: nothing more will ever arrive.
-			writeStatus(w, flusher, p.executionID, statusTerminal, "")
+			h.writeStatus(w, flusher, p.executionID, statusTerminal, "")
 			publishStop()
 			return highestN, replayFailed, true
 		}
@@ -111,7 +111,7 @@ func (h *Handler) streamLive(r *http.Request, w http.ResponseWriter, flusher htt
 	// waiting-for-daemon would instantly bury the warning the viewer needs
 	// to see (and its Retry affordance).
 	if !replayFailed {
-		writeStatus(w, flusher, p.executionID, statusWaitingForDaemon, "")
+		h.writeStatus(w, flusher, p.executionID, statusWaitingForDaemon, "")
 	}
 
 	t := &liveTail{h: h, r: r, w: w, flusher: flusher, p: p, viewerCh: viewerCh, highestN: highestN, publishStop: publishStop}
@@ -185,7 +185,7 @@ func (t *liveTail) forward(ev msg.ExecutionLogEvent) bool {
 	// dashboard swaps "waiting for runner" for the streaming view.
 	if !t.live {
 		t.live = true
-		if !writeStatus(t.w, t.flusher, t.p.executionID, statusLive, "") {
+		if !t.h.writeStatus(t.w, t.flusher, t.p.executionID, statusLive, "") {
 			return false
 		}
 	}
@@ -213,7 +213,7 @@ func (t *liveTail) tick() bool {
 			return false
 		}
 	}
-	return writeStatus(t.w, t.flusher, t.p.executionID, statusHeartbeat, "") &&
+	return t.h.writeStatus(t.w, t.flusher, t.p.executionID, statusHeartbeat, "") &&
 		writeFrame(t.w, t.flusher, sseFrame{ExecutionID: t.p.executionID})
 }
 
@@ -241,7 +241,7 @@ drain:
 			break drain
 		}
 	}
-	writeStatus(t.w, t.flusher, t.p.executionID, statusTerminal, status)
+	t.h.writeStatus(t.w, t.flusher, t.p.executionID, statusTerminal, status)
 	writeFrame(t.w, t.flusher, sseFrame{ExecutionID: t.p.executionID, Final: true})
 	t.publishStop()
 }

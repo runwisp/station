@@ -160,11 +160,10 @@ func (r *Repo) GetUserByEmail(ctx context.Context, email string) (domain.User, e
 }
 
 // UpdateUserPasswordHash updates the bcrypt hash for a user.
-func (r *Repo) UpdateUserPasswordHash(ctx context.Context, userID, hash string) error {
-	now := timeToEpochMS(time.Now().UTC())
+func (r *Repo) UpdateUserPasswordHash(ctx context.Context, userID, hash string, now time.Time) error {
 	return r.q.UpdateUserPasswordHash(ctx, platformsqlc.UpdateUserPasswordHashParams{
 		PasswordHash: &hash,
-		UpdatedAt:    now,
+		UpdatedAt:    timeToEpochMS(now),
 		ID:           userID,
 	})
 }
@@ -193,7 +192,7 @@ func (r *Repo) UpdateUserEmailVerified(ctx context.Context, userID, email string
 	ms := verifiedAt.UnixMilli()
 	return r.q.UpdateUserEmailVerified(ctx, platformsqlc.UpdateUserEmailVerifiedParams{
 		EmailVerifiedAt: &ms,
-		UpdatedAt:       timeToEpochMS(time.Now().UTC()),
+		UpdatedAt:       ms,
 		ID:              userID,
 		Email:           email,
 	})

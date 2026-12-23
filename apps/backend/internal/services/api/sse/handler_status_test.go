@@ -307,7 +307,7 @@ func TestStatusFrame_NamedEventShape(t *testing.T) {
 	// parser never confuses it with a log `data:` frame.
 	var buf strings.Builder
 	rec := &flushRecorder{w: &buf}
-	if !writeStatus(rec, rec, "exe-1", statusLive, "detail") {
+	if !NewHandler(HandlerDeps{}).writeStatus(rec, rec, "exe-1", statusLive, "detail") {
 		t.Fatal("writeStatus returned false")
 	}
 	out := buf.String()

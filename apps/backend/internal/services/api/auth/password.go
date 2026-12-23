@@ -148,11 +148,12 @@ func (s *Service) setPassword(ctx context.Context, user domain.User, newPassword
 	if err := s.sessions.RevokeAllForUser(ctx, user.ID); err != nil {
 		return fmt.Errorf("authsvc: set password: revoke: %w", err)
 	}
-	if err := s.repo.UpdateUserPasswordHash(ctx, user.ID, hash); err != nil {
+	now := s.clock.Now().UTC()
+	if err := s.repo.UpdateUserPasswordHash(ctx, user.ID, hash, now); err != nil {
 		return fmt.Errorf("authsvc: set password: update: %w", err)
 	}
 	if verifyEmail && user.EmailVerifiedAt == nil {
-		if err := s.repo.UpdateUserEmailVerified(ctx, user.ID, user.Email, s.clock.Now().UTC()); err != nil {
+		if err := s.repo.UpdateUserEmailVerified(ctx, user.ID, user.Email, now); err != nil {
 			return fmt.Errorf("authsvc: set password: verify email: %w", err)
 		}
 	}

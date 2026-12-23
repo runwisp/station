@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/runwisp/station-backend/internal/msg"
 )
@@ -30,12 +29,12 @@ type statusFrame struct {
 
 // writeStatus emits one `event: status` frame. Returns false if the write
 // fails (client gone) so callers can bail out like writeFrame.
-func writeStatus(w http.ResponseWriter, flusher http.Flusher, executionID, state, detail string) bool {
+func (h *Handler) writeStatus(w http.ResponseWriter, flusher http.Flusher, executionID, state, detail string) bool {
 	return writeSSE(w, flusher, "status", statusFrame{
 		ExecutionID: executionID,
 		State:       state,
 		Detail:      detail,
-		Ts:          time.Now().UnixMilli(),
+		Ts:          h.clock.Now().UnixMilli(),
 	})
 }
 

@@ -51,8 +51,8 @@ func (r *Repo) SetUserLastActiveOrg(_ context.Context, userID, orgID string) err
 	return nil
 }
 
-func (r *Repo) UpdateUserPasswordHash(_ context.Context, userID, hash string) error {
-	return update(r, r.Users, userID, func(u *domain.User) { u.PasswordHash = &hash })
+func (r *Repo) UpdateUserPasswordHash(_ context.Context, userID, hash string, now time.Time) error {
+	return update(r, r.Users, userID, func(u *domain.User) { u.PasswordHash, u.UpdatedAt = &hash, now })
 }
 
 func (r *Repo) UpdateUserEmailVerified(_ context.Context, userID, _ string, at time.Time) error {

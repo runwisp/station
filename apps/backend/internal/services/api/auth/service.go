@@ -46,7 +46,7 @@ type Repo interface {
 	InsertUserGated(ctx context.Context, u domain.User, gate func(users int64) error) (domain.User, error)
 	GetUserByID(ctx context.Context, id string) (domain.User, error)
 	GetUserByEmail(ctx context.Context, email string) (domain.User, error)
-	UpdateUserPasswordHash(ctx context.Context, userID, hash string) error
+	UpdateUserPasswordHash(ctx context.Context, userID, hash string, now time.Time) error
 	DeleteAPITokensByCreatorAll(ctx context.Context, userID string) error
 	UpdateUserEmailVerified(ctx context.Context, userID, email string, verifiedAt time.Time) error
 	UpdateUserProfile(ctx context.Context, u domain.User) error
