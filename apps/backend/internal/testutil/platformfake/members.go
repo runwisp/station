@@ -20,7 +20,11 @@ func (r *Repo) GetMemberByID(_ context.Context, id string) (domain.Member, error
 }
 
 func (r *Repo) UpdateMember(_ context.Context, m domain.Member) (domain.Member, error) {
-	return replace(r, r.Members, m.ID, m)
+	err := update(r, r.Members, m.ID, func(old *domain.Member) {
+		m.InvitedBy = old.InvitedBy // the query leaves it alone
+		*old = m
+	})
+	return m, err
 }
 
 func (r *Repo) DeleteMember(_ context.Context, id string) error {

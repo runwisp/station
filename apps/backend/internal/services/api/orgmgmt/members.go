@@ -181,7 +181,9 @@ func (s *Service) InviteMember(ctx context.Context, sess core.Session, orgID, em
 		}
 		row.ID = existing.ID
 		row.UserID = existing.UserID
-		row.InvitedName = existing.InvitedName
+		if name == "" {
+			row.InvitedName = existing.InvitedName
+		}
 		if _, err := s.repo.UpdateMember(ctx, row); err != nil {
 			return "", fmt.Errorf("orgmgmt: invite member: update existing: %w", err)
 		}

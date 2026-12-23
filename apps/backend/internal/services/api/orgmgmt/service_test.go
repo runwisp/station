@@ -199,6 +199,16 @@ func TestInviteAndAcceptFlow(t *testing.T) {
 	if err != nil || pending.InvitedName == nil || *pending.InvitedName != "Bob B" {
 		t.Fatalf("invited name not persisted: %+v, err %v", pending, err)
 	}
+	// Inviting the address again renames it, or keeps the name when none is given.
+	for _, name := range []string{"Bobby", ""} {
+		if link, err = f.svc.InviteMember(context.Background(), f.fresh(owner), org.ID, "bob@x.com", name, time.UTC, []string{devID}, nil); err != nil {
+			t.Fatalf("InviteMember again: %v", err)
+		}
+		pending, err = f.repo.GetMemberByOrgEmail(context.Background(), org.ID, "bob@x.com")
+		if err != nil || pending.InvitedName == nil || *pending.InvitedName != "Bobby" {
+			t.Fatalf("invited name after inviting as %q again: %+v, err %v, want Bobby", name, pending, err)
+		}
+	}
 	token := f.sender.lastToken()
 	if token == "" {
 		t.Fatal("no token captured")
