@@ -15,7 +15,7 @@
         TickingNow,
         type FilterValues,
     } from "@runwisp/ui";
-    import { formatRelativeTime } from "@runwisp/ui/utils/format.js";
+    import { formatAge } from "@runwisp/ui/utils/format.js";
     import { CrudToolbar, CursorPager, PageTitle, pagerVisible } from "@runwisp/station-ui";
     import { plural } from "@runwisp/station-common";
     import { apiClient } from "#lib/api/client.js";
@@ -187,7 +187,7 @@
 
 {#snippet lastPingCell(row: CheckIn)}
     <span class="text-sm whitespace-nowrap text-on-surface-muted"
-        >{row.lastPingAt ? formatRelativeTime(row.lastPingAt, clock.now) : ""}</span
+        >{row.lastPingAt ? formatAge(row.lastPingAt, clock.now) : ""}</span
     >
 {/snippet}
 
@@ -263,7 +263,7 @@
                                         type: "search",
                                         key: "q",
                                         fields: [],
-                                        placeholder: "Search…",
+                                        placeholder: "Search",
                                     },
                                 ]}
                                 bind:values={filter}
@@ -309,7 +309,7 @@
                     rowKey="name"
                     onRowClick={(row) => rowLinks[row.name]?.click()}
                     stickyHeader
-                    showHeader={!phone}
+                    showHeader={!phone && !none}
                     loading={list.loading}
                     emptyState={none ? empty : undefined}
                     emptyMessage="No check-ins match."

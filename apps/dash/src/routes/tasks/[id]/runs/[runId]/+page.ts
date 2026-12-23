@@ -1,5 +1,5 @@
 import { apiClient } from "#lib/api/client.js";
-import { ApiError, errorMessage } from "#lib/api/errors.js";
+import { ApiError, loadFailure, type LoadFailure } from "#lib/api/errors.js";
 import {
     fetchRunDetail,
     loadRunNeighbours,
@@ -18,7 +18,7 @@ export const load: PageLoad = async ({ params, parent, url, untrack }) => {
         taskName: "",
         taskInfo: null as RunTaskInfo | null,
         neighbours: null as RunNeighbours | null,
-        loadError: null as string | null,
+        loadError: null as LoadFailure | null,
     };
     const { user } = await parent();
     const orgId = user?.activeOrgId;
@@ -43,10 +43,7 @@ export const load: PageLoad = async ({ params, parent, url, untrack }) => {
     } catch (err) {
         return {
             ...empty,
-            loadError:
-                err instanceof ApiError && err.status === 404
-                    ? "This run doesn't exist. It may have been deleted."
-                    : errorMessage(err, "This run couldn't be loaded."),
+            loadError: loadFailure(err, "This run couldn't be loaded."),
         };
     }
 

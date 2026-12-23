@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { pinsHour, zoneSuffix } from "./schedule-format.js";
+import { formatAbsoluteDate, getExplanation, pinsHour, zoneSuffix } from "./schedule-format.js";
 
 test("schedule format", () => {
     function assert(cond: boolean, msg: string) {
@@ -18,4 +18,10 @@ test("schedule format", () => {
     assert(zoneSuffix("0 6 * * *", local, true) === ` (${local})`, "unless always");
     assert(zoneSuffix("0 6 * * *", "") === (local === "UTC" ? "" : " (UTC)"), "empty zone is UTC");
     assert(zoneSuffix("*/5 * * * *", "Asia/Tokyo", true) === "", "no pinned hour, no zone");
+
+    assert(getExplanation("30 15 * * *") === "At 15:30", "24-hour times, never PM");
+    assert(
+        !!formatAbsoluteDate(Date.UTC(2026, 0, 5, 15, 30), "UTC")?.includes("15:30"),
+        "24-hour dates",
+    );
 });

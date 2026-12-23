@@ -2,7 +2,7 @@
      with many machines how many missed or failed each one. -->
 <script lang="ts">
     import { Card } from "@runwisp/ui";
-    import { formatRelativeTime } from "@runwisp/ui/utils/format.js";
+    import { formatAge } from "@runwisp/ui/utils/format.js";
     import { dayTime, STATES, type CheckInDetail } from "./checkins.js";
 
     let {
@@ -137,7 +137,7 @@
                     {#if named && m}
                         <span
                             class="shrink-0 text-right font-mono text-xs text-on-surface-muted max-sm:ml-auto sm:w-28"
-                            >{formatRelativeTime(m.lastPingAt, now)}</span
+                            >{formatAge(m.lastPingAt, now)}</span
                         >
                     {/if}
                 </div>

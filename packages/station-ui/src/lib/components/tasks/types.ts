@@ -322,7 +322,13 @@ export interface TaskParam {
 
 export interface TaskRunner {
     id: string;
-    taskNames?: string[];
+    enabled?: boolean;
+    /** The tasks on the runner; undefined = unknown. */
+    taskCount?: number;
+    /** When it was last connected; undefined = never. */
+    lastSeenAt?: string;
+    /** Daemons connected right now; undefined = unknown. */
+    activeConnections?: number;
     /**
      * Whether the runner's daemon runs Station-authored tasks
      * (`RUNWISP_ALLOW=station-dispatch`). false = it only runs tasks from its

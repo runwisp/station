@@ -1,5 +1,5 @@
 import { apiClient } from "#lib/api/client.js";
-import { errorMessage, unwrap } from "#lib/api/errors.js";
+import { loadFailure, unwrap, type LoadFailure } from "#lib/api/errors.js";
 import { toTaskRun } from "#lib/api/mappers.js";
 import { can } from "#lib/auth/permissions.js";
 import { readRunQuery, runListParams } from "#lib/run-query.js";
@@ -19,7 +19,7 @@ export const load: PageLoad = async ({ params, parent, url, untrack }) => {
     const empty = {
         runsCursors,
         detail: null as TaskDetail | null,
-        loadError: null as string | null,
+        loadError: null as LoadFailure | null,
         runsQuery,
         runsPage: null as RunsPage | null,
     };
@@ -38,7 +38,7 @@ export const load: PageLoad = async ({ params, parent, url, untrack }) => {
         const detail = await fetchTaskDetail(orgId, params.id, canReadRunners);
         return { ...empty, detail, runsPage: await runsPage };
     } catch (err) {
-        return { ...empty, loadError: errorMessage(err, "This task couldn't be loaded.") };
+        return { ...empty, loadError: loadFailure(err, "This task couldn't be loaded.") };
     }
 };
 

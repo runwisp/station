@@ -58,8 +58,15 @@
             >
                 {#snippet leadingIcon()}<Mail size={18} />{/snippet}
             </Input>
-            <CodeBlock code={resetCommand} size="sm" class="text-left" />
-            <Link href="/docs/sign-in#lost-password" external class="text-sm">More help</Link>
+            <!-- Wrapped: scrolled sideways, the email at the end is out of sight. -->
+            <CodeBlock
+                code={resetCommand}
+                size="sm"
+                class="text-left [&_pre]:break-all [&_pre]:whitespace-pre-wrap"
+            />
+            <Link href="/docs/sign-in#lost-password" variant="primary" external class="text-sm"
+                >More help</Link
+            >
         </div>
     {:else if success}
         <Alert variant="success" title="Check your email">

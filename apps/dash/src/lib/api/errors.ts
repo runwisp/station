@@ -75,6 +75,15 @@ export function errorMessage(err: unknown, fallback = "An unexpected error occur
     return where ? `${detail}: ${where} ${field.message}.` : `${detail}: ${field.message}.`;
 }
 
+/** Why a detail page didn't load; notFound when what it is about doesn't exist. */
+export type LoadFailure = { message: string; notFound: boolean };
+
+export function loadFailure(err: unknown, fallback: string): LoadFailure {
+    return err instanceof ApiError && err.status === 404
+        ? { message: "It may have been deleted.", notFound: true }
+        : { message: errorMessage(err, fallback), notFound: false };
+}
+
 // toastError reports a failed action or page load: "<message> <why>", unless
 // the client interceptor already toasted it (401/403, 5xx, unreachable
 // server). Use this instead of toast.error(errorMessage(err)).

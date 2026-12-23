@@ -1,6 +1,7 @@
 <script lang="ts">
     import { liveRefresh } from "#lib/live-refresh.js";
     import { Card, EmptyState, ErrorState, PageContainer } from "@runwisp/ui";
+    import { formatAge, formatDateTime } from "@runwisp/ui/utils/format.js";
     import { PageTitle, TaskRef } from "@runwisp/station-ui";
 
     import { errorMessage } from "#lib/api/errors.js";
@@ -31,6 +32,7 @@
         runs: [],
         services: [],
         serviceTotal: 0,
+        crashing: [],
         runners: [],
         runnerTotal: 0,
         onlineTotal: 0,
@@ -45,6 +47,7 @@
         runs,
         services,
         serviceTotal,
+        crashing,
         runners,
         runnerTotal,
         onlineTotal,
@@ -73,9 +76,9 @@
     // A second-resolution clock so countdowns, relative times, running
     // elapsed times and the freshness readout re-render without re-fetching. A render timer, not a data poll: no
     // network traffic, cleaned up on unmount.
-    let now = $state(Date.now());
+    let now = $state(new Date());
     $effect(() => {
-        const id = setInterval(() => (now = Date.now()), 1000);
+        const id = setInterval(() => (now = new Date()), 1000);
         return () => clearInterval(id);
     });
 
@@ -128,27 +131,13 @@
 
     // Something in Needs attention (when the checklist isn't showing instead).
     const triage = $derived(
-        !needsSetup && attentionRunners.length + failures.length + checkInAlerts.length > 0,
+        !needsSetup &&
+            attentionRunners.length + crashing.length + failures.length + checkInAlerts.length > 0,
     );
-
-    // Terse relative time ("just now", "4m ago") that ticks with `now`; `exact`
-    // counts seconds instead, since an offline runner was never seen "just now".
-    function relShort(date: Date, exact = false): string {
-        const s = Math.max(0, Math.round((now - date.getTime()) / 1000));
-        if (exact && s < 60) return `${s}s ago`;
-        if (s < 45) return "just now";
-        const m = Math.round(s / 60);
-        if (m < 60) return `${m}m ago`;
-        const h = Math.round(m / 60);
-        if (h < 24) return `${h}h ago`;
-        const d = Math.round(h / 24);
-        if (d < 7) return `${d}d ago`;
-        return `${Math.round(d / 7)}w ago`;
-    }
 
     // Compact forward countdown for upcoming scheduled fires.
     function countdown(date: Date): string {
-        const s = Math.round((date.getTime() - now) / 1000);
+        const s = Math.round((date.getTime() - now.getTime()) / 1000);
         if (s <= 0) return "due now";
         if (s < 60) return `in ${s}s`;
         const m = Math.floor(s / 60);
@@ -164,10 +153,6 @@
     const recent = $derived(
         runs.filter((r) => !(r.trigger === "service" && r.status === "running")),
     );
-
-    function clockTime(date: Date): string {
-        return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-    }
 
     // A background refetch keeps the current data on screen and stays quiet:
     // no spinner, and a failure only shows if nothing was loaded yet.
@@ -204,7 +189,7 @@
         return liveRefresh(() => loadOverview(true), 30_000);
     });
     // Only worth saying how old the data is once it is old.
-    const stale = $derived(loadedAt !== null && now - loadedAt > 60_000);
+    const stale = $derived(loadedAt !== null && now.getTime() - loadedAt > 60_000);
 </script>
 
 {#snippet upcomingRow(row: UpcomingRow)}
@@ -215,8 +200,7 @@
         <TaskRef runnerId={row.runnerId} name={row.name} class="flex-1 text-sm text-on-surface" />
         <span
             class="shrink-0 font-mono text-xs text-on-surface-muted tabular-nums"
-            title={`${clockTime(row.nextRun)} · ${row.nextRun.toLocaleString()}`}
-            >{countdown(row.nextRun)}</span
+            title={formatDateTime(row.nextRun)}>{countdown(row.nextRun)}</span
         >
     </a>
 {/snippet}
@@ -226,7 +210,7 @@
         <PageTitle title="Overview" />
         {#if stale && loadedAt}
             <p class="text-right font-mono text-xs text-on-surface-faint">
-                Updated {relShort(new Date(loadedAt))}
+                Updated {formatAge(new Date(loadedAt), now)}
             </p>
         {/if}
 
@@ -241,7 +225,7 @@
         <!-- An org with no runs has no stats: "no failures" and "backlog clear"
              would be true but meaningless there. -->
         {#if summary && (summary.total > 0 || summary.active > 0 || summary.pending > 0)}
-            <RunStats {summary} {serviceTotal} {relShort} />
+            <RunStats {summary} {serviceTotal} {now} />
         {/if}
 
         <!-- Every card sits in a cell that casts its lift (theme.css `lift`), so
@@ -260,9 +244,10 @@
                 <div class={needsSetup ? "space-y-5 lg:col-span-2" : "lg:col-start-2"}>
                     <Attention
                         offlineRunners={attentionRunners}
+                        {crashing}
                         {failures}
                         {checkInAlerts}
-                        {relShort}
+                        {now}
                         {needsSetup}
                         {setupSteps}
                     />
@@ -279,7 +264,6 @@
                         {loading}
                         canCreate={canCreateTasks && runners.length > 0}
                         {now}
-                        {relShort}
                     />
                 </div>
             {/if}
@@ -294,14 +278,14 @@
                         online={onlineTotal}
                         enabled={onlineTotal + offlineTotal}
                         canConnect={canConnectRunner}
-                        {relShort}
+                        {now}
                     />
                 {/if}
 
                 <!-- Standing state, so it sits with Runners and Up next; Recent
                      runs keeps the main column. -->
-                {#if canReadTasks && services.length > 0}
-                    <Services {services} total={serviceTotal} {now} />
+                {#if canReadTasks && services.length + crashing.length > 0}
+                    <Services {services} total={serviceTotal} {crashing} {now} />
                 {/if}
 
                 {#if loadedAt !== null && canReadTasks && !needsSetup}

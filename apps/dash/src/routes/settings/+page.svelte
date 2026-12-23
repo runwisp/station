@@ -191,7 +191,7 @@
     <!-- PageContainer's own max-w-7xl beats a max-w class passed to it, so the
          form column is narrowed inside it. -->
     <PageContainer>
-        <div class="max-w-2xl space-y-5">
+        <div class="max-w-4xl space-y-5">
             <PageTitle title="Settings" />
 
             <form onsubmit={handleSaveGeneral}>

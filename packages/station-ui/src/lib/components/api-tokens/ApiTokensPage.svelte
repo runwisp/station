@@ -27,7 +27,7 @@
         PageContainer,
         Select,
     } from "@runwisp/ui";
-    import { formatDateTime } from "@runwisp/ui/utils/format.js";
+    import { formatCalendarDate, formatDateTime } from "@runwisp/ui/utils/format.js";
     import {
         alreadyReported,
         can,
@@ -206,7 +206,7 @@
     {:else if new Date(t.expiresAt) < new Date()}
         <Badge variant="danger" size="sm">Expired</Badge>
     {:else}
-        {new Date(t.expiresAt).toLocaleDateString()}
+        {formatCalendarDate(t.expiresAt)}
     {/if}
 {/snippet}
 
@@ -247,44 +247,47 @@
         title={!canManage ? requiresPermission("org.manage.tokens") : undefined}
     >
         {#snippet icon()}<Plus size={16} />{/snippet}
-        Create token
+        New token
     </Button>
+{/snippet}
+
+{#snippet tokensEmpty()}
+    <EmptyState title="No API tokens yet">
+        {#snippet actions()}{@render createButton("md")}{/snippet}
+    </EmptyState>
 {/snippet}
 
 <PageContainer>
     <PageTitle title="API tokens" parents={[{ label: "Settings", href: "/settings" }]} />
 
-    {#if empty}
-        <EmptyState title="No API tokens yet">
-            {#snippet actions()}
-                {@render createButton("md")}
-            {/snippet}
-        </EmptyState>
-    {:else}
+    <!-- The empty state offers New token itself. -->
+    {#if !empty}
         <CrudToolbar class="mb-4">
             {#snippet actions()}{@render createButton("sm")}{/snippet}
         </CrudToolbar>
-        <DataGrid
-            footer={pagerVisible(pages, tokens.length) ? pager : undefined}
-            columns={[
-                { key: "name", label: "Token", render: nameCell },
-                { key: "permissions", label: "Permissions", render: permsCell },
-                { key: "lastUsedAt", label: "Last used", width: "180px", render: lastUsedCell },
-                { key: "expiresAt", label: "Expires", width: "130px", render: expiresCell },
-            ]}
-            data={tokens}
-            rowKey="id"
-        >
-            {#snippet rowAction(t)}
-                {#if canManage}{@render revokeAction(t)}{/if}
-            {/snippet}
-        </DataGrid>
     {/if}
+    <DataGrid
+        footer={pagerVisible(pages, tokens.length) ? pager : undefined}
+        columns={[
+            { key: "name", label: "Token", render: nameCell },
+            { key: "permissions", label: "Permissions", render: permsCell },
+            { key: "lastUsedAt", label: "Last used", width: "180px", render: lastUsedCell },
+            { key: "expiresAt", label: "Expires", width: "130px", render: expiresCell },
+        ]}
+        data={tokens}
+        rowKey="id"
+        showHeader={!empty}
+        emptyState={tokensEmpty}
+    >
+        {#snippet rowAction(t)}
+            {#if canManage}{@render revokeAction(t)}{/if}
+        {/snippet}
+    </DataGrid>
 </PageContainer>
 
 <Modal
     bind:open={createOpen}
-    title={view === "form" ? "Create API token" : "Token created"}
+    title={view === "form" ? "New API token" : "Token created"}
     size="lg"
     closable={view !== "result"}
     {footer}

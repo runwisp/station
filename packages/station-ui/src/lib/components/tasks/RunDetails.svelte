@@ -93,7 +93,7 @@
             },
             run.endReason && {
                 label: "End reason",
-                value: getEndReasonText(run.endReason),
+                value: getEndReasonText(run.endReason, null, run.hasStarted === false),
                 note: run.endReason,
             },
         ]),

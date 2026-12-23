@@ -136,6 +136,10 @@ func taskPageWhere(p *params, orgID string, f domain.TaskListFilter) string {
 	if f.Group != "" {
 		conds = append(conds, "task_group = "+p.add(f.Group))
 	}
+	if f.Kind != "" {
+		// A NULL kind is a plain task, as in scanTaskPageRow.
+		conds = append(conds, "COALESCE(kind, 'task') = "+p.add(string(f.Kind)))
+	}
 	if f.Scope != nil {
 		conds = append(conds, scopeCond(p, f.Scope, "id"))
 	}

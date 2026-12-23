@@ -95,7 +95,7 @@
             type: "search",
             key: "q",
             fields: ["name", "runnerId", "group", "id"],
-            placeholder: "Filter tasks…",
+            placeholder: "Search",
         },
         {
             type: "select",
@@ -252,7 +252,13 @@
 </script>
 
 {#snippet taskNameCell(row: TaskRow)}
-    <TaskNameCell {row} now={clock.now} />
+    <TaskNameCell
+        {row}
+        {wide}
+        starting={startingId === row.id}
+        runnerOffline={runnerOffline(row)}
+        now={clock.now}
+    />
 {/snippet}
 
 {#snippet taskScheduleCell(row: TaskRow)}
@@ -260,7 +266,7 @@
 {/snippet}
 
 {#snippet taskLastRunCell(row: TaskRow)}
-    <TaskLastRunCell {row} starting={startingId === row.id} {wide} now={clock.now} />
+    <TaskLastRunCell {row} starting={startingId === row.id} now={clock.now} />
 {/snippet}
 
 {#snippet taskAction(row: TaskRow)}
@@ -363,11 +369,14 @@
                     sortable: true,
                     render: taskNameCell,
                 },
-                // A narrow list keeps the name and the last run's dot (the name's
-                // glyph tells scheduled from manual), without the select
-                // boxes; the row opens the rest.
-                ...(wide ? [{ key: "schedule", label: "Schedule", render: taskScheduleCell }] : []),
-                { key: "lastRun", label: wide ? "Last run" : "", render: taskLastRunCell },
+                // A narrow list is one column, without the select boxes: the
+                // name with its state and runner under it.
+                ...(wide
+                    ? [
+                          { key: "schedule", label: "Schedule", render: taskScheduleCell },
+                          { key: "lastRun", label: "Last run", render: taskLastRunCell },
+                      ]
+                    : []),
             ]}
             data={tasks}
             selectable={wide && (!!onDelete || !!onRunMany)}
@@ -378,6 +387,7 @@
             stickyHeader
             class="[&_th]:whitespace-nowrap"
             loading={isListLoading || loading}
+            showHeader={!empty}
             emptyState={empty ? tasksEmpty : undefined}
             emptyMessage="No tasks match your filters."
         >

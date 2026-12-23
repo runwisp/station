@@ -1,13 +1,7 @@
 <script lang="ts">
     import { savedPageSize } from "../../utils/page-size.js";
     import { untrack } from "svelte";
-    import {
-        Button,
-        EmptyState,
-        formatRelativeCompact,
-        formatRelativeTime,
-        TickingNow,
-    } from "@runwisp/ui";
+    import { Button, EmptyState, formatAge, TickingNow } from "@runwisp/ui";
     import {
         DataGrid,
         FilterBar,
@@ -95,7 +89,7 @@
     $effect(() => clock.start());
 
     // A narrow list (a phone, or a laptop window beside the sidebar) gets a
-    // narrow table: time, the task (org-wide) and a status dot. Measured on
+    // narrow table: the task over its time, and the status. Measured on
     // the filter bar, which spans the list; 0 until then, read as wide.
     let listWidth = $state(0);
     const wide = $derived(listWidth === 0 || listWidth >= 720);
@@ -227,12 +221,15 @@
               ]),
     ]);
 
-    // A narrow list keeps Time, Task (org-wide) and Status.
+    // A narrow list keeps Task and Status, the time moving under the task's
+    // name; without a Task column it keeps Time.
     const columns = $derived(
         wide
             ? wideColumns
             : wideColumns.filter((c) =>
-                  ["startedAt", "taskId", "runnerId", "status"].includes(c.key),
+                  [scope || showTask ? "taskId" : "startedAt", "runnerId", "status"].includes(
+                      c.key,
+                  ),
               ),
     );
 
@@ -295,10 +292,7 @@
 
 {#snippet startedAtCell(row: TaskRun)}
     {@const href = trashView ? undefined : runHref(row)}
-    <!-- A narrow list gets "40s ago": the Task column needs the width. -->
-    {@const ago = wide
-        ? formatRelativeTime(row.startedAt, clock.now)
-        : `${formatRelativeCompact(row.startedAt, clock.now)} ago`}
+    {@const ago = formatAge(row.startedAt, clock.now)}
     <!-- How long ago, then the wall-clock time under it in the viewer's zone. -->
     <div class="leading-tight whitespace-nowrap" title={formatFullDateTime(row.startedAt)}>
         {#if href}
@@ -363,7 +357,7 @@
             class="text-on-surface-muted text-xs whitespace-nowrap tabular-nums"
             title={formatFullDateTime(row.deletedAt)}
         >
-            {formatRelativeTime(row.deletedAt, clock.now)}
+            {formatAge(row.deletedAt, clock.now)}
         </span>
     {:else}
         <span class="text-on-surface-faint text-xs">&mdash;</span>
@@ -375,9 +369,44 @@
 {/snippet}
 
 {#snippet taskCell(row: TaskRun)}
-    <!-- min-w-44 holds the column open for a runner/task pair on a phone (the
+    {#if wide}{@render wideTaskCell(row)}{:else}{@render narrowTaskCell(row)}{/if}
+{/snippet}
+
+{#snippet narrowTaskCell(row: TaskRun)}
+    {@const href = trashView ? undefined : runHref(row)}
+    {@const name = row.taskDisplayName ?? row.taskName ?? row.taskId ?? "—"}
+    <!-- The name has the line to itself, the runner and time go under it. A
+         real link, as in startedAtCell. -->
+    <div class="w-0 min-w-full leading-tight">
+        <div class="text-on-surface flex gap-1.5 text-sm">
+            <svelte:element
+                this={href ? "a" : "span"}
+                {href}
+                role={href ? undefined : "presentation"}
+                class={["truncate", href && "hover:underline"]}
+                title={row.taskName}
+                onclick={href ? (e: MouseEvent) => e.stopPropagation() : undefined}
+                >{name}</svelte:element
+            >
+            <span class="text-on-surface-faint shrink-0 tabular-nums">{runNumber(row)}</span>
+        </div>
+        <div
+            class="text-on-surface-faint flex gap-1.5 text-xs"
+            title={formatFullDateTime(row.startedAt)}
+        >
+            {#if scope}
+                <span class="truncate">{row.runnerId}</span>
+                <span aria-hidden="true">·</span>
+            {/if}
+            <span class="shrink-0">{formatAge(row.startedAt, clock.now)}</span>
+        </div>
+    </div>
+{/snippet}
+
+{#snippet wideTaskCell(row: TaskRun)}
+    <!-- min-w-44 holds the column open for a runner/task pair (the
          table scrolls sideways instead); the w-0 row inside truncates. -->
-    <div class="min-w-32 sm:min-w-44">
+    <div class="min-w-44">
         <span class="text-on-surface flex w-0 min-w-full gap-1.5 text-sm">
             {#if scope}
                 <TaskRef

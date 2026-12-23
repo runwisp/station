@@ -139,6 +139,7 @@ const routeTitles: Record<string, string> = {
     "/check-ins/new": "New check-in",
     "/settings/notifications": "Notifications",
     "/settings/api-tokens": "API tokens",
+    "/settings/audit-log": "Audit log",
     "/notifications": "Notifications",
     "/runners/connect": "Connect runner",
     "/members/invite": "Invite member",

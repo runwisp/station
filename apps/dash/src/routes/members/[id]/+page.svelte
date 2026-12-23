@@ -4,7 +4,7 @@
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
     import { apiClient } from "#lib/api/client.js";
-    import { errorMessage, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
+    import { loadFailure, toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
     import { fetchMemberDetail } from "#lib/member-detail.js";
     import { canReadAudit } from "#lib/audit.js";
     import RecentChanges from "#lib/components/RecentChanges.svelte";
@@ -48,7 +48,7 @@
             availableRoles = res.availableRoles;
             loadError = null;
         } catch (err) {
-            loadError = errorMessage(err, "This member couldn't be loaded.");
+            loadError = loadFailure(err, "This member couldn't be loaded.");
         }
     }
 
@@ -131,7 +131,8 @@
 {:else if loadError}
     <LoadError
         title="Couldn't open this member"
-        message={loadError}
+        message={loadError.message}
+        notFoundTitle={loadError.notFound ? "This member doesn't exist" : undefined}
         onRetry={loadData}
         back={{ href: "/members", label: "Back to members" }}
     />

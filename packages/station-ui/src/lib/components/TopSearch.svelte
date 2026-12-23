@@ -177,7 +177,7 @@
             autocomplete="off"
             spellcheck="false"
             placeholder={logs ? "Search logs, tasks, runners…" : "Find tasks and runners…"}
-            class="text-on-surface placeholder:text-on-surface-faint min-w-0 flex-1 border-0 bg-transparent p-0 text-sm outline-none! focus:[box-shadow:none] [&::-webkit-search-cancel-button]:hidden"
+            class="text-on-surface placeholder:text-on-surface-faint min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ellipsis outline-none! focus:[box-shadow:none] [&::-webkit-search-cancel-button]:hidden"
         />
         {#if !focused}
             <Kbd keys="/" size="xs" tone="faint" class="hidden xl:inline-flex" />

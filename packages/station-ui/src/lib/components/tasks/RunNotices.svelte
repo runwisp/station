@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
     import { ArrowRight, Trash2 } from "@lucide/svelte";
-    import { formatRelativeTime } from "@runwisp/ui";
+    import { formatAge } from "@runwisp/ui";
     import type { TaskRun } from "./types.js";
 
     interface Props {
@@ -25,9 +25,7 @@
 {#if run.deletedAt}
     <div class="{strip} bg-surface-sunken/60">
         <Trash2 size={13} class="text-on-surface-muted shrink-0" aria-hidden="true" />
-        <span class="text-on-surface"
-            >Moved to the trash {formatRelativeTime(run.deletedAt, now)}.</span
-        >
+        <span class="text-on-surface">Moved to the trash {formatAge(run.deletedAt, now)}.</span>
         {#if onRestore}
             <button
                 type="button"

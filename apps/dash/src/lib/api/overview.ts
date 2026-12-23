@@ -7,6 +7,13 @@ import { unwrap } from "#lib/api/errors.js";
 import type { components } from "#lib/api/schema.js";
 import { checkInAlerts, type CheckInAlert } from "#lib/checkins/checkins.js";
 import { fetchCheckIns } from "#lib/checkins/api.js";
+import {
+    crashingServices,
+    execTime,
+    groupFailures,
+    type CrashingService,
+    type FailureRow,
+} from "#lib/overview/triage.js";
 
 type RunDTO = components["schemas"]["RunDTO"];
 type StatusVariant = ReturnType<typeof getStatusDisplay>["statusVariant"];
@@ -47,28 +54,6 @@ export type RunnerRow = {
     taskCount: number;
 };
 
-// A task's failed runs inside the summary window since it last succeeded or
-// ran, folded into one attention row: the newest failure (linked, with the
-// exit code / reason that explains it) and how many there were. Grouped per task: wp-cron failing on two
-// runners is two problems, each owned by its own site.
-export type FailureRow = {
-    /** The newest failed run. */
-    id: string;
-    taskId: string;
-    runnerId: string;
-    name: string;
-    /** The newest failure's run number: "#42". */
-    number: string;
-    /** Failures of this task in the window since it last ran healthy. */
-    count: number;
-    /** The newest failure's status, as the runs list names it: "Crashed". */
-    statusLabel: string;
-    statusDescription: string;
-    exitCode: number | null;
-    reason: string | null;
-    at: Date;
-};
-
 export type RunSummary = {
     /** total/succeeded/failed/successRate/lastFailureAt cover this many hours; active/pending are all-time. */
     windowHours: number;
@@ -93,6 +78,8 @@ export type OverviewData = {
     services: RunRow[];
     /** All running services; services stops at SERVICE_RUNS. */
     serviceTotal: number;
+    /** Services that keep crashing or were given up on, running right now or not. */
+    crashing: CrashingService[];
     /** Up to RUNNER_ROWS of each: offline, online, any. */
     runners: RunnerRow[];
     /** Whole-org counts; online and offline count enabled runners only. */
@@ -109,7 +96,6 @@ export type OverviewData = {
 // The API's maximum: Up next drops fires on down runners and shows 5, so a
 // busy offline runner can't crowd out every live one.
 const UPCOMING_LIMIT = 20;
-const FAILURE_LIMIT = 4;
 // One org-wide page feeds the activity list, the run-history strip and the
 // latest-per-task lookup. A task whose last run fell outside this window
 // simply shows no last-run.
@@ -117,10 +103,10 @@ const OVERVIEW_RUNS = 100;
 const RUNNER_ROWS = 8;
 // Fetched on their own: a service started days ago falls out of the recent page.
 const SERVICE_RUNS = 50;
-
-function execTime(e: RunDTO): Date {
-    return new Date(e.startedAt ?? e.createdAt);
-}
+// The API's maximum. Service health lives in the hub's memory, so the station
+// can't filter by it: read the services and pick out the ones in trouble.
+// ponytail: the first 200 services; page through when an org has more.
+const SERVICE_TASKS = 200;
 
 function toRunRow(e: RunDTO): RunRow {
     const display = getStatusDisplay(e.status);
@@ -137,33 +123,6 @@ function toRunRow(e: RunDTO): RunRow {
         startedAt: execTime(e),
         durationMs: e.durationMs ?? 0,
     };
-}
-
-// Folds failed runs (newest first) into one row per task, keeping the
-// newest run's details. Rows stay newest-first.
-function groupFailures(failed: RunDTO[]): FailureRow[] {
-    const byTask = new Map<string, FailureRow>();
-    for (const e of failed) {
-        const row = byTask.get(e.taskId);
-        if (row) {
-            row.count++;
-            continue;
-        }
-        byTask.set(e.taskId, {
-            id: e.id,
-            taskId: e.taskId,
-            runnerId: e.runnerId,
-            name: e.taskDisplayName ?? e.taskName ?? e.taskId,
-            number: runNumber(e),
-            count: 1,
-            statusLabel: getStatusDisplay(e.status).label,
-            statusDescription: getStatusDisplay(e.status).description,
-            exitCode: e.exitCode ?? null,
-            reason: e.endReason ?? null,
-            at: execTime(e),
-        });
-    }
-    return [...byTask.values()];
 }
 
 // Loads the dashboard overview for one org: recent runs, task last-run
@@ -195,6 +154,7 @@ export async function fetchOverview(
         offlineRes,
         execRes,
         serviceRes,
+        serviceTaskRes,
         summaryRes,
         checkInRes,
     ] = await Promise.all([
@@ -237,6 +197,13 @@ export async function fetchOverview(
         ),
         ifTasks(() =>
             apiClient
+                .GET("/api/v1/orgs/{orgId}/tasks", {
+                    params: { path: { orgId }, query: { kind: "service", limit: SERVICE_TASKS } },
+                })
+                .then(unwrap),
+        ),
+        ifTasks(() =>
+            apiClient
                 .GET("/api/v1/orgs/{orgId}/runs/summary", {
                     params: { path: { orgId } },
                 })
@@ -260,6 +227,7 @@ export async function fetchOverview(
 
     const runs = allExecs.map(toRunRow);
     const services = (serviceRes?.runs ?? []).map(toRunRow);
+    const crashing = crashingServices(serviceTaskRes?.tasks ?? []);
 
     const upcoming: UpcomingRow[] = (upcomingRes?.upcoming ?? []).map((u) => ({
         taskId: u.taskId,
@@ -274,7 +242,8 @@ export async function fetchOverview(
     // from: once a newer run of it succeeded or is running (a service that
     // came back up), its older failures drop out.
     const windowStart = Date.now() - (summaryRes?.summary.windowHours ?? 24) * 3_600_000;
-    const recovered = new Set<string>();
+    // A crashing service has its own row, whatever its newest run says.
+    const recovered = new Set(crashing.map((s) => s.taskId));
     const failures = groupFailures(
         allExecs.filter((e) => {
             const v = getStatusDisplay(e.status).statusVariant;
@@ -283,7 +252,7 @@ export async function fetchOverview(
                 v === "failed" && !recovered.has(e.taskId) && execTime(e).getTime() >= windowStart
             );
         }),
-    ).slice(0, FAILURE_LIMIT);
+    );
 
     const runners: RunnerRow[] = runnerList.map((r) => {
         const lastBeat = r.lastHeartbeat ? Date.parse(r.lastHeartbeat) : undefined;
@@ -326,6 +295,7 @@ export async function fetchOverview(
         runs,
         services,
         serviceTotal: serviceRes?.total ?? services.length,
+        crashing,
         runners,
         runnerTotal: allRes?.total ?? 0,
         onlineTotal: onlineRes?.total ?? 0,

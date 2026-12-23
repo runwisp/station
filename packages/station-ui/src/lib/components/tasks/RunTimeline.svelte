@@ -166,12 +166,17 @@
         return ms >= 1000 ? `+${formatDuration(ms)}` : null;
     }
 
+    const neverStarted = $derived(!events.some((e) => e.kind === "running"));
+
     function describe(kind: string, detail: string | null | undefined): string {
         const d = parseDetail(detail);
         if (typeof d === "string") return d;
         const parts: string[] = [];
         const outcome = (status?: string, reason?: string) =>
-            [status ? getStatusDisplay(status).label : "", getEndReasonText(reason)]
+            [
+                status ? getStatusDisplay(status).label : "",
+                getEndReasonText(reason, null, neverStarted),
+            ]
                 .filter(Boolean)
                 .join(": ");
         switch (kind) {

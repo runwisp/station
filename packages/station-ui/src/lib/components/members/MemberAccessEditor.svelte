@@ -68,8 +68,7 @@
 
         {#if !licensed}
             <p class="text-on-surface-muted mb-4 text-sm">
-                Giving a member permissions of their own needs a license. The installation's
-                operator can add one on the Station page.
+                Giving a member permissions of their own needs a license.
             </p>
         {:else}
             <div class="mb-4 flex max-w-lg gap-2">

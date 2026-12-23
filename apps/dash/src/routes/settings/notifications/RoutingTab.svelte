@@ -155,7 +155,7 @@
 {#snippet addButton()}
     <Button variant="primary" size="sm" onclick={addRoute}>
         {#snippet icon()}<Plus size={16} />{/snippet}
-        Add rule
+        New rule
     </Button>
 {/snippet}
 

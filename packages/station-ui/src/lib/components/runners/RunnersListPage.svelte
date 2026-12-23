@@ -24,7 +24,7 @@
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import RotateTokensDialog from "./RotateTokensDialog.svelte";
     import { Plus, SquarePen, Trash, Pause, Play, KeyRound } from "@lucide/svelte";
-    import { formatBytes, formatRelativeTime } from "@runwisp/ui/utils/format.js";
+    import { formatBytes, formatRelativeCompact } from "@runwisp/ui/utils/format.js";
 
     import type { Runner } from "./types.js";
     import {
@@ -79,7 +79,7 @@
 
     // Both run on the station, over every runner of the org.
     const filterFields: FilterField[] = [
-        { type: "search", key: "q", fields: ["id"], placeholder: "Filter runners…" },
+        { type: "search", key: "q", fields: ["id"], placeholder: "Search" },
         {
             type: "select",
             key: "status",
@@ -274,7 +274,7 @@
         {#if row.lastHeartbeat && clock.now.getTime() - new Date(row.lastHeartbeat).getTime() <= FRESH_MS}
             Now
         {:else if seen}
-            {formatRelativeTime(new Date(seen), clock.now)}
+            {formatRelativeCompact(seen, clock.now)} ago
         {:else}
             <span class="text-on-surface-faint">—</span>
         {/if}
@@ -405,7 +405,7 @@
             selectable={wide && !!onDelete}
             bind:selectedRows
             stickyHeader
-            showHeader={!phone}
+            showHeader={!phone && !noRunners}
             loading={isListLoading}
             emptyState={noRunners ? runnersEmpty : undefined}
             emptyMessage="No runners match your filters."

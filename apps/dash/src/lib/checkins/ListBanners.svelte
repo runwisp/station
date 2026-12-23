@@ -2,7 +2,7 @@
      red row per check-in, and who still uses a rotated-out key. -->
 <script lang="ts">
     import { Button } from "@runwisp/ui";
-    import { formatCalendarDate, formatRelativeTime } from "@runwisp/ui/utils/format.js";
+    import { formatCalendarDate, formatAge } from "@runwisp/ui/utils/format.js";
     import { plural } from "@runwisp/station-common";
     import type { CheckInList } from "./checkins.js";
 
@@ -62,7 +62,7 @@
             <span class="font-medium"
                 ><span class="font-mono">{d.machine}</span> stopped pinging</span
             >
-            · last ping {formatRelativeTime(d.lastPingAt, now)} · {d.missed} of
+            · last ping {formatAge(d.lastPingAt, now)} · {d.missed} of
             {plural(d.checkIns, "check-in")} missed so far
         </span>
         <span class="flex flex-wrap gap-2">

@@ -9347,6 +9347,16 @@ paths:
             description: only tasks in this group
             maxLength: 100
             type: string
+        - description: only tasks, or only services
+          explode: false
+          in: query
+          name: kind
+          schema:
+            description: only tasks, or only services
+            enum:
+              - task
+              - service
+            type: string
         - description: "failing: tasks whose newest run failed; disabled: disabled tasks; stopped: services stopped by hand"
           explode: false
           in: query

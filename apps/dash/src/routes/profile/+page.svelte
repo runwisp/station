@@ -129,7 +129,7 @@
 
 {#if user}
     <PageContainer>
-        <div class="max-w-2xl space-y-5">
+        <div class="max-w-4xl space-y-5">
             <PageTitle title="Profile" />
 
             <form onsubmit={handleSave}>

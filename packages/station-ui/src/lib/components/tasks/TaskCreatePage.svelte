@@ -1,8 +1,9 @@
 <script lang="ts">
     import { onMount, untrack } from "svelte";
-    import { AlertDialog, Button, PageContainer } from "@runwisp/ui";
+    import { AlertDialog, PageContainer } from "@runwisp/ui";
     import { UnsavedEditController } from "../../utils/unsaved-edit-controller.svelte.js";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
+    import FormFooter from "../FormFooter.svelte";
 
     import TaskDefinition from "./TaskDefinition.svelte";
     import {
@@ -14,7 +15,7 @@
     import TaskRuntime from "./TaskRuntime.svelte";
     import TaskScheduling from "./TaskScheduling.svelte";
 
-    import { ListTodo, ChevronRight, Info } from "@lucide/svelte";
+    import { ChevronRight } from "@lucide/svelte";
     import type { TaskEditFields } from "./task-detail-state.js";
     import type { NewTask, Task, TaskRunner, TaskSchedule, SecretRef } from "./types.js";
     import { variableNames } from "./env-rows.js";
@@ -134,7 +135,7 @@
         return containerRefusal(shownRunners.filter((r: TaskRunner) => runnerIds.includes(r.id)));
     });
     const isValid = $derived(form.name.trim() !== "" && hasRunner && !scriptIssue && !refusal);
-    // Said next to the title: a disabled button's tooltip never shows on touch.
+    // Said next to the button: a disabled one's tooltip never shows on touch.
     const missing = $derived(
         !form.name.trim() && !hasRunner
             ? "Needs a name and a runner"
@@ -216,8 +217,6 @@
             { label: "Tasks & services", href: "/tasks" },
             { label: takenRunners.length > 0 ? "Add to runners" : "New task" },
         ]}
-        icon={ListTodo}
-        meta={missing ? [{ label: missing, icon: Info }] : []}
     />
 
     <!-- One page, in the order a task is thought about: what and where
@@ -252,26 +251,14 @@
         </div>
     </details>
 
-    <!-- Pinned like the task page's save bar, where the form is filled in: a
-         pale disabled button in the top bar went unnoticed. -->
-    <div
-        class="frost frost-raised shadow-float sticky bottom-4 z-30 flex max-w-4xl flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-[3px] border px-4 py-3 text-sm"
-    >
-        <Button
-            size="sm"
-            variant="primary"
-            loading={isSaving}
-            disabled={!isValid}
-            title={!form.name.trim()
-                ? "Enter a task name first"
-                : !hasRunner
-                  ? "Pick a runner first"
-                  : undefined}
-            onclick={handleCreate}
-        >
-            {runnerIds.length > 1 ? `Create on ${runnerIds.length} runners` : "Create task"}
-        </Button>
-    </div>
+    <FormFooter
+        class="max-w-4xl"
+        label={runnerIds.length > 1 ? `Create on ${runnerIds.length} runners` : "Create task"}
+        reason={missing}
+        disabled={!isValid}
+        loading={isSaving}
+        onclick={handleCreate}
+    />
 </PageContainer>
 
 <AlertDialog

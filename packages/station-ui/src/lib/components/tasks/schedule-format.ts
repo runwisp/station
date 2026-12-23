@@ -29,6 +29,7 @@ export function formatAbsoluteDate(
         day: "numeric",
         hour: "2-digit",
         minute: "2-digit",
+        hour12: false,
     };
     if (timeZone) {
         try {
@@ -53,7 +54,7 @@ export function pinsHour(cron: string): boolean {
 }
 
 /**
- * " (UTC)"-style label for a cron's zone when it pins an hour, so "At 03:00 AM"
+ * " (UTC)"-style label for a cron's zone when it pins an hour, so "At 03:00"
  * isn't read as local time. Only when the zone differs from the viewer's,
  * unless `always`. An empty zone is evaluated as UTC by the scheduler.
  */
@@ -71,7 +72,7 @@ export function zoneSuffix(
 export function getExplanation(cron: string): string {
     if (!cron) return "Empty schedule";
     try {
-        return cronstrue.toString(cron);
+        return cronstrue.toString(cron, { use24HourTimeFormat: true });
     } catch {
         return "Invalid schedule";
     }

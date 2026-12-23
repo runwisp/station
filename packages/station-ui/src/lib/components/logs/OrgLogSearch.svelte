@@ -413,9 +413,7 @@
         {/if}
     {:else if results.status === "done"}
         <EmptyState
-            title={results.widened
-                ? `No matches for ${results.widened.from} or ${results.widened.to}`
-                : "No matches"}
+            title={results.widened ? `No matches for ${results.widened.from}` : "No matches"}
             description={notSearchedCount > 0
                 ? `${plural(notSearchedCount, "runner wasn't", "runners weren't")} searched, so their logs may still hold matches.`
                 : undefined}

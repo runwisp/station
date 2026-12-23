@@ -416,6 +416,8 @@
             class={[
                 "relative flex min-h-[20rem] flex-1 flex-col bg-[var(--rw-con-bg)]",
                 activeView !== "output" && "hidden",
+                // Nothing to follow: layout.css hides the console's "Auto-scroll".
+                (isTerminal || story.body !== "console") && "log-idle",
             ]}
             style:--rw-console-top="{chromeHeight}px"
         >

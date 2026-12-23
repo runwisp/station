@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Alert, Link } from "@runwisp/ui";
+    import { formatCalendarDate } from "@runwisp/ui/utils/format.js";
     import { apiClient } from "#lib/api/client.js";
     import { DAY_MS } from "@runwisp/station-common";
     import type { components } from "#lib/api/schema.js";
@@ -21,7 +22,7 @@
             .catch(() => {});
     });
 
-    const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString() : "");
+    const date = (iso?: string) => (iso ? formatCalendarDate(iso) : "");
     const within = (iso: string | undefined, days: number) =>
         !!iso && new Date(iso).getTime() - Date.now() < days * DAY_MS;
     // Counts, limits and renewal state are only sent to the installation operator.

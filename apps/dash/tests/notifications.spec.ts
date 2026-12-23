@@ -12,12 +12,12 @@ test.describe("Notifications", () => {
             ).toBeVisible();
             await page.getByRole("tab", { name: "Channels" }).click();
             // A new org starts with an in-app inbox channel.
-            await expect(page.getByText("Add channel")).toBeVisible();
+            await expect(page.getByText("New channel")).toBeVisible();
         });
 
         await test.step("Add an in-app channel", async () => {
-            await page.getByRole("button", { name: "Add channel" }).click();
-            const dialog = page.getByRole("dialog", { name: "Add channel" });
+            await page.getByRole("button", { name: "New channel" }).click();
+            const dialog = page.getByRole("dialog", { name: "New channel" });
             // New channels default to an external type; In-app needs no credentials.
             await dialog.locator('button[aria-haspopup="listbox"]').first().click();
             await page.getByRole("button", { name: /^In-app inbox/ }).click();

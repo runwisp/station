@@ -1,6 +1,7 @@
 <script lang="ts">
     import { type NotifierDTO, type RouteDTO } from "#lib/api/notifications.js";
     import { isFailureKinds, kindPhrase, SEVERITIES } from "#lib/notifications/catalog.js";
+    import { parseTaskGlobs } from "#lib/notifications/task-glob.js";
 
     let { route, notifiers }: { route: RouteDTO; notifiers: NotifierDTO[] } = $props();
 
@@ -23,12 +24,7 @@
 
     const kinds = $derived(route.kinds ?? []);
     const groups = $derived(kindGroups(kinds));
-    const globs = $derived(
-        (route.taskGlob ?? "")
-            .split(",")
-            .map((g) => g.trim())
-            .filter((g) => g && g !== "*"),
-    );
+    const globs = $derived(parseTaskGlobs(route.taskGlob ?? "").filter((g) => g !== "*"));
     // Runner events have no task, so a rule only about runners leaves the
     // task scope out of its sentence.
     const mentionsTasks = $derived(

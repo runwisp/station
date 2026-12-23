@@ -2,6 +2,7 @@
     import { toastFailure } from "../../utils/toast-failure.js";
     import { Button, CopyFeedback, Input, LinkButton, PageContainer } from "@runwisp/ui";
     import EntityDetailHeader from "../EntityDetailHeader.svelte";
+    import FormFooter from "../FormFooter.svelte";
     import { Check, Copy } from "@lucide/svelte";
     import { requiresPermission } from "./utils.js";
     import type { Role } from "./utils.js";
@@ -63,6 +64,7 @@
             : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
               ? ""
               : "Enter a valid email address, e.g. name@example.com";
+        if (emailError) document.getElementById("invite-email")?.focus();
         if (emailError || noAccess) return;
         isInviteSaving = true;
         try {
@@ -81,18 +83,14 @@
     <EntityDetailHeader
         title="Invite member"
         breadcrumbItems={[{ label: "Members", href: "/members" }, { label: "Invite member" }]}
-        primaryAction={{
-            label: "Send invitation",
-            onClick: handleInvite,
-            loading: isInviteSaving,
-            // Once the share link is shown the invite exists; a second send would duplicate it.
-            disabled: !canManage || !!inviteUrl || noAccess,
-            title: !canManage ? manageReason : noAccess ? "Pick at least one role." : undefined,
-        }}
     />
 
     {#if inviteUrl}
-        <section class="bg-surface-raised shadow-card space-y-3 rounded-[3px] p-6">
+        <!-- Sent from the page's end; the link shows at its top. -->
+        <section
+            class="bg-surface-raised shadow-card max-w-4xl space-y-3 rounded-[3px] p-6"
+            {@attach (el) => el.scrollIntoView({ block: "end" })}
+        >
             <p class="text-on-surface text-sm font-medium">
                 Email isn't configured. Send this link to the invitee yourself.
             </p>
@@ -122,8 +120,8 @@
     {/if}
 
     <!-- Identity (editable: this is the invite payload) -->
-    <section class="bg-surface-raised shadow-card rounded-[3px] p-6">
-        <!-- A form so Enter sends the invite, like the header's button. -->
+    <section class="bg-surface-raised shadow-card max-w-4xl rounded-[3px] p-6">
+        <!-- A form so Enter sends the invite, like the page's button. -->
         <form
             class="grid max-w-2xl grid-cols-1 gap-5 md:grid-cols-2"
             onsubmit={(e) => {
@@ -140,6 +138,7 @@
             />
             <Input
                 label="Email"
+                id="invite-email"
                 bind:value={inviteForm.email}
                 type="email"
                 placeholder="john@example.com"
@@ -150,7 +149,7 @@
     </section>
 
     <!-- Access & Roles -->
-    <section class="bg-surface-raised shadow-card rounded-[3px] p-6">
+    <section class="bg-surface-raised shadow-card max-w-4xl rounded-[3px] p-6">
         <MemberAccessEditor
             bind:roles={inviteForm.roles}
             bind:customPermissions={inviteForm.customPermissions}
@@ -158,4 +157,15 @@
             {licensed}
         />
     </section>
+
+    <!-- Once the share link is shown the invite exists; a second send would duplicate it. -->
+    {#if !inviteUrl}
+        <FormFooter
+            class="max-w-4xl"
+            label="Send invitation"
+            reason={!canManage ? manageReason : noAccess ? "Pick at least one role." : ""}
+            loading={isInviteSaving}
+            onclick={handleInvite}
+        />
+    {/if}
 </PageContainer>

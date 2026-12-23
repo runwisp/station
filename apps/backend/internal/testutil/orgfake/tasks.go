@@ -171,7 +171,7 @@ func (r *TaskRepo) ListTaskPage(_ context.Context, f domain.TaskListFilter) ([]d
 	out := make([]domain.Task, 0)
 	for _, t := range r.Tasks {
 		if t.Trashed() != f.Deleted || (f.RunnerID != "" && t.RunnerID != f.RunnerID) ||
-			!f.Scope.Allows(t.ID, t.RunnerID) || (f.After != nil && key(t) <= after) {
+			(f.Kind != "" && t.Kind.IsService() != f.Kind.IsService()) || !f.Scope.Allows(t.ID, t.RunnerID) || (f.After != nil && key(t) <= after) {
 			continue
 		}
 		out = append(out, t)

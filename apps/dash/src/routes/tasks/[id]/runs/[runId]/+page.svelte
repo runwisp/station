@@ -465,7 +465,8 @@
 {:else if data.loadError}
     <LoadError
         title="Couldn't open this run"
-        message={data.loadError}
+        message={data.loadError.message}
+        notFoundTitle={data.loadError.notFound ? "This run doesn't exist" : undefined}
         onRetry={() => refreshAll()}
         back={{ href: `/tasks/${taskId}`, label: "Back to task" }}
     />

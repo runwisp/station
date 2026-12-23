@@ -183,7 +183,7 @@
     }
 </script>
 
-<Modal bind:open title={isEdit ? "Edit channel" : "Add channel"} size="lg">
+<Modal bind:open title={isEdit ? "Edit channel" : "New channel"} size="lg">
     <!-- A form, so Enter saves and required fields are checked in the browser.
          The footer's Save button submits it through form=. -->
     <form id="notifier-form" class="space-y-4" onsubmit={save}>

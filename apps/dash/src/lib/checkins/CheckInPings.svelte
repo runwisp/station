@@ -3,6 +3,7 @@
 <script lang="ts">
     import { untrack } from "svelte";
     import { DataGrid, Input } from "@runwisp/ui";
+    import { formatFullDateTime } from "@runwisp/ui/utils/format.js";
     import { X } from "@lucide/svelte";
     import { CursorPager, CursorPages, pagerVisible } from "@runwisp/station-ui";
     import { apiClient } from "#lib/api/client.js";
@@ -93,7 +94,7 @@
 
 {#snippet timeCell(p: Ping)}
     {@const text = dayTime(p.at, now)}
-    <span class="text-sm whitespace-nowrap text-on-surface" title={new Date(p.at).toLocaleString()}
+    <span class="text-sm whitespace-nowrap text-on-surface" title={formatFullDateTime(p.at)}
         >{text.charAt(0).toUpperCase() + text.slice(1)}</span
     >
 {/snippet}

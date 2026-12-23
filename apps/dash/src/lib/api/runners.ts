@@ -27,6 +27,7 @@ export async function getTaskRunner(orgId: string, runnerId: string): Promise<Ta
     return {
         ...res.runner,
         online: live ? live.connections.length > 0 : undefined,
+        activeConnections: live?.connections.length,
         version: newestAgentVersion(live?.connections ?? []),
     };
 }

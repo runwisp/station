@@ -72,7 +72,7 @@ WebSocket) to `RUNWISP_DEV_API_URL`, default `http://127.0.0.1:8787`.
 `moon run connect-daemon` logs in as the dev account, creates a runner and a
 token, writes a `runwisp.toml` with a random mix of tasks and services, builds
 the daemon from [github.com/runwisp/runwisp](https://github.com/runwisp/runwisp)
-`station`, and runs it against your station until Ctrl-C. Flags go after `--`
+`main`, and runs it against your station until Ctrl-C. Flags go after `--`
 (`--count 8`, `--token rwrun_...`, `--runner-id <id>`, `--rebuild`,
 `--no-dispatch`; `RUNWISP_RUNNER_TOKEN` works like `--token`). The daemon
 source comes from `RUNWISP_DIR` if set, otherwise a managed shallow clone in
@@ -156,14 +156,13 @@ moon run backend:gen-daemon    # daemon WS types from the AsyncAPI spec
 
 Commit generated diffs. `gen-daemon` reads the spec from `RUNWISP_DIR` (your
 daemon checkout, when you are changing the protocol) or the managed clone of
-`station`. CI fails if the committed types drift from the daemon's `station`
-branch.
+`main`. CI fails if the committed types drift from the daemon's `main` branch.
 
 ## Shared UI packages
 
 `@runwisp/ui` (and `@runwisp/common`) come from the daemon repo's preview
 builds, `https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@<commit>`. Only pushes
-to its `station` or `main` that touch `packages/ui`, `packages/common` or
+to its `main` that touch `packages/ui`, `packages/common` or
 `bun.lock` publish one. To upgrade, change the short commit in
 `apps/dash/package.json` and `packages/station-ui/package.json`, then run
 `bun install`. To iterate on them locally, `bun link` the package from a

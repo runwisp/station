@@ -29,11 +29,12 @@ const (
 type TaskListFilter struct {
 	Sort     string // TaskSortGroup or TaskSortName
 	Desc     bool
-	Q        string // case-insensitive substring of the name, runner, group or id; "" = all
-	RunnerID string // "" = all
-	Group    string // "" = all
-	Status   string // one of TaskStatus*; "" = all
-	Deleted  bool   // the trash instead of the live tasks
+	Q        string   // case-insensitive substring of the name, runner, group or id; "" = all
+	RunnerID string   // "" = all
+	Group    string   // "" = all
+	Kind     TaskKind // "" = tasks and services
+	Status   string   // one of TaskStatus*; "" = all
+	Deleted  bool     // the trash instead of the live tasks
 	Scope    *TaskScope
 	After    *TaskListKey // nil = the first page
 	Limit    int

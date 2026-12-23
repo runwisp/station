@@ -1,17 +1,9 @@
 <script lang="ts">
     import { untrack } from "svelte";
-    import {
-        Button,
-        Checkbox,
-        FormField,
-        Input,
-        Modal,
-        Radio,
-        RadioGroup,
-        Select,
-    } from "@runwisp/ui";
+    import { X } from "@lucide/svelte";
+    import { Button, Checkbox, FormField, Modal, Radio, RadioGroup, Select } from "@runwisp/ui";
     import { apiClient } from "#lib/api/client.js";
-    import { toastError } from "#lib/api/errors.js";
+    import { toastError, unwrap } from "#lib/api/errors.js";
     import { listTaskRunners } from "#lib/api/runners.js";
     import {
         createRoute,
@@ -27,6 +19,7 @@
         NOTIFICATION_KINDS,
         SEVERITIES,
     } from "#lib/notifications/catalog.js";
+    import { parseTaskGlobs, taskNameGlob, typedGlob } from "#lib/notifications/task-glob.js";
 
     interface Props {
         open: boolean;
@@ -47,8 +40,11 @@
     let about = $state<About | string>("failures");
     let kinds = $state<string[]>([]);
     let minSeverity = $state<RouteInput["minSeverity"]>("");
-    let runnerIds = $state<string[]>([]);
-    let taskGlob = $state("");
+    let runnerScope = $state<"all" | "some" | string>("all");
+    let pickedRunners = $state<string[]>([]);
+    const runnerIds = $derived(runnerScope === "all" ? [] : pickedRunners);
+    // Task names and patterns (backup-*); none is every task.
+    let taskGlobs = $state<string[]>([]);
     let notifierIds = $state<string[]>([]);
     let saving = $state(false);
     // Set by a submit; the errors show from then on and clear once fixed.
@@ -59,23 +55,58 @@
     const eventError = $derived(
         tried && about === "events" && kinds.length === 0 ? "Pick at least one event." : undefined,
     );
+    const runnerError = $derived(
+        tried && runnerScope === "some" && pickedRunners.length === 0
+            ? "Pick at least one runner."
+            : undefined,
+    );
 
-    // ponytail: the first 20 runners and 200 tasks; a search picker when
-    // orgs outgrow that.
+    // ponytail: the first 20 runners; a search picker when orgs outgrow that.
     let runners = $state<string[]>([]);
-    const runnerChoices = $derived([...new Set([...runners, ...runnerIds])]);
-    let tasks = $state<{ name: string; runnerId: string }[]>([]);
-    // Task names to complete the last pattern in the list with, from the
-    // picked runners; each suggestion keeps the patterns before it.
-    const taskSuggestions = $derived.by(() => {
-        const head = taskGlob.includes(",")
-            ? taskGlob.slice(0, taskGlob.lastIndexOf(",")) + ", "
-            : "";
-        const names = tasks
-            .filter((t) => runnerIds.length === 0 || runnerIds.includes(t.runnerId))
-            .map((t) => t.name);
-        return [...new Set(names)].sort().map((n) => head + n);
-    });
+    const runnerChoices = $derived([...new Set([...runners, ...pickedRunners])]);
+
+    // The task picker searches on the station, on the picked runners; what is
+    // typed is offered as a pattern too. A pick joins the list, and the picker
+    // is empty again.
+    let pickedTask = $state("");
+    let typed = $state("");
+    let taskNames = $state<string[]>([]);
+    const taskOptions = $derived(
+        [...new Set([...taskNames.map(taskNameGlob), typedGlob(typed)])]
+            .filter((g) => g && !taskGlobs.includes(g))
+            .map((g) => ({ value: g, label: g })),
+    );
+    let taskSeq = 0;
+    async function searchTasks(q: string) {
+        const mine = ++taskSeq;
+        const on = runnerIds;
+        typed = q;
+        try {
+            const { tasks } = unwrap(
+                await apiClient.GET("/api/v1/orgs/{orgId}/tasks", {
+                    params: {
+                        path: { orgId },
+                        query: {
+                            q: q.trim() || undefined,
+                            runnerId: on.length === 1 ? on[0] : undefined,
+                            sort: "name",
+                            limit: 100,
+                        },
+                    },
+                }),
+            );
+            if (mine !== taskSeq) return;
+            taskNames = tasks
+                .filter((t) => on.length === 0 || on.includes(t.runnerId))
+                .map((t) => t.name);
+        } catch (err) {
+            if (mine === taskSeq) toastError(err, "Couldn't search the tasks.");
+        }
+    }
+    function addTask() {
+        taskGlobs = parseTaskGlobs([...taskGlobs, pickedTask].join(","));
+        pickedTask = "";
+    }
 
     $effect(() => {
         if (!open) return;
@@ -84,29 +115,24 @@
             listTaskRunners(orgId)
                 .then((rs) => (runners = rs.map((r) => r.id)))
                 .catch(() => {});
-            apiClient
-                .GET("/api/v1/orgs/{orgId}/tasks", {
-                    params: { path: { orgId }, query: { limit: 200 } },
-                })
-                .then(({ data }) => (tasks = data?.tasks ?? []))
-                .catch(() => {});
             if (route) {
                 const k = route.kinds ?? [];
                 about = k.length === 0 ? "everything" : isFailureKinds(k) ? "failures" : "events";
                 kinds = [...k];
                 minSeverity = (route.minSeverity ?? "") as RouteInput["minSeverity"];
-                runnerIds = [...(route.runnerIds ?? [])];
-                taskGlob = route.taskGlob ?? "";
+                pickedRunners = [...(route.runnerIds ?? [])];
+                taskGlobs = parseTaskGlobs(route.taskGlob ?? "");
                 notifierIds = [...(route.notifierIds ?? [])];
             } else {
                 about = "failures";
                 kinds = [];
                 minSeverity = "";
-                runnerIds = [...(preset?.runnerIds ?? [])];
-                taskGlob = preset?.taskGlob ?? "";
+                pickedRunners = [...(preset?.runnerIds ?? [])];
+                taskGlobs = parseTaskGlobs(preset?.taskGlob ?? "");
                 // With a single channel there is nothing to choose.
                 notifierIds = notifiers.length === 1 ? [notifiers[0].id] : [];
             }
+            runnerScope = pickedRunners.length > 0 ? "some" : "all";
         });
     });
 
@@ -117,12 +143,12 @@
     async function save(e: SubmitEvent) {
         e.preventDefault();
         tried = true;
-        if (channelError || eventError) return;
+        if (channelError || eventError || runnerError) return;
         const input: RouteInput = {
             enabled: route?.enabled ?? true,
             kinds: about === "failures" ? FAILURE_KINDS : about === "everything" ? [] : kinds,
             minSeverity: about === "events" ? minSeverity : "",
-            taskGlob: taskGlob.trim(),
+            taskGlob: taskGlobs.join(", "),
             runnerIds,
             notifierIds,
         };
@@ -140,7 +166,7 @@
     }
 </script>
 
-<Modal bind:open title={isEdit ? "Edit rule" : "Add rule"} size="lg">
+<Modal bind:open title={isEdit ? "Edit rule" : "New rule"} size="lg">
     <!-- A form, so Enter saves; the footer's Save button submits it through form=. -->
     <form id="route-form" class="space-y-5" onsubmit={save}>
         <RadioGroup name="route-about" label="Notify about" bind:value={about}>
@@ -185,34 +211,57 @@
             </div>
         {/if}
 
-        <FormField label="Runners" hint="None picked is every runner.">
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {#each runnerChoices as id (id)}
-                    <Checkbox
-                        checked={runnerIds.includes(id)}
-                        label={id}
-                        onchange={(e) =>
-                            (runnerIds = toggle(
-                                runnerIds,
-                                id,
-                                (e.target as HTMLInputElement).checked,
-                            ))}
-                    />
-                {/each}
-            </div>
-        </FormField>
+        <RadioGroup name="route-runners" label="Runners" bind:value={runnerScope}>
+            <Radio value="all" label="All runners" />
+            <Radio value="some" label="Specific runners" />
+        </RadioGroup>
 
-        <FormField label="Tasks" hint="Comma-separated" id="route-task-glob">
-            <Input
-                id="route-task-glob"
-                bind:value={taskGlob}
-                placeholder="All tasks"
-                list="route-task-names"
-                autocomplete="off"
+        {#if runnerScope === "some"}
+            <div class="border-l-2 border-outline-faint pl-4">
+                <FormField error={runnerError}>
+                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {#each runnerChoices as id (id)}
+                            <Checkbox
+                                checked={pickedRunners.includes(id)}
+                                label={id}
+                                onchange={(e) =>
+                                    (pickedRunners = toggle(
+                                        pickedRunners,
+                                        id,
+                                        (e.target as HTMLInputElement).checked,
+                                    ))}
+                            />
+                        {/each}
+                    </div>
+                </FormField>
+            </div>
+        {/if}
+
+        <FormField label="Tasks" id="route-tasks">
+            {#if taskGlobs.length > 0}
+                <div class="flex flex-wrap gap-2">
+                    {#each taskGlobs as g (g)}
+                        <button
+                            type="button"
+                            class="inline-flex max-w-full items-center gap-1.5 rounded-[3px] px-3 py-2 font-mono text-sm text-primary bevel-primary"
+                            aria-label="Remove {g}"
+                            onclick={() => (taskGlobs = taskGlobs.filter((x) => x !== g))}
+                        >
+                            <span class="truncate">{g}</span>
+                            <X size={14} class="shrink-0" />
+                        </button>
+                    {/each}
+                </div>
+            {/if}
+            <Select
+                id="route-tasks"
+                bind:value={pickedTask}
+                options={taskOptions}
+                searchable
+                onsearch={searchTasks}
+                onchange={addTask}
+                placeholder={taskGlobs.length > 0 ? "Add a task" : "All tasks"}
             />
-            <datalist id="route-task-names">
-                {#each taskSuggestions as s (s)}<option value={s}></option>{/each}
-            </datalist>
         </FormField>
 
         <FormField label="Send to" required error={channelError}>

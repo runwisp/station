@@ -5,7 +5,7 @@
   at that line (the run page's ?line=).
 -->
 <script lang="ts">
-    import { Badge, Link, formatRelativeTime } from "@runwisp/ui";
+    import { Badge, Link, formatAge } from "@runwisp/ui";
     import { ansiLineToHtml } from "@runwisp/ui/log-console/ansi.js";
     import { formatRunTime, runNumber } from "@runwisp/station-common";
     import TaskRef from "../tasks/TaskRef.svelte";
@@ -49,7 +49,7 @@
         <span class="ml-auto flex shrink-0 items-center gap-2">
             {#if ts}
                 <span class="text-on-surface-muted text-xs" title={formatRunTime(ts)}>
-                    {formatRelativeTime(ts)}
+                    {formatAge(new Date(ts))}
                 </span>
             {/if}
             <!-- Stored is the norm; a run found only in its runner's own logs says so. -->

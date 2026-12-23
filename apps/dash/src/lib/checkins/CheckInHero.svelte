@@ -3,7 +3,7 @@
 <script lang="ts">
     import type { Snippet } from "svelte";
     import { Button, LinkButton } from "@runwisp/ui";
-    import { formatRelativeTime, formatTimeHM } from "@runwisp/ui/utils/format.js";
+    import { formatAge, formatTimeHM } from "@runwisp/ui/utils/format.js";
     import { plural } from "@runwisp/station-common";
     import { apiClient } from "#lib/api/client.js";
     import { toastError, unwrap, unwrapVoid } from "#lib/api/errors.js";
@@ -112,7 +112,7 @@
 
     const cause = (m: Machine) =>
         m.state === "failed"
-            ? `exit code ${m.lastExitCode}, ${formatRelativeTime(m.lastPingAt, now)}`
+            ? `exit code ${m.lastExitCode}, ${formatAge(m.lastPingAt, now)}`
             : `no ping since ${dayTime(m.lastPingAt, now)}`;
     const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
     const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -237,9 +237,7 @@
             <span class="font-medium text-on-surface"
                 ><span class="font-mono">{m.machine}</span> stopped pinging</span
             >
-            <span class="text-on-surface-muted"
-                >· last ping {formatRelativeTime(m.lastPingAt, now)}</span
-            >
+            <span class="text-on-surface-muted">· last ping {formatAge(m.lastPingAt, now)}</span>
         {/snippet}
         {#snippet downLink()}
             <LinkButton size="sm" variant="secondary" href={machineHref(m.machine)}
@@ -260,7 +258,7 @@
                             class="font-mono font-medium text-on-surface hover:underline"
                             >{m.machine}</a
                         >
-                        · last ping {formatRelativeTime(m.lastPingAt, now)}
+                        · last ping {formatAge(m.lastPingAt, now)}
                     </li>
                 {/each}
                 {#if down.length > SHOWN}

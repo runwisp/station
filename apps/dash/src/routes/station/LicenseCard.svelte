@@ -43,7 +43,7 @@
             : []),
         [
             "Machines",
-            `${license.connectedNow} connected now · ${of(license.machines, license.limit)} counted`,
+            `${license.connectedNow} connected, ${of(license.machines, license.limit)} counted towards the license`,
         ],
         ...(license.online && license.leaseUntil
             ? [["Renewed", `${date(license.renewedAt)}, valid until ${date(license.leaseUntil)}`]]
@@ -157,7 +157,7 @@
                 autocomplete="off"
             />
             <Button type="submit" variant="secondary" loading={busy} disabled={!key.trim()}
-                >Set</Button
+                >Save key</Button
             >
         </form>
         <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -182,7 +182,9 @@
                     Remove the key
                 </Button>
             {/if}
-            <Link href="https://runwisp.com/licensing" external>About licensing</Link>
+            <Link href="https://runwisp.com/licensing" variant="primary" external
+                >About licensing</Link
+            >
         </div>
         <AlertDialog
             bind:open={removeOpen}

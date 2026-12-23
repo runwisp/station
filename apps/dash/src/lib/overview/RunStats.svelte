@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { formatDuration } from "@runwisp/ui/utils/format.js";
+    import { formatAge, formatDuration } from "@runwisp/ui/utils/format.js";
     import { Card, formatTimeHM, StatusDot } from "@runwisp/ui";
 
     import type { RunHour, RunSummary } from "#lib/api/overview.js";
@@ -7,13 +7,13 @@
     let {
         summary,
         serviceTotal,
-        relShort,
+        now,
     }: {
         summary: RunSummary;
         /** Running services, counted out of summary.active. */
         serviceTotal: number;
-        /** Terse relative time; reads the page clock so it ticks. */
-        relShort: (date: Date) => string;
+        /** The page clock, so the last failure's age ticks. */
+        now: Date;
     } = $props();
 
     // The day at a glance: a headline count over a quiet hourly bar chart,
@@ -226,7 +226,7 @@
                         class="mt-4 flex flex-wrap gap-x-3 font-mono text-xs text-on-surface-faint tabular-nums"
                     >
                         {#if summary.lastFailureAt}
-                            <span>last failure {relShort(summary.lastFailureAt)}</span>
+                            <span>last failure {formatAge(summary.lastFailureAt, now)}</span>
                         {/if}
                         {#if summary.lastFailureAt && summary.avgSuccessDurationMs != null}
                             <span aria-hidden="true">·</span>

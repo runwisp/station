@@ -10,7 +10,7 @@
     } from "#lib/audit.js";
     import { changedFields, groupChanges } from "#lib/audit-groups.js";
     import { overrideLabel } from "@runwisp/station-ui/components/tasks/overrides.js";
-    import { Card, Link, formatRelativeTime } from "@runwisp/ui";
+    import { Card, Link, formatAge } from "@runwisp/ui";
     import { formatDateTime } from "@runwisp/ui/utils/format.js";
 
     // The latest audit events on some targets (who changed them: one task's
@@ -103,7 +103,7 @@
                         class="shrink-0 text-xs whitespace-nowrap text-on-surface-muted"
                         title={formatDateTime(e.at)}
                     >
-                        {formatRelativeTime(e.at)}
+                        {formatAge(e.at)}
                     </span>
                 </li>
             {/each}

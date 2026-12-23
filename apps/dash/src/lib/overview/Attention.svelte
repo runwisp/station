@@ -4,25 +4,30 @@
 
     import type { Snippet } from "svelte";
     import { TaskRef, getEndReasonText } from "@runwisp/station-ui";
-    import { plural } from "@runwisp/station-common";
+    import { nameList, plural } from "@runwisp/station-common";
 
-    import type { FailureRow, RunnerRow } from "#lib/api/overview.js";
+    import { formatAge, formatRelativeCompact } from "@runwisp/ui/utils/format.js";
+    import type { RunnerRow } from "#lib/api/overview.js";
+    import { foldByRunner, type CrashingService, type FailureRow } from "./triage.js";
     import type { CheckInAlert } from "#lib/checkins/checkins.js";
 
     let {
         offlineRunners,
+        crashing,
         failures,
         checkInAlerts = [],
-        relShort,
+        now,
         needsSetup,
         setupSteps,
     }: {
         offlineRunners: RunnerRow[];
+        /** Services that keep crashing. */
+        crashing: CrashingService[];
         failures: FailureRow[];
         /** Down machines, then failed and missed check-ins. */
         checkInAlerts?: CheckInAlert[];
-        /** Terse relative time; reads the page clock so it ticks. exact: seconds, never "just now". */
-        relShort: (date: Date, exact?: boolean) => string;
+        /** The page clock, so relative times tick. */
+        now: Date;
         /** First-run checklist, shown until the org has a runner and a task. */
         needsSetup: boolean;
         setupSteps: { label: string; done: boolean; href: string }[];
@@ -32,7 +37,11 @@
     // Down runners fold into one row: the Runners card below lists them each.
     const offline = $derived(offlineRunners.filter((r) => r.lastSeen));
     const fresh = $derived(offlineRunners.filter((r) => !r.lastSeen));
-    const count = $derived(offlineRunners.length + failures.length + checkInAlerts.length);
+    const count = $derived(
+        offlineRunners.length + crashing.length + failures.length + checkInAlerts.length,
+    );
+
+    const trouble = $derived(foldByRunner(crashing, failures));
 
     const runnersTitle = $derived(
         [
@@ -62,15 +71,16 @@
         const head = f.exitCode
             ? `exit ${f.exitCode}`
             : f.reason
-              ? getEndReasonText(f.reason)
+              ? getEndReasonText(f.reason, null, f.neverStarted)
               : "failed";
         return f.count > 1 ? `${f.count} failures · ${head}` : head;
     }
 </script>
 
 <!-- What needs the operator, in priority order: offline runners (work blocked),
-     recent failures, check-ins, then the first-run checklist for a new org (it
-     may use check-ins before it has a runner).
+     runners with several tasks failing, crashing services, recent failures,
+     check-ins, then the first-run checklist for a new org (it may use check-ins
+     before it has a runner).
      Renders nothing when there is nothing to act on. Entries are bevel keys,
      as on the daemon overview: an alarm carries the danger tint, a runner that
      never connected the warning tint; state lives in the entry, never a
@@ -94,7 +104,7 @@
                     r.queued > 0
                         ? `${r.queued} queued ${r.queued === 1 ? "run" : "runs"} waiting`
                         : `${plural(r.taskCount, "task")} assigned`,
-                    r.lastSeen ? `last seen ${relShort(r.lastSeen, true)}` : "",
+                    r.lastSeen ? `last seen ${formatRelativeCompact(r.lastSeen, now)} ago` : "",
                 )}
             {:else if offlineRunners.length > 1}
                 {@render item(
@@ -105,7 +115,24 @@
                     "",
                 )}
             {/if}
-            {#each failures as f (f.id)}
+            {#each trouble.runners.slice(0, 4) as r (r.runnerId)}
+                {@render item(
+                    "crit",
+                    r.href,
+                    `${plural(r.names.length, "task")} failing on ${r.runnerId}`,
+                    nameList(r.names),
+                    "",
+                )}
+            {/each}
+            <!-- The Services card names every one. -->
+            {#each trouble.crashing.slice(0, 4) as s (s.taskId)}
+                {#snippet title()}
+                    <TaskRef runnerId={s.runnerId} name={s.name} />
+                    <span class="shrink-0">{s.label.toLowerCase()}</span>
+                {/snippet}
+                {@render item("crit", `/tasks/${s.taskId}`, title, s.detail, "")}
+            {/each}
+            {#each trouble.failures.slice(0, 4) as f (f.id)}
                 {#snippet title()}
                     <TaskRef runnerId={f.runnerId} name={f.name} />
                     <!-- The runs list's word for the run: "#12 crashed". -->
@@ -120,17 +147,11 @@
                     `/tasks/${f.taskId}/runs/${f.id}`,
                     title,
                     failureCause(f),
-                    relShort(f.at),
+                    formatAge(f.at, now),
                 )}
             {/each}
             {#each checkInAlerts as a (a.href)}
-                {@render item(
-                    "crit",
-                    a.href,
-                    a.title,
-                    a.detail,
-                    a.at ? relShort(new Date(a.at)) : "",
-                )}
+                {@render item("crit", a.href, a.title, a.detail, a.at ? formatAge(a.at, now) : "")}
             {/each}
         </ul>
     </section>

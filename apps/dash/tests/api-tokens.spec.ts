@@ -23,8 +23,8 @@ test.describe("API tokens", () => {
         await expect(page.getByRole("heading", { name: "API tokens", level: 1 })).toBeVisible();
 
         const token = await test.step("Create a token", async () => {
-            await page.getByRole("button", { name: "Create token" }).click();
-            const dialog = page.getByRole("dialog", { name: "Create API token" });
+            await page.getByRole("button", { name: "New token" }).click();
+            const dialog = page.getByRole("dialog", { name: "New API token" });
             await dialog.getByLabel("Name").fill(name);
             await dialog.getByRole("button", { name: "Create token" }).click();
 

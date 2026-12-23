@@ -2,7 +2,7 @@
     import { goto } from "$app/navigation";
     import { CheckCheck, Settings } from "@lucide/svelte";
     import { NotificationBell, TickingNow } from "@runwisp/ui";
-    import { formatRelativeCompact } from "@runwisp/ui";
+    import { formatAge } from "@runwisp/ui/utils/format.js";
     import { inbox, notificationHref, SEVERITY_LABEL } from "#lib/notifications/inbox.svelte.js";
     import type { NotificationDTO } from "#lib/api/notifications.js";
 
@@ -90,7 +90,7 @@
                                     >
                                 {/if}
                                 <span class="ml-auto shrink-0"
-                                    >{formatRelativeCompact(n.lastOccurredAt, clock.now)} ago</span
+                                    >{formatAge(n.lastOccurredAt, clock.now)}</span
                                 >
                             </span>
                         </span>

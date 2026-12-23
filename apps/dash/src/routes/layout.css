@@ -103,3 +103,42 @@ main[aria-busy="true"] {
         animation: none;
     }
 }
+
+/* @runwisp/ui fixes that can't be made in the package from here. */
+
+/* Dark mode's outline is a hairline between cards, too faint to show where a
+   field is. Only the resting and hover colors: focus, checked and error borders
+   don't use these tokens. */
+.dark :is(input, textarea, button[aria-haspopup="listbox"]).border-outline {
+    --color-outline: #435764;
+    --color-outline-hover: #5a707e;
+}
+
+/* Table headings stay on one line; a table that gets too wide scrolls. */
+@layer base {
+    th {
+        white-space: nowrap;
+    }
+}
+/* DataGrid's row checkbox and inline-flex cells sit on the text baseline, which
+   leaves them above or below the middle of the row. */
+:is(th, td).pr-0 > label:has(> div > input[type="checkbox"]) {
+    display: flex;
+}
+td > span.inline-flex {
+    display: flex;
+    width: fit-content;
+}
+/* A right-aligned column's sort icon (invisible until hover) goes left of the
+   label, so the label lines up with the values under it. */
+th.text-right > button.inline-flex {
+    display: flex;
+    flex-direction: row-reverse;
+    margin-left: auto;
+}
+
+/* A log nothing is written to any more has nothing to scroll along with: hide
+   the footer's "Auto-scroll", keep its "Scroll to bottom" button. */
+.log-idle span.inline-flex.h-6 {
+    display: none;
+}

@@ -8,8 +8,7 @@
 <script lang="ts">
     import { ChevronRight, Play, PowerOff, ArrowLeftRight, List } from "@lucide/svelte";
     import { Card, Badge, Button, DataGrid, EmptyState, TickingNow } from "@runwisp/ui";
-    import { formatDuration } from "@runwisp/ui/utils/format.js";
-    import { formatRelativeCompact } from "@runwisp/ui";
+    import { formatAge, formatDuration } from "@runwisp/ui/utils/format.js";
     import type { RunnerTask } from "./types.js";
     import CursorPager, { pagerVisible } from "../crud/CursorPager.svelte";
     import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
@@ -117,8 +116,7 @@
 {#snippet whenCell(task: RunnerTask)}
     {#if task.lastRunAt}
         <!-- The task column's 100% width squeezes this one; keep "3h ago" whole. -->
-        <span class="whitespace-nowrap">{formatRelativeCompact(task.lastRunAt, clock.now)} ago</span
-        >
+        <span class="whitespace-nowrap">{formatAge(task.lastRunAt, clock.now)}</span>
     {:else}
         <span class="text-on-surface-faint">—</span>
     {/if}

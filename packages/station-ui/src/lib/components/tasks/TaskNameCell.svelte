@@ -1,7 +1,7 @@
 <!-- The tasks list's Task column: icon, runner/name, state badges, group. -->
 <script lang="ts">
     import { taskRef } from "@runwisp/station-common";
-    import { Badge, formatRelativeTime } from "@runwisp/ui";
+    import { Badge, formatAge } from "@runwisp/ui";
     import {
         Zap,
         CalendarClock,
@@ -12,8 +12,34 @@
     import TaskRef from "./TaskRef.svelte";
     import type { TaskRow } from "./types.js";
     import { copiesOf } from "./task-rows.js";
+    import { getStatusDisplay, serviceListState } from "./status-display.js";
 
-    let { row, now }: { row: TaskRow; now: Date } = $props();
+    let {
+        row,
+        wide,
+        starting,
+        runnerOffline,
+        now,
+    }: {
+        row: TaskRow;
+        /** A narrow list has no other columns: the state and runner go under the name. */
+        wide: boolean;
+        /** Run now was pressed and the run hasn't opened yet. */
+        starting: boolean;
+        runnerOffline: boolean;
+        now: Date;
+    } = $props();
+
+    // What the Schedule and Last run columns say when there is room for them:
+    // how a service is doing, or how a task's last run went.
+    const narrowState = $derived.by(() => {
+        if (wide || row.deletedAt) return null;
+        if (starting) return { label: "Starting…", tone: "text-primary", dot: "bg-primary" };
+        if (row.kind === "service") return serviceListState(row.serviceStatus, runnerOffline);
+        if (!row.lastRunStatus) return null;
+        const s = getStatusDisplay(row.lastRunStatus);
+        return { label: s.label, tone: s.textColor, dot: s.dotColor };
+    });
 
     // A task on several runners names them: "web-1, web-2 +1".
     const runners = $derived(copiesOf(row).map((c) => c.runnerId));
@@ -60,7 +86,10 @@
                 class="text-on-surface flex items-center gap-2 truncate font-medium"
                 class:text-on-surface-muted={row.deletedAt || !row.enabled}
             >
-                {#if runners.length > 1}
+                {#if !wide}
+                    <!-- No room for both on one line: the runner goes below. -->
+                    <span class="min-w-0 truncate">{row.displayName}</span>
+                {:else if runners.length > 1}
                     <span class="flex min-w-0 items-baseline gap-2">
                         <span class="truncate">{row.displayName}</span>
                         <span class="text-on-surface-muted shrink-0 text-xs font-normal"
@@ -73,10 +102,7 @@
                 {#if row.deletedAt}
                     <Badge variant="warning" size="sm">
                         {#snippet children()}
-                            <Trash2 size={11} /> Removed {formatRelativeTime(
-                                row.deletedAt as Date,
-                                now,
-                            )}
+                            <Trash2 size={11} /> Removed {formatAge(row.deletedAt as Date, now)}
                         {/snippet}
                     </Badge>
                 {:else if !row.enabled}
@@ -87,8 +113,18 @@
                  Load balanced is the default and says nothing; only fan-out is marked.
                  Every daemon runs a service, so distribution only applies to tasks.
                  The description closes the line, cut to fit (full text on hover). -->
-            {#if group || row.source === "station" || fanOut || row.description}
+            {#if !wide || group || row.source === "station" || fanOut || row.description}
                 <div class="text-on-surface-faint mt-0.5 flex min-w-0 items-center gap-2 text-xs">
+                    {#if narrowState}
+                        <span class="flex shrink-0 items-center gap-1.5 {narrowState.tone}">
+                            <span class="h-1.5 w-1.5 shrink-0 rounded-full {narrowState.dot}"
+                            ></span>
+                            {narrowState.label}
+                        </span>
+                    {/if}
+                    {#if !wide}
+                        <span class="text-on-surface-muted min-w-0 truncate">{runnersLabel}</span>
+                    {/if}
                     {#if fanOut}
                         <span class="flex shrink-0 items-center gap-1">
                             <ArrowLeftRight size={10} /> Fan-out
@@ -98,8 +134,8 @@
                         <Badge variant="default" size="sm">Station</Badge>
                     {/if}
                     {#if group}<span class="shrink-0">{group}</span>{/if}
-                    {#if group && row.description}<span aria-hidden="true">·</span>{/if}
-                    {#if row.description}
+                    {#if wide && group && row.description}<span aria-hidden="true">·</span>{/if}
+                    {#if wide && row.description}
                         <span class="text-on-surface-muted truncate" title={row.description}
                             >{row.description}</span
                         >
