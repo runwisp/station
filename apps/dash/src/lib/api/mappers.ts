@@ -298,6 +298,8 @@ export function serializeTaskPayload(
             typeof script?.script === "string"
                 ? { ...script, script: script.script.trimEnd() }
                 : script,
+        // Sent even when empty, as env is.
+        inputDefinition: task.inputDefinition ?? {},
         inputValues,
         schedules,
     };

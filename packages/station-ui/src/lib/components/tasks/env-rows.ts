@@ -1,4 +1,4 @@
-import type { SecretPatch, SecretRef } from "./types.js";
+import type { SecretPatch, SecretRef, Task } from "./types.js";
 
 /**
  * One row of the env editor: a plain variable or a secret.
@@ -216,11 +216,13 @@ export function variableNames(
     env: Record<string, string> | null | undefined,
     secrets: SecretRef[] | null | undefined,
     patch: SecretPatch | null | undefined,
+    params?: Task["inputDefinition"],
 ): { name: string; secret: boolean }[] {
     const out = new Map<string, boolean>();
     for (const s of secrets ?? []) if (patch?.[s.name] !== null) out.set(s.name, true);
     for (const [k, e] of Object.entries(patch ?? {})) if (e) out.set(k, true);
     for (const k of Object.keys(env ?? {})) out.set(k, false);
+    for (const [k, p] of Object.entries(params ?? {})) if (p.kind === "env") out.set(k, false);
     return [...out]
         .map(([name, secret]) => ({ name, secret }))
         .sort((a, b) => a.name.localeCompare(b.name));

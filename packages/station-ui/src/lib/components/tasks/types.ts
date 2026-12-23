@@ -282,7 +282,7 @@ export interface Task {
      */
     resolvedScript?: string;
     defaultInput: string;
-    /** The parameters the task declares (runwisp.toml `params`), keyed by name. */
+    /** The parameters the task declares (`params` in runwisp.toml), keyed by name. */
     inputDefinition?: Record<string, TaskParam>;
 
     /** Retention age clamp in milliseconds; null = keep forever. */

@@ -78,7 +78,7 @@ var overrideFields = map[string]func(domain.Task) any{
 	overridePriority:          func(t domain.Task) any { return t.Priority },
 	overrideScript:            func(t domain.Task) any { return jsonValue(t.Script) },
 	overrideEnabled:           func(t domain.Task) any { return t.Enabled },
-	overrideInputDefinition:   func(t domain.Task) any { return jsonValue(mustJSON(t.InputDefinition)) },
+	overrideInputDefinition:   func(t domain.Task) any { return jsonValue(mustJSON(emptyMapNil(t.InputDefinition))) },
 	overrideInputValues:       func(t domain.Task) any { return emptyMapNil(t.InputValues) },
 	overrideInstances:         func(t domain.Task) any { return t.Instances },
 	overrideAutostart:         func(t domain.Task) any { return t.Autostart },
@@ -234,6 +234,15 @@ func removeOverrides(existing, remove []string) []string {
 	return out
 }
 
+// withScriptParams adds the parameters to a reset of the script: they were
+// declared for the command it drops (see checkParamsFollowScript).
+func withScriptParams(fields []string) []string {
+	if !slices.Contains(fields, overrideScript) {
+		return fields
+	}
+	return unionOverrides(fields, []string{overrideInputDefinition})
+}
+
 // ClearTaskOverrides resets fields of a TOML task to their runwisp.toml value:
 // it drops their keys from the override set and re-applies the stored TOML
 // snapshot, so the values change at once (schedules included, re-reconciled
@@ -259,7 +268,7 @@ func (s *Service) ClearTaskOverrides(ctx context.Context, orgID, taskID string, 
 				return ErrTaskTrashed
 			}
 			reset := existing
-			reset.OverriddenFields = removeOverrides(existing.OverriddenFields, fields)
+			reset.OverriddenFields = removeOverrides(existing.OverriddenFields, withScriptParams(fields))
 			snap, haveSnap := tomlSnapshot(existing)
 			if haveSnap {
 				reset = buildSyncedTask(snap, reset, existing.RunnerID, existing.Sync, now, true)

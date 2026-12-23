@@ -1,6 +1,7 @@
 import { getContext, setContext } from "svelte";
 import { formatBytes, formatDurationExact } from "@runwisp/ui/utils/format.js";
-import type { SecretPatch, TaskCopy } from "./types.js";
+import { taskParams } from "./params.js";
+import type { SecretPatch, TaskCopy, TaskParam } from "./types.js";
 import type { RunnerDrafts } from "./runner-drafts.svelte.js";
 
 /**
@@ -69,8 +70,8 @@ const OVERRIDE_LABELS: Record<string, string> = {
     priority: "Priority",
     script: "Script",
     enabled: "Enabled",
-    inputDefinition: "Input definition",
-    inputValues: "Default input",
+    inputDefinition: "Parameters",
+    inputValues: "Parameter values",
     schedules: "Schedules",
     instances: "Instances",
     autostart: "Autostart",
@@ -86,6 +87,7 @@ const OVERRIDE_LABELS: Record<string, string> = {
     name: "Name",
     kind: "Kind",
     logStorage: "Log storage",
+    defaultInput: "Parameter values",
     retentionRuns: "Runs kept",
     retentionInterval: "Runs kept for",
     triggers: "Triggers",
@@ -115,6 +117,8 @@ export function formatTomlValue(key: string, value: unknown): string | undefined
         return String(value);
     }
     if (typeof value === "boolean") return value ? "on" : "off";
+    // The form's own name for inputValues, as JSON.
+    if (key === "defaultInput") return formatTomlValue("inputValues", JSON.parse(String(value)));
     if (typeof value === "string") return value;
     if (key === "schedules" && Array.isArray(value)) {
         if (value.length === 0) return "none";
@@ -139,7 +143,20 @@ export function formatTomlValue(key: string, value: unknown): string | undefined
             )
             .join(", ");
     }
-    if (key === "env" && typeof value === "object") {
+    if (key === "inputDefinition" && typeof value === "object") {
+        const params = taskParams({ inputDefinition: value as Record<string, TaskParam> });
+        if (params.length === 0) return "none";
+        return params
+            .map(
+                ([name, p]) =>
+                    name +
+                    (p.required ? "*" : "") +
+                    (p.default === undefined ? "" : `=${p.default}`) +
+                    (p.choices?.length ? ` (${p.choices.join("|")})` : ""),
+            )
+            .join(", ");
+    }
+    if ((key === "env" || key === "inputValues") && typeof value === "object") {
         const entries = Object.entries(value as Record<string, string>);
         return entries.length ? entries.map(([k, v]) => `${k}=${v}`).join(", ") : "none";
     }

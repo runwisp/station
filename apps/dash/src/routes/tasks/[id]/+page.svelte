@@ -316,7 +316,7 @@
             fields.length > 0 ? fields : (task?.overriddenFields ?? [])
         ).includes("schedules");
         await clearTaskOverrides(user.activeOrgId, taskId, fields);
-        await loadTask(!resetsSchedules);
+        await Promise.all([loadTask(!resetsSchedules), taskCopies.load()]);
     }
 
     // Watch the service snapshot while viewing a service; torn down on

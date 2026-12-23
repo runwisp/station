@@ -3,6 +3,7 @@ package taskmgmt
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"sort"
 	"testing"
@@ -323,5 +324,51 @@ func TestSyncWithoutKindStoresPlainTask(t *testing.T) {
 	seedRunner(t, repo, "org-1", "runner-a")
 	if got := syncOne(t, svc, "org-1", "runner-a", "v1", SyncTaskInput{Name: "job"}); got.Kind != domain.KindTask {
 		t.Fatalf("Kind = %q, want %q", got.Kind, domain.KindTask)
+	}
+}
+
+// TestParameterOverridesFollowTheScript: a TOML task running its TOML's
+// command takes the TOML's parameters only (the daemon runs its own task), so
+// they change with a script override and go back with it.
+func TestParameterOverridesFollowTheScript(t *testing.T) {
+	svc, repo, _ := newService()
+	seedRunner(t, repo, "org-1", "runner-a")
+	ctx := context.Background()
+	toml := domain.InputDefinition{"target": {Kind: domain.TaskParamArg, Type: domain.TaskParamTypeString}}
+	if _, err := svc.SyncRunnerTasks(ctx, "org-1", "runner-a", SyncRunnerTasksInput{
+		SyncID: "v1", Tasks: []SyncTaskInput{{Name: "job", InputDefinition: toml}, {Name: "bare"}},
+	}); err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	job := mustTaskID(t, svc, "org-1", "runner-a", "job")
+
+	// The dashboard sends the whole form: unchanged and empty pin nothing.
+	for name, def := range map[string]domain.InputDefinition{"job": toml, "bare": {}} {
+		got, err := svc.UpdateTask(ctx, "org-1", mustTaskID(t, svc, "org-1", "runner-a", name), UpdateTaskInput{InputDefinition: &def})
+		if err != nil || len(got.Task.OverriddenFields) != 0 {
+			t.Fatalf("%s: unchanged params: overrides %v, err %v", name, got.Task.OverriddenFields, err)
+		}
+	}
+
+	own := domain.InputDefinition{"--level": {Kind: domain.TaskParamOption}}
+	if _, err := svc.UpdateTask(ctx, "org-1", job, UpdateTaskInput{InputDefinition: &own}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("params without a script override: err = %v, want ErrInvalid", err)
+	}
+
+	script := json.RawMessage(`{"type":"shell","script":"echo"}`)
+	got, err := svc.UpdateTask(ctx, "org-1", job, UpdateTaskInput{Script: &script, InputDefinition: &own})
+	if err != nil {
+		t.Fatalf("params with a script override: %v", err)
+	}
+	if want := []string{overrideInputDefinition, overrideScript}; !reflect.DeepEqual(got.Task.OverriddenFields, want) {
+		t.Fatalf("OverriddenFields = %v, want %v", got.Task.OverriddenFields, want)
+	}
+
+	got, err = svc.ClearTaskOverrides(ctx, "org-1", job, []string{overrideScript})
+	if err != nil {
+		t.Fatalf("ClearTaskOverrides: %v", err)
+	}
+	if len(got.Task.OverriddenFields) != 0 || !reflect.DeepEqual(got.Task.InputDefinition, toml) {
+		t.Fatalf("after the script reset: overrides %v, params %+v", got.Task.OverriddenFields, got.Task.InputDefinition)
 	}
 }

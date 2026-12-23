@@ -23,4 +23,8 @@ test("task parameters", () => {
     expect(paramError(def.region, "ap")).not.toBe("");
     expect(paramError({ ...def.region, allowCustom: true }, "ap")).toBe("");
     expect(paramError(def.dry, "")).toBe("");
+    // Emptying a default passes "", which isn't a number or a choice.
+    expect(paramError({ type: "number", default: "1" }, "")).not.toBe("");
+    expect(paramError(def.region, "")).not.toBe("");
+    expect(paramError({ default: "x" }, "")).toBe("");
 });

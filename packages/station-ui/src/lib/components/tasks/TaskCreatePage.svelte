@@ -13,12 +13,14 @@
         scriptProblem,
     } from "./task-script-schema.js";
     import TaskRuntime from "./TaskRuntime.svelte";
+    import TaskParams from "./TaskParams.svelte";
     import TaskScheduling from "./TaskScheduling.svelte";
 
     import { ChevronRight } from "@lucide/svelte";
     import type { TaskEditFields } from "./task-detail-state.js";
     import type { NewTask, Task, TaskRunner, TaskSchedule, SecretRef } from "./types.js";
     import { variableNames } from "./env-rows.js";
+    import { paramProblem } from "./param-edit.js";
 
     let {
         runners,
@@ -89,6 +91,8 @@
             src?.script ||
             src?.resolvedScript ||
             JSON.stringify(EXECUTION_DEFAULTS.container, null, 2),
+        inputDefinition: src?.inputDefinition ?? {},
+        defaultInput: src?.defaultInput ?? "{}",
         distribution: src?.distribution ?? "load-balanced",
         concurrencyLimit: src ? src.concurrencyLimit : 1,
         timeout: src?.timeout ?? null,
@@ -134,7 +138,10 @@
         if (!parsed.ok || parsed.data.type !== "container") return "";
         return containerRefusal(shownRunners.filter((r: TaskRunner) => runnerIds.includes(r.id)));
     });
-    const isValid = $derived(form.name.trim() !== "" && hasRunner && !scriptIssue && !refusal);
+    const paramIssue = $derived(paramProblem(form, schedules));
+    const isValid = $derived(
+        form.name.trim() !== "" && hasRunner && !scriptIssue && !refusal && !paramIssue,
+    );
     // Said next to the button: a disabled one's tooltip never shows on touch.
     const missing = $derived(
         !form.name.trim() && !hasRunner
@@ -143,12 +150,12 @@
               ? "Needs a name"
               : !hasRunner
                 ? "Needs a runner"
-                : "",
+                : (paramIssue ?? ""),
     );
 
     // Leave guard: warn before navigating away from a half-filled form.
     // ponytail: only watches the fields worth losing (name, description,
-    // script, schedules), not every runtime knob.
+    // script, parameters, schedules), not every runtime knob.
     // The script is compared without what the editor derives on its own (the
     // generated dockerfile), and any type's untouched default counts as
     // blank: on mount the editor may move a blank form to the runner's
@@ -166,11 +173,13 @@
         ]),
     );
     const initialSchedules = untrack(() => schedules.length);
+    const initialParams = untrack(() => JSON.stringify(form.inputDefinition));
     let created = false;
     const isDirty = $derived(
         form.name.trim() !== (src?.name ?? "") ||
             (form.description ?? "").trim() !== (src?.description ?? "").trim() ||
             !unedited.has(comparable(form.script)) ||
+            JSON.stringify(form.inputDefinition) !== initialParams ||
             schedules.length !== initialSchedules,
     );
     const editController = new UnsavedEditController();
@@ -187,10 +196,6 @@
             const failed = await onCreate({
                 ...form,
                 runnerIds,
-                // The form has no input editor: a new task starts with an empty
-                // input, a duplicate with its source's parameters and values.
-                defaultInput: src?.defaultInput ?? "{}",
-                inputDefinition: src?.inputDefinition,
                 copySecretsFrom: copiedSecrets.length ? src?.id : undefined,
                 priority: src?.priority ?? 0,
                 // A service can't have schedules; the hidden ones would fail the create.
@@ -228,8 +233,15 @@
         runners={shownRunners}
         {onSearchRunners}
         {takenRunners}
-        variableNames={variableNames(form.env, copiedSecrets, form.secretPatch)}
+        variableNames={variableNames(
+            form.env,
+            copiedSecrets,
+            form.secretPatch,
+            form.inputDefinition,
+        )}
     />
+
+    <TaskParams bind:form {schedules} />
 
     {#if !isService}
         <TaskScheduling bind:form bind:schedules />
