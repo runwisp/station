@@ -11,7 +11,7 @@ test.describe("Roles", () => {
         for (const name of ["Owner", "Developer", "Operator", "Viewer"]) {
             await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
         }
-        await expect(page.getByRole("button", { name: /create role/i })).toBeDisabled();
+        await expect(page.getByRole("button", { name: /new role/i })).toBeDisabled();
 
         await page.goto("/roles/create");
         await expect(page.getByText("Custom roles need a license")).toBeVisible();
