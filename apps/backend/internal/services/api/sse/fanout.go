@@ -30,13 +30,13 @@ func newFanout[T any](bufSize int) *fanout[T] {
 }
 
 // dispatch delivers ev to every viewer registered for key, dropping on any full
-// buffer (the viewer re-fetches gaps on demand).
+// buffer (the viewer re-fetches gaps on demand). It holds the lock while it
+// sends (never blocking), so cancel can't close a channel it is sending on.
 func (f *fanout[T]) dispatch(key string, ev T) {
 	f.mu.Lock()
-	chs := slices.Clone(f.viewers[key])
-	f.mu.Unlock()
+	defer f.mu.Unlock()
 
-	for _, ch := range chs {
+	for _, ch := range f.viewers[key] {
 		select {
 		case ch <- ev:
 		default:
