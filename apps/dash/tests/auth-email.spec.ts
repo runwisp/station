@@ -86,7 +86,7 @@ test.describe("Email auth flows", () => {
 
         await test.step("Only the new password signs in", async () => {
             await login(guest, testContext.email, testContext.password);
-            await expect(guest.getByText(/login failed/i)).toBeVisible();
+            await expect(guest.getByText(/sign-in failed/i)).toBeVisible();
 
             await login(guest, testContext.email, newPassword);
             await guest.waitForURL((u) => u.pathname === "/");

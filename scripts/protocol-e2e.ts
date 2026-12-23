@@ -166,15 +166,18 @@ log("dispatch + streamed log");
     got.length,
   );
   expect(firstLine === 0, "an unrotated log starts at line 0", firstLine);
-  // The archive is uploaded, so the daemon dropped its copy: a replay ends
-  // at once with nothing (the spec's log:subscribe rule).
-  const gone = await apiGet(
+  // The run ended, so the range endpoint serves the station's stored copy
+  // (the daemon drops its own once the archive is uploaded).
+  const tail = await apiGet(
     `${runner.runnerPath}/runs/${id}/logs?fromLine=-5&limit=5`,
   );
+  const tailText = tail.lines.map((l: { text: string }) => l.text);
   expect(
-    gone.final === true && gone.lines.length === 0,
-    "an uploaded run's replay is empty and final",
-    gone,
+    tail.final === true &&
+      tailText.join("\n") ===
+        Array.from({ length: 5 }, (_, i) => `line ${LINES - 4 + i}`).join("\n"),
+    "a finished run's tail is its last stored lines, and final",
+    tail,
   );
   ok(`${LINES} lines stored`);
 }

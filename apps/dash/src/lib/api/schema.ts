@@ -1311,7 +1311,7 @@ export interface paths {
         };
         /**
          * Fetch a page of run log lines
-         * @description Fetches a bounded window of absolutely-numbered log lines live from the runner. Negative fromLine means tail (e.g. -1000 = last 1000 lines). final is true only once the page reaches the end of a terminal run. 504 when the runner does not reply.
+         * @description Fetches a bounded window of absolutely-numbered log lines: from the copy stored on the station once the run ended, otherwise live from the runner. Negative fromLine means tail (e.g. -1000 = last 1000 lines). final is true only once the page reaches the end of a terminal run; a stored log is read up to its first 512 MiB. 504 when the runner has to answer and does not reply.
          */
         get: operations["runs-logs-range"];
         put?: never;

@@ -25,9 +25,9 @@ name: runwisp-station
 
 services:
   station:
-    # Latest 0.1.x release; pin :X.Y.Z to control upgrades. To build this
+    # Latest release before 1.0; pin :X.Y.Z to control upgrades. To build this
     # checkout instead: docker compose -f compose.yml -f compose.dev.yml up -d --build
-    image: docker.io/runwisp/station:0.1
+    image: docker.io/runwisp/station:0
     environment:
       RUNWISP_AUTH_SECRET_KEY: ${RUNWISP_AUTH_SECRET_KEY:?set RUNWISP_AUTH_SECRET_KEY in .env (openssl rand -hex 32)}
       RUNWISP_DATABASE_URL: postgres://station:${RUNWISP_DB_PASSWORD}@postgres:5432/station?sslmode=disable

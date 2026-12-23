@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -21,6 +22,11 @@ import (
 // Must stay >= the LogConsole fetch chunk size (4096) or a chunk can never
 // complete and the dashboard re-requests it forever.
 const maxLogRangeLimit = 5000
+
+// archiveSettle is how long a finished run's empty log is given to turn up as
+// an archive. The runner reports the upload right after it deletes its copy,
+// so the gap is one message to the station.
+const archiveSettle = 500 * time.Millisecond
 
 // Replayer fetches a bounded log-line window live from the daemon.
 // Implemented by *logreplay.Service; an interface so handler tests can stub
@@ -234,7 +240,7 @@ func registerLogRange(api huma.API, deps Deps) {
 		Method:      http.MethodGet,
 		Path:        "/api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/logs",
 		Summary:     "Fetch a page of run log lines",
-		Description: "Fetches a bounded window of absolutely-numbered log lines live from the runner. Negative fromLine means tail (e.g. -1000 = last 1000 lines). final is true only once the page reaches the end of a terminal run. 504 when the runner does not reply.",
+		Description: "Fetches a bounded window of absolutely-numbered log lines: from the copy stored on the station once the run ended, otherwise live from the runner. Negative fromLine means tail (e.g. -1000 = last 1000 lines). final is true only once the page reaches the end of a terminal run; a stored log is read up to its first 512 MiB. 504 when the runner has to answer and does not reply.",
 		Tags:        []string{"runs"},
 		Metadata:    middleware.Needs("logs.read"),
 	}, func(ctx context.Context, in *LogRangeInput) (*LogRangeOutput, error) {
@@ -248,7 +254,7 @@ func registerLogRange(api huma.API, deps Deps) {
 		if limit <= 0 || limit > maxLogRangeLimit {
 			limit = maxLogRangeLimit
 		}
-		page, err := deps.Replay.Replay(ctx, logreplay.Input{
+		page, err := logPage(ctx, deps, logreplay.Input{
 			OrgID:       in.OrgID,
 			RunnerID:    in.RunnerID,
 			ExecutionID: in.ExecutionID,
@@ -273,6 +279,37 @@ func registerLogRange(api huma.API, deps Deps) {
 		out.Body.Final = page.Final
 		return out, nil
 	})
+}
+
+// logPage reads a page of a run's log where it is: the archive on the station,
+// else the runner, which deletes its copy once the archive is uploaded. When
+// the runner has nothing (the archive arrived meanwhile) or can't answer, what
+// the station stores is the log, a streamed run's chunks included.
+func logPage(ctx context.Context, deps Deps, in logreplay.Input) (logreplay.Page, error) {
+	run := dispatchmgmt.RunRef{OrgID: in.OrgID, RunnerID: in.RunnerID, ExecutionID: in.ExecutionID}
+	lines, final, err := deps.Service.ReadStoredLog(ctx, run, in.FromLine, in.Limit, true)
+	if !errors.Is(err, dispatchmgmt.ErrLogNotAvailable) {
+		return logreplay.Page{Lines: lines, Final: final}, err
+	}
+	page, replayErr := deps.Replay.Replay(ctx, in)
+	if replayErr == nil && len(page.Lines) > 0 {
+		return page, nil
+	}
+	lines, final, err = deps.Service.ReadStoredLog(ctx, run, in.FromLine, in.Limit, false)
+	if errors.Is(err, dispatchmgmt.ErrLogNotAvailable) && replayErr == nil && page.Final {
+		// A finished run without a line: it printed nothing, or the runner has
+		// just deleted its copy and the archive isn't recorded yet.
+		select {
+		case <-time.After(archiveSettle):
+		case <-ctx.Done():
+			return logreplay.Page{}, ctx.Err()
+		}
+		lines, final, err = deps.Service.ReadStoredLog(ctx, run, in.FromLine, in.Limit, false)
+	}
+	if errors.Is(err, dispatchmgmt.ErrLogNotAvailable) {
+		return page, replayErr
+	}
+	return logreplay.Page{Lines: lines, Final: final}, err
 }
 
 func mapErr(err error) error {

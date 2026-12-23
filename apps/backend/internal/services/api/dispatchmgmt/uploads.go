@@ -197,21 +197,9 @@ func uploadRefusalCode(err error) string {
 // ErrLogNotAvailable when nothing is stored (the log stayed on the runner, or
 // nothing was uploaded).
 func (s *Service) LogParts(ctx context.Context, in RunRef) ([]string, int64, error) {
-	if s.urlIssuer == nil {
-		return nil, 0, ErrLogNotAvailable
-	}
-	key, firstLine, err := s.terminalLogPath(ctx, in)
+	keys, firstLine, err := s.storedLogKeys(ctx, in, false)
 	if err != nil {
 		return nil, 0, err
-	}
-	keys := []string{key}
-	if logobject.IsChunkPrefix(key) {
-		if keys, err = s.urlIssuer.ListKeys(ctx, key); err != nil {
-			return nil, 0, fmt.Errorf("dispatchmgmt: list chunks: %w", err)
-		}
-		if len(keys) == 0 {
-			return nil, 0, ErrLogNotAvailable
-		}
 	}
 	urls := make([]string, 0, len(keys))
 	for _, k := range keys {
@@ -222,4 +210,33 @@ func (s *Service) LogParts(ctx context.Context, in RunRef) ([]string, int64, err
 		urls = append(urls, url)
 	}
 	return urls, firstLine, nil
+}
+
+// storedLogKeys returns the storage keys LogParts signs, and the absolute line
+// they start at. archiveOnly leaves out a streamed run's chunks: a run is
+// terminal a moment before its last chunk and its archive arrive, so until
+// then they may lack the end of the log.
+func (s *Service) storedLogKeys(ctx context.Context, in RunRef, archiveOnly bool) ([]string, int64, error) {
+	// terminalLogPath checks the run is the runner's before anything else.
+	key, firstLine, err := s.terminalLogPath(ctx, in)
+	if err != nil {
+		return nil, 0, err
+	}
+	if s.urlIssuer == nil {
+		return nil, 0, ErrLogNotAvailable
+	}
+	if !logobject.IsChunkPrefix(key) {
+		return []string{key}, firstLine, nil
+	}
+	if archiveOnly {
+		return nil, 0, ErrLogNotAvailable
+	}
+	keys, err := s.urlIssuer.ListKeys(ctx, key)
+	if err != nil {
+		return nil, 0, fmt.Errorf("dispatchmgmt: list chunks: %w", err)
+	}
+	if len(keys) == 0 {
+		return nil, 0, ErrLogNotAvailable
+	}
+	return keys, firstLine, nil
 }

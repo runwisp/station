@@ -15,8 +15,6 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/runwisp/station-backend/internal/logobject"
 )
 
 // Bounds on one stored-log search. The upload cap limits the compressed size
@@ -96,55 +94,58 @@ func (s *Service) SearchStoredLog(ctx context.Context, in RunRef, q StoredLogSea
 	if err != nil {
 		return StoredLogResult{}, err
 	}
-	// terminalLogPath checks the run is the runner's before anything else, so
-	// the daemon fallback never runs for a run of another runner.
-	key, firstLine, err := s.terminalLogPath(ctx, in)
+	keys, firstLine, err := s.storedLogKeys(ctx, in, false)
 	if err != nil {
 		return StoredLogResult{}, err
-	}
-	if s.urlIssuer == nil {
-		return StoredLogResult{}, ErrLogNotAvailable
 	}
 	release, err := s.SearchSlot(ctx, in.OrgID)
 	if err != nil {
 		return StoredLogResult{}, err
 	}
 	defer release()
-	keys := []string{key}
-	if logobject.IsChunkPrefix(key) {
-		if keys, err = s.urlIssuer.ListKeys(ctx, key); err != nil {
-			return StoredLogResult{}, fmt.Errorf("dispatchmgmt: list chunks: %w", err)
-		}
-		if len(keys) == 0 {
-			return StoredLogResult{}, ErrLogNotAvailable
-		}
-	}
 
 	res := StoredLogResult{Hits: []StoredLogHit{}, Exhausted: true}
-	sc := scanState{n: firstLine, budget: maxSearchScanBytes}
-	for _, k := range keys {
-		stop, err := s.scanStoredPart(ctx, k, &sc, q, match, &res)
-		if err != nil {
-			return StoredLogResult{}, err
+	err = s.scanStored(ctx, keys, firstLine, func(line int64, text []byte) (stop bool) {
+		if line < q.FromLine || !match(string(text)) {
+			return false
 		}
-		if stop {
-			break
+		if q.Limit > 0 && int64(len(res.Hits)) >= q.Limit {
+			res.NextLine = line
+			res.Exhausted = false
+			return true
 		}
+		res.Hits = append(res.Hits, StoredLogHit{N: line, Text: truncateHit(string(text))})
+		return false
+	})
+	if err != nil {
+		return StoredLogResult{}, err
 	}
 	return res, nil
 }
 
+// scanStored calls visit with each line of the gzip parts in order, numbered
+// from firstLine, until visit reports stop or maxSearchScanBytes are read.
+// text is only valid during the call.
+func (s *Service) scanStored(ctx context.Context, keys []string, firstLine int64, visit func(line int64, text []byte) (stop bool)) error {
+	sc := scanState{n: firstLine, budget: maxSearchScanBytes}
+	for _, k := range keys {
+		if stop, err := s.scanStoredPart(ctx, k, &sc, visit); err != nil || stop {
+			return err
+		}
+	}
+	return nil
+}
+
 // scanState carries the line count and the remaining decompressed-byte budget
-// across a search's parts.
+// across a scan's parts.
 type scanState struct {
 	n      int64
 	budget int64
 }
 
 // scanStoredPart scans one gzip part, continuing the scan state across parts.
-// It reports stop once the hit budget is spent with lines left, or once the
-// byte budget is spent.
-func (s *Service) scanStoredPart(ctx context.Context, key string, st *scanState, q StoredLogSearch, match func(string) bool, res *StoredLogResult) (bool, error) {
+// It reports stop once visit does, or once the byte budget is spent.
+func (s *Service) scanStoredPart(ctx context.Context, key string, st *scanState, visit func(int64, []byte) bool) (bool, error) {
 	f, err := s.urlIssuer.OpenKey(ctx, key)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, ErrLogNotAvailable
@@ -172,15 +173,9 @@ func (s *Service) scanStoredPart(ctx context.Context, key string, st *scanState,
 				return false, err
 			}
 		}
-		if line < q.FromLine || !match(sc.Text()) {
-			continue
-		}
-		if q.Limit > 0 && int64(len(res.Hits)) >= q.Limit {
-			res.NextLine = line
-			res.Exhausted = false
+		if visit(line, sc.Bytes()) {
 			return true, nil
 		}
-		res.Hits = append(res.Hits, StoredLogHit{N: line, Text: truncateHit(sc.Text())})
 	}
 	if err := sc.Err(); err != nil {
 		return false, fmt.Errorf("dispatchmgmt: scan log %s: %w", key, err)
