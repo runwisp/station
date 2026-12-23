@@ -38,13 +38,7 @@
     let {
         task,
         runners,
-        runs,
-        runPages,
-        runsLoading = false,
-        runsInitialQuery,
-        onRunsQueryChange,
-        onRunsBulk,
-        runsBulkOps,
+        runHistory,
         schedules = $bindable([]),
         onSave,
         onSaveRunners,
@@ -402,13 +396,7 @@
         {runnerOffline}
         serviceBusy={!!serviceInFlight}
         {runHref}
-        runs={runs ?? []}
-        {runPages}
-        {runsLoading}
-        {runsInitialQuery}
-        {onRunsQueryChange}
-        {onRunsBulk}
-        {runsBulkOps}
+        {runHistory}
         runStats={runStats.items}
         runsEmptyHint={runStats.emptyHint}
         loaded={pageState.loaded}

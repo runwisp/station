@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { Component, Snippet } from "svelte";
+    import type { Component, ComponentProps, Snippet } from "svelte";
     import PageTabs from "../PageTabs.svelte";
     import {
         Bell,
@@ -10,7 +10,6 @@
         RotateCcwClock,
         Radio,
     } from "@lucide/svelte";
-    import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
     import type { FetchLogsFn, LogEvent } from "@runwisp/ui/log-console/types.js";
     import RunHistory from "./RunHistory.svelte";
     import TaskLiveLog from "./TaskLiveLog.svelte";
@@ -22,8 +21,6 @@
         TaskRunner,
         TaskRun,
         TaskSchedule,
-        RunQuery,
-        RunBulkOp,
         TaskTrigger,
         ServiceStatus,
     } from "./types.js";
@@ -48,13 +45,7 @@
         runnerOffline,
         serviceBusy,
         runHref,
-        runs,
-        runPages,
-        runsLoading,
-        runsInitialQuery,
-        onRunsQueryChange,
-        onRunsBulk,
-        runsBulkOps,
+        runHistory,
         runsEmptyHint,
         runStats = [],
         loaded,
@@ -89,13 +80,7 @@
         runnerOffline: boolean;
         serviceBusy: boolean;
         runHref?: (runId: string) => string;
-        runs: TaskRun[];
-        runPages: CursorPages;
-        runsLoading: boolean;
-        runsInitialQuery?: RunQuery;
-        onRunsQueryChange?: (query: RunQuery) => void;
-        onRunsBulk?: (op: RunBulkOp, ids: string[]) => Promise<void>;
-        runsBulkOps?: RunBulkOp[];
+        runHistory: ComponentProps<typeof RunHistory>;
         runsEmptyHint?: string;
         /** How the runs go: last, next, lately. Over the runs list. */
         runStats?: { label: string; icon: Component; title?: string }[];
@@ -172,14 +157,8 @@
                     </ul>
                 {/if}
                 <RunHistory
-                    {runs}
-                    pages={runPages}
-                    loading={runsLoading}
-                    initialQuery={runsInitialQuery}
-                    onQueryChange={onRunsQueryChange}
+                    {...runHistory}
                     onRowClick={onRunClick}
-                    onBulk={onRunsBulk}
-                    bulkOps={runsBulkOps}
                     service={isService}
                     {showRunner}
                     emptyHint={runsEmptyHint}

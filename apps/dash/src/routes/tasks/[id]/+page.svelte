@@ -424,13 +424,15 @@
         onTabChange={(id) => setParam("tab", id)}
         {task}
         {runners}
-        runs={runList.runs}
-        runPages={runList.pages}
-        runsLoading={runList.loading}
-        runsInitialQuery={data.runsQuery}
-        onRunsQueryChange={(q) => runList.setQuery(q)}
-        onRunsBulk={bulkOps.length > 0 ? handleRunsBulk : undefined}
-        runsBulkOps={bulkOps}
+        runHistory={{
+            runs: runList.runs,
+            pages: runList.pages,
+            loading: runList.loading,
+            initialQuery: data.runsQuery,
+            onQueryChange: (q) => runList.setQuery(q),
+            onBulk: bulkOps.length > 0 ? handleRunsBulk : undefined,
+            bulkOps,
+        }}
         bind:schedules
         onSave={canEdit ? handleSave : undefined}
         onSaveRunners={canEdit ? handleSaveRunners : undefined}

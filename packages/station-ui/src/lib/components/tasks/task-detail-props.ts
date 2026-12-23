@@ -1,5 +1,5 @@
-import type { Snippet } from "svelte";
-import type { CursorPages } from "../../utils/cursor-pages.svelte.js";
+import type { ComponentProps, Snippet } from "svelte";
+import type RunHistory from "./RunHistory.svelte";
 import type { FetchLogsFn } from "@runwisp/ui/log-console/types.js";
 import type { RunHealth } from "../../utils/run-health.js";
 import type {
@@ -8,8 +8,6 @@ import type {
     TaskRunner,
     TaskRun,
     TaskSchedule,
-    RunQuery,
-    RunBulkOp,
     TaskTrigger,
     ServiceStatus,
     ServiceControlAction,
@@ -20,13 +18,8 @@ import type {
 export type TaskDetailPageProps = {
     task: Task;
     runners: TaskRunner[];
-    runs?: TaskRun[];
-    runPages: CursorPages;
-    runsLoading?: boolean;
-    runsInitialQuery?: RunQuery;
-    onRunsQueryChange?: (query: RunQuery) => void;
-    onRunsBulk?: (op: RunBulkOp, ids: string[]) => Promise<void>;
-    runsBulkOps?: RunBulkOp[];
+    /** The Runs tab's list. */
+    runHistory: ComponentProps<typeof RunHistory>;
     schedules?: TaskSchedule[];
     /**
      * Write actions; omit for read-only members to hide their controls.
