@@ -49,9 +49,9 @@ type OIDCUsers interface {
 	// unverified email verified at now.
 	LinkUserOIDC(ctx context.Context, userID, issuer, subject string, now time.Time) error
 	// TakeOverUserOIDC hands the unverified account holding email to the
-	// identity: sessions and the API tokens it created end, the password
-	// goes, the address is stamped verified and the identity linked, in one
-	// transaction. false: the row no longer holds email unverified and
+	// identity: sessions and the API tokens it created end, the password and
+	// two-factor sign-in go, the address is stamped verified and the identity
+	// linked, in one transaction. false: the row no longer holds email unverified and
 	// unlinked at issuer, and nothing changed.
 	TakeOverUserOIDC(ctx context.Context, userID, email, issuer, subject string, now time.Time) (bool, error)
 	// SetUserOIDCCheckedAt records when the provider last vouched for the
@@ -345,8 +345,8 @@ func (s *Service) oidcUser(ctx context.Context, res oidc.Result) (domain.User, e
 // unproven: anyone can sign up with someone else's address, and while that
 // account exists the owner could not sign in. The provider proved the
 // address, so, as a password reset would, the owner takes the account over:
-// whoever made it loses its sessions, the API tokens it created and its
-// password. Memberships stay with the account, as after a reset.
+// whoever made it loses its sessions, the API tokens it created, its
+// password and its two-factor sign-in. Memberships stay with the account, as after a reset.
 func (s *Service) oidcTakeOver(ctx context.Context, u domain.User, id oidc.Identity, now time.Time) (domain.User, error) {
 	taken, err := s.oidc.Users.TakeOverUserOIDC(ctx, u.ID, id.Email, id.Issuer, id.Subject, now)
 	if err != nil {

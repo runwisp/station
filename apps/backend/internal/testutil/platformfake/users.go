@@ -75,6 +75,58 @@ func (r *Repo) UserOIDCStanding(_ context.Context, userID string) (bool, *time.T
 	return linked, at, nil
 }
 
+// ---------- two-factor sign-in ----------
+
+// TwoFactor is a user_two_factor row.
+type TwoFactor struct {
+	domain.TwoFactor
+	RecoveryCodes []string // hashes
+}
+
+func (r *Repo) GetTwoFactor(_ context.Context, userID string) (domain.TwoFactor, error) {
+	row, err := get(r, r.TwoFactor, userID)
+	row.RecoveryCodesLeft = len(row.RecoveryCodes)
+	return row.TwoFactor, err
+}
+
+func (r *Repo) InsertTwoFactor(_ context.Context, userID string, tf domain.TwoFactor, codeHashes []string, _ time.Time) (bool, error) {
+	if _, err := get(r, r.TwoFactor, userID); err == nil {
+		return false, nil
+	}
+	_, err := insert(r, r.TwoFactor, userID, TwoFactor{TwoFactor: tf, RecoveryCodes: codeHashes})
+	return true, err
+}
+
+func (r *Repo) UseTwoFactorStep(_ context.Context, userID string, step int64) (used bool, _ error) {
+	_ = update(r, r.TwoFactor, userID, func(t *TwoFactor) {
+		if used = t.LastStep < step; used {
+			t.LastStep = step
+		}
+	})
+	return used, nil
+}
+
+func (r *Repo) UseRecoveryCode(_ context.Context, userID, codeHash string) (used bool, _ error) {
+	_ = update(r, r.TwoFactor, userID, func(t *TwoFactor) {
+		if i := slices.Index(t.RecoveryCodes, codeHash); i >= 0 {
+			t.RecoveryCodes, used = slices.Delete(slices.Clone(t.RecoveryCodes), i, i+1), true
+		}
+	})
+	return used, nil
+}
+
+func (r *Repo) ReplaceRecoveryCodes(_ context.Context, userID string, codeHashes []string) (bool, error) {
+	return update(r, r.TwoFactor, userID, func(t *TwoFactor) { t.RecoveryCodes = codeHashes }) == nil, nil
+}
+
+func (r *Repo) DeleteTwoFactor(_ context.Context, userID string) (bool, error) {
+	r.Lock()
+	defer r.Unlock()
+	_, on := r.TwoFactor[userID]
+	delete(r.TwoFactor, userID)
+	return on, nil
+}
+
 // ---------- API tokens ----------
 
 func (r *Repo) InsertAPIToken(_ context.Context, t domain.APIToken) (domain.APIToken, error) {

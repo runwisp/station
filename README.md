@@ -144,6 +144,7 @@ Already have Postgres? Run the image alone: [Postgres requirements](docs/backups
 ### Teams and access
 
 - Organizations, invites, roles with fine-grained permissions and API tokens
+- Two-factor sign-in with an authenticator app, and recovery codes
 - Single sign-on with any OpenID Connect provider: Google, Keycloak, Authentik, Zitadel, Auth0 and the like for free; Microsoft Entra ID, Okta and other enterprise providers with a license key
 - Audit log of who changed and who ran what (with a license key)
 

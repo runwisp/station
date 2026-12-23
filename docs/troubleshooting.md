@@ -69,8 +69,11 @@ the cookie; browsers then drop it on `http://` addresses other than
 ## Locked out
 
 1. Forgot a password: [Lost password](sign-in.md#lost-password).
-2. Single sign-on provider down: [Locked out](sign-in.md#locked-out).
-3. Lost the setup link: it's logged at every boot until the first account
+2. Lost the phone with the authenticator app: [Lost phone](sign-in.md#lost-phone).
+3. An authenticator code is refused as wrong: the clock of the station's host
+   or the phone is off. Fix it, or sign in with a recovery code.
+4. Single sign-on provider down: [Locked out](sign-in.md#locked-out).
+5. Lost the setup link: it's logged at every boot until the first account
    exists. Restart the station and look again.
 
 ## The station doesn't start

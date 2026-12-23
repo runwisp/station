@@ -50,7 +50,8 @@
         "@runwisp/station-ui": "workspace:*",
         "@runwisp/ui": "https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@0c26978b",
         "marked": "^18.2.0",
-        "openapi-fetch": "^0.17.0"
+        "openapi-fetch": "^0.17.0",
+        "uqr": "^0.1.3"
     },
     "imports": {
         "#lib": "./src/lib/index.js",

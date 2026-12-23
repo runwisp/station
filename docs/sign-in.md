@@ -62,6 +62,55 @@ It prints a new random password and signs that user out everywhere. Change it
 on the profile page after signing in. It works whether the station is running
 or not, and also when password sign-in is turned off for single sign-on.
 
+Neither way turns off [two-factor sign-in](#two-factor-sign-in): the new
+password still needs a code.
+
+## Two-factor sign-in
+
+Turn it on from your profile page: confirm your password, scan the QR code
+with an authenticator app (any that does TOTP) and type the code it shows.
+From then on, signing in with your password also asks for a code. Turning it
+on signs out your other sessions.
+
+You also get ten recovery codes. Each signs you in once in place of an app
+code; keep them somewhere other than your phone. They are shown only then,
+but the profile page makes new ones, which replace the old. That, and turning
+two-factor sign-in off, takes your password.
+
+An app code works once and for about a minute, so the station's clock has to
+be right. After 10 tries at a code in 15 minutes the account has to wait,
+whichever browser they came from.
+
+API tokens and runner tokens never need a code.
+
+### Lost phone
+
+Sign in with a recovery code ("Use a recovery code" on the sign-in page), then
+turn two-factor sign-in off and on again to set up the new phone.
+
+If the recovery codes are gone too, whoever runs the station turns it off from
+the station's shell, whether the station is running or not:
+
+```sh
+docker compose exec station /station reset-two-factor you@example.com
+# with the station stopped:
+docker compose run --rm station reset-two-factor you@example.com
+```
+
+Their password then signs them in alone. If it may be known to someone else,
+[reset it](#lost-password) first.
+
+### With single sign-on
+
+Signing in through a provider never asks for a Station code; require the
+second factor at the provider. An account without a password has no two-factor
+sign-in in Station.
+
+An account that turned it on and [is linked](#what-linking-changes) to a
+provider later keeps it. It isn't asked for while the account signs in through
+the provider, and applies again whenever its password does, for example after
+`RUNWISP_OIDC_*` is removed.
+
 ## Single sign-on (OpenID Connect)
 
 Station signs users in through one OpenID Connect provider (Keycloak,
@@ -170,7 +219,7 @@ the provider keeps the account. An account whose address was never proven
 (typed in while the station didn't verify email) is taken over instead, the
 way "Forgot password" would: the provider's verified email proves who owns the
 address, so the account's sessions and the API tokens it created end, its
-password stops working, and the person signing in gets the account with its
+password and two-factor sign-in are removed, and the person signing in gets the account with its
 organization memberships.
 
 The installation operator's account is the exception: it is never matched by

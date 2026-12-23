@@ -43,7 +43,11 @@ type MeResult struct {
 // license key (others get ErrOIDCNeedsLicense then) or while their account
 // isn't linked to the provider. device is the browser's device token, ""
 // when it has none.
-func (s *Service) Login(ctx context.Context, email, pw, ip, ua, device string) (LoginResult, error) {
+//
+// An account with two-factor sign-in also needs code, from the app or a
+// recovery code; "" gets ErrTwoFactorRequired. The password is checked again
+// along with the code, so there is no half-signed-in state to hold or steal.
+func (s *Service) Login(ctx context.Context, email, pw, code, ip, ua, device string) (LoginResult, error) {
 	if !s.passwordLoginOpen(ctx) {
 		return LoginResult{}, ErrPasswordLoginDisabled
 	}
@@ -74,6 +78,9 @@ func (s *Service) Login(ctx context.Context, email, pw, ip, ua, device string) (
 	// Checked after the password so the verified state doesn't leak.
 	if s.access.RequireEmailVerification && user.EmailVerifiedAt == nil {
 		return LoginResult{}, ErrEmailNotVerified
+	}
+	if err := s.checkSecondFactor(ctx, user.ID, code); err != nil {
+		return LoginResult{}, err
 	}
 
 	activeOrgID, perms, err := s.permissionsForSignIn(ctx, user)

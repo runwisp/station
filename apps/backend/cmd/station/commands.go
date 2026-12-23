@@ -24,6 +24,7 @@ With no command, runs the station.
 commands:
   healthcheck              exit 0 if the station on RUNWISP_HTTP_ADDR answers /healthz
   reset-password <email>   set a new random password for a user and print it
+  reset-two-factor <email> turn two-factor sign-in off for a user
   --version                print the version
 `
 
@@ -36,14 +37,25 @@ func command(args []string, stdout, stderr io.Writer) int {
 	case args[0] == "healthcheck":
 		return healthcheck(stderr)
 	case args[0] == "reset-password" && len(args) == 2:
-		return resetPassword(args[1], stdout, stderr)
+		return withDB(stderr, func(ctx context.Context, db *providers.Database, mx *metrics.Registry) error {
+			return resetPassword(ctx, db, mx, args[1], stdout)
+		})
+	case args[0] == "reset-two-factor" && len(args) == 2:
+		return withDB(stderr, func(ctx context.Context, db *providers.Database, mx *metrics.Registry) error {
+			if err := apiapp.ResetTwoFactor(ctx, db.Platform, mx, args[1]); err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "Two-factor sign-in is off for %s. They sign in with their password alone and can turn it on again from the profile page.\n", args[1])
+			return nil
+		})
 	default:
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
 }
 
-func resetPassword(email string, stdout, stderr io.Writer) int {
+// withDB runs a command against the station's database.
+func withDB(stderr io.Writer, run func(context.Context, *providers.Database, *metrics.Registry) error) int {
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -56,13 +68,20 @@ func resetPassword(email string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer func() { _ = db.Close() }()
-	pw, err := apiapp.ResetPassword(ctx, db.Platform, metrics.New(metrics.ServiceStation), email)
-	if err != nil {
+	if err := run(ctx, db, metrics.New(metrics.ServiceStation)); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "New password for %s: %s\nAll their sessions were signed out. Change it from the profile page after signing in.\n", email, pw)
 	return 0
+}
+
+func resetPassword(ctx context.Context, db *providers.Database, mx *metrics.Registry, email string, stdout io.Writer) error {
+	pw, err := apiapp.ResetPassword(ctx, db.Platform, mx, email)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "New password for %s: %s\nAll their sessions were signed out. Change it from the profile page after signing in.\n", email, pw)
+	return nil
 }
 
 // healthcheck probes the local listener; the distroless image has no shell or

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/db/dbtest"
 	platformsqlc "github.com/runwisp/station-backend/internal/db/platform/sqlc"
 	"github.com/runwisp/station-backend/internal/domain"
@@ -128,13 +129,17 @@ func TestTakeOverUserOIDC(t *testing.T) {
 		if err := r.q.InsertSession(ctx, platformsqlc.InsertSessionParams{ID: id, Token: id, UserID: id, CreatedAt: now.UnixMilli(), UpdatedAt: now.UnixMilli(), ExpiresAt: now.Add(time.Hour).UnixMilli()}); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := r.InsertTwoFactor(ctx, id, domain.TwoFactor{Secret: "s"}, nil, now); err != nil {
+			t.Fatal(err)
+		}
 	}
 	intact := func(id string) bool {
 		t.Helper()
 		u, _ := r.GetUserByID(ctx, id)
 		_, tokErr := r.GetAPITokenByHash(ctx, id)
 		sess, _ := r.q.GetSession(ctx, platformsqlc.GetSessionParams{ID: id, UserID: id})
-		return u.PasswordHash != nil && u.OIDCSubject == "" && tokErr == nil && len(sess) == 1
+		_, tfErr := r.GetTwoFactor(ctx, id)
+		return u.PasswordHash != nil && u.OIDCSubject == "" && tokErr == nil && tfErr == nil && len(sess) == 1
 	}
 	insert("squat", "victim@x.test", nil)
 	insert("real", "real@x.test", &now)
@@ -159,6 +164,9 @@ func TestTakeOverUserOIDC(t *testing.T) {
 	}
 	if sess, _ := r.q.GetSession(ctx, platformsqlc.GetSessionParams{ID: "squat", UserID: "squat"}); len(sess) != 0 {
 		t.Error("the squatter's session survived")
+	}
+	if _, err := r.GetTwoFactor(ctx, "squat"); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("the squatter's two-factor sign-in survived: %v", err)
 	}
 	if !intact("real") {
 		t.Error("the takeover touched another account")

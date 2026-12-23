@@ -214,6 +214,7 @@ func (f *fakeRepo) TakeOverUserOIDC(ctx context.Context, userID, email, issuer, 
 	if f.Sessions != nil {
 		_ = f.Sessions.RevokeAllForUser(ctx, userID)
 	}
+	_, _ = f.DeleteTwoFactor(ctx, userID)
 	u.PasswordHash = nil
 	f.Users[userID] = u
 	return true, f.LinkUserOIDC(ctx, userID, issuer, subject, now)

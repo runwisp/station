@@ -55,7 +55,7 @@ export interface paths {
         put?: never;
         /**
          * Sign in
-         * @description Verify credentials and start a session.
+         * @description Verify credentials and start a session. An account with two-factor sign-in gets twoFactorRequired and no session until the request carries a code too.
          */
         post: operations["auth-login"];
         delete?: never;
@@ -523,6 +523,87 @@ export interface paths {
          * @description Replace the authenticated user's password. Signs out every other session.
          */
         post: operations["me-change-password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/two-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get my two-factor sign-in */
+        get: operations["me-two-factor"];
+        put?: never;
+        /**
+         * Turn two-factor sign-in on
+         * @description Confirm a started setup with a code from the authenticator app. Returns the recovery codes and signs out the caller's other sessions; API tokens keep working.
+         */
+        post: operations["me-two-factor-enable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/two-factor/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn two-factor sign-in off
+         * @description Check the caller's password and drop their authenticator secret and recovery codes.
+         */
+        post: operations["me-two-factor-disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/two-factor/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make new recovery codes
+         * @description Check the caller's password and replace their recovery codes; the earlier ones stop working.
+         */
+        post: operations["me-two-factor-recovery-codes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/two-factor/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start two-factor setup
+         * @description Check the caller's password and return a new authenticator secret. Nothing changes until a code from it is sent to POST /api/v1/me/two-factor.
+         */
+        post: operations["me-two-factor-setup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2118,6 +2199,16 @@ export interface components {
             readonly $schema?: string;
             task: components["schemas"]["TaskWithChildrenDTO"];
         };
+        ConfirmPasswordInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ConfirmPasswordInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The caller's current password */
+            password: string;
+        };
         ControlServiceInputBody: {
             /**
              * Format: uri
@@ -2532,6 +2623,17 @@ export interface components {
              * @description Check-ins it missed so far
              */
             missed: number;
+        };
+        EnableTwoFactorInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/EnableTwoFactorInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The authenticator app's current code */
+            code: string;
+            setupToken: string;
         };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -3298,6 +3400,8 @@ export interface components {
              * @example https://example.com/schemas/LoginInputBody.json
              */
             readonly $schema?: string;
+            /** @description Authenticator app code or a recovery code, for an account with two-factor sign-in */
+            code?: string;
             /** Format: email */
             email: string;
             password: string;
@@ -3309,7 +3413,10 @@ export interface components {
              * @example https://example.com/schemas/LoginOutputBody.json
              */
             readonly $schema?: string;
-            user: components["schemas"]["UserDTO"];
+            /** @description The password is right and the account has two-factor sign-in: no session was started, send the request again with a code */
+            twoFactorRequired: boolean;
+            /** @description Absent while twoFactorRequired */
+            user?: components["schemas"]["UserDTO"];
         };
         LookupOutputBody: {
             /**
@@ -3685,6 +3792,16 @@ export interface components {
             lateSeconds?: number;
             /** @description Time zone of cron; empty is UTC */
             timezone?: string;
+        };
+        RecoveryCodesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RecoveryCodesOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description One-time codes that sign in without the authenticator app; never shown again */
+            recoveryCodes: string[];
         };
         ResetPasswordInputBody: {
             /**
@@ -4594,6 +4711,35 @@ export interface components {
             /** @enum {string} */
             condition?: "success" | "failure" | "always";
             targetTaskId: string;
+        };
+        TwoFactorOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/TwoFactorOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Password sign-in asks for a code */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Unused recovery codes; 0 while two-factor sign-in is off
+             */
+            recoveryCodesLeft: number;
+        };
+        TwoFactorSetupOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/TwoFactorSetupOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The secret in base32, for typing in by hand */
+            secret: string;
+            /** @description Send back with the first code to turn two-factor sign-in on; valid for 10 minutes */
+            setupToken: string;
+            /** @description otpauth:// link for a QR code */
+            uri: string;
         };
         UnreadCountOutputBody: {
             /**
@@ -5918,6 +6064,165 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "me-two-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwoFactorOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "me-two-factor-enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnableTwoFactorInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "me-two-factor-disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPasswordInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "me-two-factor-recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPasswordInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "me-two-factor-setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPasswordInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwoFactorSetupOutputBody"];
+                };
             };
             /** @description Error */
             default: {

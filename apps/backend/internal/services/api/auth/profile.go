@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/runwisp/station-backend/internal/auth/magiclink"
-	"github.com/runwisp/station-backend/internal/auth/password"
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/services/api/orgmgmt"
@@ -39,10 +38,8 @@ func (s *Service) UpdateProfile(ctx context.Context, sess core.Session, name, em
 			if !orgmgmt.SignedInRecently(sess, s.clock.Now()) {
 				return domain.User{}, ErrSignInTooOld
 			}
-		} else if err := password.Throttle(ctx, s.attempts, user.ID); err != nil {
+		} else if err := s.checkPassword(ctx, user, currentPassword); err != nil {
 			return domain.User{}, err
-		} else if password.Check(*user.PasswordHash, currentPassword) != nil {
-			return domain.User{}, ErrInvalidCredentials
 		}
 		if existing, err := s.repo.GetUserByEmail(ctx, email); err == nil && existing.ID != "" {
 			return domain.User{}, ErrEmailTaken

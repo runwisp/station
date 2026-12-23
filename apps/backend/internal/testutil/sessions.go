@@ -86,6 +86,13 @@ func (s *Sessions) RevokeAllForUser(_ context.Context, userID string) error {
 	return nil
 }
 
+func (s *Sessions) RevokeOthers(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	maps.DeleteFunc(s.byID, func(k string, v core.Session) bool { return v.UserID == s.byID[id].UserID && k != id })
+	return nil
+}
+
 func (s *Sessions) RefreshPermissionsForOrg(_ context.Context, userID, orgID string, perms []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

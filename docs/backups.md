@@ -10,7 +10,9 @@
    `RUNWISP_STORAGE_SECRET` if you set them. Notification channel credentials
    are encrypted with the notify key, which is derived from the auth secret
    unless `RUNWISP_NOTIFY_SECRET_KEY` is set. Restored without that key, a
-   station can't read any channel's webhook URL, bot token or password.
+   station can't read any channel's webhook URL, bot token or password, and
+   without the auth secret authenticator apps stop working for
+   [two-factor sign-in](#rotating-the-auth-secret).
 
 Sessions, runner tokens and API tokens are stored as SHA-256 digests and
 survive a restore with or without the secret.
@@ -179,6 +181,11 @@ signs nobody out. It does invalidate:
 3. pending email verification, password reset and invite links.
 4. single sign-on refresh tokens. Those users sign in again at their next
    session check.
+5. authenticator apps set up for
+   [two-factor sign-in](sign-in.md#two-factor-sign-in). Those users still need
+   a code, but only their recovery codes work. Signed in, they turn two-factor
+   sign-in off and on again to set up the app. Without a recovery code, use
+   [`station reset-two-factor`](sign-in.md#lost-phone).
 
 Changing `RUNWISP_NOTIFY_SECRET_KEY` or `RUNWISP_STORAGE_SECRET`, including
 setting one for the first time, does the same to what it covers.

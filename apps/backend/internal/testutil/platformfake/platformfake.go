@@ -28,6 +28,7 @@ type Repo struct {
 	Roles         map[string]domain.Role
 	Verifications map[string]domain.Verification
 	APITokens     map[string]domain.APIToken
+	TwoFactor     map[string]TwoFactor // by user
 	// OIDCCheckedAt marks a user linked to single sign-on, with when the
 	// provider last vouched for them (nil: it refused).
 	OIDCCheckedAt map[string]*time.Time
@@ -46,6 +47,7 @@ func New() *Repo {
 		Roles:         map[string]domain.Role{},
 		Verifications: map[string]domain.Verification{},
 		APITokens:     map[string]domain.APIToken{},
+		TwoFactor:     map[string]TwoFactor{},
 		OIDCCheckedAt: map[string]*time.Time{},
 	}
 }

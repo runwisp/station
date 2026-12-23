@@ -49,6 +49,10 @@ type SessionStore interface {
 	// password change / explicit log-out-everywhere).
 	RevokeAllForUser(ctx context.Context, userID string) error
 
+	// RevokeOthers deletes every session of sessionID's user but that one
+	// (used when two-factor sign-in is turned on).
+	RevokeOthers(ctx context.Context, sessionID string) error
+
 	// UpdateActiveOrg atomically sets the active org and refreshes the
 	// permission blob on a single session. Called by POST /me/active-org.
 	UpdateActiveOrg(ctx context.Context, sessionID, orgID string, perms []string) error

@@ -203,6 +203,18 @@ func (s *DBStore) RevokeAllForUser(ctx context.Context, userID string) error {
 	return nil
 }
 
+// RevokeOthers deletes every session of token's user but token's own.
+func (s *DBStore) RevokeOthers(ctx context.Context, token string) error {
+	userID, suffix, ok := ParseToken(token)
+	if !ok {
+		return fmt.Errorf("session: revoke others: malformed token")
+	}
+	if err := s.q.DeleteOtherSessionsForUser(ctx, platformsqlc.DeleteOtherSessionsForUserParams{UserID: userID, ID: suffix}); err != nil {
+		return fmt.Errorf("session: revoke others: %w", err)
+	}
+	return nil
+}
+
 // UpdateActiveOrg sets the active org and refreshes permissions on one session.
 func (s *DBStore) UpdateActiveOrg(ctx context.Context, sessionID, orgID string, perms []string) error {
 	userID, suffix, ok := ParseToken(sessionID)
