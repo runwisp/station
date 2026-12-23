@@ -39,7 +39,7 @@
         invitedEmail?: string | null;
         invitedName?: string | null;
         lastOwner?: boolean;
-        user: {
+        user?: {
             name: string;
             email: string;
             image?: string | null;

@@ -1,17 +1,11 @@
 import type {
     Runner,
-    RunnerConnection,
-    RunnerLiveConnection,
     RunnerSystemStats,
     RunnerTask,
-    RunnerToken,
     Task,
     TaskEditFields,
     TaskRow,
     TaskRun,
-    TaskRunner,
-    MemberRole,
-    Role,
     SecretPatch,
     ServiceStatus,
 } from "@runwisp/station-ui";
@@ -21,12 +15,8 @@ import { parseJsonStringRecord } from "../utils";
 type RunDTO = components["schemas"]["RunDTO"];
 type RunnerDTO = components["schemas"]["RunnerDTO"];
 type RunnerListItemDTO = components["schemas"]["RunnerListItemDTO"];
-type RunnerConnectionDTO = components["schemas"]["RunnerConnectionDTO"];
-type LiveConnectionDTO = components["schemas"]["LiveConnectionDTO"];
-type RunnerTokenDTO = components["schemas"]["RunnerTokenDTO"];
 type TaskDTO = components["schemas"]["TaskDTO"];
 type TaskListItemDTO = components["schemas"]["TaskListItemDTO"];
-type RoleDTO = components["schemas"]["RoleDTO"];
 type ServiceStatusDTO = components["schemas"]["ServiceStatusDTO"];
 
 function deriveRunnerStatus(
@@ -64,57 +54,6 @@ export function toRunnerListItem(r: RunnerListItemDTO): Runner {
         lastHeartbeat: r.lastHeartbeat,
         taskCount: r.taskCount,
         system: (r.system as RunnerSystemStats | undefined) ?? null,
-    };
-}
-
-export function toTaskRunner(r: RunnerDTO): TaskRunner {
-    return {
-        id: r.id,
-        taskNames: r.taskNames ?? [],
-        stationDispatch: r.stationDispatch ?? null,
-        capabilities: r.capabilities ?? null,
-    };
-}
-
-function toRunnerConnection(c: RunnerConnectionDTO): RunnerConnection {
-    return {
-        id: c.id,
-        runnerId: c.runnerId,
-        fingerprint: c.fingerprint ?? null,
-        agentVersion: c.agentVersion ?? null,
-        ip: c.ip,
-        concurrencyLimit: c.concurrencyLimit ?? null,
-        connectedAt: c.connectedAt,
-        lastHeartbeat: c.lastHeartbeat,
-        activeRuns: c.activeRuns ?? 0,
-        capabilities: c.capabilities ?? null,
-    };
-}
-
-// activeRunnerConnections drops disconnected rows and projects to the UI shape.
-export function activeRunnerConnections(list: RunnerConnectionDTO[]): RunnerConnection[] {
-    return list.filter((c) => !c.disconnectedAt).map(toRunnerConnection);
-}
-
-// toLiveConnection projects the live registry row to the UI shape.
-export function toLiveConnection(c: LiveConnectionDTO): RunnerLiveConnection {
-    return {
-        connectionId: c.connectionId,
-        agentVersion: c.agentVersion ?? undefined,
-        connectedAt: c.connectedAt,
-        lastHeartbeat: c.lastHeartbeat,
-        restart: { available: c.restart.available, reason: c.restart.reason ?? undefined },
-    };
-}
-
-export function toRunnerToken(t: RunnerTokenDTO): RunnerToken {
-    return {
-        hash: t.hash,
-        hint: t.hint,
-        createdAt: t.createdAt,
-        expiresAt: t.expiresAt,
-        lastUsedAt: t.lastUsedAt ?? null,
-        createdByName: t.createdByName,
     };
 }
 
@@ -266,29 +205,6 @@ export function toTask(t: TaskDTO, pretty = false): Task {
         lastRunStatus: t.lastRunStatus ?? null,
         retentionInterval: t.retentionInterval ?? null,
         retentionRuns: t.retentionRuns ?? null,
-    };
-}
-
-// toRole projects a role DTO to the org-scoped Role view used by the roles
-// pages. orgId is threaded in by the caller (it owns the active-org context).
-export function toRole(r: RoleDTO, orgId: string): Role {
-    return {
-        id: r.id,
-        orgId,
-        name: r.name,
-        description: r.description,
-        permissions: r.permissions ?? [],
-        memberCount: r.memberCount,
-        invitedCount: r.invitedCount,
-    };
-}
-
-export function toMemberRole(r: RoleDTO): MemberRole {
-    return {
-        id: r.id,
-        name: r.name,
-        description: r.description ?? "",
-        permissions: r.permissions ?? [],
     };
 }
 

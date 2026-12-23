@@ -1,6 +1,5 @@
 import { apiClient } from "#lib/api/client.js";
 import { unwrap } from "#lib/api/errors.js";
-import { toRole } from "#lib/api/mappers.js";
 import type { Role } from "@runwisp/station-ui";
 
 export interface RoleDetail {
@@ -19,5 +18,5 @@ export async function fetchRoleDetail(orgId: string, roleId: string): Promise<Ro
             .GET("/api/v1/orgs/{orgId}/members/me", { params: { path: { orgId } } })
             .then(unwrap),
     ]);
-    return { role: toRole(roleRes.role, orgId), userRoleIds: meRes.member.roles ?? [] };
+    return { role: roleRes.role, userRoleIds: meRes.member.roles };
 }

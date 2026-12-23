@@ -6,7 +6,6 @@ export interface Role {
   name: string;
   description: string;
   permissions: string[];
-  updatedAt: Date;
   /** Members holding this role. The server refuses to delete a role in use. */
   memberCount?: number;
   /** How many of memberCount are pending invites. */
@@ -15,8 +14,4 @@ export interface Role {
 
 export type MemberRole = Pick<Role, "id" | "name" | "permissions"> & {
   description?: string;
-};
-
-export type RoleWithOptionalUpdatedAt = Omit<Role, "updatedAt"> & {
-  updatedAt?: Date;
 };
