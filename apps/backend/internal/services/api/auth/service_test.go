@@ -134,8 +134,8 @@ func TestMeReturnsActiveOrgAndPermsFromSession(t *testing.T) {
 	}
 
 	// Seed an org + active membership so /me returns it.
-	repo.Orgs["org1"] = domain.Organization{ID: "org1", Name: "Acme"}
-	repo.Orgs["org2"] = domain.Organization{ID: "org2", Name: "Beta"}
+	repo.Orgs["org1"] = domain.Organization{ID: "org1", Name: "Acme", Status: domain.OrgActive}
+	repo.Orgs["org2"] = domain.Organization{ID: "org2", Name: "Beta", Status: domain.OrgActive}
 	repo.Members["m1"] = domain.Member{ID: "m1", OrgID: "org1", UserID: &signup.User.ID, Status: domain.MemberActive}
 	repo.Members["m2"] = domain.Member{ID: "m2", OrgID: "org2", UserID: &signup.User.ID, Status: domain.MemberActive}
 
@@ -167,7 +167,7 @@ func TestSetActiveOrgChecksMembership(t *testing.T) {
 	svc, repo, _, sessions, _ := newSvc(t, "")
 	signup, _ := svc.Signup(context.Background(), "a@b.c", "hunter2!", "A", "", "", "", testSetup)
 
-	repo.Orgs["org1"] = domain.Organization{ID: "org1", Name: "Acme"}
+	repo.Orgs["org1"] = domain.Organization{ID: "org1", Name: "Acme", Status: domain.OrgActive}
 	repo.Roles["r1"] = domain.Role{ID: "r1", OrgID: "org1", Permissions: []string{"tasks.read"}}
 	repo.Members["m1"] = domain.Member{
 		ID:     "m1",
@@ -202,7 +202,7 @@ func TestSignInOpensLastActiveOrg(t *testing.T) {
 	signup, _ := svc.Signup(context.Background(), "a@b.c", "hunter2!", "A", "", "", "", testSetup)
 	uid := signup.User.ID
 	for _, id := range []string{"org1", "org2"} {
-		repo.Orgs[id] = domain.Organization{ID: id}
+		repo.Orgs[id] = domain.Organization{ID: id, Status: domain.OrgActive}
 		repo.Members["m-"+id] = domain.Member{ID: "m-" + id, OrgID: id, UserID: &uid, Status: domain.MemberActive}
 	}
 	login := func() string {

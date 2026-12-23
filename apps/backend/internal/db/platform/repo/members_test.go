@@ -227,8 +227,8 @@ func TestMyInvitePage(t *testing.T) {
 	}
 }
 
-// A user's orgs page by name then id, skip deleted orgs and memberships that
-// aren't active, and filter by name substring in any case.
+// A user's orgs page by name then id, skip orgs and memberships that aren't
+// active, and filter by name substring in any case.
 func TestUserOrgPage(t *testing.T) {
 	ctx := t.Context()
 	r := New(dbtest.Platform(t), nil)
@@ -247,6 +247,7 @@ func TestUserOrgPage(t *testing.T) {
 		{"o3", "Alpha", domain.OrgActive, domain.MemberActive},
 		{"o4", "Gamma", domain.OrgDeleted, domain.MemberActive},
 		{"o5", "Delta", domain.OrgActive, domain.MemberInvited},
+		{"o6", "Alpine", domain.OrgProvisioning, domain.MemberActive},
 	} {
 		if _, err := r.InsertOrganization(ctx, domain.Organization{ID: o.id, Name: o.name, Status: o.status, UpdatedAt: now}); err != nil {
 			t.Fatal(err)

@@ -160,7 +160,7 @@ func (r *Repo) FindProvisioningOrganization(_ context.Context, name, userID stri
 
 func (r *Repo) ListUserOrgPage(_ context.Context, userID, q, afterName, afterID string, limit int) ([]domain.Organization, error) {
 	out := slices.DeleteFunc(r.userOrgs(userID), func(o domain.Organization) bool {
-		return o.Status.Gone() || !strings.Contains(strings.ToLower(o.Name), strings.ToLower(q)) ||
+		return o.Status != domain.OrgActive || !strings.Contains(strings.ToLower(o.Name), strings.ToLower(q)) ||
 			o.Name < afterName || (o.Name == afterName && o.ID <= afterID)
 	})
 	slices.SortFunc(out, func(a, b domain.Organization) int {
