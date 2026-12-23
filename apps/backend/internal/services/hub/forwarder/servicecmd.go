@@ -172,8 +172,11 @@ func serviceApply(cmd msg.ServiceApplyCmd) wsserver.Command {
 			RestartDelayMs:      cmd.RestartDelay,
 			BackoffResetAfterMs: cmd.BackoffResetAfter,
 		},
-		Options: runOptions(cmd.Env, cmd.Secrets, cmd.GracefulStop, cmd.LogMaxSize, cmd.LogOnFull, cmd.Failures),
-		State:   daemon.DesiredStateStopped,
+		Options: daemon.RunOptions{
+			Env: cmd.Env, Secrets: cmd.Secrets, Failures: cmd.Failures, GracefulStopMs: cmd.GracefulStop,
+			LogMaxBytes: ptr.Deref(cmd.LogMaxSize), LogOnFull: daemon.LogOnFull(cmd.LogOnFull),
+		}.Checked(),
+		State: daemon.DesiredStateStopped,
 		// Only a stream-mode service uploads its runs' logs (chunks, then the
 		// archive); the station refuses any other service run's upload.
 		LogUpload: daemon.LogUploadNone,
@@ -193,23 +196,6 @@ func serviceApply(cmd msg.ServiceApplyCmd) wsserver.Command {
 	}
 	return wsserver.Command{Type: daemon.TypeServiceApply, Data: apply,
 		Requires: daemon.SecretsFeatures(apply.Spec, cmd.Env, cmd.Secrets)}
-}
-
-// runOptions assembles the per-run knobs, nil when none is set.
-func runOptions(env, secrets map[string]string, gracefulStop *int, logMaxSize *int64, logOnFull string, failures []string) *daemon.RunOptions {
-	o := &daemon.RunOptions{
-		Env:            env,
-		Secrets:        secrets,
-		GracefulStopMs: gracefulStop,
-		LogMaxBytes:    max(ptr.Deref(logMaxSize), 0),
-		LogOnFull:      daemon.LogOnFull(logOnFull),
-		Failures:       failures,
-	}
-	// Failures nil is the default policy, [] means nothing fails: only nil is unset.
-	if o.Env == nil && o.Secrets == nil && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" && o.Failures == nil {
-		return nil
-	}
-	return o
 }
 
 func nullIfEmpty(raw json.RawMessage) json.RawMessage {

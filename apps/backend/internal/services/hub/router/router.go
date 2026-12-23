@@ -45,6 +45,7 @@ import (
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/metrics"
+	"github.com/runwisp/station-backend/internal/platform/ptr"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/platform/wire"
 	"github.com/runwisp/station-backend/internal/protocol/daemon"
@@ -379,8 +380,11 @@ func buildDispatch(cmd msg.ExecutionDispatchCmd) daemon.ExecutionDispatch {
 		Inputs:      inputs,
 		Params:      wireParams(cmd.Params),
 		TimeoutMs:   nonNegative(cmd.Timeout),
-		Options:     buildOptions(cmd),
-		LogUpload:   logUpload(cmd.LogStorage),
+		Options: daemon.RunOptions{
+			Env: cmd.Env, Secrets: cmd.Secrets, Failures: cmd.Failures, GracefulStopMs: cmd.GracefulStop,
+			LogMaxBytes: ptr.Deref(cmd.LogMaxSize), LogOnFull: daemon.LogOnFull(cmd.LogOnFull),
+		}.Checked(),
+		LogUpload: logUpload(cmd.LogStorage),
 	}
 }
 
@@ -399,25 +403,6 @@ func logUpload(s domain.LogStorage) daemon.LogUpload {
 // codeSecretsUnreadable is the refusal code of a run whose secrets the
 // station can't decrypt.
 const codeSecretsUnreadable = "secrets_unreadable"
-
-// buildOptions assembles the optional per-run knobs, nil when none is set.
-func buildOptions(cmd msg.ExecutionDispatchCmd) *daemon.RunOptions {
-	o := &daemon.RunOptions{Env: cmd.Env, Secrets: cmd.Secrets, Failures: cmd.Failures}
-	if cmd.GracefulStop != nil && *cmd.GracefulStop >= 0 {
-		o.GracefulStopMs = cmd.GracefulStop
-	}
-	if cmd.LogMaxSize != nil && *cmd.LogMaxSize > 0 {
-		o.LogMaxBytes = *cmd.LogMaxSize
-	}
-	if onFull := daemon.LogOnFull(cmd.LogOnFull); slices.Contains(daemon.LogOnFullValues, onFull) {
-		o.LogOnFull = onFull
-	}
-	// Failures nil is the default policy, [] means nothing fails: only nil is unset.
-	if o.Env == nil && o.Secrets == nil && o.Failures == nil && o.GracefulStopMs == nil && o.LogMaxBytes == 0 && o.LogOnFull == "" {
-		return nil
-	}
-	return o
-}
 
 // clip cuts s to at most n bytes without splitting a UTF-8 sequence.
 func clip(s string, n int) string {
