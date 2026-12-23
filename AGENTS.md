@@ -165,9 +165,12 @@ design is probably wrong.
   tests disagree on what is intended, ask.
 - **Reuse before writing**: logic that shows up a third time gets one home.
   Check first for what already exists, e.g. `toastFailure` (station-ui, a
-  failed action's toast), `PagedList` (dash, a list page), `RunList`
-  (dash, a Runs tab), `CursorPages` (paging), `pagecursor` and
-  `httpx.ErrDetail` (Go handlers). Export only what another module imports.
+  failed action's toast), `PagedList` and `listLoad` (dash, a list page and
+  its load), `LoadError` (dash, a failed load), `RunList` (dash, a Runs tab),
+  `CursorPages` (paging), `pagecursor`, `httpx.ErrDetail` and
+  `middleware.PathIDs` (Go handlers), `core.Query` (an org database read),
+  `wire.Handler` (an event subscriber), `testutil/{orgfake,platformfake,pubrec}`
+  (Go test fakes). Export only what another module imports.
 - **Comment load-bearing oddities** instead of removing them: code that looks
   droppable but isn't gets a comment saying why it must stay.
 - **`RunInTx` closures may run more than once**: transactions are
