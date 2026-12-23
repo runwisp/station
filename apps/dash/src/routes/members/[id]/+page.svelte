@@ -40,7 +40,7 @@
             const res = await fetchMemberDetail(user.activeOrgId, memberId);
             // Your own membership isn't editable; your profile is.
             if (res.userId === user?.id) {
-                goto("/profile", { replaceState: true });
+                goto("/profile", { replace: true });
                 return;
             }
             member = res.member;
