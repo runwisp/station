@@ -1,6 +1,7 @@
 import { apiClient } from "#lib/api/client.js";
 import { readArchiveText } from "#lib/log-archive.js";
 import { LogState } from "#lib/log-state.js";
+import { streamWhileShown } from "#lib/stream-while-shown.js";
 import type { FetchLogsFn, LogEvent, LogSlice } from "@runwisp/ui";
 import type { StreamStatusState } from "@runwisp/station-ui";
 
@@ -107,6 +108,7 @@ class LogStreamManager {
     private retryTimer: ReturnType<typeof setTimeout> | null = null;
     private currentKey: string | null = null;
     private currentTarget: StreamTarget | null = null;
+    private unwatch: (() => void) | null = null;
     /** Last status the server reported on the current connection, surfaced
      * to the UI when the stream gives up so it can say *why*. */
     private lastState: StreamStatusState | null = null;
@@ -137,9 +139,16 @@ class LogStreamManager {
         this.lastState = null;
         this.sawTerminal = false;
         this.connect(orgId, runnerId, runId);
+        this.unwatch = streamWhileShown(
+            () => this.retry(),
+            () => this.disconnect(),
+            "keep",
+        );
     }
 
     stop() {
+        this.unwatch?.();
+        this.unwatch = null;
         this.currentKey = null;
         // retry() must not reopen a stream that was stopped on purpose (the
         // run ended, or the page moved to another run).
