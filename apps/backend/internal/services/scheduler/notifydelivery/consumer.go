@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -77,7 +78,7 @@ type RepoFor interface {
 // business package needs no transport import. fields is the notifier's config
 // merged with its opened secrets.
 type Deliverer interface {
-	Deliver(ctx context.Context, orgID string, n domain.Notifier, fields map[string]string, sev domain.Severity, title, body string) error
+	Deliver(ctx context.Context, n domain.Notifier, fields map[string]string, m notifyx.Message) error
 }
 
 // Consumer drains the notification queue (events.notification.*.raised),
@@ -212,7 +213,7 @@ func (c *Consumer) handle(ctx context.Context, ev msg.NotificationRaisedEvent, r
 		}
 		if failed {
 			rec := ev
-			rec.EventID += "|recovered"
+			rec.EventID += "-recovered"
 			err = cmp.Or(err, c.deliver(ctx, repo, rec, domain.KindRunRecovered, domain.SevInfo, redelivery, finalAttempt))
 		}
 	}
@@ -220,9 +221,11 @@ func (c *Consumer) handle(ctx context.Context, ev msg.NotificationRaisedEvent, r
 }
 
 // deliver fans one event out as kind: an all-clear first resolves the inbox
-// rows it clears (routed or not), then every matching route's channels get it.
+// rows it clears (routed or not), then every matching route's channels get it,
+// and those that may have an incident open for it.
 func (c *Consumer) deliver(ctx context.Context, repo Repo, ev msg.NotificationRaisedEvent, kind domain.NotificationKind, sev domain.Severity, redelivery, finalAttempt bool) error {
-	if kinds := resolves[kind]; kinds != nil {
+	// The producer of a quiet one resolved the rows itself.
+	if kinds := resolves[kind]; kinds != nil && !ev.Quiet {
 		if err := repo.ResolveNotifications(ctx, ev.TaskID, ev.RunnerID, ev.TaskName, kinds, c.clock.Now()); err != nil {
 			return err
 		}
@@ -231,8 +234,12 @@ func (c *Consumer) deliver(ctx context.Context, repo Repo, ev msg.NotificationRa
 	if err != nil {
 		return err
 	}
-	ids := matchingNotifierIDs(routes, kind, sev, ev.TaskName, ev.RunnerID)
-	if len(ids) == 0 {
+	var ids []string
+	if !ev.Quiet {
+		ids = matchingNotifierIDs(routes, kind, sev, ev.TaskName, ev.RunnerID)
+	}
+	ending := endingNotifierIDs(routes, kind, ev.TaskName, ev.RunnerID)
+	if len(ids) == 0 && len(ending) == 0 {
 		return nil
 	}
 
@@ -243,6 +250,11 @@ func (c *Consumer) deliver(ctx context.Context, repo Repo, ev msg.NotificationRa
 	byID := make(map[string]domain.Notifier, len(notifiers))
 	for _, n := range notifiers {
 		byID[n.ID] = n
+	}
+	for _, id := range ending {
+		if opensIncidents(byID[id].Type) && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
 	}
 
 	de := deliveryEvent{
@@ -336,9 +348,20 @@ func (c *Consumer) deliverOutboundCoalesced(ctx context.Context, repo Repo, n do
 		return nil
 	}
 
+	fingerprint := de.fingerprint()
+	if opensIncidents(n.Type) {
+		if !c.incidentDue(n, de) {
+			c.dedup.MarkSent(sentKey, sentMarkerTTL)
+			return nil
+		}
+		fingerprint = de.incidentFingerprint(string(de.Kind))
+	}
+
 	count := 1 // rendered "repeated N times"; redelivery loses the exact count
-	if !redelivery {
-		decision := c.decideOutbound(de.OrgID, n.ID, de.fingerprint())
+	// An all-clear always reaches an incident channel: a suppressed one would
+	// leave the incident open.
+	if !redelivery && (resolves[de.Kind] == nil || !opensIncidents(n.Type)) {
+		decision := c.decideOutbound(de.OrgID, n.ID, fingerprint)
 		if !decision.deliver {
 			// Suppressed by coalescing: mark served so a later redelivery does
 			// not mistake a deliberately-dropped repeat for a failed send.
@@ -359,7 +382,7 @@ func (c *Consumer) deliverOutboundCoalesced(ctx context.Context, repo Repo, n do
 		return nil
 	}
 	m := de.render(count, c.dash.Get())
-	if err := c.deliverer.Deliver(ctx, de.OrgID, n, fields, de.Severity, m.Title, m.Body); err != nil {
+	if err := c.deliverer.Deliver(ctx, n, fields, m); err != nil {
 		c.logger.Warn("notifydelivery: outbound", "orgId", de.OrgID, "notifier", n.ID, "type", n.Type, "err", err)
 		if finalAttempt {
 			// Retries exhausted: this sink permanently failed. Surface it to the

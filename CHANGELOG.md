@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Two-factor sign-in: turn it on from your profile page with an authenticator app, and signing in with your password also asks for a code. Ten one-time recovery codes cover a lost phone, and `station reset-two-factor <email>` turns it off for someone who lost those too. [Two-factor sign-in](docs/sign-in.md#two-factor-sign-in) covers how it goes with single sign-on
 - `POST /api/v1/auth/login` takes a `code`. For an account with two-factor sign-in, a request without one answers `twoFactorRequired: true` with no `user` and no session
+- Microsoft Teams notification channel, through a webhook from the Workflows app in Teams
+- PagerDuty notification channel: a failure opens an incident and its all-clear resolves it, even when the rule sends only the failure
+- Webhook notifications have fields for programs next to `title` and `body`: event kind, severity, organization, runner, task, run, exit code, link and more
+- Webhook notifications can be signed ([Standard Webhooks](https://www.standardwebhooks.com)), so the receiver can check they come from your station. New webhook channels get a signing secret; add one to an existing channel by editing it
 
 ## [0.2.0] - 2026-12-23
 

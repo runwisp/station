@@ -41,10 +41,10 @@ func TestSenderRefusesLoopbackUnlessAllowed(t *testing.T) {
 	n := domain.Notifier{ID: "n", Type: domain.NotifierWebhook}
 	fields := map[string]string{"url": srv.URL}
 
-	if err := NewSender("", false, config.SMTPConfig{}).Deliver(context.Background(), "o1", n, fields, domain.SevInfo, "t", "b"); !errors.Is(err, errPrivateAddr) {
+	if err := NewSender("", false, config.SMTPConfig{}).Deliver(context.Background(), n, fields, testMessage(domain.SevInfo, "t", "b")); !errors.Is(err, errPrivateAddr) {
 		t.Fatalf("guarded deliver err = %v, want errPrivateAddr", err)
 	}
-	if err := NewSender("", true, config.SMTPConfig{}).Deliver(context.Background(), "o1", n, fields, domain.SevInfo, "t", "b"); err != nil {
+	if err := NewSender("", true, config.SMTPConfig{}).Deliver(context.Background(), n, fields, testMessage(domain.SevInfo, "t", "b")); err != nil {
 		t.Fatalf("opt-out deliver: %v", err)
 	}
 }

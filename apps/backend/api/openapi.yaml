@@ -2771,7 +2771,7 @@ components:
         config:
           additionalProperties:
             type: string
-          description: Non-secret fields (channel, host, chat_id, ...)
+          description: Non-secret fields (channel, host, chat_id, region, ...)
           type: object
         displayName:
           description: Operator-facing label
@@ -2782,7 +2782,7 @@ components:
         secrets:
           additionalProperties:
             type: string
-          description: Secret fields (webhook url, bot_token, password). Write-only; never returned. Omitted/empty on update preserves the stored value.
+          description: Secret fields (webhook url and signing_secret, bot_token, routing_key, password). Write-only; never returned. Omitted/empty on update preserves the stored value.
           type: object
         type:
           description: Channel type
@@ -2792,6 +2792,8 @@ components:
             - slack
             - telegram
             - discord
+            - teams
+            - pagerduty
             - ntfy
             - gotify
             - pushover

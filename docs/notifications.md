@@ -44,9 +44,10 @@ failed" entry in the inbox, so a broken Slack webhook doesn't fail silently.
 
 ## Channels
 
-Channels are the in-app inbox (every organization has one), Slack, Discord,
+Channels are the in-app inbox (every organization has one), Slack,
+[Microsoft Teams](#microsoft-teams), [PagerDuty](#pagerduty), Discord,
 Telegram, ntfy (`https://ntfy.sh` unless you set your own server), Gotify,
-Pushover, webhooks and email. Email goes through SMTP, or through sendmail
+Pushover, [webhooks](#webhooks) and email. Email goes through SMTP, or through sendmail
 when the station sets `RUNWISP_NOTIFY_SENDMAIL_PATH`.
 
 **Send test** sends a test message right away, past every rule.
@@ -55,17 +56,135 @@ Secrets (tokens, webhook URLs, passwords) are stored encrypted and never
 shown again. Changing a channel's destination asks for its secrets again, so
 nobody can point an existing token at their own server.
 
-### Webhook payload
+### Microsoft Teams
+
+Teams takes messages through its Workflows app:
+
+1. In Teams, open the channel's **More options (…) → Workflows**.
+2. Pick **Send webhook alerts to a channel**, choose the channel and save.
+3. Copy the webhook link from the workflow and paste it as the **Workflow
+   URL** of a new Microsoft Teams channel in Station.
+
+The workflow's trigger has to accept requests from anyone, since the link
+itself is the credential. A workflow belongs to the person who made it: add a
+co-owner, or it stops when their account does.
+
+Links from the old Incoming Webhook connector (`….webhook.office.com`) are
+refused. Microsoft has shut those down.
+
+### PagerDuty
+
+In PagerDuty, open the service, then **Integrations → Add another integration
+→ Events API V2**, and copy its **Integration Key**. Set the service region to
+EU if your PagerDuty account is in the EU.
+
+A warning or error opens an incident, and its all-clear resolves it:
+
+| Opens an incident                                        | Resolved by                 |
+| -------------------------------------------------------- | --------------------------- |
+| `run.failed`, `run.timeout`, `run.crashed`, `run.missed` | `run.recovered`             |
+| `service.degraded`, `service.fatal`                      | `service.recovered`         |
+| `runner.offline`                                         | `runner.online`             |
+| `checkin.failed`, `checkin.missed`                       | `checkin.recovered`         |
+| `checkin.machine_missed`                                 | `checkin.machine_recovered` |
+| `run.queue_full`, `runner.token_expiring`                | you, in PagerDuty           |
+
+Each task, service, runner, check-in and machine has at most one incident of a
+kind open, so a task that keeps failing adds to its incident instead of
+opening more. Other notifications, such as `run.succeeded`, aren't sent to
+PagerDuty.
+
+A rule that sends only the failures is enough: the all-clear reaches the
+PagerDuty channel anyway. Station can't resolve an incident when, while it's
+open, you
+
+- turn off the channel, or notifications for the task or runner
+- change or delete the rule so it no longer covers the failure
+- delete or disable the task or check-in
+
+Resolve those in PagerDuty.
+
+**Send test** opens a low-severity incident. Resolve it in PagerDuty too.
+
+### Webhooks
+
+A webhook channel sends every notification as JSON:
 
 ```http
 POST /your/endpoint
 Content-Type: application/json
+webhook-id: 01MAJ5FD6T8SB5TMASBEEDJ350
+webhook-timestamp: 1798012800
+webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 
-{"title": "web-01/backup failed", "body": "Exit code 1 ...\n\nView run: https://station.example.com/..."}
+{
+  "title": "web-01/backup failed",
+  "body": "Exit code 1\nWed 23 Dec 2026, 08:00:00 UTC\nView run: https://station.example.com/...",
+  "id": "01MAJ5FD6T8SB5TMASBEEDJ350",
+  "kind": "run.failed",
+  "severity": "error",
+  "occurredAt": "2026-12-23T08:00:00Z",
+  "count": 1,
+  "orgId": "acme",
+  "runnerId": "web-01",
+  "taskId": "01MAJ5DCQ1DTMDBT2JDANBDREB",
+  "taskName": "backup",
+  "runId": "01MAJ5FD6T8SB5TMASBEEDJ350",
+  "exitCode": 1,
+  "link": "https://station.example.com/..."
+}
 ```
 
-Any `2xx` is success. Requests aren't signed; put a shared secret in a custom
-header if the receiver needs to check the sender.
+| Field                | Meaning                                                                           |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `title`, `body`      | The message as people read it. The wording can change, so don't parse it.         |
+| `id`                 | Identifies the notification. A retry has the same one.                            |
+| `kind`               | One of the kinds [above](#what-you-can-be-notified-about), or `test`.             |
+| `severity`           | `info`, `warn` or `error`.                                                        |
+| `occurredAt`         | When it happened.                                                                 |
+| `count`              | How many times it happened within the [repeat window](#repeats).                  |
+| `orgId`              | The organization.                                                                 |
+| `runnerId`           | The runner.                                                                       |
+| `taskId`, `taskName` | The task or service.                                                              |
+| `runId`              | The run.                                                                          |
+| `exitCode`           | The run's exit code, or the one a check-in reported. Left out when there is none. |
+| `endReason`          | Why the run ended, when the daemon says.                                          |
+| `checkIn`            | The check-in.                                                                     |
+| `machine`            | The machine, for the `checkin.machine_*` kinds.                                   |
+| `detail`             | More about it, such as an error message or the machine a check-in failed on.      |
+| `link`               | The page about it in the dashboard.                                               |
+
+Fields that don't apply are left out. New ones may be added, so ignore those
+you don't know.
+
+Any `2xx` is success. Anything else is [retried](#repeats).
+
+#### Check the signature
+
+With a **Signing secret** set, requests are signed the
+[Standard Webhooks](https://www.standardwebhooks.com) way, and its libraries
+verify them in most languages. New webhook channels come with a secret; copy
+it to the receiver before you save, because it isn't shown again. To replace
+it, edit the channel, generate a new one and save.
+
+By hand, in Python:
+
+```python
+import base64, hashlib, hmac, time
+
+def verify(secret: str, headers, body: bytes) -> bool:
+    msg_id, ts = headers["webhook-id"], headers["webhook-timestamp"]
+    if abs(time.time() - int(ts)) > 300:
+        return False  # too old: a replay
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    mac = hmac.new(key, f"{msg_id}.{ts}.".encode() + body, hashlib.sha256)
+    expected = "v1," + base64.b64encode(mac.digest()).decode()
+    return hmac.compare_digest(expected, headers["webhook-signature"])
+```
+
+Use the raw request body, before any JSON parsing.
+
+### Priorities
 
 ntfy and Gotify messages get a priority from the severity (errors high,
 warnings normal, the rest low).
@@ -74,8 +193,8 @@ warnings normal, the rest low).
 
 Channels can't reach `localhost`, private or link-local addresses by default,
 because any organization admin can type in a URL and the station would call
-it from inside your network. That covers webhooks, Slack, Discord, ntfy and
-Gotify. To use a LAN ntfy or Gotify, the station operator sets
+it from inside your network. That covers webhooks, Slack, Microsoft Teams, Discord,
+ntfy and Gotify. To use a LAN ntfy or Gotify, the station operator sets
 `RUNWISP_NOTIFY_ALLOW_PRIVATE=true`.
 
 ### Email through the station
@@ -115,7 +234,8 @@ Switching a runner off silences its tasks too.
 A task that fails every minute doesn't send 60 messages an hour. Within 5
 minutes, the first occurrence of a notification is delivered and then every
 10th repeat, and each message says how many times it happened. The inbox
-folds repeats into one entry with a counter.
+folds repeats into one entry with a counter. PagerDuty always gets the
+all-clear, and a failure right after it.
 
 Delivery to a channel that's down is retried up to 5 times.
 

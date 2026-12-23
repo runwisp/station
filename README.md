@@ -4,7 +4,7 @@
 
 **Every cron job on every server, in one dashboard.**
 
-RunWisp Station is a self-hosted job scheduler and cron dashboard for many servers. Schedule cron jobs, run scripts and keep services up across your fleet, follow their logs live, and get an alert on Slack, Discord, Telegram or email when a run fails. A self-hosted alternative to Rundeck and Cronicle: one container plus Postgres, and your servers need no open ports or SSH keys.
+RunWisp Station is a self-hosted job scheduler and cron dashboard for many servers. Schedule cron jobs, run scripts and keep services up across your fleet, follow their logs live, and get an alert on Slack, Microsoft Teams, PagerDuty, Discord, Telegram or email when a run fails. A self-hosted alternative to Rundeck and Cronicle: one container plus Postgres, and your servers need no open ports or SSH keys.
 
 [runwisp.com](https://runwisp.com/station/) · [Docs](docs/README.md) · [Docker Hub](https://hub.docker.com/r/runwisp/station) · [Quick Start](#quick-start) · [Features](#features) · [Alternatives](#alternatives) · [FAQ](#faq)
 
@@ -64,7 +64,17 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "station", "-d", "station"]
+      test:
+        [
+          "CMD",
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-U",
+          "station",
+          "-d",
+          "station",
+        ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -150,7 +160,7 @@ Already have Postgres? Run the image alone: [Postgres requirements](docs/backups
 
 ### Alerts
 
-- Slack, Discord, Telegram, ntfy, Gotify, Pushover, webhooks, email and an in-app inbox
+- Slack, Microsoft Teams, PagerDuty, Discord, Telegram, ntfy, Gotify, Pushover, webhooks, email and an in-app inbox
 - Routing rules by event, severity and task name: `backup-*` failures to one channel, the rest to another
 
 ### Operations
@@ -201,7 +211,7 @@ Yes. Move a server's crontab into the daemon's `runwisp.toml` ([how](https://doc
 
 ### How do I get an alert when a cron job fails?
 
-Add a notification channel (Slack, Discord, Telegram, ntfy, Gotify, Pushover, a webhook or email) and a rule for it. The alert has the exit code and a link to the run's log, and a second one says when the job works again. See [notifications](docs/notifications.md).
+Add a notification channel (Slack, Microsoft Teams, PagerDuty, Discord, Telegram, ntfy, Gotify, Pushover, a webhook or email) and a rule for it. The alert has the exit code and a link to the run's log, and a second one says when the job works again. See [notifications](docs/notifications.md).
 
 ### Do my servers need open ports or SSH access?
 

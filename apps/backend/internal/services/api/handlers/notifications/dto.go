@@ -95,11 +95,11 @@ type ListNotifiersOutput struct {
 }
 
 type notifierBody struct {
-	Type        string            `json:"type" enum:"inapp,webhook,slack,telegram,discord,ntfy,gotify,pushover,smtp,sendmail" doc:"Channel type"`
+	Type        string            `json:"type" enum:"inapp,webhook,slack,telegram,discord,teams,pagerduty,ntfy,gotify,pushover,smtp,sendmail" doc:"Channel type"`
 	Enabled     bool              `json:"enabled" doc:"Whether the channel is active"`
 	DisplayName string            `json:"displayName,omitempty" doc:"Operator-facing label"`
-	Config      map[string]string `json:"config,omitempty" doc:"Non-secret fields (channel, host, chat_id, ...)"`
-	Secrets     map[string]string `json:"secrets,omitempty" doc:"Secret fields (webhook url, bot_token, password). Write-only; never returned. Omitted/empty on update preserves the stored value."`
+	Config      map[string]string `json:"config,omitempty" doc:"Non-secret fields (channel, host, chat_id, region, ...)"`
+	Secrets     map[string]string `json:"secrets,omitempty" doc:"Secret fields (webhook url and signing_secret, bot_token, routing_key, password). Write-only; never returned. Omitted/empty on update preserves the stored value."`
 }
 
 type CreateNotifierInput struct {

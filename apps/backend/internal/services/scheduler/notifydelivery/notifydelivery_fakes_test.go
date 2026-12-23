@@ -12,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/dashurl"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
+	"github.com/runwisp/station-backend/internal/platform/notifyx"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/platform/wire"
 	"github.com/runwisp/station-backend/internal/testutil/pubrec"
@@ -25,16 +26,17 @@ func marshalRaised(ev msg.NotificationRaisedEvent) ([]byte, error) {
 // fakeDeliverer records outbound deliveries and can be made to fail.
 type fakeDeliverer struct {
 	calls   []domain.Notifier
-	failN   int // fail the first failN deliveries (transient send error)
+	sent    []notifyx.Message // the message of each call
+	failN   int               // fail the first failN deliveries (transient send error)
 	nfailed int
 }
 
-func (d *fakeDeliverer) Deliver(_ context.Context, _ string, n domain.Notifier, _ map[string]string, _ domain.Severity, _, _ string) error {
+func (d *fakeDeliverer) Deliver(_ context.Context, n domain.Notifier, _ map[string]string, m notifyx.Message) error {
 	if d.nfailed < d.failN {
 		d.nfailed++
 		return errTestSend
 	}
-	d.calls = append(d.calls, n)
+	d.calls, d.sent = append(d.calls, n), append(d.sent, m)
 	return nil
 }
 

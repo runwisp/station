@@ -36,13 +36,17 @@ func sink(t *testing.T, status int, into *capture) *httptest.Server {
 	return srv
 }
 
+func testMessage(sev domain.Severity, title, text string) Message {
+	return Message{Title: title, Text: text, Event: Event{OrgID: "o1", Severity: sev}}
+}
+
 func TestSenderWebhookPostsJSONAndCustomHeaders(t *testing.T) {
 	var got capture
 	srv := sink(t, 200, &got)
 	n := domain.Notifier{ID: "n1", Type: domain.NotifierWebhook}
 	fields := map[string]string{"url": srv.URL, "header.X-Test": "e2e", "header.Authorization": "Bearer tok"}
 
-	if err := NewSender("", true, config.SMTPConfig{}).Deliver(context.Background(), "o1", n, fields, domain.SevInfo, "the title", "the body"); err != nil {
+	if err := NewSender("", true, config.SMTPConfig{}).Deliver(context.Background(), n, fields, testMessage(domain.SevInfo, "the title", "the body")); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
 	if got.method != http.MethodPost || got.contentType != "application/json" {
@@ -65,8 +69,8 @@ func TestSenderSlackAndDiscordShape(t *testing.T) {
 		var got capture
 		srv := sink(t, 200, &got)
 		n := domain.Notifier{ID: "s", Type: domain.NotifierSlack}
-		if err := NewSender("", true, config.SMTPConfig{}).Deliver(context.Background(), "o1", n,
-			map[string]string{"webhook_url": srv.URL, "channel": "#ops"}, domain.SevInfo, "T <!channel>", "B & <https://x|y>"); err != nil {
+		if err := NewSender("", true, config.SMTPConfig{}).Deliver(context.Background(), n,
+			map[string]string{"webhook_url": srv.URL, "channel": "#ops"}, testMessage(domain.SevInfo, "T <!channel>", "B & <https://x|y>")); err != nil {
 			t.Fatal(err)
 		}
 		var p map[string]any
@@ -79,8 +83,8 @@ func TestSenderSlackAndDiscordShape(t *testing.T) {
 		var got capture
 		srv := sink(t, 204, &got)
 		n := domain.Notifier{ID: "d", Type: domain.NotifierDiscord}
-		if err := NewSender("", true, config.SMTPConfig{}).Deliver(context.Background(), "o1", n,
-			map[string]string{"webhook_url": srv.URL}, domain.SevInfo, "T", "B"); err != nil {
+		if err := NewSender("", true, config.SMTPConfig{}).Deliver(context.Background(), n,
+			map[string]string{"webhook_url": srv.URL}, testMessage(domain.SevInfo, "T", "B")); err != nil {
 			t.Fatal(err)
 		}
 		var p struct {
@@ -119,20 +123,20 @@ func TestSenderErrors(t *testing.T) {
 	// Non-2xx from the sink is an error.
 	var got capture
 	srv := sink(t, 500, &got)
-	if err := s.Deliver(ctx, "o1", domain.Notifier{ID: "n", Type: domain.NotifierWebhook},
-		map[string]string{"url": srv.URL}, domain.SevInfo, "T", "B"); err == nil {
+	if err := s.Deliver(ctx, domain.Notifier{ID: "n", Type: domain.NotifierWebhook},
+		map[string]string{"url": srv.URL}, testMessage(domain.SevInfo, "T", "B")); err == nil {
 		t.Fatal("want error on HTTP 500, got nil")
 	}
 
 	// Missing required target field is an error, no request made.
-	if err := s.Deliver(ctx, "o1", domain.Notifier{ID: "n", Type: domain.NotifierWebhook},
-		map[string]string{}, domain.SevInfo, "T", "B"); err == nil {
+	if err := s.Deliver(ctx, domain.Notifier{ID: "n", Type: domain.NotifierWebhook},
+		map[string]string{}, testMessage(domain.SevInfo, "T", "B")); err == nil {
 		t.Fatal("want error on missing url, got nil")
 	}
 
 	// Unknown type is an error.
-	if err := s.Deliver(ctx, "o1", domain.Notifier{ID: "n", Type: "carrier-pigeon"},
-		map[string]string{}, domain.SevInfo, "T", "B"); err == nil {
+	if err := s.Deliver(ctx, domain.Notifier{ID: "n", Type: "carrier-pigeon"},
+		map[string]string{}, testMessage(domain.SevInfo, "T", "B")); err == nil {
 		t.Fatal("want error on unknown type, got nil")
 	}
 }
@@ -140,7 +144,7 @@ func TestSenderErrors(t *testing.T) {
 func TestSenderPushChannels(t *testing.T) {
 	deliver := func(t *testing.T, typ domain.NotifierType, fields map[string]string, sev domain.Severity) {
 		t.Helper()
-		if err := NewSender("", true, config.SMTPConfig{}).Deliver(context.Background(), "o1", domain.Notifier{ID: "p", Type: typ}, fields, sev, "T", "B"); err != nil {
+		if err := NewSender("", true, config.SMTPConfig{}).Deliver(context.Background(), domain.Notifier{ID: "p", Type: typ}, fields, testMessage(sev, "T", "B")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -187,7 +191,7 @@ func TestSenderSendmail(t *testing.T) {
 	// The channel's from is ignored: it is the operator's address, or the
 	// MTA's own when the station has none.
 	fields := map[string]string{"from": "ceo@example.com", "recipients": "a@example.com, b@example.com"}
-	if err := NewSender("", true, config.SMTPConfig{}).Deliver(context.Background(), "o1", n, fields, domain.SevInfo, "T", "B"); err == nil {
+	if err := NewSender("", true, config.SMTPConfig{}).Deliver(context.Background(), n, fields, testMessage(domain.SevInfo, "T", "B")); err == nil {
 		t.Fatal("want error when the operator has not enabled sendmail")
 	}
 
@@ -200,11 +204,11 @@ func TestSenderSendmail(t *testing.T) {
 		t.Fatal(err)
 	}
 	mta := NewSender(bin, true, config.SMTPConfig{})
-	if err := mta.Deliver(context.Background(), "o1", n, fields, domain.SevInfo, "T", "B"); err == nil {
+	if err := mta.Deliver(context.Background(), n, fields, testMessage(domain.SevInfo, "T", "B")); err == nil {
 		t.Fatal("want error: the recipients are no members of the org")
 	}
 	mta.SetMailPolicy([]string{"example.com"}, nil)
-	if err := mta.Deliver(context.Background(), "o1", n, fields, domain.SevInfo, "T", "B"); err != nil {
+	if err := mta.Deliver(context.Background(), n, fields, testMessage(domain.SevInfo, "T", "B")); err != nil {
 		t.Fatal(err)
 	}
 	if raw, _ := os.ReadFile(out); strings.Contains(string(raw), "From:") {
@@ -212,7 +216,7 @@ func TestSenderSendmail(t *testing.T) {
 	}
 	mta = NewSender(bin, true, config.SMTPConfig{From: "rw@example.com"})
 	mta.SetMailPolicy([]string{"example.com"}, nil)
-	if err := mta.Deliver(context.Background(), "o1", n, fields, domain.SevInfo, "T", "B"); err != nil {
+	if err := mta.Deliver(context.Background(), n, fields, testMessage(domain.SevInfo, "T", "B")); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(out)
@@ -226,7 +230,7 @@ func TestSenderSendmail(t *testing.T) {
 		t.Fatalf("sendmail input has CR line endings:\n%q", got)
 	}
 
-	if err := mta.Deliver(context.Background(), "o1", n, fields, domain.SevInfo, "T\nBcc: x@example.com", "B"); err == nil {
+	if err := mta.Deliver(context.Background(), n, fields, testMessage(domain.SevInfo, "T\nBcc: x@example.com", "B")); err == nil {
 		t.Fatal("want error on header injection")
 	}
 }
@@ -244,7 +248,7 @@ func TestSenderErrorsOmitTheURLSecret(t *testing.T) {
 		closed.URL + "/bot123:s3cr3t/sendMessage",
 		"http://user:s3cr3t@[::1/x", // unparsable
 	} {
-		err := s.Deliver(context.Background(), "o1", n, map[string]string{"url": target}, domain.SevInfo, "T", "B")
+		err := s.Deliver(context.Background(), n, map[string]string{"url": target}, testMessage(domain.SevInfo, "T", "B"))
 		if err == nil || strings.Contains(err.Error(), "s3cr3t") {
 			t.Fatalf("%s: err = %v, want an error without the secret", target, err)
 		}

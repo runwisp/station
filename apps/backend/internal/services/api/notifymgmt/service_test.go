@@ -81,6 +81,37 @@ func TestCreateNotifierNtfyTopic(t *testing.T) {
 	}
 }
 
+func TestCreateNotifierCredentialShape(t *testing.T) {
+	svc := newService(t, orgfake.NewNotifyRepo())
+	const key = "0123456789abcdef0123456789ABCDEF"
+	hook := "https://hooks.example.com/x"
+	for _, c := range []struct {
+		typ    string
+		fields map[string]string
+		ok     bool
+	}{
+		{"pagerduty", map[string]string{"routing_key": key}, true},
+		{"pagerduty", map[string]string{"routing_key": key, "region": "eu"}, true},
+		{"pagerduty", map[string]string{"routing_key": key, "region": "moon"}, false},
+		{"pagerduty", map[string]string{"routing_key": "u+an-api-key"}, false},
+		{"teams", map[string]string{"webhook_url": "https://prod-1.westeurope.logic.azure.com:443/workflows/x?sig=s"}, true},
+		{"teams", map[string]string{"webhook_url": "https://acme.webhook.office.com/webhookb2/x"}, false}, // retired connector
+		{"webhook", map[string]string{"url": hook, "signing_secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"}, true},
+		{"webhook", map[string]string{"url": hook, "signing_secret": "hunter2"}, false},
+		{"webhook", map[string]string{"url": hook, "signing_secret": "whsec_aHVudGVyMg=="}, false}, // too short
+	} {
+		n, err := svc.CreateNotifier(context.Background(), CreateNotifierInput{OrgID: "org1", Type: c.typ, Fields: c.fields})
+		if c.ok && err != nil || !c.ok && !errors.Is(err, ErrInvalidField) {
+			t.Errorf("%s %v: err = %v, want ok %v", c.typ, c.fields, err, c.ok)
+		}
+		for _, k := range []string{"routing_key", "webhook_url", "signing_secret", "url"} {
+			if _, leaked := n.Config[k]; leaked {
+				t.Errorf("%s: %s returned in config", c.typ, k)
+			}
+		}
+	}
+}
+
 func TestCreateNotifierRejectsNonHTTPURL(t *testing.T) {
 	svc := newService(t, orgfake.NewNotifyRepo())
 	create := func(u string) error {
@@ -238,7 +269,19 @@ func TestUpdateNotifierDestinationChangeNeedsSecrets(t *testing.T) {
 		t.Fatalf("new url with a new token: %v", err)
 	}
 
-	// A webhook's url is itself sealed; its headers follow it.
+	pd, err := svc.CreateNotifier(ctx, CreateNotifierInput{
+		OrgID: "o", Type: "pagerduty", Enabled: true,
+		Fields: map[string]string{"routing_key": "0123456789abcdef0123456789abcdef"},
+	})
+	if err != nil {
+		t.Fatalf("create pagerduty: %v", err)
+	}
+	if _, err := svc.UpdateNotifier(ctx, UpdateNotifierInput{OrgID: "o", ID: pd.ID, Enabled: true,
+		Fields: map[string]string{"region": "eu"}}); !errors.Is(err, ErrMissingField) {
+		t.Fatalf("new region without the key: err = %v, want ErrMissingField", err)
+	}
+
+	// A webhook's url is itself sealed; its headers and signing secret follow it.
 	hook, err := svc.CreateNotifier(ctx, CreateNotifierInput{
 		OrgID: "o", Type: "webhook", Enabled: true,
 		Fields: map[string]string{"url": "https://hooks.example.com/a", "header.Authorization": "Bearer x"},
@@ -250,6 +293,17 @@ func TestUpdateNotifierDestinationChangeNeedsSecrets(t *testing.T) {
 		Fields: map[string]string{"url": "https://attacker.example.net/x", "header.Authorization": ""}})
 	if !errors.Is(err, ErrMissingField) {
 		t.Fatalf("new webhook url keeping the header: err = %v, want ErrMissingField", err)
+	}
+	signed, err := svc.CreateNotifier(ctx, CreateNotifierInput{
+		OrgID: "o", Type: "webhook", Enabled: true,
+		Fields: map[string]string{"url": "https://hooks.example.com/a", "signing_secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"},
+	})
+	if err != nil {
+		t.Fatalf("create signed webhook: %v", err)
+	}
+	if _, err := svc.UpdateNotifier(ctx, UpdateNotifierInput{OrgID: "o", ID: signed.ID, Enabled: true,
+		Fields: map[string]string{"url": "https://attacker.example.net/x"}}); !errors.Is(err, ErrMissingField) {
+		t.Fatalf("new webhook url keeping the signing secret: err = %v, want ErrMissingField", err)
 	}
 	if _, err := svc.UpdateNotifier(ctx, UpdateNotifierInput{OrgID: "o", ID: hook.ID, Enabled: true,
 		Fields: map[string]string{"url": "", "header.Authorization": ""}}); err != nil {

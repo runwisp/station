@@ -14,12 +14,20 @@ export interface ChannelField {
     placeholder?: string;
     // select options; when set the field renders as a dropdown.
     options?: { value: string; label: string }[];
+    // Makes a value for a secret the user would otherwise have to invent. The
+    // field shows it, since the receiver needs a copy.
+    generate?: () => string;
 }
 
 export interface ChannelSpec {
     type: NotifierType;
     label: string;
     fields: ChannelField[];
+}
+
+// A Standard Webhooks secret: "whsec_" and 32 random bytes in base64.
+export function newSigningSecret(): string {
+    return "whsec_" + btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
 }
 
 export const CHANNEL_SPECS: ChannelSpec[] = [
@@ -39,6 +47,13 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
                 secret: true,
                 placeholder: "https://example.com/hook",
             },
+            {
+                key: "signing_secret",
+                label: "Signing secret",
+                secret: true,
+                placeholder: "whsec_…",
+                generate: newSigningSecret,
+            },
         ],
     },
     {
@@ -56,6 +71,19 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
                 key: "channel",
                 label: "Channel override",
                 placeholder: "#alerts",
+            },
+        ],
+    },
+    {
+        type: "teams",
+        label: "Microsoft Teams",
+        fields: [
+            {
+                key: "webhook_url",
+                label: "Workflow URL",
+                required: true,
+                secret: true,
+                placeholder: "https://….logic.azure.com/workflows/…",
             },
         ],
     },
@@ -160,6 +188,27 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
                 label: "User or group key",
                 required: true,
                 placeholder: "uQiRzpo4DXghDmr9QzzfQu27cmVRsG",
+            },
+        ],
+    },
+    {
+        type: "pagerduty",
+        label: "PagerDuty",
+        fields: [
+            {
+                key: "routing_key",
+                label: "Integration key",
+                required: true,
+                secret: true,
+                placeholder: "Events API v2 key",
+            },
+            {
+                key: "region",
+                label: "Service region",
+                options: [
+                    { value: "", label: "US" },
+                    { value: "eu", label: "EU" },
+                ],
             },
         ],
     },

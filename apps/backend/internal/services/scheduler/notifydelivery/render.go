@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/notifyx"
 )
 
 // deliveryEvent is the consumer's internal, fully-derived view of one raised
@@ -26,13 +27,6 @@ type deliveryEvent struct {
 	EndReason   string
 	ExitCode    *int
 	OccurredAt  time.Time
-}
-
-// message is the rendered, channel-agnostic content. Channels adapt it to
-// their wire format (Slack text, Discord content, webhook JSON, SMTP body).
-type message struct {
-	Title string
-	Body  string
 }
 
 // fingerprint is the coalescing key fragment: two events sharing it fold
@@ -130,11 +124,11 @@ func (e deliveryEvent) summary() []string {
 	return lines
 }
 
-// render builds an outbound message body: the summary, when it happened, a
-// repeat count, and the link last. count is the number of occurrences folded
-// into this delivery (1 = first/only); dashURL is the dashboard base for the
-// execution link (empty disables it).
-func (e deliveryEvent) render(count int, dashURL string) message {
+// render builds an outbound message, which channels adapt to their wire format:
+// the summary, when it happened, a repeat count, and the link. count is the
+// number of occurrences folded into this delivery (1 = first/only); dashURL is
+// the dashboard base for the link (empty disables it).
+func (e deliveryEvent) render(count int, dashURL string) notifyx.Message {
 	lines := e.summary()
 	if !e.OccurredAt.IsZero() {
 		lines = append(lines, e.OccurredAt.UTC().Format("Mon 2 Jan 2006, 15:04:05 MST"))
@@ -142,12 +136,30 @@ func (e deliveryEvent) render(count int, dashURL string) message {
 	if count > 1 {
 		lines = append(lines, fmt.Sprintf("Happened %d times recently; repeats are grouped into one alert.", count))
 	}
-	if link := e.executionLink(dashURL); link != "" {
-		lines = append(lines, "View run: "+link)
-	} else if link := e.checkInLink(dashURL); link != "" {
-		lines = append(lines, "View check-ins: "+link)
+	_, resolved := resolves[e.Kind]
+	m := notifyx.Message{
+		Title: e.title(), Text: strings.Join(lines, "\n"), LinkLabel: "View run",
+		Event: notifyx.Event{
+			ID: e.EventID, Kind: string(e.Kind), Severity: e.Severity, OccurredAt: e.OccurredAt, Count: count,
+			OrgID: e.OrgID, RunnerID: e.RunnerID, TaskID: e.TaskID, RunID: e.ExecutionID,
+			ExitCode: e.ExitCode, EndReason: e.EndReason, Detail: e.Detail, Link: e.executionLink(dashURL),
+		},
+		Incident: e.incident(), Resolved: resolved,
 	}
-	return message{Title: e.title(), Body: strings.Join(lines, "\n")}
+	if m.Event.Link == "" {
+		m.LinkLabel, m.Event.Link = "View check-ins", e.checkInLink(dashURL)
+	}
+	// A check-in event's TaskName is its check-in or, for the machine kinds,
+	// its machine.
+	switch {
+	case e.Kind == domain.KindMachineMissed || e.Kind == domain.KindMachineRecovered:
+		m.Event.Machine = e.TaskName
+	case strings.HasPrefix(string(e.Kind), "checkin."):
+		m.Event.CheckIn = e.TaskName
+	default:
+		m.Event.TaskName = e.TaskName
+	}
+	return m
 }
 
 // executionLink builds the dashboard deep link to the execution detail page,
