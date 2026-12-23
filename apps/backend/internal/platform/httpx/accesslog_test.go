@@ -6,7 +6,7 @@ import "testing"
 func TestLoggedPath(t *testing.T) {
 	for in, want := range map[string]string{
 		"/invite/01JH8Z6Q4V3N2M1K0P9R8S7T6W.c2lnbmF0dXJl": "/invite/[redacted]",
-		"/ping/rwping_org_secret/backup":                  "/ping/[redacted]/backup",
+		"/ping/rwping_7f3a9c/backup":                      "/ping/[redacted]/backup",
 		"/api/v1/invites/lookup":                          "/api/v1/invites/lookup",
 		"/runs/abc":                                       "/runs/abc",
 	} {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/runwisp/station-backend/internal/auth/orgtoken"
 	"github.com/runwisp/station-backend/internal/services/api/checkinmgmt"
 )
 
@@ -59,10 +60,15 @@ func TestPingLimiterKeys(t *testing.T) {
 	mux := chi.NewRouter()
 	mux.Get(PingPath, PingHandler(checkinmgmt.New(nil, nil, nil, nil, nil), seen, func(*http.Request) string { return "192.0.2.1" }, slog.Default()))
 	long := strings.Repeat("a", 100_000)
+	packed, err := orgtoken.New("o", 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := checkinmgmt.PingKeyPrefix + packed
 	for path, want := range map[string]int{
-		"/ping/rwping_o_" + long + "/backup":      http.StatusNotFound,
-		"/ping/rwping_o_x/" + long:                http.StatusBadRequest,
-		"/ping/rwping_o_x/backup?machine=" + long: http.StatusBadRequest,
+		"/ping/rwping_" + long + "/backup":         http.StatusNotFound,
+		"/ping/" + key + "/" + long:                http.StatusBadRequest,
+		"/ping/" + key + "/backup?machine=" + long: http.StatusBadRequest,
 	} {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))

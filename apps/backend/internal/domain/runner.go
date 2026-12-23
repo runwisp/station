@@ -236,7 +236,7 @@ type RunnerToken struct {
 }
 
 // Token format constants: rwrun_ and the base62 of org * 2^256 + secret, the
-// org packed as base-38 digits (runnertoken.Mint). The daemon reads the org id
+// org packed as base-38 digits (orgtoken.New). The daemon reads the org id
 // from the token, so the format is part of the protocol (the daemon repo's
 // AsyncAPI spec, Authentication).
 const (
