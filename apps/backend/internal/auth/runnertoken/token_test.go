@@ -2,32 +2,13 @@ package runnertoken
 
 import (
 	"bytes"
-	"math/big"
 	"strings"
 	"testing"
 
+	"github.com/runwisp/station-backend/internal/auth/orgtoken"
 	"github.com/runwisp/station-backend/internal/auth/runnerpsk"
+	"github.com/runwisp/station-backend/internal/domain"
 )
-
-// org reads the org back the way the daemon does (its psk.TokenOrg).
-func org(t *testing.T, tok string) string {
-	t.Helper()
-	n, ok := new(big.Int).SetString(strings.TrimPrefix(tok, "rwrun_"), 62)
-	if !ok {
-		t.Fatalf("token %q is not base62", tok)
-	}
-	n.Rsh(n, 256)
-	var b strings.Builder
-	d := new(big.Int)
-	for n.Sign() > 0 {
-		n.DivMod(n, big.NewInt(38), d)
-		if d.Sign() == 0 {
-			t.Fatalf("token %q has a zero org digit", tok)
-		}
-		b.WriteByte(orgAlphabet[d.Int64()-1])
-	}
-	return b.String()
-}
 
 func TestMint(t *testing.T) {
 	for _, id := range []string{"a", "org-abc", "my-company-a1b2", "-0z"} {
@@ -38,7 +19,7 @@ func TestMint(t *testing.T) {
 		if !strings.HasPrefix(tok, "rwrun_") || strings.Contains(tok, ".") {
 			t.Fatalf("token %q: want rwrun_<base62>", tok)
 		}
-		if got := org(t, tok); got != id {
+		if got := orgtoken.Org(strings.TrimPrefix(tok, "rwrun_"), domain.RunnerTokenSecretBytes); got != id {
 			t.Fatalf("token %q holds org %q, want %q", tok, got, id)
 		}
 		if hash != runnerpsk.TokenHash(tok) || !bytes.Equal(key, runnerpsk.TokenKey(tok)) {

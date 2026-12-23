@@ -2,7 +2,6 @@ package checkinmgmt
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/subtle"
 	"errors"
 	"fmt"
@@ -11,20 +10,22 @@ import (
 	"sync"
 	"time"
 
+	"github.com/runwisp/station-backend/internal/auth/orgtoken"
 	"github.com/runwisp/station-backend/internal/checkin"
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
-// PingKeyPrefix starts every ping key. The org rides in the key
-// (rwping_<org>_<secret>), so the ping URL needs nothing else.
+// PingKeyPrefix starts every ping key. The org rides in the key, packed with
+// the secret (orgtoken), so the ping URL needs nothing else.
 const PingKeyPrefix = "rwping_"
+
+// pingSecretBytes is a ping key's random part.
+const pingSecretBytes = 16
 
 // maxKeyLen is more than any key the station made: a longer one is refused
 // before it is looked up or remembered.
 const maxKeyLen = 128
-
-const keyAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 var (
 	nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
@@ -54,26 +55,18 @@ func normalizeHost(host string) (string, error) {
 	return h, nil
 }
 
-func newPingKey(orgID string) string {
-	b := make([]byte, 24)
-	_, _ = rand.Read(b) // never fails (crypto/rand)
-	for i := range b {
-		b[i] = keyAlphabet[int(b[i])%len(keyAlphabet)]
-	}
-	return PingKeyPrefix + orgID + "_" + string(b)
+func newPingKey(orgID string) (string, error) {
+	packed, err := orgtoken.New(orgID, pingSecretBytes)
+	return PingKeyPrefix + packed, err
 }
 
 // orgOfKey returns the org a ping key names, "" for a malformed key.
 func orgOfKey(key string) string {
-	rest, ok := strings.CutPrefix(key, PingKeyPrefix)
-	if !ok {
+	packed, ok := strings.CutPrefix(key, PingKeyPrefix)
+	if !ok || len(key) > maxKeyLen {
 		return ""
 	}
-	i := strings.LastIndexByte(rest, '_')
-	if i <= 0 || len(key) > maxKeyLen {
-		return ""
-	}
-	return rest[:i]
+	return orgtoken.Org(packed, pingSecretBytes)
 }
 
 func sameKey(a, b string) bool {
@@ -242,7 +235,11 @@ func (s *Service) PingKey(ctx context.Context, orgID string) (domain.PingKeys, e
 		if keys, err = repo.GetPingKeys(ctx); err != nil || keys.Current != "" {
 			return err
 		}
-		keys, err = repo.EnsurePingKey(ctx, newPingKey(orgID))
+		key, err := newPingKey(orgID)
+		if err != nil {
+			return err
+		}
+		keys, err = repo.EnsurePingKey(ctx, key)
 		return err
 	})
 	if keys.Old != "" && !s.clock.Now().Before(keys.OldUntil) {
@@ -260,7 +257,11 @@ func (s *Service) RotatePingKey(ctx context.Context, orgID string) (domain.PingK
 		if err != nil {
 			return err
 		}
-		keys = domain.PingKeys{Current: newPingKey(orgID)}
+		key, err := newPingKey(orgID)
+		if err != nil {
+			return err
+		}
+		keys = domain.PingKeys{Current: key}
 		if cur.Current != "" {
 			keys.Old, keys.OldUntil = cur.Current, s.clock.Now().Add(oldKeyGrace)
 		}
