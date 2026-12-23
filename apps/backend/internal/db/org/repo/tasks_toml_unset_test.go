@@ -18,7 +18,7 @@ func TestMigrationRecordsUnsetFieldOverrides(t *testing.T) {
 	r := openOrgSchemaRepo(t)
 	ctx := t.Context()
 	dbtest.EnsureTask(t, r.db, "seed", "r1") // creates runner r1
-	raw, err := schema.OrgFS.ReadFile("org/018_toml_unset_overrides.sql")
+	raw, err := schema.OrgFS.ReadFile("org/019_toml_unset_overrides.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
