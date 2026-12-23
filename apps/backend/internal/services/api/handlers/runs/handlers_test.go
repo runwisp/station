@@ -31,6 +31,7 @@ type harness struct {
 	events   *pubrec.Publisher
 	replay   *stubReplayer
 	search   *stubSearcher
+	blobs    memBlobs
 }
 
 func newHarness(t *testing.T) *harness {
@@ -42,12 +43,14 @@ func newHarness(t *testing.T) *harness {
 	events := &pubrec.Publisher{}
 	replay := &stubReplayer{}
 	search := &stubSearcher{}
+	blobs := memBlobs{}
 
 	svc := dispatchmgmt.New(dispatchmgmt.Deps{
 		Repo:      repo,
 		Publisher: pub,
 		Events:    events,
 		Clock:     timex.System(),
+		URLIssuer: blobs,
 	})
 
 	cfg := config.APIConfig{}
@@ -62,7 +65,7 @@ func newHarness(t *testing.T) *harness {
 	}, cfg)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &harness{srv: srv, sessions: sessions, repo: repo, pub: pub, reg: reg, events: events, replay: replay, search: search}
+	return &harness{srv: srv, sessions: sessions, repo: repo, pub: pub, reg: reg, events: events, replay: replay, search: search, blobs: blobs}
 }
 
 func (h *harness) authedClient(t *testing.T, orgID string, perms ...string) *http.Client {

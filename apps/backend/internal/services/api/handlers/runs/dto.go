@@ -375,7 +375,7 @@ func toRunEventDTO(e domain.ExecutionEvent) RunEventDTO {
 }
 
 // LogRangeInput captures GET .../runs/{runId}/logs: an
-// on-demand page of log lines fetched live from the daemon. fromLine is the
+// on-demand page of log lines (see logPage for where from). fromLine is the
 // absolute starting line; negative means "tail" (e.g. -1000 = last 1000
 // lines).
 type LogRangeInput struct {

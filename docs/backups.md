@@ -102,9 +102,10 @@ The database is migrated at boot. Migrations never hold a lock that blocks
 writes for long: a step that can't get its lock within 2 seconds backs off and
 tries again. Daemons reconnect on their own.
 
-`compose.yml` tracks the `0.1` tag (the latest 0.1.x release). Pin a full
+`compose.yml` tracks the `0` tag, the latest release before 1.0. Pin a full
 version (`docker.io/runwisp/station:X.Y.Z`) if you want to choose when upgrades
-happen.
+happen. A `compose.yml` from Station 0.1 says `station:0.1` and stays on 0.1.x
+until you change it.
 
 ### Before 1.0
 
@@ -156,7 +157,7 @@ echo "RUNWISP_AUTH_SECRET_KEY=$(openssl rand -hex 32)" > station.env
 echo "RUNWISP_DATABASE_URL=postgres://station:secret@db.internal/station" >> station.env
 docker run -d --name runwisp-station --restart=unless-stopped \
   --env-file station.env -p 8787:8787 -v station-data:/data \
-  docker.io/runwisp/station:0.1
+  docker.io/runwisp/station:0
 ```
 
 The setup link is in `docker logs runwisp-station`. Keep `station.env`: the

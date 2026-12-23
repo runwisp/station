@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The "Running on http://localhost:8787" line is left out in a container, where that address is the container's own
 - Single sign-on never links or takes over the installation operator's account by email; the operator links it from their profile page, and keeps the password form under `RUNWISP_OIDC_ONLY` until they do
 - `RUNWISP_STORAGE_SECRET`, when set, must be at least 32 bytes; a shorter one stops the station at boot
+- `compose.yml` tracks the `station:0` image tag, so `docker compose pull` brings every release before 1.0. A `compose.yml` from 0.1 says `station:0.1`: change it to `station:0` to get this release
 - Built with Go 1.27.5 and SvelteKit 3.1.1
 - The bundled `compose.yml` no longer publishes the ops listener (`/metrics`, `/readyz`, pprof); [Monitoring](docs/monitoring.md) says how to turn it back on
 - An organization's audit log retention can only lengthen `RUNWISP_AUDIT_RETENTION`, and changing it needs `org.manage.audit`; shorter values saved before are ignored
@@ -71,6 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The bulk remove button of members and roles counts only the rows it will remove
 - A runner's page shows whether its daemons can run Docker Compose tasks
 - The API returns the creation time of a new runner token
+- `GET .../runs/{runId}/logs` returns the log of a finished run; once the log was uploaded, it answered with no lines
 - Overview lists a service that keeps crashing or exits too soon under what needs attention, and no longer counts it as up
 - A run its runner never picked up gives the same reason on Overview and on its own page
 - Overview and the run page agree on which runs count as failures, and the run page counts longer failure streaks

@@ -32,7 +32,7 @@ name: runwisp-station
 
 services:
   station:
-    image: docker.io/runwisp/station:0.1
+    image: docker.io/runwisp/station:0
     environment:
       RUNWISP_AUTH_SECRET_KEY: ${RUNWISP_AUTH_SECRET_KEY:?set RUNWISP_AUTH_SECRET_KEY in .env (openssl rand -hex 32)}
       RUNWISP_DATABASE_URL: postgres://station:${RUNWISP_DB_PASSWORD}@postgres:5432/station?sslmode=disable

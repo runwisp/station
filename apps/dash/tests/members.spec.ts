@@ -11,6 +11,9 @@ async function sendInvitation(page: Page) {
     await page.waitForURL("/members");
 }
 
+// The list row, not the "Invitation sent to ..." toast a station with email shows.
+const memberEmail = (page: Page, email: string) => page.getByText(email, { exact: true });
+
 test.describe("Member Management", () => {
     test("should invite, edit, and delete a member", async ({ authenticatedPage: page }) => {
         const inviteEmail = `invited-${Date.now()}@example.com`;
@@ -40,11 +43,11 @@ test.describe("Member Management", () => {
         });
 
         await test.step("Verify member appears in list", async () => {
-            await expect(page.getByText(inviteEmail)).toBeVisible({ timeout: 10000 });
+            await expect(memberEmail(page, inviteEmail)).toBeVisible({ timeout: 10000 });
         });
 
         await test.step("Edit the member", async () => {
-            await page.getByText(inviteEmail).click();
+            await memberEmail(page, inviteEmail).click();
             await page.waitForURL(/\/members\/[^/]+/);
 
             // Wait for member detail page
@@ -81,7 +84,7 @@ test.describe("Member Management", () => {
         });
 
         await test.step("Verify member is removed", async () => {
-            await expect(page.getByText(inviteEmail)).not.toBeVisible({ timeout: 5000 });
+            await expect(memberEmail(page, inviteEmail)).not.toBeVisible({ timeout: 5000 });
         });
     });
 
@@ -100,11 +103,11 @@ test.describe("Member Management", () => {
             await page.waitForURL("/members/invite");
             await page.getByLabel(/email/i).fill(inviteEmail);
             await sendInvitation(page);
-            await expect(page.getByText(inviteEmail)).toBeVisible({ timeout: 10000 });
+            await expect(memberEmail(page, inviteEmail)).toBeVisible({ timeout: 10000 });
         });
 
         await test.step("Open member detail page", async () => {
-            await page.getByText(inviteEmail).click();
+            await memberEmail(page, inviteEmail).click();
             await page.waitForURL(/\/members\/[^/]+/);
             // Give the component a moment to mount and (potentially) throw.
             await page.waitForTimeout(500);
