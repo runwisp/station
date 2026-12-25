@@ -29,7 +29,7 @@
         TaskDetailPage,
         type Task,
         type TaskRunner,
-        type SecretPatch,
+        type EditedTask,
         type TaskSchedule,
         type TaskTrigger,
         type RunBulkOp,
@@ -236,7 +236,7 @@
 
     // Reloads the task after an edit, or after a failed load (Retry).
     // keepSchedules: the server's schedules didn't change, so keep the bound
-    // copy and the user's unsaved edits in it.
+    // copy and the user's unsaved edits in it. Returns the task as read, if it was.
     async function loadTask(keepSchedules = false) {
         if (!user?.activeOrgId || !taskId) return;
         const id = taskId;
@@ -249,6 +249,7 @@
             triggers = res.triggers;
             runners = res.runners;
             loadError = null;
+            return res;
         } catch (err) {
             if (taskId !== id) return;
             if (task) toastError(err, "Failed to refresh the task.");
@@ -352,12 +353,12 @@
     }
 
     // Each write reloads the copies too: the picker and the drafts read them.
-    async function handleSave(
-        updatedTask: Task & { taskSchedules: TaskSchedule[]; secretPatch?: SecretPatch },
-    ) {
+    async function handleSave(edited: EditedTask, saved: EditedTask) {
         if (!user?.activeOrgId || !task) return;
-        await saveTask(user.activeOrgId, task.id, updatedTask);
-        await Promise.all([loadTask(), taskCopies.load()]);
+        await saveTask(user.activeOrgId, task.id, saved, edited);
+        // The page takes the schedules in itself, around edits made meanwhile.
+        const [fresh] = await Promise.all([loadTask(true), taskCopies.load()]);
+        return fresh;
     }
 
     async function handleSaveRunners(runnerIds: string[]) {

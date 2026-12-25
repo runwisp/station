@@ -234,17 +234,18 @@ func (c *Consumer) deliver(ctx context.Context, repo Repo, ev msg.NotificationRa
 	if err != nil {
 		return err
 	}
+	names := eventNames(ev)
 	var ids []string
 	if !ev.Quiet {
-		ids = matchingNotifierIDs(routes, kind, sev, ev.TaskName, ev.RunnerID)
+		ids = matchingNotifierIDs(routes, kind, sev, names, ev.RunnerID)
 	}
 	// A full queue is a stuck run told already: a channel that got it doesn't
 	// need the late alert of the run at its head.
 	if kind == domain.KindRunLate && c.dedup.WasSent(QueueFullKey(ev.OrgID, ev.TaskID)) {
-		told := matchingNotifierIDs(routes, domain.KindRunQueueFull, kindSeverity[domain.KindRunQueueFull], ev.TaskName, ev.RunnerID)
+		told := matchingNotifierIDs(routes, domain.KindRunQueueFull, kindSeverity[domain.KindRunQueueFull], names, ev.RunnerID)
 		ids = slices.DeleteFunc(ids, func(id string) bool { return slices.Contains(told, id) })
 	}
-	ending := endingNotifierIDs(routes, kind, ev.TaskName, ev.RunnerID)
+	ending := endingNotifierIDs(routes, kind, names, ev.RunnerID)
 	if len(ids) == 0 && len(ending) == 0 {
 		return nil
 	}
@@ -375,6 +376,9 @@ func (c *Consumer) deliverOutboundCoalesced(ctx context.Context, repo Repo, n do
 			return nil
 		}
 		count = decision.count
+		if !opensIncidents(n.Type) {
+			c.restartOpposite(n.ID, de)
+		}
 	}
 
 	fields, err := notifyx.Fields(n, c.box)

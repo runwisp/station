@@ -18,6 +18,8 @@ type syncResult struct {
 	// adopted lists station-declared services a runwisp.toml task of the same
 	// name took over.
 	adopted []string
+	// firesMoved says a schedule's next fire came forward (shortenJitter).
+	firesMoved bool
 }
 
 // renameEvent is a task a sync matched under a new runwisp.toml name.
@@ -147,6 +149,11 @@ func (a *syncApply) update(ctx context.Context, item SyncTaskInput, prev domain.
 		if err != nil {
 			return fmt.Errorf("update task %q: %w", item.Name, err)
 		}
+		moved, err := shortenJitter(ctx, a.tx, prev, updated, a.now)
+		if err != nil {
+			return fmt.Errorf("update task %q: %w", item.Name, err)
+		}
+		a.res.firesMoved = a.res.firesMoved || moved
 	}
 	// When schedules are pinned, the operator's cron set is
 	// authoritative: keep it and skip overlaying the TOML schedules.

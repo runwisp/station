@@ -184,16 +184,19 @@ func TestHandle_StoppingEvent(t *testing.T) {
 // TestHandle_StoppingPendingEndsWithoutDaemon pins the pending stop: the row
 // never reached a runner, so the scheduler ends it stopped/manual-stop itself.
 // No stop cmd (the daemon would answer not_found and the row would
-// end err/rejected), and a user's stop runs no retry, alert or trigger.
+// end err/rejected), and a user's stop runs no retry or alert, only what is
+// triggered however the run finishes, as a stop after the start does.
 func TestHandle_StoppingPendingEndsWithoutDaemon(t *testing.T) {
 	exec := &testExecRepo{parent: domain.Execution{ID: "p1", TaskID: "task1", RunnerID: "r1", Status: domain.ExecutionStatusPending}}
 	maxRetries := 3
 	tasks := &multiTaskRepo{tasks: map[string]domain.Task{
 		"task1": {ID: "task1", RunnerID: "r1", Enabled: true, RestartPolicy: domain.RestartAlways, MaxRetries: &maxRetries},
-		"task2": {ID: "task2", RunnerID: "r1"},
+		"task2": {ID: "task2", RunnerID: "r1", Enabled: true},
+		"task3": {ID: "task3", RunnerID: "r1", Enabled: true},
 	}}
 	trs := &testTriggerRepo{rows: []domain.TaskTrigger{
 		{SourceTaskID: "task1", TargetTaskID: "task2", Condition: domain.TaskTriggerAlways},
+		{SourceTaskID: "task1", TargetTaskID: "task3", Condition: domain.TaskTriggerOnFailure},
 	}}
 	stops, alerts, updates := &pubrec.Publisher{}, &pubrec.Publisher{}, &pubrec.Publisher{}
 	w := newStopWriter(exec, tasks, trs, stops, alerts, updates)
@@ -209,8 +212,8 @@ func TestHandle_StoppingPendingEndsWithoutDaemon(t *testing.T) {
 	if len(stops.Events()) != 0 || len(exec.stopping) != 0 {
 		t.Errorf("pending stop reached the runner: stops=%+v stopping=%v", stops.Events(), exec.stopping)
 	}
-	if len(exec.inserted) != 0 || len(alerts.Events()) != 0 {
-		t.Errorf("pending stop ran post-effects: inserted=%+v alerts=%+v", exec.inserted, alerts.Events())
+	if len(exec.inserted) != 1 || exec.inserted[0].TaskID != "task2" || len(alerts.Events()) != 0 {
+		t.Errorf("pending stop: inserted=%+v alerts=%+v, want a run of task2 only", exec.inserted, alerts.Events())
 	}
 	if !exec.hasEvent(domain.ExecutionEventTerminal) {
 		t.Errorf("missing terminal timeline event: %+v", exec.events)

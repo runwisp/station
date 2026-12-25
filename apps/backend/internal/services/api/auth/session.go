@@ -122,7 +122,7 @@ func (s *Service) Me(ctx context.Context, sess core.Session) (MeResult, error) {
 	}
 
 	return MeResult{
-		User:        user,
+		User:        s.livePendingEmail(user),
 		ActiveOrg:   active,
 		Permissions: ptr.OrEmpty(sess.Permissions),
 		Operator:    s.isOperator(ctx, sess),
@@ -216,7 +216,7 @@ func (s *Service) SetActiveOrg(ctx context.Context, sess core.Session, orgID str
 	}
 
 	return MeResult{
-		User:        user,
+		User:        s.livePendingEmail(user),
 		ActiveOrg:   &org,
 		Permissions: perms,
 		Operator:    s.isOperator(ctx, sess),

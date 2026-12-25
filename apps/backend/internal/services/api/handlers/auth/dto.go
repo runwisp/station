@@ -24,6 +24,7 @@ type UserDTO struct {
 	Email           string     `json:"email"`
 	Image           *string    `json:"image,omitempty"`
 	EmailVerifiedAt *time.Time `json:"emailVerifiedAt,omitempty"`
+	PendingEmail    string     `json:"pendingEmail,omitempty" doc:"The address email changes to once the link mailed there is opened"`
 	CreatedAt       time.Time  `json:"createdAt"`
 }
 
@@ -40,6 +41,7 @@ func userToDTO(u domain.User) UserDTO {
 		Email:           u.Email,
 		Image:           u.Image,
 		EmailVerifiedAt: u.EmailVerifiedAt,
+		PendingEmail:    u.PendingEmail,
 		CreatedAt:       u.CreatedAt,
 	}
 }

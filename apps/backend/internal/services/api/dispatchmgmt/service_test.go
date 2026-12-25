@@ -21,6 +21,7 @@ type fakeRepo struct {
 	org    domain.LogStorage
 	hours  []domain.ExecutionHour // CountExecutionsByHour's rows
 	since  time.Time              // CountExecutionsByHour's last bound
+	keys   map[string]string      // ExecutionIDByIdempotencyKey's rows
 }
 
 func (f *fakeRepo) GetOrgLogStorage(context.Context) (domain.LogStorage, error) { return f.org, nil }
@@ -45,6 +46,12 @@ func (f *fakeRepo) GetExecutionByID(context.Context, string) (domain.Execution, 
 		return domain.Execution{}, core.ErrNotFound
 	}
 	return *f.exec, nil
+}
+func (f *fakeRepo) ExecutionIDByIdempotencyKey(_ context.Context, _, key string) (string, error) {
+	if id, ok := f.keys[key]; ok {
+		return id, nil
+	}
+	return "", core.ErrNotFound
 }
 func (f *fakeRepo) ListExecutionEventsByExecution(context.Context, string) ([]domain.ExecutionEvent, error) {
 	return nil, nil
@@ -238,6 +245,25 @@ func TestDispatch_ManualTriggerOffRejected(t *testing.T) {
 	_, err := svc.Dispatch(context.Background(), DispatchInput{OrgID: "org1", RunnerID: "r1", TaskID: "task1"})
 	if !errors.Is(err, core.ErrManualTriggerOff) || pub.enqueues != 0 {
 		t.Fatalf("Dispatch err = %v, %d enqueued; want ErrManualTriggerOff and none", err, pub.enqueues)
+	}
+}
+
+// A repeated Idempotency-Key answers with the run it created, not a new one.
+func TestDispatch_RepeatedKeyReturnsItsRun(t *testing.T) {
+	repo := &fakeRepo{
+		runner: domain.Runner{ID: "r1", Enabled: true},
+		task:   domain.Task{ID: "task1", RunnerID: "r1", Enabled: true},
+		keys:   map[string]string{"used": "e1"},
+	}
+	pub := &countingPublisher{}
+	svc := New(Deps{Repo: fakeRepoFor{repo: repo}, Publisher: pub, Clock: timex.NewFakeAt(time.Unix(0, 0))})
+	in := DispatchInput{OrgID: "org1", RunnerID: "r1", TaskID: "task1", IdempotencyKey: "used"}
+	if id, err := svc.Dispatch(context.Background(), in); err != nil || id != "e1" || pub.enqueues != 0 {
+		t.Fatalf("Dispatch = %q, %v, %d enqueued; want e1 and none", id, err, pub.enqueues)
+	}
+	in.IdempotencyKey = "fresh"
+	if id, err := svc.Dispatch(context.Background(), in); err != nil || id == "e1" || pub.enqueues != 1 {
+		t.Fatalf("Dispatch = %q, %v, %d enqueued; want a new run", id, err, pub.enqueues)
 	}
 }
 

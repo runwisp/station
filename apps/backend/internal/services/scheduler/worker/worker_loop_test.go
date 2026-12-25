@@ -172,3 +172,31 @@ func TestTick_ParksWithClaimLease(t *testing.T) {
 		t.Errorf("org1 score = %d, want it parked at its next wake %d", at, now.Add(FarFutureWake).UnixMilli())
 	}
 }
+
+// With nothing due the loop sleeps until the next wake, not a whole sleepIdle
+// past it, so a schedule fires on its second.
+func TestIdleFor(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	wake := memstate.NewWakeIndex()
+	w := newTestWorker(timex.NewFakeAt(now), OrgRepos{}, func(d *Deps) {
+		d.Wake = wake
+		d.SleepIdle = 5 * time.Second
+	})
+	for _, tc := range []struct {
+		org  string
+		in   time.Duration
+		want time.Duration
+	}{
+		{"", 0, 5 * time.Second},
+		{"far", time.Hour, 5 * time.Second},
+		{"soon", 700 * time.Millisecond, 700 * time.Millisecond},
+		{"past", -time.Minute, 0},
+	} {
+		if tc.org != "" {
+			wake.Schedule(tc.org, now.Add(tc.in).UnixMilli())
+		}
+		if got := w.idleFor(); got != tc.want {
+			t.Errorf("%q: idleFor = %v, want %v", tc.org, got, tc.want)
+		}
+	}
+}

@@ -103,7 +103,7 @@ open, you
 
 - turn off the channel, or notifications for the task or runner
 - change or delete the rule so it no longer covers the failure
-- delete or disable the task or check-in
+- delete or disable the task
 
 Resolve those in PagerDuty.
 
@@ -151,7 +151,7 @@ webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 | `taskId`, `taskName` | The task or service.                                                              |
 | `runId`              | The run.                                                                          |
 | `exitCode`           | The run's exit code, or the one a check-in reported. Left out when there is none. |
-| `endReason`          | Why the run ended, when the daemon says.                                          |
+| `endReason`          | Why the run ended, when the daemon says. `closed` on a [check-in all-clear](check-ins.md#notifications) that no ping brought. |
 | `checkIn`            | The check-in.                                                                     |
 | `machine`            | The machine, for the `checkin.machine_*` kinds.                                   |
 | `detail`             | More about it, such as an error message or the machine a check-in failed on.      |
@@ -205,7 +205,9 @@ ntfy and Gotify. To use a LAN ntfy or Gotify, the station operator sets
 An email channel without its own SMTP host sends through the station's mail
 settings ([Email](sign-in.md#email)), always from `RUNWISP_SMTP_FROM`. It only
 mails the verified addresses of the organization's members, plus domains the
-operator allows in `RUNWISP_NOTIFY_MAIL_DOMAINS`. A channel with its own SMTP
+operator allows in `RUNWISP_NOTIFY_MAIL_DOMAINS`. Anyone else on the list,
+such as a member who left, is skipped and the rest get the mail; **Send test**
+fails and names them. A channel with its own SMTP
 server can mail anyone.
 
 ## Rules
@@ -215,8 +217,8 @@ A rule sends matching notifications to one or more channels. It's about
 **Everything** (every
 kind except `run.started`), or **Specific events** you pick, optionally with a
 minimum severity. It can be narrowed to some runners, and to tasks by name
-or glob, comma-separated (`backup-*, *-nightly, db-?`); runner events ignore
-the task part.
+or glob, comma-separated (`backup-*, *-nightly, db-?`). Runner events ignore
+the task part, and an alert about a machine matches by any of its check-ins.
 
 To hear about everything that goes wrong on one machine, add a rule about
 Failures with that runner picked. The switch on a rule's row pauses it.
@@ -237,8 +239,8 @@ Switching a runner off silences its tasks too.
 A task that fails every minute doesn't send 60 messages an hour. Within 5
 minutes, the first occurrence of a notification is delivered and then every
 10th repeat, and each message says how many times it happened. The inbox
-folds repeats into one entry with a counter. PagerDuty always gets the
-all-clear, and a failure right after it.
+folds repeats into one entry with a counter. An all-clear starts the count
+over: a failure right after it is delivered, and so is the next all-clear.
 
 Late runs fold per runner instead of per task, so a stuck runner sends one
 `run.late`, not one per task waiting on it. While the runner is offline that

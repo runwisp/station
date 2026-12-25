@@ -83,7 +83,7 @@ func TestSearchStoredLog(t *testing.T) {
 	// A streamed run's two chunks; line numbers continue across parts.
 	store := memStore{
 		logobject.ChunkKey("o1", "e1", 0): gz(t, "start\nTick 1\n"),
-		logobject.ChunkKey("o1", "e1", 1): gz(t, "[ERR] tick 2\ndone\ntick 3\n"),
+		logobject.ChunkKey("o1", "e1", 1): gz(t, "[ERR] \x1b[31mti\x1b[1mck 2\x1b[0m\ndone\ntick 3\n"),
 	}
 	exec := domain.Execution{ID: "e1", RunnerID: "r1", Status: domain.ExecutionStatusOK, LogPath: &prefix}
 	svc := storedLogService(exec, store)
@@ -92,7 +92,7 @@ func TestSearchStoredLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Exhausted || len(res.Hits) != 3 || res.Hits[0].N != 1 || res.Hits[1].N != 2 || res.Hits[1].Text != "[ERR] tick 2" || res.Hits[2].N != 4 {
+	if !res.Exhausted || len(res.Hits) != 3 || res.Hits[0].N != 1 || res.Hits[1].N != 2 || res.Hits[1].Stream != "stderr" || !strings.HasPrefix(res.Hits[1].Text, "\x1b[31mti") || res.Hits[2].N != 4 {
 		t.Fatalf("case-insensitive search = %+v", res)
 	}
 
@@ -105,7 +105,8 @@ func TestSearchStoredLog(t *testing.T) {
 	}
 
 	res, err = svc.SearchStoredLog(ctx, in, StoredLogSearch{Query: `^tick \d$`, Regex: true, CaseSensitive: true})
-	if err != nil || len(res.Hits) != 1 || res.Hits[0].N != 4 {
+	// Matches what the viewer shows: no stream prefix, no color codes.
+	if err != nil || len(res.Hits) != 2 || res.Hits[0].N != 2 || res.Hits[1].N != 4 {
 		t.Fatalf("regex search = %+v, %v", res, err)
 	}
 

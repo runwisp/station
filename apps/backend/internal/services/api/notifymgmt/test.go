@@ -84,6 +84,7 @@ func (s *Service) TestNotifier(ctx context.Context, orgID, id string) error {
 			ID: s.idFunc(), Kind: testKind, Severity: domain.SevInfo, OccurredAt: s.now(), Count: 1, OrgID: orgID,
 		},
 		// One per channel, so testing again doesn't open another incident.
+		Test:     true,
 		Incident: orgID + "/" + testKind + "/" + n.ID,
 	}); err != nil {
 		return fmt.Errorf("%w: %v", ErrTestFailed, err)

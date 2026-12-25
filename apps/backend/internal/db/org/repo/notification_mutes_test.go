@@ -2,10 +2,12 @@ package orgrepo
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
@@ -47,6 +49,42 @@ func TestNotificationMutes(t *testing.T) {
 	set(domain.NotificationMuteRunner, "r1", false)
 	if muted("t2", "r1") {
 		t.Fatal("unmuted runner still muted")
+	}
+}
+
+// A runner created under a deleted one's name starts with notifications on.
+func TestNewRunnerIsNotMuted(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	ctx := context.Background()
+	mute := func(id string) {
+		t.Helper()
+		if err := r.SetNotificationMute(ctx, domain.NotificationMute{Kind: domain.NotificationMuteRunner, TargetID: id}, true, time.UnixMilli(1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add := func(id string) error { _, err := r.InsertRunner(ctx, domain.Runner{ID: id, Enabled: true}); return err }
+	if err := add("r1"); err != nil {
+		t.Fatal(err)
+	}
+	mute("r1")
+	mute("r2")
+	if err := add("r1"); !errors.Is(err, core.ErrConflict) {
+		t.Fatalf("name in use: err = %v", err)
+	}
+	if muted, _ := r.IsNotificationMuted(ctx, "", "r1"); !muted {
+		t.Fatal("a refused create unmuted the runner there is")
+	}
+	if err := r.DeleteRunner(ctx, "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := add("r1"); err != nil {
+		t.Fatal(err)
+	}
+	if muted, err := r.IsNotificationMuted(ctx, "", "r1"); err != nil || muted {
+		t.Fatalf("new r1 muted = %v, %v", muted, err)
+	}
+	if muted, _ := r.IsNotificationMuted(ctx, "", "r2"); !muted {
+		t.Fatal("another runner was unmuted")
 	}
 }
 

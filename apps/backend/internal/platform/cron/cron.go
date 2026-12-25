@@ -78,14 +78,7 @@ func NewEvaluator() *Evaluator { return &Evaluator{} }
 //
 // @every intervals are elapsed time and ignore both.
 func (e *Evaluator) Next(expr, tz string, after time.Time) (time.Time, error) {
-	if tz == "" {
-		tz = "UTC"
-	}
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("%w: %s: %w", ErrInvalidTimezone, tz, err)
-	}
-	sched, err := parse(expr)
+	sched, loc, err := parseIn(expr, tz)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -99,4 +92,32 @@ func (e *Evaluator) Next(expr, tz string, after time.Time) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("%w: %s has no fire time after %s", ErrInvalid, expr, after.UTC().Format(time.RFC3339))
 	}
 	return next.UTC(), nil
+}
+
+// Skipped returns when the clocks jumped forward past the wall time that fire,
+// a fire time of expr, stands in for (03:00 for a 02:30 fired at 03:30), and
+// false for any other fire time. Vixie cron runs such a job right after the
+// jump, not at the shifted time.
+func (e *Evaluator) Skipped(expr, tz string, fire time.Time) (jump time.Time, ok bool) {
+	sched, loc, err := parseIn(expr, tz)
+	if err != nil {
+		return time.Time{}, false
+	}
+	spec, ok := sched.(*gocron.SpecSchedule)
+	if !ok {
+		return time.Time{}, false
+	}
+	return skippedAt(spec, loc, fire)
+}
+
+func parseIn(expr, tz string) (gocron.Schedule, *time.Location, error) {
+	if tz == "" {
+		tz = "UTC"
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %s: %w", ErrInvalidTimezone, tz, err)
+	}
+	sched, err := parse(expr)
+	return sched, loc, err
 }

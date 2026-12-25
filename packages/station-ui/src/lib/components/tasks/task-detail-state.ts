@@ -1,9 +1,12 @@
 import { pickFields, snapshotFields } from "../../utils/detail-state.js";
-import { canonPatch } from "./env-rows.js";
+import { canonPatch, type EnvRow } from "./env-rows.js";
 import type { SecretPatch, Task, TaskSchedule } from "./types.js";
 
-/** What a task's editor tabs edit; secretPatch is the unsaved changes to its secrets. */
-export type TaskEditFields = TaskFields & { secretPatch?: SecretPatch };
+/**
+ * What a task's editor tabs edit; secretPatch is the unsaved changes to its
+ * secrets, and envRows the variables' editor rows while they can't be saved.
+ */
+export type TaskEditFields = TaskFields & { secretPatch?: SecretPatch; envRows?: EnvRow[] };
 
 type TaskFields = Pick<Task, Exclude<(typeof EDIT_FIELD_KEYS)[number], "secretPatch">>;
 
@@ -76,6 +79,7 @@ export const createTaskRuntimeSnapshot = (form: TaskEditFields): string =>
     JSON.stringify({
         ...pickFields(form, RUNTIME_KEYS),
         secretPatch: canonPatch(form.secretPatch),
+        envRows: form.envRows,
     });
 
 /**
@@ -83,9 +87,10 @@ export const createTaskRuntimeSnapshot = (form: TaskEditFields): string =>
  * one keeps the saved env and secrets instead, so the two stay consistent.
  */
 export function draftSafeForm(form: TaskEditFields, task: Task): TaskEditFields {
+    const { envRows: _rows, ...safe } = form;
     const patch = form.secretPatch ?? {};
-    if (!Object.values(patch).some((e) => e && "value" in e)) return form;
-    return { ...form, env: task.env, secretPatch: {} };
+    if (!Object.values(patch).some((e) => e && "value" in e)) return safe;
+    return { ...safe, env: task.env, secretPatch: {} };
 }
 
 export function normalizeTaskSchedules(taskSchedules: TaskSchedule[]): TaskSchedule[] {

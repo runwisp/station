@@ -105,9 +105,68 @@ func TestCheckInMachineAlertEnds(t *testing.T) {
 			r.alert(domain.KindMachineMissed, "db-1")
 			end(r, "backup")
 			r.open("still down on logs", "checkin.machine_missed db-1")
+			r.want("nothing ended yet")
 			end(r, "logs")
 			r.open("down nowhere")
+			r.want("the channels hear it too", "closed machine_recovered db-1")
+			if got := r.notes.last.CheckIns; !slices.Contains(got, "logs") {
+				t.Errorf("the all-clear is for rules about %q, want logs", got)
+			}
 		})
+	}
+}
+
+// Whatever ends a check-in's own alert, the channels that got it hear so.
+func TestCheckInAlertClosed(t *testing.T) {
+	for name, end := range map[string]func(r *checkInRig) error{
+		"schedule corrected": func(r *checkInRig) error { r.set("backup", "0 5 * * *"); return nil },
+		"machine removed": func(r *checkInRig) error {
+			return r.svc.RemoveMachines(r.t.Context(), dbtest.OrgID, "backup", []string{"db-1"})
+		},
+		"machine removed everywhere": func(r *checkInRig) error {
+			return r.svc.RemoveMachines(r.t.Context(), dbtest.OrgID, "", []string{"db-1"})
+		},
+		"deleted": func(r *checkInRig) error { return r.svc.Delete(r.t.Context(), dbtest.OrgID, "backup") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newCheckInRig(t, dec(1, 3, 0))
+			r.set("backup", "0 3 * * *")
+			r.ping("backup", "db-1", 0)
+			r.to(dec(2, 4, 1))
+			r.want("missed", "missed backup")
+			if err := end(r); err != nil {
+				t.Fatal(err)
+			}
+			r.want("closed", "closed recovered backup")
+			r.set("backup", "0 6 * * *")
+			r.want("once")
+		})
+	}
+}
+
+// A machine that stops pinging is news to rules about any of its check-ins,
+// those whose ping isn't due yet included, and so is its return.
+func TestCheckInMachineAlertNamesCheckIns(t *testing.T) {
+	r := newCheckInRig(t, dec(1, 3, 0))
+	for name, cron := range map[string]string{"backup": "0 3 * * *", "logs": "0 4 * * *", "sync": "0 4 * * *"} {
+		r.set(name, cron)
+	}
+	r.ping("backup", "db-1", 0)
+	r.to(dec(1, 4, 0))
+	r.ping("logs", "db-1", 0)
+	r.ping("sync", "db-1", 0)
+	r.to(dec(2, 3, 0))
+	r.ping("backup", "db-1", 0)
+	r.to(dec(2, 5, 1))
+	r.want("it stopped after the backup", "machine_missed db-1")
+	all := []string{"backup", "logs", "sync"}
+	if got := r.notes.last.CheckIns; !slices.Equal(got, all) {
+		t.Errorf("down: check-ins %q, want %q", got, all)
+	}
+	r.ping("logs", "db-1", 0)
+	r.want("back", "machine_recovered db-1")
+	if got := r.notes.last.CheckIns; !slices.Equal(got, all) {
+		t.Errorf("back: check-ins %q, want %q", got, all)
 	}
 }
 

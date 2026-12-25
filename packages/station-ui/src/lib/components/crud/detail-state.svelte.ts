@@ -23,8 +23,8 @@ export class DetailPageState<
 
     /** Holds back navigation while there are unsaved edits. */
     readonly editController = new UnsavedEditController(() => this.discardDraft());
-    /** The saved form, to tell which fields a draft has to keep. */
-    private savedForm: TForm = {} as TForm;
+    /** The saved form, to tell which fields the user changed. */
+    savedForm: TForm = {} as TForm;
     private draftTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
     currentSnapshot = $derived.by(() => this.config.createSnapshot(this.form));
@@ -55,15 +55,21 @@ export class DetailPageState<
     }
 
     /**
-     * Takes `keys` from a fresh server copy of the entity into the form and
-     * makes that copy the saved baseline, so a change made server-side (an
-     * override reset) shows without discarding the user's other edits.
+     * Makes a fresh server copy of the entity the saved baseline and shows it
+     * (an override reset, someone else's change), except in the fields the
+     * user edited and `keys` doesn't list.
      */
     adoptFields(entity: TEntity, keys: readonly string[]): void {
-        const fresh = this.config.pickFormFields(entity);
-        const form = this.form as Record<string, unknown>;
-        for (const key of keys) {
-            if (key in fresh) form[key] = fresh[key];
+        const listed = Object.fromEntries(keys.map((key) => [key, this.form[key]]));
+        this.adopt(this.config.pickFormFields(entity), { ...this.savedForm, ...listed });
+    }
+
+    /** Baselines fresh and shows it in each field that is still as in shown. */
+    private adopt(fresh: TForm, shown: TForm): void {
+        for (const key of Object.keys(fresh) as (keyof TForm)[]) {
+            const now = JSON.stringify(this.form[key]);
+            if (now === JSON.stringify(shown[key]) && now !== JSON.stringify(fresh[key]))
+                this.form[key] = fresh[key];
         }
         this.setBaselines(fresh);
     }
@@ -123,17 +129,23 @@ export class DetailPageState<
         }
     }
 
-    /** onSave throws when the save fails; its error is toasted here. */
-    async handleSave(onSave: () => Promise<void>): Promise<boolean> {
+    /**
+     * onSave throws when the save fails; its error is toasted here. It returns
+     * the entity as saved, if it reloaded it. What the user typed while it ran
+     * stays an unsaved edit.
+     */
+    async handleSave(onSave: () => Promise<TEntity | void>): Promise<boolean> {
         if (!this.hasUnsavedChanges || this.isSaving) return false;
 
         this.isSaving = true;
+        const sent = $state.snapshot(this.form) as TForm;
 
         try {
-            await onSave();
-            this.setBaselines(this.form);
+            const saved = await onSave();
+            this.adopt(saved ? this.config.pickFormFields(saved) : sent, sent);
             this.editController.markSaved();
-            this.discardDraft();
+            if (this.hasUnsavedChanges) this.persistDraft();
+            else this.discardDraft();
             return true;
         } catch (err) {
             toastFailure(err, "Failed to save changes");

@@ -45,7 +45,7 @@
         if (developer && inviteForm.roles.length === 0) inviteForm.roles = [developer.id];
     });
 
-    let emailError = $state("");
+    let emailError = $state<string>();
     // A member with no role and no permission couldn't do anything.
     const noAccess = $derived(
         inviteForm.roles.length === 0 && inviteForm.customPermissions.length === 0,
@@ -62,7 +62,7 @@
         emailError = !email
             ? "Email is required"
             : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-              ? ""
+              ? undefined
               : "Enter a valid email address, e.g. name@example.com";
         if (emailError) document.getElementById("invite-email")?.focus();
         if (emailError || noAccess) return;
@@ -142,7 +142,7 @@
                 bind:value={inviteForm.email}
                 type="email"
                 placeholder="john@example.com"
-                error={emailError}
+                bind:error={emailError}
             />
             <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
         </form>

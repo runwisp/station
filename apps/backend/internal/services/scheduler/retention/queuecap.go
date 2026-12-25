@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
-	"log/slog"
+	"math"
 	"sync"
 	"time"
 
@@ -19,7 +19,7 @@ import (
 
 // QueueCapRepo is the execution surface the queue cap reads and writes.
 type QueueCapRepo interface {
-	CountPendingByRunnerTask(ctx context.Context, runnerID, taskID string) (int, error)
+	QueueCounts(ctx context.Context, runnerID, taskID string) (domain.QueueCounts, error)
 	OldestPendingByRunnerTask(ctx context.Context, runnerID, taskID string) (domain.Execution, error)
 	MarkPendingTerminal(ctx context.Context, id string, status domain.ExecutionStatus, reason domain.EndReason, finishedAt, updatedAt time.Time) (int64, error)
 	terminalize.EventRepo
@@ -32,17 +32,26 @@ type QueueCapRepo interface {
 // dropped the new row (nothing was written). A task with no maxQueueSize is
 // uncapped.
 func (i *Inserter) InsertCapped(ctx context.Context, exec domain.Execution, task domain.Task) (domain.Execution, bool, error) {
+	inserted, evicted, ok, err := i.insertCapped(ctx, exec, task)
+	// Outside the lock: what the ended run triggers is itself a capped insert.
+	if evicted != nil && i.OnSkipped != nil {
+		i.OnSkipped(ctx, *evicted)
+	}
+	return inserted, ok, err
+}
+
+func (i *Inserter) insertCapped(ctx context.Context, exec domain.Execution, task domain.Task) (inserted domain.Execution, evicted *domain.Execution, ok bool, err error) {
 	// Count and insert under one lock, or a cron fire and a manual enqueue
 	// racing on the same task could both see room and overshoot the cap.
 	mu := capLock(i.orgID, task.ID)
 	mu.Lock()
 	defer mu.Unlock()
-	ok, err := applyQueueCap(ctx, i.repo, i.queueFull, i.logger, i.orgID, task, i.clock.Now())
+	ok, evicted, err = i.applyQueueCap(ctx, task, i.clock.Now())
 	if err != nil || !ok {
-		return domain.Execution{}, false, err
+		return domain.Execution{}, evicted, false, err
 	}
-	inserted, err := i.Insert(ctx, exec, task)
-	return inserted, err == nil, err
+	inserted, err = i.Insert(ctx, exec, task)
+	return inserted, evicted, err == nil, err
 }
 
 // DefaultMaxQueueSize caps the pending runs per (runner, task) of a task that
@@ -68,40 +77,48 @@ func capLock(orgID, taskID string) *sync.Mutex {
 }
 
 // applyQueueCap enforces task.maxQueueSize at execution-creation time per
-// ARCHITECTURE.md's offline-runner section. When the pending queue for
-// (runner, task) is at capacity:
+// ARCHITECTURE.md's offline-runner section. Only runs that have to wait count:
+// a pending run a free slot will take in a moment is about to start, not
+// queued, so runs arriving together on an idle runner all go in. When the
+// pending queue for (runner, task) is at capacity:
 //
 //   - skip:      drop the new row.
 //   - terminate: cancel the oldest pending row; the new one is inserted.
 //   - queue:     drop the new one, keep the existing queue (default).
 //
 // Dropping the new execution raises run.queue_full through alert (nil-safe).
-// Returns false when the caller must NOT insert the new execution. A task
-// with no maxQueueSize (nil) gets DefaultMaxQueueSize; 0 or less is uncapped.
-func applyQueueCap(ctx context.Context, execs QueueCapRepo, alert *QueueFullAlert, logger *slog.Logger, orgID string, task domain.Task, now time.Time) (bool, error) {
+// Returns false when the caller must NOT insert the new execution, and the
+// pending run it ended to make room, if any. A task with no maxQueueSize (nil)
+// gets DefaultMaxQueueSize; 0 or less is uncapped.
+func (i *Inserter) applyQueueCap(ctx context.Context, task domain.Task, now time.Time) (ok bool, evicted *domain.Execution, err error) {
+	execs, alert, logger, orgID := i.repo, i.queueFull, i.logger, i.orgID
 	maxQueue := DefaultMaxQueueSize
 	if task.MaxQueueSize != nil {
 		maxQueue = *task.MaxQueueSize
 	}
 	if maxQueue <= 0 {
-		return true, nil
+		return true, nil, nil
 	}
-	count, err := execs.CountPendingByRunnerTask(ctx, task.RunnerID, task.ID)
+	counts, err := execs.QueueCounts(ctx, task.RunnerID, task.ID)
 	if err != nil {
-		return false, fmt.Errorf("count pending: %w", err)
+		return false, nil, fmt.Errorf("queue counts: %w", err)
 	}
-	if count < maxQueue {
+	free := 0
+	if i.online == nil || i.online(orgID, task.RunnerID) {
+		free = freeSlots(task, counts)
+	}
+	if counts.Waiting-free < maxQueue {
 		alert.accepted(orgID, task.ID)
-		return true, nil
+		return true, nil, nil
 	}
 	switch task.ConcurrencyBehavior {
 	case domain.ConcurrencyBehaviorSkip:
 		alert.dropped(ctx, orgID, task, maxQueue, now)
-		return false, nil
+		return false, nil, nil
 	case domain.ConcurrencyBehaviorTerminate:
 		oldest, err := execs.OldestPendingByRunnerTask(ctx, task.RunnerID, task.ID)
 		if err != nil && !errors.Is(err, core.ErrNotFound) {
-			return false, fmt.Errorf("oldest pending: %w", err)
+			return false, nil, fmt.Errorf("oldest pending: %w", err)
 		}
 		if oldest.ID != "" {
 			reason := domain.EndReasonQueueLimit
@@ -112,6 +129,8 @@ func applyQueueCap(ctx context.Context, execs QueueCapRepo, alert *QueueFullAler
 			if err != nil {
 				logger.Warn("queue cap: skip oldest", "executionId", oldest.ID, "err", err)
 			} else if rows == 1 {
+				oldest.Status, oldest.EndReason = domain.ExecutionStatusSkip, &reason
+				evicted = &oldest
 				// Same timeline entry and alert as a concurrency skip.
 				terminalize.RecordEvent(ctx, logger, execs, oldest.ID, now, domain.ExecutionEventSkipped,
 					domain.EventDetail("endReason", string(reason)))
@@ -120,16 +139,32 @@ func applyQueueCap(ctx context.Context, execs QueueCapRepo, alert *QueueFullAler
 					task.RunnerID, maxQueue))
 			}
 		}
-		return true, nil
+		return true, evicted, nil
 	default:
 		// queue: the backlog is already at capacity. Drop the new row so an
 		// offline runner accumulates at most maxQueueSize pendings per task.
 		logger.Debug("queue cap: dropping new execution",
 			"orgId", orgID, "taskId", task.ID, "runnerId", task.RunnerID,
-			"pending", count, "maxQueueSize", maxQueue)
+			"waiting", counts.Waiting, "maxQueueSize", maxQueue)
 		alert.dropped(ctx, orgID, task, maxQueue, now)
-		return false, nil
+		return false, nil, nil
 	}
+}
+
+// freeSlots is how many of an online runner's pending runs of task start on
+// the next scheduler pass: the room left under the task's and the runner's
+// concurrency limits, math.MaxInt32 with neither set.
+// ponytail: other tasks' pending runs may take the runner's room first, which
+// then leaves a few runs more than the cap waiting.
+func freeSlots(task domain.Task, n domain.QueueCounts) int {
+	free := math.MaxInt32
+	if l := task.ConcurrencyLimit; l != nil && *l > 0 {
+		free = min(free, *l-n.TaskActive)
+	}
+	if n.RunnerLimit > 0 {
+		free = min(free, n.RunnerLimit-n.RunnerActive)
+	}
+	return max(free, 0)
 }
 
 // queueFullFlagTTL re-raises run.queue_full for a queue that stays full this

@@ -104,6 +104,20 @@ func (w *WakeIndex) EnsureMembers(orgIDs []string, atMs int64) {
 	}
 }
 
+// Next returns the earliest wake (ms) of any org, and false when the index is
+// empty.
+func (w *WakeIndex) Next() (int64, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	first, ok := int64(0), false
+	for _, at := range w.score {
+		if !ok || at < first {
+			first, ok = at, true
+		}
+	}
+	return first, ok
+}
+
 // Score returns the org's next wake (ms) and whether the org is in the index.
 func (w *WakeIndex) Score(orgID string) (int64, bool) {
 	w.mu.Lock()

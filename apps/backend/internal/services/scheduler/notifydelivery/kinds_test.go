@@ -2,11 +2,14 @@ package notifydelivery
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/memstate"
 )
 
 func TestKindSeverityFor_ExplicitKinds(t *testing.T) {
@@ -125,5 +128,47 @@ func TestHandleDropsUnknownExplicitKind(t *testing.T) {
 	}
 	if len(repo.inbox) != 0 {
 		t.Fatalf("unknown kind produced %d rows", len(repo.inbox))
+	}
+}
+
+// A second outage right after the all-clear is news to the channel, and so is
+// the all-clear after it; a repeat with none in between still folds.
+func TestOutboundRepeatAfterAllClear(t *testing.T) {
+	del := &fakeDeliverer{}
+	c := newOutboundConsumer(t, memstate.NewNotifyDedup(nil), del)
+	for i, kind := range []domain.NotificationKind{
+		domain.KindRunnerOffline, domain.KindRunnerOnline, domain.KindRunnerOffline, domain.KindRunnerOnline,
+		domain.KindRunnerOffline, domain.KindRunnerOffline,
+	} {
+		if err := c.handle(t.Context(), runnerEvent(kind, "box-1", fmt.Sprint("e", i)), false, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	for _, m := range del.sent {
+		got = append(got, strings.TrimPrefix(m.Event.Kind, "runner."))
+	}
+	if want := []string{"offline", "online", "offline", "online", "offline"}; !slices.Equal(got, want) {
+		t.Fatalf("sent %v, want %v", got, want)
+	}
+}
+
+// A rule narrowed to tasks still gets runner events, and a machine's alert
+// when one of the machine's check-ins matches.
+func TestMatchRouteBeyondTheTaskName(t *testing.T) {
+	r := domain.NotificationRoute{Enabled: true, TaskGlob: "backup-*"}
+	for _, tc := range []struct {
+		kind  domain.NotificationKind
+		names []string
+		want  bool
+	}{
+		{domain.KindRunnerOffline, []string{""}, true},
+		{domain.KindMachineMissed, []string{"mc", "cleanup", "backup-db"}, true},
+		{domain.KindMachineMissed, []string{"mc", "cleanup"}, false},
+		{domain.KindRunFailed, []string{""}, false},
+	} {
+		if got := matchRoute(r, tc.kind, domain.SevError, tc.names, ""); got != tc.want {
+			t.Errorf("%s about %q: matched = %v, want %v", tc.kind, tc.names, got, tc.want)
+		}
 	}
 }

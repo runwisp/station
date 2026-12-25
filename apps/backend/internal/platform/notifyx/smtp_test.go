@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net"
 	"net/mail"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -197,7 +198,7 @@ func fakeSMTPAccept(t *testing.T) (port int, mailFrom <-chan string) {
 // relay, with the relay's from address even when the channel names another.
 func TestSMTPChannelFallsBackToInstanceRelay(t *testing.T) {
 	port, from := fakeSMTPAccept(t)
-	relay := config.SMTPConfig{Host: "127.0.0.1", Port: port, TLS: "none", From: "station@example.com"}
+	relay := config.SMTPConfig{Host: "127.0.0.1", Port: port, TLS: "none", From: "RunWisp Station <station@example.com>"}
 	n := domain.Notifier{ID: "n1", Type: domain.NotifierSMTP}
 	fields := map[string]string{"recipients": "ops@example.com", "from": "ceo@example.com"}
 	s := NewSender("", false, relay)
@@ -224,25 +225,44 @@ func TestRelayMailReachesMembersOnly(t *testing.T) {
 	})
 	n := domain.Notifier{ID: "n1", Type: domain.NotifierSMTP}
 	for _, tc := range []struct {
-		org, to string
-		ok      bool
+		org, to  string
+		test, ok bool
 	}{
-		{"o1", "Dev@Member.example", true},
-		{"o2", "dev@member.example", false}, // another org's member
-		{"o1", "victim@stranger.example", false},
-		{"o1", "dev@member.example, victim@stranger.example", false},
+		{"o1", "Dev@Member.example", false, true},
+		{"o2", "dev@member.example", false, false}, // another org's member
+		{"o1", "victim@stranger.example", false, false},
+		// The person testing the channel hears about a bad recipient.
+		{"o1", "dev@member.example, victim@stranger.example", true, false},
 	} {
-		m := Message{Title: "T", Text: "B", Event: Event{OrgID: tc.org}}
+		m := Message{Title: "T", Text: "B", Test: tc.test, Event: Event{OrgID: tc.org}}
 		err := s.Deliver(t.Context(), n, map[string]string{"recipients": tc.to}, m)
 		if (err == nil) != tc.ok {
 			t.Errorf("org %s to %q: err = %v, want ok %v", tc.org, tc.to, err, tc.ok)
 		}
 	}
 	// The fake MTA takes one mail, so the allowed domain is checked directly.
-	if err := s.checkOperatorRecipients(t.Context(), "o2", []string{"OPS@corp.example"}); err != nil {
+	if _, err := s.operatorRecipients(t.Context(), "o2", "n1", []string{"OPS@corp.example"}, false); err != nil {
 		t.Errorf("allowed domain refused: %v", err)
 	}
-	if err := NewSender("", false, relay).checkOperatorRecipients(t.Context(), "o1", []string{"dev@member.example"}); err == nil {
+	// Someone who left the org doesn't end the alerts of the rest.
+	got, err := s.operatorRecipients(t.Context(), "o1", "n1", []string{"left@member.example", "dev@member.example", "nonsense"}, false)
+	if err != nil || !slices.Equal(got, []string{"dev@member.example"}) {
+		t.Errorf("recipients = %q, %v; want the member alone", got, err)
+	}
+	if _, err := NewSender("", false, relay).operatorRecipients(t.Context(), "o1", "n1", []string{"dev@member.example"}, false); err == nil {
 		t.Error("with no policy set the relay must reach nobody")
+	}
+}
+
+// The From header keeps the sender's name, encoded when it has to be.
+func TestEmailFromHeader(t *testing.T) {
+	for from, want := range map[string]string{
+		"a@example.com":                   "From: a@example.com\r\n",
+		"RunWisp Station <a@example.com>": "From: \"RunWisp Station\" <a@example.com>\r\n",
+		"Stanica Košice <a@example.com>":  "From: =?utf-8?q?Stanica_Ko=C5=A1ice?= <a@example.com>\r\n",
+	} {
+		if got := string(buildEmail(from, []string{"b@example.com"}, "S", "B", "")); !strings.HasPrefix(got, want) {
+			t.Errorf("from %q: message starts %q, want %q", from, got[:60], want)
+		}
 	}
 }

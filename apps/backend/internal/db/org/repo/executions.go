@@ -118,6 +118,15 @@ func (r *Repo) InsertExecutionPending(ctx context.Context, exec domain.Execution
 	return toDomainExecution(row)
 }
 
+// ExecutionIDByIdempotencyKey returns the run of the task created under key, or
+// core.ErrNotFound.
+func (r *Repo) ExecutionIDByIdempotencyKey(ctx context.Context, taskID, key string) (string, error) {
+	id, err := r.q.ExecutionIDByIdempotencyKey(ctx, orgsqlc.ExecutionIDByIdempotencyKeyParams{
+		OrgID: r.orgID, TaskID: taskID, IdempotencyKey: &key,
+	})
+	return id, mapNotFound(err)
+}
+
 // InsertServiceExecution records a service instance's run, which its daemon
 // started on its own, as dispatched on exec.RunnerConnectionID. Reports
 // whether this call inserted it: false when the run is already recorded or

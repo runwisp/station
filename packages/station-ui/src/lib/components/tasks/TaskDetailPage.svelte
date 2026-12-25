@@ -8,7 +8,8 @@
     import TaskDetailHeader from "./TaskDetailHeader.svelte";
     import RunParamsDialog from "./RunParamsDialog.svelte";
     import { taskParams } from "./params.js";
-    import { paramProblem } from "./param-edit.js";
+    import { formProblem } from "./form-problem.js";
+    import { patchSince } from "./env-rows.js";
     import { taskRunStats } from "./run-stats.svelte.js";
     import { serviceListState } from "./status-display.js";
     import OverriddenFieldsBanner from "./OverriddenFieldsBanner.svelte";
@@ -95,16 +96,18 @@
         // parameters along with the script they came with.
         if (keys.includes("script")) keys.push("inputDefinition", "defaultInput");
         if (keys.includes("inputValues")) keys.push("defaultInput");
-        const savedSchedules = JSON.parse(pageState.baselineSnapshot).schedules;
+        const saved = savedSchedules();
         await onClearOverrides(fields);
         pageState.adoptFields(task, keys);
-        // adoptFields baselines the schedules on screen; unless they were
-        // reset, those may hold unsaved edits, so keep the saved ones.
-        if (!keys.includes("schedules")) {
-            const baseline = JSON.parse(pageState.baselineSnapshot);
-            baseline.schedules = savedSchedules;
-            pageState.baselineSnapshot = JSON.stringify(baseline);
-        }
+        if (!keys.includes("schedules")) baselineSchedules(saved);
+    }
+
+    // The schedules sit in the form's baseline, which each load takes from the
+    // ones on screen; when those hold unsaved edits, put the saved ones back.
+    const savedSchedules = (): string => JSON.parse(pageState.baselineSnapshot).schedules;
+    function baselineSchedules(saved: string) {
+        const baseline = JSON.parse(pageState.baselineSnapshot);
+        pageState.baselineSnapshot = JSON.stringify({ ...baseline, schedules: saved });
     }
 
     setTaskOverrides({
@@ -213,8 +216,7 @@
     // dot agrees with "Save changes" and survives a reload that kept the edits.
     const isSchedulesDirty = $derived.by(() => {
         if (!pageState.baselineSnapshot) return false;
-        const saved = JSON.parse(pageState.baselineSnapshot).schedules;
-        return createTaskSchedulesSnapshot(schedules) !== saved;
+        return createTaskSchedulesSnapshot(schedules) !== savedSchedules();
     });
 
     // Runs per loaded task, not per schedule edit (hence untrack), and once
@@ -256,19 +258,38 @@
 
     async function handleSave(): Promise<boolean> {
         if (!onSave || readonly) return false;
+        const sentSchedules = createTaskSchedulesSnapshot(schedules);
+        let nowSaved = sentSchedules;
         // A failure throws through to pageState, which toasts it once.
-        return pageState.handleSave(async () => {
+        const ok = await pageState.handleSave(async () => {
             // Not a script every run would fail on; the editor says why too.
             const problem =
-                scriptProblem(currentTask.script) || paramProblem(currentTask, schedules);
+                scriptProblem(currentTask.script) || formProblem(currentTask, schedules);
             if (problem) throw new Error(`Can't save: ${problem}`);
-            // A service can't have schedules, and its Scheduling tab is hidden,
-            // so the ones left from its task days go instead of failing the save.
-            await onSave({ ...currentTask, taskSchedules: isServiceForm ? [] : schedules });
-            // Sent: the saved secrets now hold it, and the baseline taken
-            // next must not keep it, or the next save would send it again.
-            pageState.form.secretPatch = {};
+            const sent = $state.snapshot(pageState.form) as TaskForm;
+            const fresh = await onSave(
+                // A service can't have schedules, and its Scheduling tab is hidden,
+                // so the ones left from its task days go instead of failing the save.
+                { ...currentTask, taskSchedules: isServiceForm ? [] : schedules },
+                {
+                    ...task,
+                    ...pageState.savedForm,
+                    taskSchedules: JSON.parse(savedSchedules()),
+                },
+            );
+            // Sent: the saved secrets now hold it, so the next save must not
+            // send it again.
+            pageState.form.secretPatch = patchSince(sent.secretPatch, pageState.form.secretPatch);
+            if (fresh) {
+                nowSaved = createTaskSchedulesSnapshot(fresh.schedules);
+                // Unless edited while the save ran.
+                if (createTaskSchedulesSnapshot(schedules) === sentSchedules)
+                    schedules = fresh.schedules;
+            }
+            return fresh?.task ?? { ...task, ...sent };
         });
+        if (ok) baselineSchedules(nowSaved);
+        return ok;
     }
 
     let savingRunners = $state(false);
@@ -278,16 +299,19 @@
         const total = scope.copies.length;
         savingRunners = true;
         try {
-            const problem = scope.drafts.edited
-                .map((id) => scope.drafts.form(id))
-                .map((f) => scriptProblem(f.script) || paramProblem(f, f.schedules))
+            // The form on screen first: only it holds variables that can't be saved.
+            const problem = [
+                { ...pageState.form, schedules },
+                ...scope.drafts.edited.map((id) => scope.drafts.form(id)),
+            ]
+                .map((f) => scriptProblem(f.script) || formProblem(f, f.schedules))
                 .find(Boolean);
             if (problem) throw new Error(`Can't save: ${problem}`);
-            const ids = scope.drafts.edited;
-            await onSaveRunners(ids);
+            const sent = $state.snapshot(scope.drafts.edits);
+            await onSaveRunners(Object.keys(sent).sort());
             // A reload prunes the saved edits, but a secret patch never equals
-            // the saved value; the edits are saved, so drop them.
-            scope.drafts.discard(ids);
+            // the saved value; the sent edits are saved, so drop them.
+            scope.drafts.settle(sent);
             runnerForm.show(false);
             const what = lines.map(
                 (l: PendingLine) => `${overrideLabel(l.key)} on ${runnerNames(l.runners, total)}`,

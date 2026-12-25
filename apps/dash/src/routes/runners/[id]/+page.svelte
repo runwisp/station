@@ -246,7 +246,7 @@
             );
         } catch (err) {
             toastError(err, "Couldn't save the runner variables.");
-            return;
+            throw err;
         }
         await loadData();
     }

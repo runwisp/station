@@ -18,6 +18,6 @@ func (fakeSender) SendEmailVerification(_ context.Context, _, _, _ string) error
 
 func (fakeSender) SendAccountExists(_ context.Context, _, _ string) error { return nil }
 
-func (fakeSender) SendEmailChanged(_ context.Context, _, _ string) error { return nil }
+func (fakeSender) SendEmailChanged(_ context.Context, _, _ string, _ bool) error { return nil }
 
 func (fakeSender) VerifyTokenForIdentifier(_, _ string, _, _ time.Time) error { return nil }

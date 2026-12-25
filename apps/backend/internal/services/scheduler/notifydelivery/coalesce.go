@@ -1,6 +1,7 @@
 package notifydelivery
 
 import (
+	"slices"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/domain"
@@ -23,6 +24,25 @@ func (c *Consumer) windowFor(de deliveryEvent) time.Duration {
 		return lateOfflineWindow
 	}
 	return c.window
+}
+
+// restartOpposite makes the next event that undoes de count as a first on the
+// channel: after an all-clear went out a new failure is news, not a repeat, and
+// so is the all-clear after it. Folding either would leave the channel with
+// the wrong last word.
+func (c *Consumer) restartOpposite(notifierID string, de deliveryEvent) {
+	undone := slices.Clone(resolves[de.Kind])
+	for clear, kinds := range resolves {
+		if slices.Contains(kinds, string(de.Kind)) {
+			undone = append(undone, string(clear))
+		}
+	}
+	for _, kind := range undone {
+		o := de
+		o.Kind, o.EndReason = domain.NotificationKind(kind), ""
+		// Up to the end reason, which the opposite event can't know.
+		c.dedup.UncoalescePrefix(notifyCoalesceKey(de.OrgID, notifierID+"|"+o.fingerprint()))
+	}
 }
 
 // decideOutbound decides whether to deliver this event on the given notifier

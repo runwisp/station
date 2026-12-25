@@ -21,18 +21,22 @@ import (
 // account through a password reset to a new address; a user without one (single
 // sign-on) needs a session that signed in within orgmgmt.RecentSignIn instead
 // (ErrSignInTooOld). When verification is
-// required the new address starts unverified and gets a verification email.
-// gravatar=true points the avatar at the Gravatar for the (new) email;
+// required, a verified address stays in force until the link mailed to the new
+// one is opened (PendingEmail, see VerifyEmail), so a typo locks nobody out;
+// saving the address in force again cancels that. Nothing is saved when that
+// link can't be sent (ErrEmailDeliveryFailed).
+// gravatar=true points the avatar at the Gravatar for the email in force;
 // gravatar=false clears it.
 func (s *Service) UpdateProfile(ctx context.Context, sess core.Session, name, email string, gravatar bool, currentPassword string) (domain.User, error) {
 	user, err := s.repo.GetUserByID(ctx, sess.UserID)
 	if err != nil {
 		return domain.User{}, fmt.Errorf("authsvc: update profile: user: %w", err)
 	}
+	user = s.livePendingEmail(user)
 
 	email = util.NormalizeEmail(email)
-	oldEmail := user.Email
-	emailChanged := email != oldEmail
+	oldEmail, oldPending := user.Email, user.PendingEmail
+	emailChanged := email != oldEmail && email != oldPending
 	if emailChanged {
 		if user.PasswordHash == nil {
 			if !orgmgmt.SignedInRecently(sess, s.clock.Now()) {
@@ -44,36 +48,60 @@ func (s *Service) UpdateProfile(ctx context.Context, sess core.Session, name, em
 		if existing, err := s.repo.GetUserByEmail(ctx, email); err == nil && existing.ID != "" {
 			return domain.User{}, ErrEmailTaken
 		}
+	}
+
+	now := s.clock.Now().UTC()
+	switch {
+	case email == oldEmail:
+		user.PendingEmail, user.PendingEmailExpiresAt = "", nil
+	case !emailChanged: // already waiting for its link
+	case s.access.RequireEmailVerification && user.EmailVerifiedAt != nil:
+		expires := now.Add(magiclink.EmailVerificationTTL)
+		user.PendingEmail, user.PendingEmailExpiresAt = email, &expires
+	default:
 		// The new address is unproven whether or not sign-in requires
 		// verification; invites and single sign-on trust a verified one.
-		user.EmailVerifiedAt = nil
+		user.Email, user.EmailVerifiedAt = email, nil
 	}
 
 	user.Name = strings.TrimSpace(name)
-	user.Email = email
 	user.Image = nil
 	if gravatar {
-		url := gravatarURL(email)
+		url := gravatarURL(user.Email)
 		user.Image = &url
 	}
-	user.UpdatedAt = s.clock.Now().UTC()
+	user.UpdatedAt = now
+
+	if emailChanged && s.access.RequireEmailVerification {
+		if err := s.sendVerification(ctx, "update profile", user.ID, email); err != nil {
+			return domain.User{}, err
+		}
+	}
 	if err := s.repo.UpdateUserProfile(ctx, user); err != nil {
 		return domain.User{}, fmt.Errorf("authsvc: update profile: %w", err)
+	}
+	if user.PendingEmail != oldPending {
+		if err := s.repo.SetUserPendingEmail(ctx, user); err != nil {
+			return domain.User{}, fmt.Errorf("authsvc: update profile: pending email: %w", err)
+		}
 	}
 
 	if emailChanged {
 		// Best effort: the change is saved, and a relay that's down (or no
 		// SMTP at all) shouldn't fail it.
-		if err := s.sender.SendEmailChanged(ctx, oldEmail, email); err != nil && !errors.Is(err, magiclink.ErrEmailDisabled) {
+		if err := s.sender.SendEmailChanged(ctx, oldEmail, email, user.PendingEmail != ""); err != nil && !errors.Is(err, magiclink.ErrEmailDisabled) {
 			slog.Default().Warn("authsvc: update profile: notify previous address", "err", err)
 		}
 	}
-	if emailChanged && s.access.RequireEmailVerification {
-		if err := s.sendVerification(ctx, "update profile", user.ID, email); err != nil {
-			return user, err
-		}
-	}
 	return user, nil
+}
+
+// livePendingEmail is user without a pending email whose link has expired.
+func (s *Service) livePendingEmail(user domain.User) domain.User {
+	if user.PendingEmailExpiresAt != nil && !s.clock.Now().Before(*user.PendingEmailExpiresAt) {
+		user.PendingEmail, user.PendingEmailExpiresAt = "", nil
+	}
+	return user
 }
 
 // gravatarURL is the Gravatar avatar for email. d=identicon gives addresses

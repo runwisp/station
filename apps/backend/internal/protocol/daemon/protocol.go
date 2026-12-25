@@ -852,9 +852,10 @@ const (
 	EndReasonContainerDown EndReason = "container_down"
 	EndReasonAgentFailed   EndReason = "agent_failed"
 	EndReasonNeedsInput    EndReason = "needs_input"
+	EndReasonOutOfMemory   EndReason = "out_of_memory"
 )
 
-var EndReasonValues = []EndReason{EndReasonSucceeded, EndReasonFailed, EndReasonStopped, EndReasonTimeout, EndReasonCrashed, EndReasonSkipped, EndReasonLogOverflow, EndReasonQueueFull, EndReasonDstSkipped, EndReasonDaemonStopped, EndReasonMissed, EndReasonStartFailed, EndReasonUnhealthy, EndReasonContainerDown, EndReasonAgentFailed, EndReasonNeedsInput}
+var EndReasonValues = []EndReason{EndReasonSucceeded, EndReasonFailed, EndReasonStopped, EndReasonTimeout, EndReasonCrashed, EndReasonSkipped, EndReasonLogOverflow, EndReasonQueueFull, EndReasonDstSkipped, EndReasonDaemonStopped, EndReasonMissed, EndReasonStartFailed, EndReasonUnhealthy, EndReasonContainerDown, EndReasonAgentFailed, EndReasonNeedsInput, EndReasonOutOfMemory}
 
 type ExecutionUsage struct {
 	PeakMemoryBytes *int64 `json:"peakMemoryBytes,omitzero"`
@@ -1199,8 +1200,10 @@ type ServiceApply struct {
 }
 
 // Open; an unknown state is refused as `unsupported`. What the daemon makes
-// of the service once applied: `running` starts its instances (running
-// ones are left alone), `stopped` stops them. Holds until the next
+// of the service once applied: `running` starts its instances (one
+// that already runs what the apply says is left alone, one whose process
+// would differ is restarted, one past `instances` is stopped), `stopped`
+// stops them all. Holds until the next
 // apply or service:control. A daemon restart forgets it: a service from
 // the daemon's own config falls back to its autostart, and a
 // station-declared one is gone until the station applies it again after

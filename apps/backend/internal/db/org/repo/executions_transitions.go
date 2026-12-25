@@ -3,6 +3,7 @@ package orgrepo
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -17,7 +18,8 @@ import (
 // dispatch_attempts in the SQL. Returns rows affected - 0 means a concurrent
 // claimant already moved the row off pending; the caller must release the
 // concurrency slot it claimed and must not publish the dispatch cmd. logPath
-// is a streamed run's chunk prefix, nil otherwise.
+// is a streamed run's chunk prefix, nil otherwise; script is the command the
+// run starts with.
 func (r *Repo) MarkExecutionDispatched(
 	ctx context.Context,
 	id, connectionID string,
@@ -25,6 +27,7 @@ func (r *Repo) MarkExecutionDispatched(
 	expectedTerminalBy *time.Time,
 	ackDeadline time.Time,
 	logPath *string,
+	script json.RawMessage,
 	updatedAt time.Time,
 ) (int64, error) {
 	ackMs := timeToEpochMS(ackDeadline)
@@ -35,6 +38,7 @@ func (r *Repo) MarkExecutionDispatched(
 		ExpectedTerminalBy:          nullableTimeToEpochMS(expectedTerminalBy),
 		AckDeadline:                 &ackMs,
 		LogPath:                     logPath,
+		Script:                      rawJSONToString(script),
 		UpdatedAt:                   timeToEpochMS(updatedAt),
 		ID:                          id,
 	})

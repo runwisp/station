@@ -4,14 +4,18 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"errors"
+	"fmt"
 
 	"github.com/runwisp/station-backend/internal/auth/session"
+	"github.com/runwisp/station-backend/internal/core"
 	platformrepo "github.com/runwisp/station-backend/internal/db/platform/repo"
 	platformsqlc "github.com/runwisp/station-backend/internal/db/platform/sqlc"
 	"github.com/runwisp/station-backend/internal/platform/config"
 	"github.com/runwisp/station-backend/internal/platform/metrics"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	authsvc "github.com/runwisp/station-backend/internal/services/api/auth"
+	"github.com/runwisp/station-backend/internal/util"
 )
 
 // ResetPassword gives the user with email a new random password, signs out
@@ -27,6 +31,20 @@ func ResetPassword(ctx context.Context, platformDB *sql.DB, mx *metrics.Registry
 // the recovery codes are lost.
 func ResetTwoFactor(ctx context.Context, platformDB *sql.DB, mx *metrics.Registry, email string) error {
 	return offlineAuth(platformDB, mx).ResetTwoFactor(ctx, email)
+}
+
+// SetOperator makes the user with email the station's operator. It backs
+// `station set-operator`: the way to hand the role on, and to fill it on a
+// station whose operator deleted their account.
+func SetOperator(ctx context.Context, platformDB *sql.DB, mx *metrics.Registry, email string) error {
+	repo := platformrepo.New(platformDB, mx)
+	user, err := repo.GetUserByEmail(ctx, util.NormalizeEmail(email))
+	if errors.Is(err, core.ErrNotFound) {
+		return fmt.Errorf("no user with email %q", email)
+	} else if err != nil {
+		return err
+	}
+	return repo.SetInstallationOperator(ctx, user.ID)
 }
 
 // offlineAuth is the auth service for a one-shot command: it sends no mail

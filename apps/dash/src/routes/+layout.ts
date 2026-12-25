@@ -7,6 +7,8 @@ export const prerender = false;
 export type DashUser = {
     id: string;
     email: string;
+    /** The address `email` changes to once the link mailed there is opened. */
+    pendingEmail?: string;
     name?: string;
     image?: string;
     /** Set only while the user is an active member of the session's org. */
@@ -33,6 +35,7 @@ export const load: LayoutLoad = async (): Promise<{
             user: {
                 id: me.user.id,
                 email: me.user.email,
+                pendingEmail: me.user.pendingEmail,
                 name: me.user.name,
                 image: me.user.image,
                 activeOrgId: me.activeOrg?.id,

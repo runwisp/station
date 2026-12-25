@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/runwisp/station-backend/internal/checkin"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/notifyx"
 )
@@ -55,6 +56,13 @@ func (e deliveryEvent) title() string {
 		if e.RunnerID != "" {
 			on = " on " + e.RunnerID
 		}
+	}
+	switch {
+	case e.EndReason != checkin.Closed:
+	case e.Kind == domain.KindCheckInRecovered:
+		return "Check-in " + e.TaskName + " alert closed"
+	case e.Kind == domain.KindMachineRecovered:
+		return "Machine " + e.TaskName + " alert closed"
 	}
 	switch e.Kind {
 	case domain.KindCheckInFailed:
@@ -123,7 +131,8 @@ func (e deliveryEvent) summary() []string {
 	if e.ExitCode != nil && *e.ExitCode != 0 {
 		outcome = append(outcome, fmt.Sprintf("Exit code %d", *e.ExitCode))
 	}
-	if e.EndReason != "" && e.Kind != domain.KindRunLate { // its Detail says why in words
+	// The Detail of these says why in words.
+	if e.EndReason != "" && e.EndReason != checkin.Closed && e.Kind != domain.KindRunLate {
 		outcome = append(outcome, strings.NewReplacer("-", " ", "_", " ").Replace(e.EndReason))
 	}
 	if len(outcome) > 0 {

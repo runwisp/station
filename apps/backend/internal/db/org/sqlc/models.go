@@ -311,6 +311,7 @@ type Task struct {
 	Secrets             *string
 	TomlSecretNames     *string
 	WarnAfter           *int64
+	RestartRequestedAt  *int64
 }
 
 type TaskTrigger struct {

@@ -185,7 +185,7 @@ type CreateRunnerInput struct {
 	OrgID string `path:"orgId"`
 	Body  struct {
 		ID               string `json:"id"               minLength:"1" maxLength:"32" pattern:"^[A-Za-z0-9-]+$" doc:"Letters, digits and dashes."`
-		ConcurrencyLimit *int   `json:"concurrencyLimit,omitempty"`
+		ConcurrencyLimit *int   `json:"concurrencyLimit,omitempty" minimum:"0" doc:"0 = unlimited"`
 		Enabled          *bool  `json:"enabled,omitempty"`
 	}
 }
@@ -217,7 +217,7 @@ type UpdateRunnerInput struct {
 	RunnerID string `path:"runnerId"`
 	Body     struct {
 		Enabled          *bool                      `json:"enabled,omitempty"`
-		ConcurrencyLimit *int                       `json:"concurrencyLimit,omitempty"`
+		ConcurrencyLimit *int                       `json:"concurrencyLimit,omitempty" minimum:"0" doc:"0 = unlimited"`
 		Clear            []string                   `json:"clear,omitempty" enum:"concurrencyLimit" doc:"optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field"`
 		Env              *map[string]string         `json:"env,omitempty" doc:"replaces the runner's variables; {} removes them all. Needs tasks.manage.edit on the runner too, since they reach its tasks' runs"`
 		Secrets          map[string]*SecretInputDTO `json:"secrets,omitempty" doc:"patches the runner's secrets: a name left out keeps its value, null removes it. Needs tasks.manage.edit on the runner too, like env"`

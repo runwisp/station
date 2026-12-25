@@ -31,11 +31,28 @@ UPDATE users SET oidc_checked_at = sqlc.narg(checked_at) WHERE id = sqlc.arg(id)
 SELECT oidc_subject, oidc_checked_at FROM users WHERE id = $1;
 
 -- name: UpdateUserPasswordHash :exec
-UPDATE users SET password_hash = $1, updated_at = $2 WHERE id = $3;
+-- A new password also drops a pending email change: whoever asked for it may
+-- be who the password was changed to keep out.
+UPDATE users SET password_hash = $1, updated_at = $2, pending_email = NULL, pending_email_expires_at = NULL
+WHERE id = $3;
 
 -- name: UpdateUserProfile :exec
 UPDATE users SET name = $1, email = $2, image = $3, email_verified_at = $4, updated_at = $5
 WHERE id = $6;
+
+-- name: SetUserPendingEmail :exec
+-- The address the account moves to once verified; NULLs cancel. Only while the
+-- password is still the one the caller confirmed, so a change racing a
+-- password reset is dropped with it.
+UPDATE users SET pending_email = sqlc.narg(pending_email), pending_email_expires_at = sqlc.narg(expires_at)
+WHERE id = sqlc.arg(id) AND password_hash IS NOT DISTINCT FROM sqlc.narg(password_hash)::text;
+
+-- name: ApplyUserPendingEmail :execrows
+-- Moves the account to its pending address, now proven. Changes nothing when
+-- another address is pending by now.
+UPDATE users SET email = sqlc.arg(email), email_verified_at = sqlc.arg(now)::bigint, updated_at = sqlc.arg(now)::bigint,
+    image = sqlc.narg(image), pending_email = NULL, pending_email_expires_at = NULL
+WHERE id = sqlc.arg(id) AND pending_email = sqlc.arg(email);
 
 -- name: UpdateUserEmailVerified :exec
 -- Only while the row still holds the proven address: an email change racing

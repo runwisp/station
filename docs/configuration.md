@@ -86,7 +86,7 @@ See [Email and single sign-on](sign-in.md).
 | `RUNWISP_SMTP_PORT` | `587` | |
 | `RUNWISP_SMTP_TLS` | | `starttls`, `implicit` or `none`. Empty: `implicit` on port 465, `starttls` elsewhere. |
 | `RUNWISP_SMTP_USERNAME`, `RUNWISP_SMTP_PASSWORD` | | Empty username skips authentication. |
-| `RUNWISP_SMTP_FROM` | | Sender address. Required with `RUNWISP_SMTP_HOST`. |
+| `RUNWISP_SMTP_FROM` | | Sender address, with or without a name: `RunWisp Station <station@example.com>`. Required with `RUNWISP_SMTP_HOST`. |
 
 ### Single sign-on
 

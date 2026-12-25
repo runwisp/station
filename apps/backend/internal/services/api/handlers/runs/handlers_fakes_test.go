@@ -69,6 +69,10 @@ func (r *fakeRepo) GetTaskByRunnerName(_ context.Context, runnerID, name string)
 	return domain.Task{}, core.ErrNotFound
 }
 
+func (r *fakeRepo) ExecutionIDByIdempotencyKey(context.Context, string, string) (string, error) {
+	return "", core.ErrNotFound
+}
+
 func (r *fakeRepo) GetExecutionByID(_ context.Context, id string) (domain.Execution, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

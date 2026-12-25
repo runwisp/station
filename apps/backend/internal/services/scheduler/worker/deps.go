@@ -47,7 +47,7 @@ type ExecutionRepo interface {
 	// WakeCandidates reads every time-based duty (schedules included) in one
 	// statement for nextWake.
 	WakeCandidates(ctx context.Context) (domain.WakeCandidates, error)
-	CountPendingByRunnerTask(ctx context.Context, runnerID, taskID string) (int, error)
+	QueueCounts(ctx context.Context, runnerID, taskID string) (domain.QueueCounts, error)
 	OldestPendingByRunnerTask(ctx context.Context, runnerID, taskID string) (domain.Execution, error)
 	ResetPendingDispatchAfter(ctx context.Context, runnerID string, now time.Time) error
 	// AdoptExecutionsByFingerprint re-binds a reconnecting daemon's active
@@ -127,6 +127,7 @@ type CheckInRepo interface {
 	ListDueCheckInHosts(ctx context.Context, now time.Time, limit int) ([]domain.CheckInHost, error)
 	CheckInsByName(ctx context.Context, names []string) ([]domain.CheckIn, error)
 	AdvanceCheckInHost(ctx context.Context, h domain.CheckInHost, missed bool, expected, due *time.Time) (bool, error)
+	MachineCheckIns(ctx context.Context, host string) ([]string, error)
 	MarkMachinesDown(ctx context.Context, hosts []string) ([]domain.DownCheckIn, error)
 	MarkCheckInHostsAlerted(ctx context.Context, name string, hosts []string) error
 	CountCheckInHosts(ctx context.Context, name string) (stored, joined, alerted int, err error)

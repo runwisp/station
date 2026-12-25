@@ -309,3 +309,43 @@ func TestInvitesAboveSenderWithdrawnOnDemotion(t *testing.T) {
 		}
 	}
 }
+
+// Someone invited at a second address, who moves their account to it, is a
+// member already: accepting keeps their membership and drops the invite.
+func TestAcceptInviteWhenAlreadyMember(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	owner, user := f.signupUser("a@x.com", "Alice")
+	acme, err := f.svc.CreateOrg(ctx, owner, "Acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := f.repo.GetMemberByOrgUser(ctx, acme.ID, owner.UserID)
+	for _, accept := range []func(core.Session) (domain.Organization, error){
+		func(sess core.Session) (domain.Organization, error) {
+			mine, _, _, _ := f.svc.ListMyInvites(ctx, sess, "", 50)
+			return f.svc.AcceptMyInvite(ctx, sess, mine[0].ID)
+		},
+		func(sess core.Session) (domain.Organization, error) {
+			return f.svc.AcceptInvite(ctx, sess, f.sender.lastToken())
+		},
+	} {
+		if _, err := f.svc.InviteMember(ctx, f.fresh(owner), acme.ID, "alice2@x.com", "", time.UTC, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		moved := user
+		moved.Email = "alice2@x.com"
+		f.repo.Users[user.ID] = moved
+		if org, err := accept(f.fresh(owner)); err != nil || org.ID != acme.ID {
+			t.Fatalf("accept = %+v, %v", org, err)
+		}
+		f.repo.Users[user.ID] = user
+		after, err := f.repo.GetMemberByOrgUser(ctx, acme.ID, owner.UserID)
+		if err != nil || after.ID != before.ID {
+			t.Fatalf("membership = %+v, %v; want %+v", after, err, before)
+		}
+		if len(f.repo.Members) != 1 || len(f.repo.Verifications) != 0 {
+			t.Fatalf("left: members %v, links %v", f.repo.Members, f.repo.Verifications)
+		}
+	}
+}

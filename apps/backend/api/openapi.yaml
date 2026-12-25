@@ -594,7 +594,9 @@ components:
           readOnly: true
           type: string
         concurrencyLimit:
+          description: 0 = unlimited
           format: int64
+          minimum: 0
           type: integer
         enabled:
           type: boolean
@@ -654,7 +656,9 @@ components:
             - terminate
           type: string
         concurrencyLimit:
+          description: 0 = unlimited
           format: int64
+          minimum: 0
           type: integer
         copySecretsFrom:
           description: a task whose secrets every copy starts with, before secrets applies (duplicating a task); needs tasks.manage.edit on it
@@ -743,6 +747,7 @@ components:
           type: integer
         maxRetries:
           format: int64
+          minimum: 0
           type: integer
         name:
           minLength: 1
@@ -784,6 +789,7 @@ components:
           type: string
         retryDelay:
           format: int64
+          minimum: 0
           type: integer
         runnerIds:
           description: the runners to create the task on, one copy each; all or none are created
@@ -914,6 +920,9 @@ components:
           items:
             $ref: "#/components/schemas/DeleteBlockerDTO"
           type: array
+        operator:
+          description: The caller is the station's operator and other accounts exist; the delete is refused until the role is handed over
+          type: boolean
         orgs:
           description: Orgs where the caller is the last owner and others are members; the delete is refused while any remain
           items:
@@ -922,6 +931,7 @@ components:
       required:
         - orgs
         - deleted
+        - operator
       type: object
     DeleteOrgInputBody:
       additionalProperties: false
@@ -4764,7 +4774,7 @@ components:
           description: Current password, required when the email changes (ignored for an account without one)
           type: string
         email:
-          description: Email address; changing it requires currentPassword, or a sign-in within the last 10 minutes for an account without a password
+          description: Email address (the pending one, to leave a pending change as it is); changing it requires currentPassword, or a sign-in within the last 10 minutes for an account without a password
           format: email
           type: string
         gravatar:
@@ -4921,7 +4931,9 @@ components:
             type: string
           type: array
         concurrencyLimit:
+          description: 0 = unlimited
           format: int64
+          minimum: 0
           type: integer
         enabled:
           type: boolean
@@ -5007,7 +5019,9 @@ components:
             - terminate
           type: string
         concurrencyLimit:
+          description: 0 = unlimited
           format: int64
+          minimum: 0
           type: integer
         description:
           type: string
@@ -5091,6 +5105,7 @@ components:
           type: integer
         maxRetries:
           format: int64
+          minimum: 0
           type: integer
         name:
           type: string
@@ -5131,6 +5146,7 @@ components:
           type: string
         retryDelay:
           format: int64
+          minimum: 0
           type: integer
         runnerId:
           type: string
@@ -5228,7 +5244,9 @@ components:
             - terminate
           type: string
         concurrencyLimit:
+          description: 0 = unlimited
           format: int64
+          minimum: 0
           type: integer
         description:
           type: string
@@ -5312,6 +5330,7 @@ components:
           type: integer
         maxRetries:
           format: int64
+          minimum: 0
           type: integer
         name:
           type: string
@@ -5352,6 +5371,7 @@ components:
           type: string
         retryDelay:
           format: int64
+          minimum: 0
           type: integer
         runnerId:
           type: string
@@ -5438,6 +5458,9 @@ components:
         image:
           type: string
         name:
+          type: string
+        pendingEmail:
+          description: The address email changes to once the link mailed there is opened
           type: string
       required:
         - id
@@ -5735,7 +5758,7 @@ paths:
         - auth
   /api/v1/auth/verify-email:
     post:
-      description: Consume a single-use verification token and mark the user's email as verified.
+      description: Consume a single-use verification token and mark the user's email as verified. For an address the account is changing to, the change takes effect.
       operationId: auth-verify-email
       requestBody:
         content:
@@ -6010,7 +6033,7 @@ paths:
       tags:
         - me
     patch:
-      description: "Update the authenticated user's name, email and avatar. An email change needs the current password (an account without one: a sign-in within the last 10 minutes) and, when verification is required, re-verifies the new address."
+      description: "Update the authenticated user's name, email and avatar. An email change needs the current password (an account without one: a sign-in within the last 10 minutes) and, when verification is required, takes effect once the link mailed to the new address is opened; until then it is pendingEmail. Sending the current email cancels a pending change."
       operationId: me-update
       requestBody:
         content:
@@ -6085,7 +6108,7 @@ paths:
       tags:
         - me
     post:
-      description: "Delete the signed-in user after checking their password (for a user without one, that they signed in within the last 10 minutes): their memberships, API tokens and sessions, and every organization where they are the only member. Refused while they are the last owner of an organization that has other members."
+      description: "Delete the signed-in user after checking their password (for a user without one, that they signed in within the last 10 minutes): their memberships, API tokens and sessions, and every organization where they are the only member. Refused while they are the last owner of an organization that has other members, and for the station's operator while other accounts exist."
       operationId: me-delete
       requestBody:
         content:
@@ -8534,19 +8557,19 @@ paths:
           schema:
             description: filter on exit code (exact match)
             type: string
-        - description: filter startedAt >= this yyyy-mm-dd (UTC)
+        - description: runs from this RFC 3339 time or yyyy-mm-dd (UTC) on, by when they started or, if they never did, were created
           explode: false
           in: query
           name: dateFrom
           schema:
-            description: filter startedAt >= this yyyy-mm-dd (UTC)
+            description: runs from this RFC 3339 time or yyyy-mm-dd (UTC) on, by when they started or, if they never did, were created
             type: string
-        - description: filter startedAt <= this yyyy-mm-dd (UTC, inclusive)
+        - description: runs up to this RFC 3339 time or yyyy-mm-dd (UTC, inclusive), by when they started or, if they never did, were created
           explode: false
           in: query
           name: dateTo
           schema:
-            description: filter startedAt <= this yyyy-mm-dd (UTC, inclusive)
+            description: runs up to this RFC 3339 time or yyyy-mm-dd (UTC, inclusive), by when they started or, if they never did, were created
             type: string
         - description: "created: by when the run was queued; duration: by how long it ran, unfinished runs as the shortest"
           explode: false
@@ -9148,19 +9171,19 @@ paths:
           schema:
             description: filter on exit code (exact match)
             type: string
-        - description: filter startedAt >= this yyyy-mm-dd (UTC)
+        - description: runs from this RFC 3339 time or yyyy-mm-dd (UTC) on, by when they started or, if they never did, were created
           explode: false
           in: query
           name: dateFrom
           schema:
-            description: filter startedAt >= this yyyy-mm-dd (UTC)
+            description: runs from this RFC 3339 time or yyyy-mm-dd (UTC) on, by when they started or, if they never did, were created
             type: string
-        - description: filter startedAt <= this yyyy-mm-dd (UTC, inclusive)
+        - description: runs up to this RFC 3339 time or yyyy-mm-dd (UTC, inclusive), by when they started or, if they never did, were created
           explode: false
           in: query
           name: dateTo
           schema:
-            description: filter startedAt <= this yyyy-mm-dd (UTC, inclusive)
+            description: runs up to this RFC 3339 time or yyyy-mm-dd (UTC, inclusive), by when they started or, if they never did, were created
             type: string
         - description: "created: by when the run was queued; duration: by how long it ran, unfinished runs as the shortest"
           explode: false
@@ -10027,19 +10050,19 @@ paths:
           schema:
             description: filter on exit code (exact match)
             type: string
-        - description: filter startedAt >= this yyyy-mm-dd (UTC)
+        - description: runs from this RFC 3339 time or yyyy-mm-dd (UTC) on, by when they started or, if they never did, were created
           explode: false
           in: query
           name: dateFrom
           schema:
-            description: filter startedAt >= this yyyy-mm-dd (UTC)
+            description: runs from this RFC 3339 time or yyyy-mm-dd (UTC) on, by when they started or, if they never did, were created
             type: string
-        - description: filter startedAt <= this yyyy-mm-dd (UTC, inclusive)
+        - description: runs up to this RFC 3339 time or yyyy-mm-dd (UTC, inclusive), by when they started or, if they never did, were created
           explode: false
           in: query
           name: dateTo
           schema:
-            description: filter startedAt <= this yyyy-mm-dd (UTC, inclusive)
+            description: runs up to this RFC 3339 time or yyyy-mm-dd (UTC, inclusive), by when they started or, if they never did, were created
             type: string
         - description: "created: by when the run was queued; duration: by how long it ran, unfinished runs as the shortest"
           explode: false

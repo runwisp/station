@@ -2,9 +2,11 @@ package orgrepo
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/db/dbtest"
 	"github.com/runwisp/station-backend/internal/domain"
 )
@@ -194,4 +196,44 @@ func TestPendingOfDisabledRunnerWaits(t *testing.T) {
 	check([]string{"on"}, 5_000)
 	setEnabled(1)
 	check([]string{"off", "on"}, 1_000)
+}
+
+// QueueCounts leaves retries out of the queue and counts every active run
+// toward the runner's slots, and only the task's own toward the task's.
+func TestQueueCounts(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	for _, row := range []map[string]any{
+		{"id": "p1", "status": "pending"},
+		{"id": "p2", "status": "pending", "retry_of_execution_id": "p1"},
+		{"id": "a1", "status": "running"},
+		{"id": "a2", "status": "stopping"},
+		{"id": "done", "status": "ok"},
+		{"id": "other1", "task_id": "t2", "status": "dispatched"},
+		{"id": "other2", "task_id": "t2", "status": "pending"},
+	} {
+		dbtest.InsertExecution(t, r.db, row)
+	}
+	want := domain.QueueCounts{Waiting: 1, TaskActive: 2, RunnerActive: 3}
+	if got, err := r.QueueCounts(context.Background(), "r1", "t1"); err != nil || got != want {
+		t.Fatalf("QueueCounts = %+v, %v, want %+v", got, err, want)
+	}
+	if _, err := r.db.ExecContext(context.Background(), `UPDATE runners SET concurrency_limit = 4 WHERE id = 'r1'`); err != nil {
+		t.Fatal(err)
+	}
+	want.RunnerLimit = 4
+	if got, err := r.QueueCounts(context.Background(), "r1", "t1"); err != nil || got != want {
+		t.Fatalf("QueueCounts with a limit = %+v, %v, want %+v", got, err, want)
+	}
+}
+
+func TestExecutionIDByIdempotencyKey(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	dbtest.InsertExecution(t, r.db, map[string]any{"id": "e1", "status": "ok", "idempotency_key": "k"})
+	if id, err := r.ExecutionIDByIdempotencyKey(context.Background(), "t1", "k"); err != nil || id != "e1" {
+		t.Fatalf("got %q, %v, want e1", id, err)
+	}
+	// Keys belong to one task.
+	if _, err := r.ExecutionIDByIdempotencyKey(context.Background(), "t2", "k"); !errors.Is(err, core.ErrNotFound) {
+		t.Fatalf("another task's key: %v, want ErrNotFound", err)
+	}
 }

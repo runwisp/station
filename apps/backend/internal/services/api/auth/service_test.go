@@ -327,7 +327,8 @@ func TestUpdateProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("email change: %v", err)
 	}
-	if got.Email != "new@example.com" || got.EmailVerifiedAt != nil || *got.Image != gravatarURL("new@example.com") {
+	// The verified address stays until the new one's link is opened.
+	if got.Email != "alice@example.com" || got.PendingEmail != "new@example.com" || got.EmailVerifiedAt == nil || *got.Image != gravatarURL("alice@example.com") {
 		t.Errorf("email change result = %+v", got)
 	}
 	if sender.verifyCalls != sends+1 {
@@ -335,8 +336,8 @@ func TestUpdateProfile(t *testing.T) {
 	}
 
 	got, err = svc.UpdateProfile(ctx, sess, "Alice", "new@example.com", false, "")
-	if err != nil || got.Image != nil {
-		t.Errorf("gravatar off: image = %v, err = %v", got.Image, err)
+	if err != nil || got.Image != nil || got.PendingEmail != "new@example.com" || sender.verifyCalls != sends+1 {
+		t.Errorf("gravatar off: %+v, err = %v, mails = %d", got, err, sender.verifyCalls)
 	}
 }
 

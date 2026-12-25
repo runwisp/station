@@ -180,36 +180,31 @@ func (s *Service) checkSignupMode(users int64, invited bool, setupToken string) 
 	return nil
 }
 
-// ArmSetup prepares the first-account bootstrap. While no user exists, it
-// sets the setup token (token, or a fresh random one when token is "") and
+// ArmSetup prepares the first-account bootstrap: it sets the setup token
+// (token, or a fresh random one when token is "") and, while no user exists,
 // returns the signup link carrying it (base + "/signup?setup=<token>") for
-// the host to log; otherwise it returns "". Call it once, before the
-// listener serves. The station passes a token derived from its auth secret
-// (config.AccessConfig.ResolveSetupToken), so the link survives restarts.
+// the host to log; otherwise it returns "". The token is set either way,
+// because the last account can be deleted while the station runs. Call it
+// once, before the listener serves. The station passes a token derived from
+// its auth secret (config.AccessConfig.ResolveSetupToken), so the link
+// survives restarts.
 func (s *Service) ArmSetup(ctx context.Context, base, token string) (string, error) {
+	s.setupToken = cmp.Or(token, rand.Text())
 	needs, err := s.NeedsSetup(ctx)
 	if err != nil || !needs {
 		return "", err
 	}
-	s.setupToken = cmp.Or(token, rand.Text())
 	return base + "/signup?setup=" + s.setupToken, nil
 }
 
-// NeedsSetup reports whether the instance is unclaimed: no account exists
-// yet, so the first one needs the setup link.
+// NeedsSetup reports whether the instance is unclaimed: no account exists,
+// so the first one needs the setup link.
 func (s *Service) NeedsSetup(ctx context.Context) (bool, error) {
-	if s.claimed.Load() {
-		return false, nil
-	}
 	n, err := s.repo.CountUsers(ctx)
 	if err != nil {
 		return false, fmt.Errorf("authsvc: count users: %w", err)
 	}
-	if n > 0 {
-		s.claimed.Store(true)
-		return false, nil
-	}
-	return true, nil
+	return n == 0, nil
 }
 
 // validateInviteFor confirms the supplied invite token is currently valid

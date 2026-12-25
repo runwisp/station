@@ -84,7 +84,7 @@
         runHistory: ComponentProps<typeof RunHistory>;
         /** Write actions; omit for read-only members to hide their controls. */
         onSave?: (updatedRunner: Runner) => Promise<void>;
-        /** Saves the runner's variables; omit to show them read-only. */
+        /** Saves the runner's variables and reports its own failure (and rejects); omit to show them read-only. */
         onSaveEnv?: (env: Record<string, string>, secrets: SecretPatch) => Promise<void>;
         /** Why runs won't get the runner's secrets (an old daemon); shown under its variables. */
         secretsBlockedReason?: string;

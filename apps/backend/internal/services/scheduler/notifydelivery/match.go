@@ -6,13 +6,16 @@ import (
 	"strings"
 
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/msg"
 )
 
 // matchRoute reports whether a route fires for the given (kind, severity,
-// taskName, runnerID). Empty Kinds = every kind except the opt-in run.started;
-// empty MinSeverity = all severities; empty TaskGlob = all tasks; empty
-// RunnerIDs = all runners. A disabled route never matches.
-func matchRoute(r domain.NotificationRoute, kind domain.NotificationKind, sev domain.Severity, taskName, runnerID string) bool {
+// names, runnerID). Empty Kinds = every kind except the opt-in run.started;
+// empty MinSeverity = all severities; empty TaskGlob = all tasks, and a runner's
+// own events ignore it; empty RunnerIDs = all runners. names is what the event
+// is about (eventNames): one of them has to match TaskGlob. A disabled route
+// never matches.
+func matchRoute(r domain.NotificationRoute, kind domain.NotificationKind, sev domain.Severity, names []string, runnerID string) bool {
 	if !r.Enabled || (len(r.RunnerIDs) > 0 && !slices.Contains(r.RunnerIDs, runnerID)) {
 		return false
 	}
@@ -32,7 +35,14 @@ func matchRoute(r domain.NotificationRoute, kind domain.NotificationKind, sev do
 			return false
 		}
 	}
-	return r.TaskGlob == "" || matchTaskGlobs(r.TaskGlob, taskName)
+	return r.TaskGlob == "" || strings.HasPrefix(string(kind), "runner.") ||
+		slices.ContainsFunc(names, func(name string) bool { return matchTaskGlobs(r.TaskGlob, name) })
+}
+
+// eventNames is what a rule's task part is matched against: the task or
+// check-in and, for a machine's alert, the check-ins it stands in for.
+func eventNames(ev msg.NotificationRaisedEvent) []string {
+	return append([]string{ev.TaskName}, ev.CheckIns...)
 }
 
 // matchTaskGlobs reports whether taskName matches any of the comma-separated
@@ -48,10 +58,10 @@ func matchTaskGlobs(globs, taskName string) bool {
 
 // matchingNotifierIDs returns the de-duplicated notifier ids targeted by every
 // route that fires for the event, preserving first-seen order.
-func matchingNotifierIDs(routes []domain.NotificationRoute, kind domain.NotificationKind, sev domain.Severity, taskName, runnerID string) []string {
+func matchingNotifierIDs(routes []domain.NotificationRoute, kind domain.NotificationKind, sev domain.Severity, names []string, runnerID string) []string {
 	var out []string
 	for _, r := range routes {
-		if !matchRoute(r, kind, sev, taskName, runnerID) {
+		if !matchRoute(r, kind, sev, names, runnerID) {
 			continue
 		}
 		for _, id := range r.NotifierIDs {

@@ -85,8 +85,8 @@ func (w *Worker) nextWake(ctx context.Context, bundle OrgRepos, now, reconcileAf
 			best = *t
 		}
 	}
-	if floor := now.Add(MinRewake); best.Before(floor) {
-		best = floor
+	if !best.After(now) {
+		best = now.Add(MinRewake)
 	}
 	return best
 }

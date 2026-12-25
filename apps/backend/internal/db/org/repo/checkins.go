@@ -195,6 +195,11 @@ func (r *Repo) DownHosts(ctx context.Context, name string) ([]string, error) {
 	return r.q.ListDownHosts(ctx, orgsqlc.ListDownHostsParams{OrgID: r.orgID, Checkin: name})
 }
 
+// MachineCheckIns names the check-ins that expect pings from a machine.
+func (r *Repo) MachineCheckIns(ctx context.Context, host string) ([]string, error) {
+	return r.q.ListMachineCheckins(ctx, orgsqlc.ListMachineCheckinsParams{OrgID: r.orgID, Host: host})
+}
+
 // ClearMachineDown marks a machine as pinging again; false when it wasn't
 // down.
 func (r *Repo) ClearMachineDown(ctx context.Context, host string) (bool, error) {

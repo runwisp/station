@@ -31,6 +31,7 @@ var (
 	ErrAlreadyMember       = errors.New("orgmgmt: user is already a member")
 	ErrSelfEdit            = errors.New("orgmgmt: cannot modify your own membership")
 	ErrLastOwner           = errors.New("orgmgmt: an organization keeps at least one owner")
+	ErrOperator            = errors.New("orgmgmt: the operator can't delete their account while others exist")
 	ErrNotOwner            = errors.New("orgmgmt: only an owner can do this")
 	ErrWrongPassword       = errors.New("orgmgmt: password is incorrect")
 	ErrSignInTooOld        = errors.New("orgmgmt: sign in again to do this")

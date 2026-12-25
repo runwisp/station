@@ -59,6 +59,7 @@ type Repo interface {
 	RemoveCheckInHosts(ctx context.Context, name string, hosts []string) (int, error)
 	AlertedCheckIns(ctx context.Context, name string, hosts []string) ([]string, error)
 	DownHosts(ctx context.Context, name string) ([]string, error)
+	MachineCheckIns(ctx context.Context, host string) ([]string, error)
 	ClearMachineDown(ctx context.Context, host string) (bool, error)
 	ResolveNotifications(ctx context.Context, taskID, runnerID, taskName string, kinds []string, at time.Time) error
 
@@ -124,16 +125,17 @@ func (s *Service) wakeAt(orgID string, at *time.Time) {
 
 // raise publishes a check-in notification. Delivery (rules, coalescing,
 // channels) is the scheduler's.
-func (s *Service) raise(ctx context.Context, orgID string, kind domain.NotificationKind, name, detail string, exit *int) {
+func (s *Service) raise(ctx context.Context, orgID string, evs ...msg.NotificationRaisedEvent) {
 	if s.notify == nil {
 		return
 	}
-	now := s.clock.Now()
-	ev := msg.NotificationRaisedEvent{
-		OrgID: orgID, Kind: string(kind), TaskName: name, Detail: detail, ExitCode: exit,
-		EventID: ulid.Make().String(), OccurredAt: now.UnixMilli(), FinishedAt: now.UnixMilli(),
-	}
-	if err := s.notify.Publish(ctx, msg.TopicNotificationRaised(orgID), ev); err != nil {
-		s.logger.Warn("checkinmgmt: publish notification", "orgId", orgID, "kind", kind, "err", err)
+	// What they tell is stored: they go out even if the client hung up.
+	ctx = context.WithoutCancel(ctx)
+	now := s.clock.Now().UnixMilli()
+	for _, ev := range evs {
+		ev.OrgID, ev.EventID, ev.OccurredAt, ev.FinishedAt = orgID, ulid.Make().String(), now, now
+		if err := s.notify.Publish(ctx, msg.TopicNotificationRaised(orgID), ev); err != nil {
+			s.logger.Warn("checkinmgmt: publish notification", "orgId", orgID, "kind", ev.Kind, "err", err)
+		}
 	}
 }

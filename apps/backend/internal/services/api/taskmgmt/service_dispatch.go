@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
@@ -51,13 +53,19 @@ func (s *Service) ControlService(ctx context.Context, orgID, taskID, action stri
 	// Persist the operator's intent BEFORE forwarding the action so it holds
 	// even when the daemon is offline (the action is a no-op then, but the desired
 	// state is what reconcile-on-connect honors once the runner returns). stop →
-	// stopped; start/restart → running.
+	// stopped; start/restart → running, a restart with its time so a daemon
+	// that is away restarts it once it is back.
 	desired := domain.ServiceDesiredRunning
-	if action == "stop" {
+	var restartAt *time.Time
+	switch action {
+	case "stop":
 		desired = domain.ServiceDesiredStopped
+	case "restart":
+		now := s.clock.Now()
+		restartAt = &now
 	}
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
-		return repo.SetServiceDesiredState(ctx, t.ID, desired)
+		return repo.SetServiceDesiredState(ctx, t.ID, desired, restartAt)
 	}); err != nil {
 		return msg.ServiceControlCmd{}, err
 	}
@@ -205,15 +213,17 @@ func (s *Service) publishServiceApplyTo(ctx context.Context, orgID, connID strin
 // their desired state, so a manual stop survives restart + reconnect and a
 // running service comes up on every connecting daemon. Only connID, the daemon that connected, is addressed: the
 // runner's other daemons already run their services, and re-sending them a
-// start would undo nothing but still churn. Best-effort: a publish failure for
+// start would undo nothing but still churn. A service restarted while that
+// daemon was away is restarted there now. Best-effort: a publish failure for
 // one service doesn't abort the rest, and the next reconnect re-asserts anyway.
 func (s *Service) ReapplyServices(ctx context.Context, orgID, runnerID, connID string) error {
 	if runnerID == "" {
 		return nil
 	}
 	var (
-		tasks  []domain.Task
-		runner domain.Runner
+		tasks    []domain.Task
+		runner   domain.Runner
+		restarts []string
 	)
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		r, err := repo.GetRunnerByID(ctx, runnerID)
@@ -226,7 +236,10 @@ func (s *Service) ReapplyServices(ctx context.Context, orgID, runnerID, connID s
 			return err
 		}
 		tasks = got
-		return nil
+		if connID != "" {
+			restarts, err = repo.MissedServiceRestarts(ctx, connID)
+		}
+		return err
 	}); err != nil {
 		return err
 	}
@@ -245,6 +258,9 @@ func (s *Service) ReapplyServices(ctx context.Context, orgID, runnerID, connID s
 			continue
 		}
 		s.publishServiceApplyTo(ctx, orgID, connID, t, runner)
+		if slices.Contains(restarts, t.ID) && t.DesiredState == domain.ServiceDesiredRunning && !t.NoManualTrigger {
+			s.publishServiceControlTo(ctx, orgID, t.RunnerID, connID, t.ServiceRef(), "restart")
+		}
 	}
 	return nil
 }

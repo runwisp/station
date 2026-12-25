@@ -56,10 +56,10 @@ func (e deliveryEvent) incident() string {
 // endingNotifierIDs returns the channels whose rules send a failure that the
 // all-clear kind ends. The failure's severity isn't known here, so the highest
 // is assumed: resolving an incident that was never opened does nothing.
-func endingNotifierIDs(routes []domain.NotificationRoute, kind domain.NotificationKind, taskName, runnerID string) []string {
+func endingNotifierIDs(routes []domain.NotificationRoute, kind domain.NotificationKind, names []string, runnerID string) []string {
 	var out []string
 	for _, k := range resolves[kind] {
-		out = append(out, matchingNotifierIDs(routes, domain.NotificationKind(k), domain.SevError, taskName, runnerID)...)
+		out = append(out, matchingNotifierIDs(routes, domain.NotificationKind(k), domain.SevError, names, runnerID)...)
 	}
 	return out
 }

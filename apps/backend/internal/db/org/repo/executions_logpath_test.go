@@ -31,7 +31,7 @@ func TestStreamedLogPathLifecycle(t *testing.T) {
 		return *e.LogPath
 	}
 	prefix := "org1/chunks/e1/"
-	if _, err := r.MarkExecutionDispatched(ctx, "e1", "c1", nil, nil, now, &prefix, now); err != nil {
+	if _, err := r.MarkExecutionDispatched(ctx, "e1", "c1", nil, nil, now, &prefix, nil, now); err != nil {
 		t.Fatal(err)
 	}
 	if rows, err := r.MarkExecutionTerminalIfActive(ctx, "e1", domain.ExecutionStatusOK, &now, nil, nil, nil, nil, domain.TerminalReport{}, now); err != nil || rows != 1 {

@@ -149,6 +149,9 @@ const (
 	// EndReasonNeedsInput: the run's AI agent asked for permission and nobody
 	// answered in time (status err). Never retried: it would only ask again.
 	EndReasonNeedsInput EndReason = "needs-input"
+	// EndReasonOutOfMemory: killed for using more than its max_memory
+	// (status err).
+	EndReasonOutOfMemory EndReason = "out-of-memory"
 	// EndReasonDaemonStopped: still running when the daemon shut down
 	// (status stopped).
 	EndReasonDaemonStopped EndReason = "daemon-stopped"
@@ -440,4 +443,15 @@ type ExecutionHour struct {
 // cron fire or a trigger chain, not a manual run and not a retry.
 func (e Execution) Automatic() bool {
 	return e.TriggeredBy.Decode() != TriggerManual && e.RetryAttempt == 0
+}
+
+// QueueCounts is one moment's view of what a task's queue cap depends on.
+type QueueCounts struct {
+	// Waiting is the task's pending runs, retries left out.
+	Waiting int
+	// TaskActive and RunnerActive are the runs holding a concurrency slot of
+	// the task and of its runner.
+	TaskActive, RunnerActive int
+	// RunnerLimit is the runner's concurrency limit, 0 for none.
+	RunnerLimit int
 }

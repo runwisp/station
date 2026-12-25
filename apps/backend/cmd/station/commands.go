@@ -25,6 +25,7 @@ commands:
   healthcheck              exit 0 if the station on RUNWISP_HTTP_ADDR answers /healthz
   reset-password <email>   set a new random password for a user and print it
   reset-two-factor <email> turn two-factor sign-in off for a user
+  set-operator <email>     make a user the station's operator, instead of the current one
   --version                print the version
 `
 
@@ -46,6 +47,14 @@ func command(args []string, stdout, stderr io.Writer) int {
 				return err
 			}
 			fmt.Fprintf(stdout, "Two-factor sign-in is off for %s. They sign in with their password alone and can turn it on again from the profile page.\n", args[1])
+			return nil
+		})
+	case args[0] == "set-operator" && len(args) == 2:
+		return withDB(stderr, func(ctx context.Context, db *providers.Database, mx *metrics.Registry) error {
+			if err := apiapp.SetOperator(ctx, db.Platform, mx, args[1]); err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "%s is now the station's operator.\n", args[1])
 			return nil
 		})
 	default:

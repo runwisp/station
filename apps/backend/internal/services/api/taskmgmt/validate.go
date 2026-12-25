@@ -331,7 +331,7 @@ func validateRetention(runs *int, interval *time.Duration) error {
 var failureReasons = []string{
 	"failed", "stopped", "timeout", "crashed", "skipped", "log_overflow", "queue_full",
 	"dst_skipped", "daemon_stopped", "missed", "start_failed", "unhealthy", "container_down",
-	"agent_failed", "needs_input",
+	"agent_failed", "needs_input", "out_of_memory",
 }
 
 // validateFailures checks a `failures` list against the daemon's grammar

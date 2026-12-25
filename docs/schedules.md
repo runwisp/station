@@ -72,7 +72,8 @@ while the runner is offline isn't missed: it creates a run that
 **Start jitter** delays each scheduled run by a random amount up to the value
 you set (at most 24 hours). Use it when many tasks or many machines share
 `0 * * * *` and you'd rather they didn't all hit the same database at the top
-of the hour. Manual runs never wait.
+of the hour. The delay never reaches the schedule's next tick, so no tick is
+lost to it. Manual runs never wait.
 
 ## Triggers
 
@@ -84,4 +85,5 @@ stopped and skipped included.
    triggers only once the last attempt is done.
 2. A chain stops after 10 hops, so a loop of tasks triggering each other
    can't run forever. A task can't trigger itself.
-3. A disabled target is skipped.
+3. A disabled target is skipped, and a queued run skipped because its own task
+   was disabled triggers nothing.

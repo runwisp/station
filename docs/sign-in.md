@@ -32,6 +32,11 @@ configured. While it is on, an unverified account can't sign in. Someone who
 signs up through an invite joins the organization right away and gets a
 verification link they need before their next sign-in.
 
+A changed email address takes effect when the link mailed to the new address
+is opened, within 48 hours. Until then the old one stays in use for signing
+in, password resets and invites. To call the change off, put the old address
+back on the profile page. A new password calls it off too.
+
 ## Who can sign up
 
 The first account always needs the setup link the station logs at boot; see

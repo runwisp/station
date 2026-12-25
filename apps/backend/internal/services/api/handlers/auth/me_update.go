@@ -16,7 +16,7 @@ import (
 type UpdateMeInput struct {
 	Body struct {
 		Name            string `json:"name"                      minLength:"1" pattern:"\\S" doc:"Display name"`
-		Email           string `json:"email"                     format:"email"              doc:"Email address; changing it requires currentPassword, or a sign-in within the last 10 minutes for an account without a password"`
+		Email           string `json:"email"                     format:"email"              doc:"Email address (the pending one, to leave a pending change as it is); changing it requires currentPassword, or a sign-in within the last 10 minutes for an account without a password"`
 		Gravatar        bool   `json:"gravatar"                                              doc:"Use the Gravatar for email as the avatar"`
 		CurrentPassword string `json:"currentPassword,omitempty"                             doc:"Current password, required when the email changes (ignored for an account without one)"`
 	}
@@ -36,7 +36,7 @@ func RegisterUpdateMe(api huma.API, deps Deps) {
 		Method:      http.MethodPatch,
 		Path:        "/api/v1/me",
 		Summary:     "Update profile",
-		Description: "Update the authenticated user's name, email and avatar. An email change needs the current password (an account without one: a sign-in within the last 10 minutes) and, when verification is required, re-verifies the new address.",
+		Description: "Update the authenticated user's name, email and avatar. An email change needs the current password (an account without one: a sign-in within the last 10 minutes) and, when verification is required, takes effect once the link mailed to the new address is opened; until then it is pendingEmail. Sending the current email cancels a pending change.",
 		Tags:        []string{"me"},
 	}, func(ctx context.Context, in *UpdateMeInput) (*UpdateMeOutput, error) {
 		sess, err := middleware.RequireSession(ctx)
@@ -56,7 +56,7 @@ func RegisterUpdateMe(api huma.API, deps Deps) {
 		case errors.Is(err, authsvc.ErrEmailTaken):
 			return nil, huma.Error409Conflict("Another account already uses this email.")
 		case errors.Is(err, authsvc.ErrEmailDeliveryFailed):
-			return nil, huma.Error502BadGateway("Email changed, but the verification email couldn't be sent. Check the station's SMTP settings.")
+			return nil, huma.Error502BadGateway("Nothing was saved: the verification email couldn't be sent. Check the station's SMTP settings.")
 		case err != nil:
 			return nil, err
 		}

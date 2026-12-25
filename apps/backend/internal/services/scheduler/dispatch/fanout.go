@@ -94,7 +94,7 @@ func (d *Dispatcher) fanOutSiblings(ctx context.Context, repo ExecutionRepo, ins
 				"orgId", orgID, "parentExecutionId", parent.ID, "err", err)
 			return
 		}
-		rows, err := repo.MarkExecutionDispatched(ctx, inserted.ID, conn.ID, conn.Fingerprint, deadline, now.Add(d.ackTimeout), d.dispatchLogPath(orgID, inserted.ID, task), now)
+		rows, err := repo.MarkExecutionDispatched(ctx, inserted.ID, conn.ID, conn.Fingerprint, deadline, now.Add(d.ackTimeout), d.dispatchLogPath(orgID, inserted.ID, task), inserted.Script, now)
 		if err != nil {
 			d.concurrency.Release(orgID, runner.ID, task.ID)
 			d.logger.Warn("dispatch: fan-out mark dispatched failed",

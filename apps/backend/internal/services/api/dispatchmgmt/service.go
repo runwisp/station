@@ -58,6 +58,8 @@ type Repo interface {
 	GetTaskByID(ctx context.Context, id string) (domain.Task, error)
 	GetTaskByRunnerName(ctx context.Context, runnerID, name string) (domain.Task, error)
 	GetExecutionByID(ctx context.Context, id string) (domain.Execution, error)
+	// ExecutionIDByIdempotencyKey returns core.ErrNotFound for an unused key.
+	ExecutionIDByIdempotencyKey(ctx context.Context, taskID, key string) (string, error)
 	ListExecutionEventsByExecution(ctx context.Context, executionID string) ([]domain.ExecutionEvent, error)
 	ListExecutions(ctx context.Context, f domain.ExecutionListFilter) ([]domain.Execution, error)
 	CountExecutionsFiltered(ctx context.Context, f domain.ExecutionListFilter, limit int) (int, error)
@@ -178,6 +180,7 @@ type DispatchInput struct {
 // the async insert lands.
 func (s *Service) Dispatch(ctx context.Context, in DispatchInput) (string, error) {
 	var task domain.Task
+	var existing string
 	if err := s.withRepo(ctx, in.OrgID, func(repo Repo) error {
 		runner, err := repo.GetRunnerByID(ctx, in.RunnerID)
 		if err != nil {
@@ -190,6 +193,18 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) (string, error
 		if task.RunnerID != in.RunnerID {
 			return ErrTaskRunnerMismatch
 		}
+		// A repeated request normally gets its first answer replayed from
+		// memory. After a restart only the run itself remembers its key, and it
+		// is still the answer: a second run with the key is never created.
+		if in.IdempotencyKey != "" {
+			existing, err = repo.ExecutionIDByIdempotencyKey(ctx, task.ID, in.IdempotencyKey)
+			if err == nil {
+				return nil
+			}
+			if !errors.Is(err, core.ErrNotFound) {
+				return err
+			}
+		}
 		if err := canStart(task); err != nil {
 			return err
 		}
@@ -200,6 +215,9 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) (string, error
 		return nil
 	}); err != nil {
 		return "", err
+	}
+	if existing != "" {
+		return existing, nil
 	}
 	if why := s.cantRun(in.OrgID, in.RunnerID, task.Script); why != "" {
 		return "", fmt.Errorf("%w: runner %s %s", ErrRunnerCantRun, in.RunnerID, why)

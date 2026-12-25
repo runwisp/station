@@ -3,7 +3,10 @@ package platformrepo
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/platform/ptr"
@@ -15,6 +18,16 @@ import (
 func mapNotFound(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return core.ErrNotFound
+	}
+	return err
+}
+
+// mapConflict translates a unique violation (SQLSTATE 23505) into
+// core.ErrConflict, wrapping the original for context.
+func mapConflict(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return fmt.Errorf("%w: %s", core.ErrConflict, err.Error())
 	}
 	return err
 }

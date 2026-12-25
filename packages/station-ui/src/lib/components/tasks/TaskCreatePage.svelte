@@ -20,7 +20,7 @@
     import type { TaskEditFields } from "./task-detail-state.js";
     import type { NewTask, Task, TaskRunner, TaskSchedule, SecretRef } from "./types.js";
     import { variableNames } from "./env-rows.js";
-    import { paramProblem } from "./param-edit.js";
+    import { formProblem } from "./form-problem.js";
 
     let {
         runners,
@@ -139,9 +139,9 @@
         if (!parsed.ok || parsed.data.type !== "container") return "";
         return containerRefusal(shownRunners.filter((r: TaskRunner) => runnerIds.includes(r.id)));
     });
-    const paramIssue = $derived(paramProblem(form, schedules));
+    const problem = $derived(formProblem(form, schedules));
     const isValid = $derived(
-        form.name.trim() !== "" && hasRunner && !scriptIssue && !refusal && !paramIssue,
+        form.name.trim() !== "" && hasRunner && !scriptIssue && !refusal && !problem,
     );
     // Said next to the button: a disabled one's tooltip never shows on touch.
     const missing = $derived(
@@ -151,7 +151,7 @@
               ? "Needs a name"
               : !hasRunner
                 ? "Needs a runner"
-                : (paramIssue ?? ""),
+                : (problem ?? ""),
     );
 
     // Leave guard: warn before navigating away from a half-filled form.

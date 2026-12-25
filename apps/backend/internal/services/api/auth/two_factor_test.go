@@ -203,6 +203,7 @@ func TestTwoFactorSurvivesEmailedLinks(t *testing.T) {
 	}
 	e.login("newpw!!!", "", ErrTwoFactorRequired)
 
+	e.repo.verifyLink(e.sess.UserID, tfEmail, "token")
 	if err := e.svc.VerifyEmail(ctx, tfEmail, "token"); err != nil {
 		t.Fatal(err)
 	}

@@ -22,11 +22,14 @@ func TestDecide_ConcurrencySkip(t *testing.T) {
 	reg := testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"})
 	conc := atLimit()
 	pub := &pubrec.Publisher{}
-	repo := &fakeRepo{}
+	repo := &fakeRepo{triggers: []domain.TaskTrigger{
+		{SourceTaskID: "t1", TargetTaskID: "after", Condition: domain.TaskTriggerAlways},
+		{SourceTaskID: "t1", TargetTaskID: "onSuccess", Condition: domain.TaskTriggerOnSuccess},
+	}}
 	d := newDispatcher(reg, conc, pub, clk)
 
 	task := domain.Task{ID: "t1", Enabled: true, ConcurrencyLimit: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorSkip}
-	got, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{})
+	got, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1", TaskID: "t1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{Tasks: repo, Triggers: repo})
 	if err != nil {
 		t.Fatalf("Decide: %v", err)
 	}
@@ -35,6 +38,10 @@ func TestDecide_ConcurrencySkip(t *testing.T) {
 	}
 	if len(repo.skipped) != 1 {
 		t.Errorf("skipped=%v", repo.skipped)
+	}
+	// The run finished, any way: what is triggered regardless still starts.
+	if len(repo.inserted) != 1 || repo.inserted[0].TaskID != "after" {
+		t.Errorf("triggered %+v, want one run of after", repo.inserted)
 	}
 }
 
@@ -94,7 +101,7 @@ func TestDecide_ConcurrencySkip_RaisesQueueFull(t *testing.T) {
 	d := newDispatcher(reg, atLimit(), pub, clk)
 
 	task := domain.Task{ID: "t1", Enabled: true, Name: "nightly", ConcurrencyLimit: &one, ConcurrencyBehavior: domain.ConcurrencyBehaviorSkip}
-	if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{}); err != nil {
+	if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1"}, task, domain.Runner{ID: "r1"}, PostEffectsRepos{Tasks: repo, Triggers: repo}); err != nil {
 		t.Fatalf("Decide: %v", err)
 	}
 	if raised := pubrec.Payloads[msg.NotificationRaisedEvent](pub); len(raised) != 1 {

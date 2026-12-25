@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
+	"net/mail"
 	"net/smtp"
 	"net/textproto"
 	"strconv"
@@ -29,18 +30,18 @@ var smtpDialTimeout = 20 * time.Second
 // space separated), tls (starttls|implicit|none), username; secret: password.
 // A channel with no host sends through the instance relay (RUNWISP_SMTP_*)
 // instead, with the relay's own port, TLS, credentials and from address.
-func (s *Sender) deliverSMTP(ctx context.Context, orgID string, n domain.Notifier, fields map[string]string, title, body string) error {
+func (s *Sender) deliverSMTP(ctx context.Context, orgID string, n domain.Notifier, fields map[string]string, m Message) error {
 	host := strings.TrimSpace(fields["host"])
 	from := strings.TrimSpace(fields["from"])
 	recipients := splitAddrList(fields["recipients"])
 	if len(recipients) == 0 {
 		return fmt.Errorf("smtp %s: recipients are required", n.ID)
 	}
-	subject := strings.TrimSpace(title)
+	subject := strings.TrimSpace(m.Title)
 	if subject == "" {
 		subject = "Runwisp notification"
 	}
-	text := joinTitleBody(title, body)
+	text := joinTitleBody(m.Title, m.Body())
 
 	if host == "" {
 		if !s.relay.Enabled() {
@@ -51,7 +52,8 @@ func (s *Sender) deliverSMTP(ctx context.Context, orgID string, n domain.Notifie
 		// address is the operator's too: a channel's own would let any org
 		// admin send mail as anyone@the-operator's-domain through it, passing
 		// the domain's SPF and DKIM.
-		if err := s.checkOperatorRecipients(ctx, orgID, recipients); err != nil {
+		recipients, err := s.operatorRecipients(ctx, orgID, n.ID, recipients, m.Test)
+		if err != nil {
 			return fmt.Errorf("smtp %s: %w", n.ID, err)
 		}
 		r := s.relay
@@ -93,12 +95,17 @@ func sendMailVia(dialer *net.Dialer, host string, port int, tlsMode, username, p
 	if err := rejectHeaderCRLF(subject, from, to); err != nil {
 		return err
 	}
+	// The envelope takes the bare address, the header keeps the name.
+	sender := from
+	if a, err := mail.ParseAddress(from); err == nil {
+		sender = a.Address
+	}
 	var auth smtp.Auth
 	if username != "" {
 		auth = smtp.PlainAuth("", username, password, host)
 	}
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
-	return sendMail(dialer, addr, host, normalizeTLSMode(tlsMode, port), auth, from, to, buildEmail(from, to, subject, body, html))
+	return sendMail(dialer, addr, host, normalizeTLSMode(tlsMode, port), auth, sender, to, buildEmail(from, to, subject, body, html))
 }
 
 // sendMail dials the relay (honoring the TLS mode), authenticates if asked, and
@@ -192,6 +199,9 @@ func rejectHeaderCRLF(subject, from string, to []string) error {
 func buildEmail(from string, to []string, subject, body, html string) []byte {
 	var b bytes.Buffer
 	if from != "" { // sendmail fills in its own sender
+		if a, err := mail.ParseAddress(from); err == nil && a.Name != "" {
+			from = a.String() // quotes or encodes the name as needed
+		}
 		fmt.Fprintf(&b, "From: %s\r\n", from)
 	}
 	fmt.Fprintf(&b, "To: %s\r\n", strings.Join(to, ", "))

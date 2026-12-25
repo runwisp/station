@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { invalidCode, parseFailures, serializeFailures } from "./failures.js";
+import { failuresProblem, invalidCode, parseFailures, serializeFailures } from "./failures.js";
 
 test("failure rules", () => {
     const eq = (a: unknown, b: unknown) => {
@@ -37,4 +37,18 @@ test("failure rules", () => {
     eq(invalidCode("1 0"), "0");
     eq(invalidCode("9-3"), "9-3");
     eq(invalidCode("abc"), "abc");
+
+    // "Only some codes fail" without codes isn't "codes don't matter": it
+    // stays as picked and holds back the save.
+    const blank = serializeFailures({
+        reasons: ["timeout"],
+        exit: "codes",
+        codes: " ",
+        patterns: [],
+    });
+    eq(parseFailures(blank).exit, "codes");
+    eq(failuresProblem(blank), "What counts as a failure: Enter the exit codes that fail");
+    eq(failuresProblem(["1-3", "timeout"]), null);
+    eq(failuresProblem([]), null);
+    eq(failuresProblem(null), null);
 });

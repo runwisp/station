@@ -18,13 +18,7 @@ import (
 // repeat of a fall-back hour) is stepped over: that is the dedup, decided from
 // the date alone, no record of earlier firings needed.
 func nextOnWallClock(spec *gocron.SpecSchedule, loc *time.Location, after time.Time) time.Time {
-	wall := *spec
-	if wall.Location != time.Local {
-		// A CRON_TZ= prefix pins the zone the wall clock belongs to.
-		loc = wall.Location
-	}
-	wall.Location = time.UTC
-
+	wall, loc := onWall(spec, loc)
 	for w := wallStart(after.In(loc)); ; {
 		if w = wall.Next(w); w.IsZero() {
 			return w
@@ -33,6 +27,37 @@ func nextOnWallClock(spec *gocron.SpecSchedule, loc *time.Location, after time.T
 			return t
 		}
 	}
+}
+
+// onWall is spec on the zone-less wall clock, and the zone that clock belongs
+// to: loc unless a CRON_TZ= prefix pins another.
+func onWall(spec *gocron.SpecSchedule, loc *time.Location) (gocron.SpecSchedule, *time.Location) {
+	wall := *spec
+	if wall.Location != time.Local {
+		loc = wall.Location
+	}
+	wall.Location = time.UTC
+	return wall, loc
+}
+
+// skippedAt returns when the clocks jumped forward past the wall time that
+// fire, one of spec's, stands in for; false when it wasn't skipped.
+func skippedAt(spec *gocron.SpecSchedule, loc *time.Location, fire time.Time) (time.Time, bool) {
+	wall, loc := onWall(spec, loc)
+	fire = fire.In(loc)
+	jump, _ := fire.ZoneBounds()
+	if jump.IsZero() {
+		return time.Time{}, false
+	}
+	_, now := fire.Zone()
+	_, before := jump.Add(-time.Second).Zone()
+	gap := time.Duration(now-before) * time.Second
+	if gap <= 0 || fire.Sub(jump) >= gap {
+		return time.Time{}, false
+	}
+	names := func(w time.Time) bool { return wall.Next(w.Add(-time.Second)).Equal(w) }
+	w := asWall(fire)
+	return jump, names(w.Add(-gap)) && !names(w)
 }
 
 // wallStart is where the wall-clock search for a fire after t begins: t's

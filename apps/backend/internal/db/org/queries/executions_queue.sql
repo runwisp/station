@@ -90,27 +90,37 @@ WHERE org_id = @org_id
   AND (dispatch_after IS NULL OR dispatch_after <= @now)
   AND dispatch_attempts < @max_attempts;
 
--- name: CountPendingByRunnerTask :one
--- runner_id lets this seek idx_executions_runner_pending and read only the
--- backlog, not the task's whole history.
-SELECT COUNT(*) FROM executions
-WHERE org_id = $1 AND runner_id = $2 AND task_id = $3 AND status = 'pending';
+-- name: QueueCounts :one
+-- What the queue cap weighs a new run of a task against, in one snapshot: a
+-- run between the counts as pending and as active would otherwise count twice.
+-- waiting is the task's pending runs without its retries, which the cap leaves
+-- out. A service run ('v') holds no runner slot. runner_id lets this seek
+-- idx_executions_runner_pending and read only the runner's backlog and active
+-- rows, not its history.
+SELECT COUNT(*) FILTER (WHERE e.task_id = sqlc.arg(task_id) AND e.status = 'pending'
+                          AND e.retry_of_execution_id IS NULL)::bigint AS waiting,
+       COUNT(*) FILTER (WHERE e.task_id = sqlc.arg(task_id) AND e.status <> 'pending')::bigint AS task_active,
+       COUNT(*) FILTER (WHERE e.status <> 'pending' AND e.triggered_by <> 'v')::bigint AS runner_active,
+       COALESCE((SELECT r.concurrency_limit FROM runners r
+                 WHERE r.org_id = sqlc.arg(org_id) AND r.id = sqlc.arg(runner_id)), 0)::bigint AS runner_limit
+FROM executions e
+WHERE e.org_id = sqlc.arg(org_id) AND e.runner_id = sqlc.arg(runner_id)
+  AND e.status IN ('pending', 'dispatched', 'running', 'stopping');
 
 -- name: ActiveConcurrencyByRunner :many
 -- Authoritative per-runner count of slot-holding executions, zero-filled for
--- EVERY runner that enforces a concurrency_limit (LEFT JOIN, not a plain
--- GROUP BY over executions). The worker's Sync is lower-only and blind to
+-- EVERY runner that enforces a concurrency_limit (not a plain GROUP BY over
+-- executions). The worker's Sync is lower-only and blind to
 -- any key absent from its input map, so a counter leaked to >0 (a Release
 -- missed after the terminal UPDATE, by a bug or an early return) can only be
 -- repaired
 -- while the runner still has active rows; once the last one drains, a plain
 -- GROUP BY would stop emitting that runner and the leak would ride out its
--- 2h TTL instead of being caught here. Runners with no limit are excluded:
--- TryClaim never enforces an unset limit, so a leaked counter there is
--- inert and not worth the zero-fill row. The correlated COUNT seeks
--- idx_executions_runner_pending on (runner_id, status), so it reads only the
--- active rows, never the runner's history. A service run ('v') holds no slot:
--- its daemon started it, never the dispatcher.
+-- 2h TTL instead of being caught here. Runners with no limit are listed only
+-- while something runs on them: a limit set later must count those runs. The
+-- correlated COUNT seeks idx_executions_runner_pending on (runner_id, status),
+-- so it reads only the active rows, never the runner's history. A service run
+-- ('v') holds no slot: its daemon started it, never the dispatcher.
 SELECT r.id AS runner_id,
        (
            SELECT COUNT(*) FROM executions e
@@ -120,7 +130,12 @@ SELECT r.id AS runner_id,
              AND e.triggered_by <> 'v'
        )::bigint AS n
 FROM runners r
-WHERE r.org_id = $1 AND r.concurrency_limit IS NOT NULL;
+WHERE r.org_id = $1
+  AND (r.concurrency_limit IS NOT NULL OR EXISTS (
+      SELECT 1 FROM executions a
+      WHERE a.org_id = r.org_id AND a.runner_id = r.id
+        AND a.status IN ('dispatched', 'running', 'stopping')
+        AND a.triggered_by <> 'v'));
 
 -- name: ActiveConcurrencyByTask :many
 -- Task-scoped sibling of ActiveConcurrencyByRunner; same zero-fill rationale.
@@ -137,7 +152,11 @@ SELECT t.id AS task_id,
              AND e.status IN ('dispatched', 'running', 'stopping')
        )::bigint AS n
 FROM tasks t
-WHERE t.org_id = $1 AND t.concurrency_limit IS NOT NULL;
+WHERE t.org_id = $1
+  AND (t.concurrency_limit IS NOT NULL OR t.id IN (
+      SELECT a.task_id FROM runners r
+      JOIN executions a ON a.org_id = r.org_id AND a.runner_id = r.id
+      WHERE r.org_id = $1 AND a.status IN ('dispatched', 'running', 'stopping')));
 
 -- name: CountActiveByConnection :many
 -- Per-connection count of in-flight executions for one runner, so the runner
@@ -151,10 +170,12 @@ WHERE org_id = $1 AND runner_id = $2
 GROUP BY runner_connection_id;
 
 -- name: OldestPendingByRunnerTask :one
--- Seeks idx_executions_runner_pending and sorts only the (queue-capped)
--- backlog.
+-- The run the queue cap drops for a newer one; a retry doesn't count against
+-- the cap, so it isn't dropped for it either. Seeks
+-- idx_executions_runner_pending and sorts only the (queue-capped) backlog.
 SELECT * FROM executions
 WHERE org_id = $1 AND runner_id = $2 AND task_id = $3 AND status = 'pending'
+  AND retry_of_execution_id IS NULL
 ORDER BY id ASC
 LIMIT 1;
 

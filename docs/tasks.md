@@ -108,6 +108,7 @@ oldest running run to make room.
 `0` is unlimited. It caps every waiting run: waiting for a concurrency slot,
 and waiting for an offline runner. With the default of 1, an every-minute task
 whose machine is down for the night keeps one run for when it's back, not 600.
+Runs that can start right away don't count, however many arrive at once.
 When the queue is full, Queue and Skip drop the new run; Terminate drops the
 oldest waiting one instead. Either way `run.queue_full` goes out once, not
 once per dropped run. Retries and service restarts don't count against the

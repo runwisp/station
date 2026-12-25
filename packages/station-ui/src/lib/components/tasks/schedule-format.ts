@@ -1,4 +1,4 @@
-import cronstrue from "cronstrue";
+import { humanizeCron } from "@runwisp/ui/components/dashboard/cron-format.js";
 import { formatRelativeTime } from "@runwisp/ui/utils/format.js";
 
 export function toTimestamp(value: number | Date | null | undefined): number | null {
@@ -71,9 +71,6 @@ export function zoneSuffix(
 
 export function getExplanation(cron: string): string {
     if (!cron) return "Empty schedule";
-    try {
-        return cronstrue.toString(cron, { use24HourTimeFormat: true });
-    } catch {
-        return "Invalid schedule";
-    }
+    const { humanized, isHumanized } = humanizeCron(cron);
+    return isHumanized ? humanized : "Invalid schedule";
 }

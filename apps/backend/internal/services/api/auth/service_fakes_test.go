@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/runwisp/station-backend/internal/auth/magiclink"
+	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/testutil/platformfake"
 )
 
@@ -20,6 +22,15 @@ func newFakeRepo() *fakeRepo { return &fakeRepo{Repo: platformfake.New()} }
 func (f *fakeRepo) DeleteAPITokensByCreatorAll(ctx context.Context, userID string) error {
 	f.apiTokensRevoked = append(f.apiTokensRevoked, userID)
 	return f.Repo.DeleteAPITokensByCreatorAll(ctx, userID)
+}
+
+// verifyLink adds the row behind a verification link carrying token, mailed to
+// email for userID.
+func (f *fakeRepo) verifyLink(userID, email, token string) {
+	f.Verifications[token] = domain.Verification{
+		ID: token, Identifier: "verify:" + userID + ":" + email,
+		Value: magiclink.TokenHash(token), ExpiresAt: time.Now().Add(1000 * time.Hour),
+	}
 }
 
 // fakeSender records the last call but never sends real email. The service
@@ -80,7 +91,7 @@ func (s *fakeSender) SendAccountExists(_ context.Context, _, _ string) error {
 	return nil
 }
 
-func (s *fakeSender) SendEmailChanged(_ context.Context, oldEmail, _ string) error {
+func (s *fakeSender) SendEmailChanged(_ context.Context, oldEmail, _ string, _ bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.changedFrom = append(s.changedFrom, oldEmail)

@@ -159,3 +159,26 @@ func TestDeleteAccountWithoutPassword(t *testing.T) {
 		t.Error("user still there")
 	}
 }
+
+// Nobody else could open the Station page after its operator, so they stay
+// while other accounts exist.
+func TestDeleteAccountRefusedForOperator(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	alice, _ := f.signupUser("a@x.com", "Alice")
+	bob, _ := f.signupUser("b@x.com", "Bob")
+	f.repo.Operator = alice.UserID
+
+	if needed, err := f.svc.OperatorNeeded(ctx, alice.UserID); err != nil || !needed {
+		t.Fatalf("OperatorNeeded = %v, %v", needed, err)
+	}
+	if err := f.svc.DeleteAccount(ctx, f.fresh(alice), ""); !errors.Is(err, ErrOperator) {
+		t.Fatalf("operator with others: err = %v, want ErrOperator", err)
+	}
+	if err := f.svc.DeleteAccount(ctx, f.fresh(bob), ""); err != nil {
+		t.Fatalf("someone else: %v", err)
+	}
+	if err := f.svc.DeleteAccount(ctx, f.fresh(alice), ""); err != nil {
+		t.Fatalf("operator alone: %v", err)
+	}
+}

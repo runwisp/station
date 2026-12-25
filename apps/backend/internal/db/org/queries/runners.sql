@@ -1,10 +1,16 @@
 -- name: InsertRunner :one
 -- The type column (host/cluster) is no longer used and keeps its default;
 -- it stays so a station mid-upgrade that still reads it keeps working.
+-- A new runner starts with its notifications on, whatever a deleted runner of
+-- the same name had.
+WITH unmuted AS (
+    DELETE FROM notification_mutes
+    WHERE notification_mutes.org_id = sqlc.arg(org_id) AND target_kind = 'runner' AND target_id = sqlc.arg(id)
+)
 INSERT INTO runners (
     org_id, id, enabled, concurrency_limit, task_names, updated_at
 ) VALUES (
-    $1, $2, $3, $4, $5, $6
+    sqlc.arg(org_id), sqlc.arg(id), sqlc.arg(enabled), sqlc.narg(concurrency_limit), sqlc.arg(task_names), sqlc.arg(updated_at)
 )
 RETURNING *;
 

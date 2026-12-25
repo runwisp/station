@@ -266,3 +266,38 @@ func TestControlServiceQueuesApplyWithChoice(t *testing.T) {
 		}
 	}
 }
+
+// A service restarted while its daemon was away is restarted when it is back;
+// one stopped since is not.
+func TestReapplyServicesRestartsMissed(t *testing.T) {
+	svc, repo, pub, _ := newServiceWithCapture()
+	seedRunner(t, repo, "org-1", "runner-a")
+	ctx, insts := context.Background(), 1
+	created, err := createOne(svc, ctx, "org-1", CreateTaskInput{
+		RunnerIDs: []string{"runner-a"}, Name: "svc", Kind: domain.KindService, Instances: &insts, Script: serviceScript(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		action string
+		want   int
+	}{{"restart", 1}, {"stop", 0}} {
+		if _, err := svc.ControlService(ctx, "org-1", created.Task.ID, tc.action); err != nil {
+			t.Fatal(err)
+		}
+		pub.Reset()
+		if err := svc.ReapplyServices(ctx, "org-1", "runner-a", "c-new"); err != nil {
+			t.Fatal(err)
+		}
+		restarts := 0
+		for _, c := range controls(pub) {
+			if c.Action == "restart" {
+				restarts++
+			}
+		}
+		if restarts != tc.want {
+			t.Errorf("after %s: %d restarts sent, want %d", tc.action, restarts, tc.want)
+		}
+	}
+}

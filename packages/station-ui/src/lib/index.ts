@@ -69,6 +69,7 @@ export { default as TasksListPage } from "./components/tasks/TasksListPage.svelt
 export { foldTaskRows } from "./components/tasks/task-rows.js";
 export { RunnerDrafts } from "./components/tasks/runner-drafts.svelte.js";
 export type { TaskEditFields } from "./components/tasks/task-detail-state.js";
+export type { EditedTask } from "./components/tasks/task-detail-props.js";
 export type {
     NewTask,
     RunnerScope,

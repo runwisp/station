@@ -23,7 +23,7 @@ const maxSendmailStderr = 4 << 10
 // Station runs as). A channel's own from would let any org admin send as
 // anyone@the-operator's-domain through the operator's MTA. A from left in
 // an older channel's config is ignored.
-func (s *Sender) deliverSendmail(ctx context.Context, orgID string, n domain.Notifier, fields map[string]string, title, body string) error {
+func (s *Sender) deliverSendmail(ctx context.Context, orgID string, n domain.Notifier, fields map[string]string, m Message) error {
 	if s.sendmailPath == "" {
 		return fmt.Errorf("sendmail %s: disabled on this Station (the operator enables it with RUNWISP_NOTIFY_SENDMAIL_PATH)", n.ID)
 	}
@@ -32,18 +32,19 @@ func (s *Sender) deliverSendmail(ctx context.Context, orgID string, n domain.Not
 	if len(recipients) == 0 {
 		return fmt.Errorf("sendmail %s: recipients are required", n.ID)
 	}
-	subject := strings.TrimSpace(title)
+	subject := strings.TrimSpace(m.Title)
 	if subject == "" {
 		subject = "Runwisp notification"
 	}
 	if err := rejectHeaderCRLF(subject, from, recipients); err != nil {
 		return fmt.Errorf("sendmail %s: %w", n.ID, err)
 	}
-	if err := s.checkOperatorRecipients(ctx, orgID, recipients); err != nil {
+	recipients, err := s.operatorRecipients(ctx, orgID, n.ID, recipients, m.Test)
+	if err != nil {
 		return fmt.Errorf("sendmail %s: %w", n.ID, err)
 	}
 	// sendmail reads a local message with bare LF line endings.
-	msg := bytes.ReplaceAll(buildEmail(from, recipients, subject, joinTitleBody(title, body), ""), []byte("\r\n"), []byte("\n"))
+	msg := bytes.ReplaceAll(buildEmail(from, recipients, subject, joinTitleBody(m.Title, m.Body()), ""), []byte("\r\n"), []byte("\n"))
 
 	// -t takes the recipients from the headers, so no address ever reaches the
 	// command line. -i stops a lone "." body line from ending the message early.

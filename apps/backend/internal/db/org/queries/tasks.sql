@@ -96,7 +96,23 @@ RETURNING sqlc.embed(tasks), task_display_name(org_id, runner_id, id, name, comp
 -- Focused single-column write for ControlService start/stop/restart. Avoids a
 -- full-task rewrite so a concurrent config edit is never clobbered, and leaves
 -- updated_at untouched (a control action is not a config change).
-UPDATE tasks SET desired_state = $1 WHERE org_id = $2 AND id = $3;
+-- restart_requested_at is set by a restart only.
+UPDATE tasks SET desired_state = $1, restart_requested_at = $4 WHERE org_id = $2 AND id = $3;
+
+-- name: MissedServiceRestarts :many
+-- The runner's services restarted while the daemon behind this connection was
+-- away: after the same install's previous connection closed and before this
+-- one opened. An install's first connection missed nothing.
+SELECT t.id FROM runner_connections c
+JOIN tasks t ON t.org_id = c.org_id AND t.runner_id = c.runner_id
+WHERE c.org_id = sqlc.arg(org_id) AND c.id = sqlc.arg(connection_id)
+  AND t.restart_requested_at <= c.connected_at
+  AND t.restart_requested_at >= (
+      SELECT p.disconnected_at FROM runner_connections p
+      WHERE p.org_id = c.org_id AND p.runner_id = c.runner_id AND p.id <> c.id
+        AND p.fingerprint IS NOT DISTINCT FROM c.fingerprint
+        AND p.connected_at <= c.connected_at
+      ORDER BY p.connected_at DESC, p.id DESC LIMIT 1);
 
 -- name: DeleteTask :exec
 DELETE FROM tasks WHERE org_id = $1 AND id = $2;

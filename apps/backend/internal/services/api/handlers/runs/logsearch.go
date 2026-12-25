@@ -227,8 +227,7 @@ func searchStored(ctx context.Context, deps Deps, in logsearch.Input) (logsearch
 	}
 	hits := make([]msg.LogLine, 0, len(res.Hits))
 	for _, h := range res.Hits {
-		// Stored lines already carry their stream prefix, so they read as stdout.
-		hits = append(hits, msg.LogLine{N: h.N, Stream: "stdout", Text: h.Text})
+		hits = append(hits, msg.LogLine{N: h.N, Stream: h.Stream, Text: h.Text})
 	}
 	return logsearch.Result{Hits: hits, NextLine: res.NextLine, Exhausted: res.Exhausted}, true, nil
 }

@@ -81,7 +81,8 @@ type Repo interface {
 	UpdateTask(ctx context.Context, t domain.Task) (domain.Task, error)
 	GetTaskByID(ctx context.Context, id string) (domain.Task, error)
 	GetTaskByRunnerName(ctx context.Context, runnerID, name string) (domain.Task, error)
-	SetServiceDesiredState(ctx context.Context, id string, state domain.ServiceDesiredState) error
+	SetServiceDesiredState(ctx context.Context, id string, state domain.ServiceDesiredState, restartAt *time.Time) error
+	MissedServiceRestarts(ctx context.Context, connectionID string) ([]string, error)
 	ListTaskPage(ctx context.Context, f domain.TaskListFilter) ([]domain.Task, error)
 	CountTaskPage(ctx context.Context, f domain.TaskListFilter, limit int) (int, error)
 	ListUpcoming(ctx context.Context, scope *domain.TaskScope, limit int) ([]domain.UpcomingRun, error)

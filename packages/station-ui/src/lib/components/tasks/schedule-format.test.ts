@@ -20,6 +20,8 @@ test("schedule format", () => {
     assert(zoneSuffix("*/5 * * * *", "Asia/Tokyo", true) === "", "no pinned hour, no zone");
 
     assert(getExplanation("30 15 * * *") === "At 15:30", "24-hour times, never PM");
+    assert(getExplanation("@every 1h30m") === "Every 1 hour 30 minutes", "@every is valid");
+    assert(getExplanation("@every 1d") === "Invalid schedule", "in units the server takes");
     assert(
         !!formatAbsoluteDate(Date.UTC(2026, 0, 5, 15, 30), "UTC")?.includes("15:30"),
         "24-hour dates",

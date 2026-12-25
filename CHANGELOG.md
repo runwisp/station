@@ -19,17 +19,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Warn after** on a task sends one `run.long_running` notification when a run is still going after that long, without stopping it (`warnAfter` in the API)
 - `run.late` notifies when a run hasn't started 15 minutes after it was due, because it's queued behind other runs or its runner is offline. Late runs on one runner fold into one notification
 - Both are part of **Failures**, so rules about Failures send them from now on
+- A run killed for passing its `max_memory` (daemon newer than 1.15.0) says so
+- `station set-operator <email>` makes another account the station's operator, also when the previous one is gone
 
 ### Changed
 
 - Resetting a `runwisp.toml` task's script resets its parameters too, and the API refuses changed parameters on a task that still runs its TOML's command
 - Every duration in the dashboard is entered as a number and a unit (`1` `hours`), audit log retention and API token expiry included
+- With email verification on, a changed email address takes effect once the link sent to it is opened. Until then you sign in with the old one
+- The operator can't delete their account while other accounts exist
+- The station refuses to start when `RUNWISP_SMTP_FROM` isn't an email address
 
 ### Fixed
 
-- "Run with parameters" says what's wrong when a number or a choice with a default is emptied, instead of failing on Run
-- Resetting an override of a task on several runners no longer leaves the old value behind as an unsaved edit
-- An API update with an empty `inputDefinition` no longer marks the parameters of a `runwisp.toml` task without any as overridden
+- Runs that arrive together are no longer dropped by **Max queue size** while nothing is queued, and a concurrency limit set during a run is enforced
+- Queued runs and waiting retries use the task's current script, and renaming a `runwisp.toml` task no longer fails them
+- Schedules with seconds run on time, and start jitter no longer makes a task miss runs
+- Saving a task sends only what you changed, so it no longer undoes someone else's edits. Text typed during a save is kept
+- Forms name the field that can't be saved, instead of dropping or changing the value
+- The date filter on Runs uses your time zone and includes runs that never started. In the API, `dateFrom` and `dateTo` also accept RFC 3339 times
+- Find in log matches colored lines and error output
+- Failure alerts and all-clears that went missing are sent: after a quick second failure, when an email recipient leaves, for rules narrowed to tasks, and when a check-in is changed or deleted
+- `RUNWISP_SMTP_FROM` works with a name, like `RunWisp Station <station@example.com>`
+- With a daemon newer than 1.15.0, editing a running service restarts it with the new settings, lowering its instances stops only the extra ones, and multi-line secrets print as `[redacted]` in run logs
 
 ## [0.2.0] - 2026-12-23
 

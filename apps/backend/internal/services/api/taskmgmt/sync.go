@@ -163,8 +163,8 @@ func (s *Service) publishSyncResult(ctx context.Context, orgID, runnerID string,
 	}
 	// The trash purge is a wake deadline of the org (deleted_at + grace), and an
 	// idle org may be parked indefinitely: wake it so its next park includes the
-	// new deadline.
-	if res.summary.MarkedOutOfSync > 0 {
+	// new deadline. A fire brought forward is one too.
+	if res.summary.MarkedOutOfSync > 0 || res.firesMoved {
 		s.bumpWake(orgID)
 	}
 	for _, r := range res.renamed {

@@ -25,8 +25,8 @@ func TestActiveConcurrencyByRunner_ZeroFillsDrainedLeak(t *testing.T) {
 	q := New(db)
 
 	mustExec(t, db, `INSERT INTO runners (org_id, id, concurrency_limit, updated_at) VALUES ('test-org', 'r1', 1, 0)`)
-	// r2 enforces no limit: TryClaim never consults its counter, so it must
-	// be excluded from the zero-fill (an unbounded result set otherwise).
+	// r2 enforces no limit and runs nothing, so it must be excluded from the
+	// zero-fill (an unbounded result set otherwise).
 	mustExec(t, db, `INSERT INTO runners (org_id, id, concurrency_limit, updated_at) VALUES ('test-org', 'r2', NULL, 0)`)
 
 	rows, err := q.ActiveConcurrencyByRunner(ctx, dbtest.OrgID)
@@ -80,10 +80,12 @@ func TestActiveConcurrencyByTask_CountsActiveAndZeroFillsIdle(t *testing.T) {
 const (
 	joinActiveByRunner = `SELECT r.id, COALESCE(SUM(CASE WHEN e.status IN ('dispatched', 'running', 'stopping') THEN 1 ELSE 0 END), 0)::bigint
 		FROM runners r LEFT JOIN executions e ON e.runner_id = r.id
-		WHERE r.concurrency_limit IS NOT NULL GROUP BY r.id`
+		GROUP BY r.id, r.concurrency_limit
+		HAVING r.concurrency_limit IS NOT NULL OR COUNT(*) FILTER (WHERE e.status IN ('dispatched', 'running', 'stopping')) > 0`
 	joinActiveByTask = `SELECT t.id, COALESCE(SUM(CASE WHEN e.status IN ('dispatched', 'running', 'stopping') THEN 1 ELSE 0 END), 0)::bigint
 		FROM tasks t LEFT JOIN executions e ON e.task_id = t.id
-		WHERE t.concurrency_limit IS NOT NULL GROUP BY t.id`
+		GROUP BY t.id, t.concurrency_limit
+		HAVING t.concurrency_limit IS NOT NULL OR COUNT(*) FILTER (WHERE e.status IN ('dispatched', 'running', 'stopping')) > 0`
 )
 
 // seedHistory stages runners and tasks with and without limits, plus

@@ -2,7 +2,13 @@
     import SectionHeading from "../SectionHeading.svelte";
     import { Card, Button } from "@runwisp/ui";
     import EnvEditor from "../tasks/EnvEditor.svelte";
-    import { fromEnvRows, savedSecretNames, toEnvRows, type EnvRow } from "../tasks/env-rows.js";
+    import {
+        envProblem,
+        fromEnvRows,
+        savedSecretNames,
+        toEnvRows,
+        type EnvRow,
+    } from "../tasks/env-rows.js";
     import type { SecretPatch, SecretRef } from "../tasks/types.js";
 
     // The runner's variables and secrets: merged under the env of every task
@@ -48,6 +54,8 @@
             // The same saved values reload as they were: re-seed anyway, so the
             // saved secrets show sealed and the patch isn't sent twice.
             saved = "";
+        } catch {
+            // onSave toasted it; the rows stay as they were.
         } finally {
             saving = false;
         }
@@ -60,13 +68,18 @@
         <div class="space-y-4 p-6">
             <EnvEditor
                 bind:value={rows}
-                readonly={!onSave}
+                readonly={!onSave || saving}
                 {blockedReason}
                 emptyText="No runner variables set."
             />
             {#if onSave}
                 <div class="flex justify-end">
-                    <Button variant="secondary" onclick={save} loading={saving} disabled={!dirty}>
+                    <Button
+                        variant="secondary"
+                        onclick={save}
+                        loading={saving}
+                        disabled={!dirty || !!envProblem(rows)}
+                    >
                         Save variables
                     </Button>
                 </div>

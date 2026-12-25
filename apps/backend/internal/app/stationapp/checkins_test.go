@@ -30,7 +30,10 @@ func (o oneDB) Open(context.Context, string) (core.OrgDB, func(), error) {
 }
 
 // raised keeps the notifications published, as "kind subject".
-type raised struct{ got []string }
+type raised struct {
+	got  []string
+	last msg.NotificationRaisedEvent
+}
 
 func (r *raised) Publish(_ context.Context, _ string, ev any) error {
 	if n, ok := ev.(msg.NotificationRaisedEvent); ok {
@@ -38,6 +41,10 @@ func (r *raised) Publish(_ context.Context, _ string, ev any) error {
 		if n.Quiet {
 			note = "quiet " + note
 		}
+		if n.EndReason == checkin.Closed {
+			note = "closed " + note
+		}
+		r.last = n
 		r.got = append(r.got, note)
 	}
 	return nil

@@ -27,6 +27,10 @@ const TestExpires = 7 * 24 * time.Hour
 // its machines is alerted.
 var OwnAlerts = []string{string(domain.KindCheckInFailed), string(domain.KindCheckInMissed)}
 
+// Closed is the end reason of an all-clear that no ping brought: someone
+// changed, removed or deleted what the alert was about.
+const Closed = "closed"
+
 const everyPrefix = "@every "
 
 var evaluator = cron.NewEvaluator()
@@ -61,6 +65,16 @@ func allowed(c domain.CheckIn, gap time.Duration) time.Duration {
 // differ a little.
 func early(gap time.Duration) time.Duration { return min(gap/10, 5*time.Minute) }
 
+// opens is when the pings that count as the one expected at fire start: a
+// little early or, for a time the clocks jumped over, from the jump on, since
+// cron runs the job right then.
+func opens(c domain.CheckIn, fire time.Time, early time.Duration) time.Time {
+	if jump, ok := evaluator.Skipped(c.Cron, c.Timezone, fire); ok {
+		fire = jump
+	}
+	return fire.Add(-early)
+}
+
 // Window is when the ping expected at expected and due at due most likely came:
 // around its time or, when the machine's last one came some time after its own
 // (jobs ping when they end), up to twice as long after.
@@ -75,7 +89,7 @@ func Window(c domain.CheckIn, last, expected, due time.Time) (from, to time.Time
 	if to.After(due) {
 		to = due
 	}
-	return expected.Add(-spare), to
+	return opens(c, expected, spare), to
 }
 
 // next returns the first scheduled time after t and the gap to the one after.
@@ -125,7 +139,8 @@ func Slots(c domain.CheckIn, t time.Time, n int) []time.Time {
 // SlotOf returns the index of the slot a ping at t belongs to, -1 for none.
 func SlotOf(c domain.CheckIn, slots []time.Time, t time.Time) int {
 	if interval(c) == 0 && len(slots) > 1 {
-		t = t.Add(early(slots[len(slots)-1].Sub(slots[len(slots)-2])))
+		e := early(slots[len(slots)-1].Sub(slots[len(slots)-2]))
+		return sort.Search(len(slots), func(i int) bool { return opens(c, slots[i], e).After(t) }) - 1
 	}
 	return sort.Search(len(slots), func(i int) bool { return slots[i].After(t) }) - 1
 }
@@ -160,9 +175,9 @@ func fires(c domain.CheckIn, t time.Time, n int) []time.Time {
 }
 
 // slot is the scheduled time a ping at t belongs to: the last one, or the one
-// just ahead when t is only a little early. gap is the one after it.
+// just ahead when t is only a little early (see opens). gap is the one after it.
 func slot(c domain.CheckIn, t time.Time) (fire time.Time, gap time.Duration, ok bool) {
-	if f, g, ok := next(c, t); ok && !f.After(t.Add(early(g))) {
+	if f, g, ok := next(c, t); ok && !opens(c, f, early(g)).After(t) {
 		return f, g, true
 	}
 	fs := fires(c, t, 1)

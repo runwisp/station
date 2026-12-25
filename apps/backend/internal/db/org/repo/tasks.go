@@ -3,6 +3,7 @@ package orgrepo
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/runwisp/station-backend/internal/platform/ptr"
 
@@ -230,12 +231,20 @@ func (r *Repo) CountTasks(ctx context.Context) (int64, error) {
 // DeleteTask removes a task. FK cascades take down schedules and triggers.
 // SetServiceDesiredState writes only the desired_state column (no full-task
 // rewrite, no updated_at bump) for a ControlService start/stop/restart.
-func (r *Repo) SetServiceDesiredState(ctx context.Context, id string, state domain.ServiceDesiredState) error {
+// restartAt is when a restart was asked for, nil for a start or stop.
+func (r *Repo) SetServiceDesiredState(ctx context.Context, id string, state domain.ServiceDesiredState, restartAt *time.Time) error {
 	return r.q.SetTaskDesiredState(ctx, orgsqlc.SetTaskDesiredStateParams{
-		OrgID:        r.orgID,
-		DesiredState: ptr.NilIfZero(string(state)),
-		ID:           id,
+		OrgID:              r.orgID,
+		DesiredState:       ptr.NilIfZero(string(state)),
+		RestartRequestedAt: nullableTimeToEpochMS(restartAt),
+		ID:                 id,
 	})
+}
+
+// MissedServiceRestarts returns the IDs of the services whose restart the
+// daemon behind connectionID was away for.
+func (r *Repo) MissedServiceRestarts(ctx context.Context, connectionID string) ([]string, error) {
+	return r.q.MissedServiceRestarts(ctx, orgsqlc.MissedServiceRestartsParams{OrgID: r.orgID, ConnectionID: connectionID})
 }
 
 func (r *Repo) DeleteTask(ctx context.Context, id string) error {

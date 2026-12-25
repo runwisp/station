@@ -59,6 +59,9 @@ func (s *Service) reauthenticate(ctx context.Context, sess core.Session, pw stri
 // DeleteAccount deletes the caller's account after checking their password,
 // or for a user without one, that the session signed in within RecentSignIn
 // (ErrSignInTooOld otherwise).
+// The station's operator is refused (ErrOperator) while other accounts exist:
+// nobody else could open the Station page. `station set-operator` hands the
+// role on.
 // It is refused (*LastOwnerError) while they are the last owner of an org
 // with other active members: they must make someone else an owner, or delete
 // the org, first. Otherwise every org where they are the only active member
@@ -86,6 +89,11 @@ func (s *Service) DeleteAccount(ctx context.Context, sess core.Session, pw strin
 
 	now := s.clock.Now().UTC()
 	if err := s.repo.RunInTx(ctx, func(tx Repo) error {
+		if needed, err := operatorNeeded(ctx, tx, user.ID); err != nil {
+			return err
+		} else if needed {
+			return ErrOperator
+		}
 		for _, orgID := range orphaned {
 			if err := markOrgDeleting(ctx, tx, orgID, now); err != nil {
 				return err
@@ -121,6 +129,27 @@ func (s *Service) DeleteAccount(ctx context.Context, sess core.Session, pw strin
 		s.announceOrgDeleted(ctx, orgID)
 	}
 	return nil
+}
+
+// OperatorNeeded reports whether userID can't delete their account because
+// they run the station and other accounts exist (ErrOperator).
+func (s *Service) OperatorNeeded(ctx context.Context, userID string) (bool, error) {
+	return operatorNeeded(ctx, s.repo, userID)
+}
+
+func operatorNeeded(ctx context.Context, repo Repo, userID string) (bool, error) {
+	op, err := repo.InstallationOperator(ctx)
+	if err != nil {
+		return false, fmt.Errorf("orgmgmt: delete account: operator: %w", err)
+	}
+	if op != userID {
+		return false, nil
+	}
+	users, err := repo.CountUsers(ctx)
+	if err != nil {
+		return false, fmt.Errorf("orgmgmt: delete account: users: %w", err)
+	}
+	return users > 1, nil
 }
 
 // checkAccountOrg reports whether m is the only active member of its org

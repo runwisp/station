@@ -41,20 +41,20 @@ func TestMatchRoute_RunStartedIsOptIn(t *testing.T) {
 	explicit := domain.NotificationRoute{Enabled: true, Kinds: []string{string(domain.KindRunStarted)}}
 	other := domain.NotificationRoute{Enabled: true, Kinds: []string{string(domain.KindRunFailed)}}
 
-	if matchRoute(catchAll, domain.KindRunStarted, domain.SevInfo, "web", "r1") {
+	if matchRoute(catchAll, domain.KindRunStarted, domain.SevInfo, []string{"web"}, "r1") {
 		t.Fatal("empty-kinds route received run.started")
 	}
-	if !matchRoute(explicit, domain.KindRunStarted, domain.SevInfo, "web", "r1") {
+	if !matchRoute(explicit, domain.KindRunStarted, domain.SevInfo, []string{"web"}, "r1") {
 		t.Fatal("explicit run.started route did not match")
 	}
-	if matchRoute(other, domain.KindRunStarted, domain.SevInfo, "web", "r1") {
+	if matchRoute(other, domain.KindRunStarted, domain.SevInfo, []string{"web"}, "r1") {
 		t.Fatal("route for another kind received run.started")
 	}
 	for _, k := range []domain.NotificationKind{
 		domain.KindRunSucceeded, domain.KindRunFailed, domain.KindRunMissed, domain.KindRunQueueFull,
 		domain.KindServiceFatal, domain.KindRunnerOffline, domain.KindRunnerOnline,
 	} {
-		if !matchRoute(catchAll, k, domain.SevError, "web", "r1") {
+		if !matchRoute(catchAll, k, domain.SevError, []string{"web"}, "r1") {
 			t.Errorf("empty-kinds route did not match %s", k)
 		}
 	}
@@ -62,7 +62,7 @@ func TestMatchRoute_RunStartedIsOptIn(t *testing.T) {
 	ids := matchingNotifierIDs([]domain.NotificationRoute{
 		{Enabled: true, NotifierIDs: []string{"all"}},
 		{Enabled: true, Kinds: []string{string(domain.KindRunStarted)}, NotifierIDs: []string{"started"}},
-	}, domain.KindRunStarted, domain.SevInfo, "web", "r1")
+	}, domain.KindRunStarted, domain.SevInfo, []string{"web"}, "r1")
 	if len(ids) != 1 || ids[0] != "started" {
 		t.Fatalf("matching notifiers for run.started = %v, want [started]", ids)
 	}

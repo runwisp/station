@@ -30,7 +30,7 @@ func registerDeleteAccount(api huma.API, deps Deps) {
 		Description: "Delete the signed-in user after checking their password (for a user without one, that they " +
 			"signed in within the last 10 minutes): their memberships, API tokens and sessions, " +
 			"and every organization where they are the only member. Refused while they are the last owner of an " +
-			"organization that has other members.",
+			"organization that has other members, and for the station's operator while other accounts exist.",
 		Tags:          []string{"me"},
 		DefaultStatus: http.StatusNoContent,
 	}, func(ctx context.Context, in *DeleteAccountInput) (*struct{}, error) {
@@ -51,6 +51,8 @@ func registerDeleteAccount(api huma.API, deps Deps) {
 			return nil, huma.Error422UnprocessableEntity("Incorrect password.")
 		case errors.Is(err, orgmgmt.ErrSignInTooOld):
 			return nil, huma.Error422UnprocessableEntity("Sign in again, then delete your account within 10 minutes.")
+		case errors.Is(err, orgmgmt.ErrOperator):
+			return nil, huma.Error409Conflict("You're the station's operator. Run 'station set-operator' to hand that over first.")
 		case errors.As(err, &lastOwner):
 			return nil, huma.Error409Conflict("You're the last owner of " + lastOwner.OrgName +
 				", which has other members. Make someone else an owner or delete it first.")
@@ -71,6 +73,8 @@ type DeleteBlockersOutput struct {
 	Body struct {
 		Orgs    []DeleteBlockerDTO `json:"orgs" doc:"Orgs where the caller is the last owner and others are members; the delete is refused while any remain"`
 		Deleted []DeleteBlockerDTO `json:"deleted" doc:"Orgs where the caller is the only member; deleting the account deletes them too"`
+		// Operator blocks the delete like Orgs does.
+		Operator bool `json:"operator" doc:"The caller is the station's operator and other accounts exist; the delete is refused until the role is handed over"`
 	}
 }
 
@@ -92,7 +96,12 @@ func registerDeleteBlockers(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, err
 		}
+		operator, err := deps.Service.OperatorNeeded(ctx, sess.UserID)
+		if err != nil {
+			return nil, err
+		}
 		out := &DeleteBlockersOutput{}
+		out.Body.Operator = operator
 		out.Body.Orgs = []DeleteBlockerDTO{}
 		out.Body.Deleted = []DeleteBlockerDTO{}
 		for _, b := range blockers {
