@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 690 224" width="690" height="224" font-family="'Geist Mono Variable','Geist Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">
+  <style>
+    .rwd-box { fill: #ffffff; stroke: #c8d2d2; stroke-width: 1.2; }
+    .rwd-sta { fill: #eef8f8; stroke: #15a0a8; stroke-width: 1.5; }
+    .rwd-chip { fill: #ffffff; stroke: #a6dadd; stroke-width: 1.2; }
+    .rwd-line { fill: none; stroke: #869798; stroke-width: 1.4; }
+    .rwd-head { fill: #869798; }
+    .rwd-t { fill: #14262a; font-size: 13px; font-weight: 600; }
+    .rwd-s { fill: #5a6d70; font-size: 11px; }
+    .rwd-a { fill: #0e7c86; font-size: 12px; font-weight: 700; letter-spacing: 0.12em; }
+    @media (prefers-color-scheme: dark) {
+      .rwd-box { fill: #122226; stroke: #2a3a45; }
+      .rwd-sta { fill: #0f2a2e; stroke: #2fd4dd; }
+      .rwd-chip { fill: #122226; stroke: #1f5459; }
+      .rwd-line { stroke: #5f7079; }
+      .rwd-head { fill: #5f7079; }
+      .rwd-t { fill: #e8eff4; }
+      .rwd-s { fill: #94a6b1; }
+      .rwd-a { fill: #2fd4dd; }
+    }
+  </style>
+  <defs>
+    <marker id="rwd-spread-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path class="rwd-head" d="M0 0 L10 5 L0 10 z"/>
+    </marker>
+  </defs>
+  <text class="rwd-t" x="115.0" y="18" text-anchor="middle">Two runners</text>
+  <text class="rwd-s" x="115.0" y="36" text-anchor="middle">a run on each</text>
+  <rect class="rwd-sta" x="55.0" y="52" width="120" height="34" rx="3"/>
+  <text class="rwd-t" x="115.0" y="74" text-anchor="middle">clear-cache</text>
+  <rect class="rwd-box" x="14" y="122" width="96" height="92" rx="3" stroke-dasharray="4 4"/>
+  <text class="rwd-s" x="62.0" y="204" text-anchor="middle">runner web-01</text>
+  <rect class="rwd-box" x="22" y="140" width="80" height="44" rx="3"/>
+  <text class="rwd-t" x="62.0" y="167" text-anchor="middle">web-01</text>
+  <path class="rwd-line" d="M101.0 86 V104 H62.0 V136" marker-end="url(#rwd-spread-arrow)"/>
+  <rect class="rwd-box" x="120" y="122" width="96" height="92" rx="3" stroke-dasharray="4 4"/>
+  <text class="rwd-s" x="168.0" y="204" text-anchor="middle">runner web-02</text>
+  <rect class="rwd-box" x="128" y="140" width="80" height="44" rx="3"/>
+  <text class="rwd-t" x="168.0" y="167" text-anchor="middle">web-02</text>
+  <path class="rwd-line" d="M129.0 86 V104 H168.0 V136" marker-end="url(#rwd-spread-arrow)"/>
+  <text class="rwd-t" x="345.0" y="18" text-anchor="middle">Shared, fan out</text>
+  <text class="rwd-s" x="345.0" y="36" text-anchor="middle">a run on each</text>
+  <rect class="rwd-sta" x="285.0" y="52" width="120" height="34" rx="3"/>
+  <text class="rwd-t" x="345.0" y="74" text-anchor="middle">clear-cache</text>
+  <rect class="rwd-box" x="240" y="122" width="210" height="92" rx="3" stroke-dasharray="4 4"/>
+  <text class="rwd-s" x="345.0" y="204" text-anchor="middle">runner web</text>
+  <rect class="rwd-box" x="254" y="140" width="86" height="44" rx="3"/>
+  <text class="rwd-t" x="297.0" y="167" text-anchor="middle">web-03</text>
+  <path class="rwd-line" d="M331.0 86 V104 H297.0 V136" marker-end="url(#rwd-spread-arrow)"/>
+  <rect class="rwd-box" x="350" y="140" width="86" height="44" rx="3"/>
+  <text class="rwd-t" x="393.0" y="167" text-anchor="middle">web-04</text>
+  <path class="rwd-line" d="M359.0 86 V104 H393.0 V136" marker-end="url(#rwd-spread-arrow)"/>
+  <text class="rwd-t" x="575.0" y="18" text-anchor="middle">Shared, load balanced</text>
+  <text class="rwd-s" x="575.0" y="36" text-anchor="middle">a run on one of them</text>
+  <rect class="rwd-sta" x="515.0" y="52" width="120" height="34" rx="3"/>
+  <text class="rwd-t" x="575.0" y="74" text-anchor="middle">clear-cache</text>
+  <rect class="rwd-box" x="470" y="122" width="210" height="92" rx="3" stroke-dasharray="4 4"/>
+  <text class="rwd-s" x="575.0" y="204" text-anchor="middle">runner web</text>
+  <rect class="rwd-box" x="484" y="140" width="86" height="44" rx="3"/>
+  <text class="rwd-t" x="527.0" y="167" text-anchor="middle">web-03</text>
+  <rect class="rwd-box" x="580" y="140" width="86" height="44" rx="3"/>
+  <text class="rwd-t" x="623.0" y="167" text-anchor="middle">web-04</text>
+  <path class="rwd-line" d="M589.0 86 V104 H623.0 V136" marker-end="url(#rwd-spread-arrow)"/>
+</svg>

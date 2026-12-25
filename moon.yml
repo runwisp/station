@@ -27,10 +27,20 @@ tasks:
 
   # Regenerates the README hero (docs/assets/station-overview.webp) from a
   # throwaway station with made-up data and real daemons. On demand only;
-  # commit the image. Needs `runwisp` on PATH (or RUNWISP_BINARY) and cwebp.
+  # commit the image. Needs podman or docker, and cwebp.
   # See scripts/readme-screenshot.ts.
   readme-screenshot:
     command: "bun scripts/readme-screenshot.ts"
+    deps:
+      - "backend:build-ui"
+    options:
+      cache: false
+      runInCI: false
+
+  # The same for the pictures in the user docs (docs/images/*.webp). One group:
+  # `moon run docs-screenshots -- tasks`. See scripts/docs-screenshots.ts.
+  docs-screenshots:
+    command: "bun scripts/docs-screenshots.ts"
     deps:
       - "backend:build-ui"
     options:

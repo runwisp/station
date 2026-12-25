@@ -162,7 +162,7 @@ volumes:
     </div>
 
     <!-- Only what can hurt: who gets root, an address other machines can't
-         use, and logs in the clear. The rest is in docs/runners.md. -->
+         use, and logs in the clear. The rest is in docs/connect.md. -->
     <ul class="text-on-surface-muted list-disc space-y-0.5 pl-4 text-xs">
         <li>
             {activeTab === "binary"

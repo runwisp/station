@@ -155,8 +155,8 @@ var reasonEndReason = map[daemon.EndReason]domain.EndReason{
 	daemon.EndReasonDaemonStopped: domain.EndReasonDaemonStopped,
 	daemon.EndReasonAgentFailed:   domain.EndReasonAgentFailed,
 	daemon.EndReasonNeedsInput:    domain.EndReasonNeedsInput,
-	daemon.EndReasonOutOfMemory:   domain.EndReasonOutOfMemory,
 	daemon.EndReasonMissed:        domain.EndReasonMissed,
+	daemon.EndReasonOutOfMemory:   domain.EndReasonOutOfMemory,
 	daemon.EndReasonDstSkipped:    domain.EndReasonDSTSkipped,
 }
 

@@ -10,7 +10,15 @@ test("failure rules", () => {
     // Unset = built-in default.
     const def = parseFailures(null);
     eq(def.exit, "any");
-    eq(def.reasons, ["timeout", "crashed", "log_overflow", "start_failed", "unhealthy", "missed"]);
+    eq(def.reasons, [
+        "timeout",
+        "crashed",
+        "log_overflow",
+        "start_failed",
+        "unhealthy",
+        "out_of_memory",
+        "missed",
+    ]);
 
     // An empty list = nothing fails.
     const none = parseFailures([]);

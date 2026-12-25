@@ -3,25 +3,15 @@
 // renders the same files.
 import { Marked, type Tokens } from "marked";
 import { createDocSearch, headingId } from "./docs-search.js";
-import overview from "../../../../docs/README.md?raw";
-import runners from "../../../../docs/runners.md?raw";
-import tasks from "../../../../docs/tasks.md?raw";
-import schedules from "../../../../docs/schedules.md?raw";
-import services from "../../../../docs/services.md?raw";
-import runs from "../../../../docs/runs.md?raw";
-import logSearch from "../../../../docs/log-search.md?raw";
-import notifications from "../../../../docs/notifications.md?raw";
-import checkIns from "../../../../docs/check-ins.md?raw";
-import access from "../../../../docs/access.md?raw";
-import api from "../../../../docs/api.md?raw";
-import administration from "../../../../docs/administration.md?raw";
-import signIn from "../../../../docs/sign-in.md?raw";
-import reverseProxy from "../../../../docs/reverse-proxy.md?raw";
-import backups from "../../../../docs/backups.md?raw";
-import monitoring from "../../../../docs/monitoring.md?raw";
-import configuration from "../../../../docs/configuration.md?raw";
-import troubleshooting from "../../../../docs/troubleshooting.md?raw";
+import index from "../../../../docs/README.md?raw";
 import license from "../../../../LICENSE?raw";
+
+// Lowercase names only: the uppercase ones are for contributors.
+const sources = import.meta.glob<string>("../../../../docs/[a-z]*.md", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+});
 
 export interface DocPage {
     slug: string;
@@ -37,72 +27,39 @@ interface DocSection {
     pages: DocPage[];
 }
 
-export const docSections: DocSection[] = [
-    {
-        title: "Using Station",
-        pages: [
-            { slug: "overview", title: "Overview", file: "README.md", source: overview },
-            { slug: "runners", title: "Runners and daemons", file: "runners.md", source: runners },
-            { slug: "tasks", title: "Tasks", file: "tasks.md", source: tasks },
-            {
-                slug: "schedules",
-                title: "Schedules and triggers",
-                file: "schedules.md",
-                source: schedules,
-            },
-            { slug: "services", title: "Services", file: "services.md", source: services },
-            { slug: "runs", title: "Runs and logs", file: "runs.md", source: runs },
-            { slug: "check-ins", title: "Check-ins", file: "check-ins.md", source: checkIns },
-            { slug: "log-search", title: "Log search", file: "log-search.md", source: logSearch },
-            {
-                slug: "notifications",
-                title: "Notifications",
-                file: "notifications.md",
-                source: notifications,
-            },
-            { slug: "access", title: "Members and access", file: "access.md", source: access },
-            { slug: "api", title: "REST API", file: "api.md", source: api },
-        ],
-    },
-    {
-        title: "Running a station",
-        pages: [
-            {
-                slug: "administration",
-                title: "Administration",
-                file: "administration.md",
-                source: administration,
-            },
-            {
-                slug: "sign-in",
-                title: "Email and single sign-on",
-                file: "sign-in.md",
-                source: signIn,
-            },
-            {
-                slug: "reverse-proxy",
-                title: "Reverse proxy",
-                file: "reverse-proxy.md",
-                source: reverseProxy,
-            },
-            { slug: "backups", title: "Backups and upgrades", file: "backups.md", source: backups },
-            { slug: "monitoring", title: "Monitoring", file: "monitoring.md", source: monitoring },
-            {
-                slug: "configuration",
-                title: "Configuration",
-                file: "configuration.md",
-                source: configuration,
-            },
-            {
-                slug: "troubleshooting",
-                title: "Troubleshooting",
-                file: "troubleshooting.md",
-                source: troubleshooting,
-            },
-            { slug: "license", title: "License", file: "LICENSE", source: license, plain: true },
-        ],
-    },
-];
+/** The sidebar is the "All pages" list of docs/README.md: its headings and links. */
+function readSections(): DocSection[] {
+    const sections: DocSection[] = index
+        .split(/^### /m)
+        .slice(1)
+        .map((part) => ({
+            title: part.slice(0, part.indexOf("\n")),
+            pages: [...part.matchAll(/^- \[([^\]]+)\]\(([a-z-]+)\.md\)/gm)].map(
+                ([, title, slug]) => ({
+                    slug,
+                    title,
+                    file: `${slug}.md`,
+                    source: sources[`../../../../docs/${slug}.md`],
+                }),
+            ),
+        }));
+    sections[0].pages.unshift({
+        slug: "overview",
+        title: "Overview",
+        file: "README.md",
+        source: index,
+    });
+    sections.at(-1)?.pages.push({
+        slug: "license",
+        title: "License",
+        file: "LICENSE",
+        source: license,
+        plain: true,
+    });
+    return sections;
+}
+
+export const docSections: DocSection[] = readSections();
 
 export const docPages: DocPage[] = docSections.flatMap((s) => s.pages);
 
@@ -110,6 +67,13 @@ export const docPages: DocPage[] = docSections.flatMap((s) => s.pages);
 // the dashboard's theme (GitHub shows the same files as plain images).
 const images = import.meta.glob<string>("../../../../docs/images/*.svg", {
     query: "?raw",
+    import: "default",
+    eager: true,
+});
+
+// Screenshots, by URL (scripts/docs-screenshots.ts takes them).
+const screenshots = import.meta.glob<string>("../../../../docs/images/*.webp", {
+    query: "?url",
     import: "default",
     eager: true,
 });
@@ -141,10 +105,15 @@ const marked = new Marked({
             return `<h${depth} id="${headingId(html)}">${html}</h${depth}>\n`;
         },
         image({ href, text }) {
+            const alt = text.replace(/"/g, "&quot;");
+            const shot = screenshots[`../../../../docs/${href}`];
+            // Taken at twice the size, for sharp text; "2x" shows them at 1:1.
+            if (shot)
+                return `<a class="shot" href="${shot}" target="_blank"><img srcset="${shot} 2x" src="${shot}" alt="${alt}"></a>`;
             const svg = images[`../../../../docs/${href}`];
             if (!svg) return false;
             // A span: the image sits inside the paragraph marked wraps it in.
-            return `<span class="diagram" role="img" aria-label="${text.replace(/"/g, "&quot;")}">${svg}</span>`;
+            return `<span class="diagram" role="img" aria-label="${alt}">${svg}</span>`;
         },
         link({ href, title, tokens }) {
             const text = this.parser.parseInline(tokens);

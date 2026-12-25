@@ -32,6 +32,7 @@
     // before the web fonts: their swap reflows the text above the heading and
     // pushes it out of view, so scroll again once they're in. (The first scroll
     // lays the page out, which is what starts the font loads fonts.ready waits on.)
+    // Same for the screenshots above it, which take no space until they load.
     $effect(() => {
         void html;
         const id = decodeURIComponent(page.url.hash.slice(1));
@@ -39,7 +40,14 @@
         if (id)
             tick()
                 .then(scroll)
-                .then(() => document.fonts.ready)
+                .then(() =>
+                    Promise.allSettled([
+                        document.fonts.ready,
+                        ...[...document.querySelectorAll<HTMLImageElement>(".doc img")].map((i) =>
+                            i.decode(),
+                        ),
+                    ]),
+                )
                 .then(scroll);
     });
 </script>
@@ -370,7 +378,12 @@
         border: 0;
         border-top: 1px solid var(--rw-outline);
     }
+    .doc :global(.shot) {
+        display: block;
+        margin: 1.4em 0;
+    }
     .doc :global(img) {
+        display: block;
         max-width: 100%;
         border: 1px solid var(--rw-outline);
         border-radius: 3px;

@@ -19,8 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Warn after** on a task sends one `run.long_running` notification when a run is still going after that long, without stopping it (`warnAfter` in the API)
 - `run.late` notifies when a run hasn't started 15 minutes after it was due, because it's queued behind other runs or its runner is offline. Late runs on one runner fold into one notification
 - Both are part of **Failures**, so rules about Failures send them from now on
-- A run killed for passing its `max_memory` (daemon newer than 1.15.0) says so
+- A run killed for passing its `max_memory` (daemon newer than 1.15.0) says so, and `out_of_memory` can be listed in a task's `failures` (it counts as a failure by default)
 - `station set-operator <email>` makes another account the station's operator, also when the previous one is gone
+- Docs are rewritten from start to end with screenshots, one topic per page. New are a [quick start](docs/getting-started.md), [a tour of the dashboard](docs/dashboard.md), [moving a crontab](docs/crontab.md), [running a task on several servers](docs/several-servers.md), [installing without Compose](docs/install.md) and [what happens while the station is down](docs/runners.md#when-the-station-is-down)
 
 ### Changed
 
@@ -42,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Failure alerts and all-clears that went missing are sent: after a quick second failure, when an email recipient leaves, for rules narrowed to tasks, and when a check-in is changed or deleted
 - `RUNWISP_SMTP_FROM` works with a name, like `RunWisp Station <station@example.com>`
 - With a daemon newer than 1.15.0, editing a running service restarts it with the new settings, lowering its instances stops only the extra ones, and multi-line secrets print as `[redacted]` in run logs
+- "Run with parameters" says what's wrong when a number or a choice with a default is emptied, instead of failing on Run
+- Resetting an override of a task on several runners no longer leaves the old value behind as an unsaved edit
+- An API update with an empty `inputDefinition` no longer marks the parameters of a `runwisp.toml` task without any as overridden
+- Links in the built-in docs to a heading with an apostrophe, like "A daemon doesn't connect", jump to it
 
 ## [0.2.0] - 2026-12-23
 

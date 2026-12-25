@@ -25,7 +25,7 @@ bunx moon run backend:build backend:test backend:lint
 bun --filter @runwisp/dash check          # 0 errors, 0 warnings
 bun --filter @runwisp/dash lint
 bun --filter @runwisp/station-ui check
-bun test
+bun test ./apps/dash/src ./packages
 npx prettier --write <changed Svelte/TS files>
 ```
 

@@ -5,9 +5,10 @@ import type { DocPage } from "./docs.js";
 
 /** GitHub's heading anchor, so links written for GitHub land here too. */
 export function headingId(text: string): string {
+    // Tags and entities (&#39;) go first, or their letters end up in the anchor.
     return text
         .toLowerCase()
-        .replace(/<[^>]+>/g, "")
+        .replace(/<[^>]+>|&[^;\s]+;/g, "")
         .replace(/[^\w\- ]/g, "")
         .replace(/ /g, "-");
 }

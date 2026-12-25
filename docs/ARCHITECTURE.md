@@ -36,14 +36,13 @@ services' desired state to daemons. It never dispatches: a manual run is a
 
 `scheduler` owns everything about runs once they exist: cron, dispatch,
 concurrency, retries, trigger chains, timeouts, offline-runner backoff,
-retention, notification delivery, licensing and the update check. An
-in-memory wake index maps each org to its next wake time. The worker claims
-overdue orgs, runs one idempotent pass over each (due schedules, pending
-runs, deadlines, due alerts, expired trash) and parks the org at its next wake. Events
-move a wake earlier; nothing polls the database. Every terminal transition
-goes through one guarded `UPDATE ... WHERE status is active`, and only the
-writer that wins it fires the side effects (slot release, retry, trigger,
-notification).
+retention, notification delivery, licensing and the update check. An in-memory
+wake index maps each org to its next wake time. The worker claims overdue orgs,
+runs one idempotent pass over each (due schedules, pending runs, deadlines, due
+alerts, expired trash) and parks the org at its next wake. Events move a wake
+earlier; nothing polls the database. Every terminal transition goes through one
+guarded `UPDATE ... WHERE status is active`, and only the writer that wins it
+fires the side effects (slot release, retry, trigger, notification).
 
 `hub` is the daemon WebSocket (subprotocol `runwisp.v1`): handshake, token
 check over the bus, heartbeats, commands and their results, and acks of the
@@ -116,5 +115,5 @@ counters, connection registry, idempotency cache, runner-auth cache, rate
 limits and notification de-duplication. All of it is rebuilt from the
 database at boot or safe to lose.
 
-The dependency rules that keep this shape are enforced by `depguard` and
-listed in [AGENTS.md](../AGENTS.md).
+The dependency rules are enforced by `depguard` and listed in
+[AGENTS.md](../AGENTS.md).

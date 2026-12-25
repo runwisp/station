@@ -15,7 +15,7 @@
 
     let { onSetupCode }: Props = $props();
 
-    const docsUrl = "/docs/administration#first-account";
+    const docsUrl = "/docs/install#first-account";
     let pasted = $state("");
 
     function submit(e: SubmitEvent) {
@@ -53,7 +53,7 @@
 
     <p class="text-on-surface-muted text-center text-xs">
         <a class="text-primary hover:underline" href={docsUrl} target="_blank" rel="noreferrer"
-            >Self-hosting guide: First boot</a
+            >Docs: First account</a
         >
     </p>
 </AuthCard>

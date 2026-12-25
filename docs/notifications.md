@@ -1,258 +1,226 @@
 # Notifications
 
-Station tells you when something needs attention: a run failed, a runner
-went offline, a service gave up. Each organization decides where those go
-under **Settings → Notifications** (or the gear in the bell's panel), in two
-parts:
+Your task `send-invoices` runs every weekday at 8:00. One morning the mail
+server refuses the connection and the task fails. Station can tell you in Slack,
+by email, on your phone or in [several other places](channels.md), so you know
+before your customers do.
 
-1. Rules decide which notifications reach which channels.
-2. Channels are destinations: the in-app inbox, Slack, an email list.
+## What you get without setting anything up
 
-A new organization starts with the in-app inbox and one rule that sends it
-every failure: failed, timed-out, crashed and missed runs, runs skipped
-because the queue was full, runs that start late or take too long, offline
-runners, expiring runner tokens and service problems, failed and missed
-[check-ins](check-ins.md), plus the all-clear when any of them recovers. Successful runs are left out on purpose.
+Every failure already appears in the dashboard. The bell at the top shows how
+many you haven't read. Click it to see them, and click one to open the run with
+its log.
 
-## What you can be notified about
+![The Tasks page with the bell open. It shows one unread notification: web-01/send-invoices failed, exit code 1.](images/bell.webp)
 
-| Kind                        | Severity | When                                                                                                                  |
-| --------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
-| `run.failed`                | error    | A run exited with an error.                                                                                           |
-| `run.timeout`               | warn     | A run hit its timeout and was stopped.                                                                                |
-| `run.crashed`               | error    | A run was lost: its daemon died or disconnected mid-run.                                                              |
-| `run.missed`                | warn     | A run never started: its runner stayed offline for about 25 days of retries.                                          |
-| `run.queue_full`            | warn     | A run was skipped because the task's concurrency limit or queue was full. Once per episode, not once per skipped run. |
-| `run.late`                  | warn     | A run hasn't started 15 minutes after it was due: it's queued behind other runs, or its runner is offline.            |
-| `run.long_running`          | warn     | A run is still going past its task's [Warn after](tasks.md#timeout). Once per run; the run isn't stopped.             |
-| `run.stopped`               | info     | Someone stopped a run.                                                                                                |
-| `run.succeeded`             | info     | A run finished fine.                                                                                                  |
-| `run.recovered`             | info     | A run finished fine and the task's previous run had failed, timed out, crashed or been missed.                        |
-| `run.started`               | info     | A run started. Only sent to rules that pick it explicitly.                                                            |
-| `service.degraded`          | warn     | Some instances of a service are down.                                                                                 |
-| `service.fatal`             | error    | The daemon gave up restarting a service.                                                                              |
-| `service.recovered`         | info     | A service that was reported failed or degraded is running again.                                                      |
-| `runner.offline`            | error    | A runner's last daemon disconnected and didn't come back within 30 seconds. Once per outage.                          |
-| `runner.online`             | info     | A runner reported offline is back.                                                                                    |
-| `runner.token_expiring`     | warn     | A runner token that daemons still use expires within 14 days.                                                         |
-| `checkin.failed`            | error    | A [check-in](check-ins.md) got a ping with a failing exit code.                                                       |
-| `checkin.missed`            | error    | A check-in's ping didn't come in time.                                                                                |
-| `checkin.recovered`         | info     | A failed or missed check-in is fine again.                                                                            |
-| `checkin.machine_missed`    | error    | A machine missed several of its check-ins. Sent once, in place of one `checkin.missed` each.                          |
-| `checkin.machine_recovered` | info     | A machine that stopped pinging is back.                                                                               |
+This is the in-app inbox. It covers failed runs, servers that went offline and
+[check-ins](check-ins.md) that didn't come, and also tells you when they're fine
+again. **View all notifications** opens the full list, which goes back 90 days.
 
-When a channel keeps failing, Station also puts a "Notification delivery
-failed" entry in the inbox, so a broken Slack webhook doesn't fail silently.
+You only see it when you have the dashboard open, so the next step is to send
+the same thing somewhere you look anyway.
 
-## Channels
+## Send failures to Slack
 
-Channels are the in-app inbox (every organization has one), Slack,
-[Microsoft Teams](#microsoft-teams), [PagerDuty](#pagerduty), Discord,
-Telegram, ntfy (`https://ntfy.sh` unless you set your own server), Gotify,
-Pushover, [webhooks](#webhooks) and email. Email goes through SMTP, or through sendmail
-when the station sets `RUNWISP_NOTIFY_SENDMAIL_PATH`.
+You need two things: a channel, which is a place Station can send to, and a
+rule, which says what goes there. The steps are the same for every kind of
+channel. Only step 1 differs, and [Notification channels](channels.md) has it
+for each one.
 
-**Send test** sends a test message right away, past every rule.
+You have to be an [Owner](access.md#roles) of the organization to do this.
 
-Secrets (tokens, webhook URLs, passwords) are stored encrypted and never
-shown again. Changing a channel's destination asks for its secrets again, so
-nobody can point an existing token at their own server.
+1. Get a webhook URL from Slack. It's a secret address that posts into one
+   Slack channel. [Slack](channels.md#slack) shows where to click.
+2. In Station, open **Settings → Notifications**, go to the **Channels** tab
+   and click **New channel**.
+3. Pick **Slack** as the **Channel type**, give it a name you'll recognize, such
+   as `Slack #ops`, and paste the URL into **Incoming webhook URL**. Leave
+   **Channel override** empty. Click **Create channel**.
 
-### Microsoft Teams
+   ![The New channel form with the type Slack, the name Slack #ops and the webhook URL filled in.](images/slack-channel.webp)
 
-Teams takes messages through its Workflows app:
+4. A message at the bottom says the channel was created. Click **Send test** in
+   it. If it's gone already, use **Send test** in the channel's **⋮** menu.
 
-1. In Teams, open the channel's **More options (…) → Workflows**.
-2. Pick **Send webhook alerts to a channel**, choose the channel and save.
-3. Copy the webhook link from the workflow and paste it as the **Workflow
-   URL** of a new Microsoft Teams channel in Station.
+   ![The Channels tab with the new channel Slack #ops and the message Channel created with a Send test button.](images/channel-created.webp)
 
-The workflow's trigger has to accept requests from anyone, since the link
-itself is the credential. A workflow belongs to the person who made it: add a
-co-owner, or it stops when their account does.
+   Slack should now show "RunWisp Station test notification". If it doesn't,
+   the dashboard says why. See [When nothing arrives](#when-nothing-arrives).
 
-Links from the old Incoming Webhook connector (`….webhook.office.com`) are
-refused. Microsoft has shut those down.
+5. The channel works, but nothing uses it yet. Go to the **Rules** tab. There is
+   one rule, **When anything fails or recovers → In-app inbox**. Open its **⋮**
+   menu, choose **Edit**, tick your Slack channel under **Send to** and click
+   **Save changes**.
 
-### PagerDuty
+   ![The Edit rule form. Failures is selected, and both In-app inbox and Slack #ops are ticked under Send to.](images/rule-to-slack.webp)
 
-In PagerDuty, open the service, then **Integrations → Add another integration
-→ Events API V2**, and copy its **Integration Key**. Set the service region to
-EU if your PagerDuty account is in the EU.
+From now on, every failure goes to both places. To see it for real, make a task
+fail: change its script to `exit 1` and click **Run now**.
 
-A warning or error opens an incident, and its all-clear resolves it:
+## What a message looks like
 
-| Opens an incident                                        | Resolved by                 |
-| -------------------------------------------------------- | --------------------------- |
-| `run.failed`, `run.timeout`, `run.crashed`, `run.missed` | `run.recovered`             |
-| `service.degraded`, `service.fatal`                      | `service.recovered`         |
-| `runner.offline`                                         | `runner.online`             |
-| `checkin.failed`, `checkin.missed`                       | `checkin.recovered`         |
-| `checkin.machine_missed`                                 | `checkin.machine_recovered` |
-| `run.queue_full`, `runner.token_expiring`                | you, in PagerDuty           |
-| `run.late`, `run.long_running`                           | you, in PagerDuty           |
+When `send-invoices` fails, Slack shows this:
 
-Each task, service, runner, check-in and machine has at most one incident of a
-kind open, so a task that keeps failing adds to its incident instead of
-opening more. `run.late` has one per runner. Other notifications, such as `run.succeeded`, aren't sent to
-PagerDuty.
-
-A rule that sends only the failures is enough: the all-clear reaches the
-PagerDuty channel anyway. Station can't resolve an incident when, while it's
-open, you
-
-- turn off the channel, or notifications for the task or runner
-- change or delete the rule so it no longer covers the failure
-- delete or disable the task
-
-Resolve those in PagerDuty.
-
-**Send test** opens a low-severity incident. Resolve it in PagerDuty too.
-
-### Webhooks
-
-A webhook channel sends every notification as JSON:
-
-```http
-POST /your/endpoint
-Content-Type: application/json
-webhook-id: 01MAJ5FD6T8SB5TMASBEEDJ350
-webhook-timestamp: 1798012800
-webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
-
-{
-  "title": "web-01/backup failed",
-  "body": "Exit code 1\nWed 23 Dec 2026, 08:00:00 UTC\nView run: https://station.example.com/...",
-  "id": "01MAJ5FD6T8SB5TMASBEEDJ350",
-  "kind": "run.failed",
-  "severity": "error",
-  "occurredAt": "2026-12-23T08:00:00Z",
-  "count": 1,
-  "orgId": "acme",
-  "runnerId": "web-01",
-  "taskId": "01MAJ5DCQ1DTMDBT2JDANBDREB",
-  "taskName": "backup",
-  "runId": "01MAJ5FD6T8SB5TMASBEEDJ350",
-  "exitCode": 1,
-  "link": "https://station.example.com/..."
-}
+```text
+web-01/send-invoices failed
+Exit code 1
+Thu 24 Dec 2026, 07:00:00 UTC
+View run: https://station.example.com/tasks/...
 ```
 
-| Field                | Meaning                                                                           |
-| -------------------- | --------------------------------------------------------------------------------- |
-| `title`, `body`      | The message as people read it. The wording can change, so don't parse it.         |
-| `id`                 | Identifies the notification. A retry has the same one.                            |
-| `kind`               | One of the kinds [above](#what-you-can-be-notified-about), or `test`.             |
-| `severity`           | `info`, `warn` or `error`.                                                        |
-| `occurredAt`         | When it happened.                                                                 |
-| `count`              | How many times it happened within the [repeat window](#repeats).                  |
-| `orgId`              | The organization.                                                                 |
-| `runnerId`           | The runner.                                                                       |
-| `taskId`, `taskName` | The task or service.                                                              |
-| `runId`              | The run.                                                                          |
-| `exitCode`           | The run's exit code, or the one a check-in reported. Left out when there is none. |
-| `endReason`          | Why the run ended, when the daemon says. `closed` on a [check-in all-clear](check-ins.md#notifications) that no ping brought. |
-| `checkIn`            | The check-in.                                                                     |
-| `machine`            | The machine, for the `checkin.machine_*` kinds.                                   |
-| `detail`             | More about it, such as an error message or the machine a check-in failed on.      |
-| `link`               | The page about it in the dashboard.                                               |
+The first line names the server and the task. The link opens the run, where the
+log tells you what happened. Times are in UTC, so 8:00 in Berlin is 07:00 here.
 
-Fields that don't apply are left out. New ones may be added, so ignore those
-you don't know.
-
-Any `2xx` is success. Anything else is [retried](#repeats).
-
-#### Check the signature
-
-With a **Signing secret** set, requests are signed the
-[Standard Webhooks](https://www.standardwebhooks.com) way, and its libraries
-verify them in most languages. New webhook channels come with a secret; copy
-it to the receiver before you save, because it isn't shown again. To replace
-it, edit the channel, generate a new one and save.
-
-By hand, in Python:
-
-```python
-import base64, hashlib, hmac, time
-
-def verify(secret: str, headers, body: bytes) -> bool:
-    msg_id, ts = headers["webhook-id"], headers["webhook-timestamp"]
-    if abs(time.time() - int(ts)) > 300:
-        return False  # too old: a replay
-    key = base64.b64decode(secret.removeprefix("whsec_"))
-    mac = hmac.new(key, f"{msg_id}.{ts}.".encode() + body, hashlib.sha256)
-    expected = "v1," + base64.b64encode(mac.digest()).decode()
-    return hmac.compare_digest(expected, headers["webhook-signature"])
-```
-
-Use the raw request body, before any JSON parsing.
-
-### Priorities
-
-ntfy and Gotify messages get a priority from the severity (errors high,
-warnings normal, the rest low).
-
-### Private addresses
-
-Channels can't reach `localhost`, private or link-local addresses by default,
-because any organization admin can type in a URL and the station would call
-it from inside your network. That covers webhooks, Slack, Microsoft Teams, Discord,
-ntfy and Gotify. To use a LAN ntfy or Gotify, the station operator sets
-`RUNWISP_NOTIFY_ALLOW_PRIVATE=true`.
-
-### Email through the station
-
-An email channel without its own SMTP host sends through the station's mail
-settings ([Email](sign-in.md#email)), always from `RUNWISP_SMTP_FROM`. It only
-mails the verified addresses of the organization's members, plus domains the
-operator allows in `RUNWISP_NOTIFY_MAIL_DOMAINS`. Anyone else on the list,
-such as a member who left, is skipped and the rest get the mail; **Send test**
-fails and names them. A channel with its own SMTP
-server can mail anyone.
+When the next run succeeds, you get `web-01/send-invoices recovered`. That way
+you can tell from Slack alone whether someone still has to look at it.
 
 ## Rules
 
-A rule sends matching notifications to one or more channels. It's about
-**Failures** (the same events as the default rule, all-clears included),
-**Everything** (every
-kind except `run.started`), or **Specific events** you pick, optionally with a
-minimum severity. It can be narrowed to some runners, and to tasks by name
-or glob, comma-separated (`backup-*, *-nightly, db-?`). Runner events ignore
-the task part, and an alert about a machine matches by any of its check-ins.
+One rule for all failures is enough for many teams. Add more when different
+things should reach different people. Click **New rule** and fill in four things.
 
-To hear about everything that goes wrong on one machine, add a rule about
-Failures with that runner picked. The switch on a rule's row pauses it.
+Under **Notify about**, choose which events. **Failures** is everything that goes
+wrong, plus the message when it's fine again. **Everything** adds successful and
+stopped runs; for a task that runs every minute, that's a message every minute.
+**Specific events** lets you tick them one by one, and the [table below](#events)
+explains each. A **Severity** field then narrows them further, for example to
+**Error only**.
 
-A notification that matches several rules reaches each channel once.
-Disabled rules and channels are skipped.
+Under **Runners**, leave **All runners** or pick some. A [runner](runners.md) is
+usually one server.
 
-## Per task and per runner
+Under **Tasks**, leave it empty for all tasks, or pick some. You can also type a
+pattern: `backup-*` covers every task whose name starts with `backup-`, including
+ones you add later.
 
-Every task and runner page has a **Notifications** tab. It lists the rules
-that send its events, with a button to add one just for it, and the inbox
-entries about it. Its switch turns notifications for that task or runner
-off: while it's off, nothing about it is sent anywhere or added to the inbox.
-Switching a runner off silences its tasks too.
+Under **Send to**, tick one or more channels.
+
+A saved rule reads as a sentence, and its switch turns it off without deleting
+it:
+
+![Three rules: when anything fails or recovers, to In-app inbox and Slack #ops; when nightly-backup fails, times out, crashes or recovers, to On-call; when a deploy task succeeds, to Slack #ops.](images/rules.webp)
+
+These three do the following:
+
+1. All failures go to the inbox and Slack.
+2. A failed `nightly-backup` also wakes the person on call through PagerDuty.
+   The event **Run recovered** is ticked too, so PagerDuty closes the incident
+   when the next backup works.
+3. A finished deploy is announced in Slack. The first rule already covers a
+   failed one.
+
+If an event matches several rules that send to the same channel, the channel
+still gets it once.
+
+A rule with something in **Tasks** never matches events about a server, such as
+**Runner offline**, because those have no task. Keep one rule without tasks for
+them.
+
+Check-ins don't belong to a runner, so a rule limited to some runners never sends their alerts. To
+pick check-ins, type their names or a pattern under **Tasks**. An alert about a machine
+matches by any of its check-ins.
+
+## Turn it off for one task or server
+
+While you're working on a task that keeps failing, you can silence only that
+one. Open the task, go to its **Notifications** tab and turn the switch off.
+
+![The Notifications tab of send-invoices, with the switch, the rule that covers the task and the button New rule for this task.](images/task-notifications.webp)
+
+Nothing about the task is sent or added to the inbox until you turn it back on.
+The tab also lists the rules that cover this task, and **New rule for this task**
+adds one only for it.
+
+A runner has the same tab. Turning a runner off also silences all its tasks,
+which is handy before you reboot the server.
 
 ## Repeats
 
-A task that fails every minute doesn't send 60 messages an hour. Within 5
-minutes, the first occurrence of a notification is delivered and then every
-10th repeat, and each message says how many times it happened. The inbox
-folds repeats into one entry with a counter. An all-clear starts the count
-over: a failure right after it is delivered, and so is the next all-clear.
+A task that runs every minute and fails every time would flood Slack. So when the
+same task fails the same way again within 5 minutes, Station sends the first
+message, then only every 10th. The inbox shows one entry with a count, such as
+×12.
 
-Late runs fold per runner instead of per task, so a stuck runner sends one
-`run.late`, not one per task waiting on it. While the runner is offline that
-holds for a day, since `runner.offline` has already gone out. A channel that
-just got `run.queue_full` for a task doesn't get `run.late` for it too.
+Failures further apart are sent each time. If `send-invoices` fails on Monday
+and again on Tuesday, you get two messages.
 
-Delivery to a channel that's down is retried up to 5 times.
+A recovery starts the count over: a failure right after it is delivered, and so is the
+next recovery.
+
+A task with [retries](tasks.md#retries) notifies on the first failed attempt. If
+a retry works, the "recovered" message follows.
+
+When a whole server is stuck, tasks that can't start on it are reported in one
+message instead of one per task.
 
 ## The inbox
 
-The bell in the top bar and the **Notifications** page show the
-organization's inbox. Read and unread is per person. An all-clear
-(`run.recovered`, `service.recovered`, `runner.online`) marks the failures
-it clears read for everyone; they come back unread if they happen again.
-Entries expire 90 days after they last happened.
+Everyone has their own read and unread marks. One thing is shared: when a task
+recovers, its earlier failures are marked as read for everyone, because nobody
+has to look at them anymore.
+
+## When nothing arrives
+
+- The **Channels** tab shows each channel's **Last delivery**. If the last one
+  failed, the error is there too. "HTTP 404" from Slack, for example, means the
+  webhook was deleted there. Create a new one and paste its URL into the
+  channel.
+- "points at a private address" means the channel's server is on your own
+  network, which is [blocked by default](channels.md#on-your-own-network).
+- If **Send test** works but failures don't arrive, no rule sends them. Open the
+  task's **Notifications** tab: it lists the rules that cover the task, or says
+  that there is none.
+
+A message a channel didn't accept is tried up to 5 times. After that, the inbox
+shows **Notification delivery failed** with the reason.
+
+If the station itself is down, it can't tell you. Let something outside watch
+it, see [Monitoring](monitoring.md#watch-the-station-from-outside).
+
+## Events
+
+The names in the first column are the ones under **Specific events**. The second
+column is what the event is called in [webhooks](channels.md#webhook).
+
+### Included in Failures
+
+These need someone's attention:
+
+| Event | Name | Severity | When |
+| --- | --- | --- | --- |
+| Run failed | `run.failed` | error | A run ended with an error, usually an exit code other than 0. |
+| Run timed out | `run.timeout` | error | A run took longer than the task's [timeout](tasks.md#timeout) and was stopped. |
+| Run crashed | `run.crashed` | error | The server went down or lost its connection for more than 30 seconds while the task was running. |
+| Run missed | `run.missed` | warning | A run never started: its server stayed offline for about 25 days. |
+| Run skipped (queue full) | `run.queue_full` | warning | A run was dropped because earlier runs were still going and the task's [queue](tasks.md#concurrency) was full. You get one message, and a reminder once a day while the queue stays full. |
+| Run late to start | `run.late` | warning | A run hasn't started 15 minutes after it was due. Its server is offline, or it's waiting for other runs. |
+| Run taking too long | `run.long_running` | warning | A run passed the task's **Warn after** time. It isn't stopped. |
+| Service failed (fatal) | `service.fatal` | error | A [service](services.md) kept crashing and won't be restarted anymore. |
+| Service degraded | `service.degraded` | warning | Some instances of a service are down. |
+| Runner offline | `runner.offline` | error | A server disconnected and didn't come back within 30 seconds. |
+| Runner token expiring | `runner.token_expiring` | warning | A [token](runners.md#runner-tokens) that a server connects with expires within 14 days. |
+| Check-in failed | `checkin.failed` | error | A cron job reported a failure to its [check-in](check-ins.md). |
+| Check-in missed | `checkin.missed` | error | A cron job didn't report in time. |
+| Machine stopped pinging | `checkin.machine_missed` | error | Several check-ins of one machine were missed. You get this one message for all of them. |
+
+These tell you it's over:
+
+| Event | Name | Severity | When |
+| --- | --- | --- | --- |
+| Run recovered | `run.recovered` | info | A run succeeded and the one before it hadn't. |
+| Service recovered | `service.recovered` | info | A service that was reported is running again. |
+| Runner back online | `runner.online` | info | A server reported offline is connected again. |
+| Check-in back on time | `checkin.recovered` | info | A failed or missed check-in is fine again. |
+| Machine pinging again | `checkin.machine_recovered` | info | A machine that stopped pinging is back. |
+
+A task can say that a timeout or another ending [isn't a
+failure](tasks.md#what-counts-as-a-failure). Then the event is a warning instead
+of an error.
+
+### Not included in Failures
+
+| Event | Name | Severity | When |
+| --- | --- | --- | --- |
+| Run succeeded | `run.succeeded` | info | A run finished without an error. |
+| Run stopped | `run.stopped` | info | Someone stopped a run. |
+| Run started | `run.started` | info | A run started. Not even **Everything** includes this one, so tick it under **Specific events** if you need it. |
