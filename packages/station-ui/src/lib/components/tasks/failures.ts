@@ -12,6 +12,7 @@ const DEFAULT_FAILURES = [
     "log_overflow",
     "start_failed",
     "unhealthy",
+    "out_of_memory",
     "missed",
 ] as const;
 
@@ -42,6 +43,11 @@ export const FAILURE_REASONS: FailureReason[] = [
         label: "Health check failed",
         description: "Stopped by its health check.",
         only: "service",
+    },
+    {
+        value: "out_of_memory",
+        label: "Out of memory",
+        description: "Killed for passing its memory limit.",
     },
     {
         value: "missed",

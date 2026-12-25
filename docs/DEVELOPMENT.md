@@ -41,12 +41,11 @@ need it on `$PATH`.
 3. runs `go run ./cmd/station` on <http://localhost:8787> with a
    dev auth secret, non-secure cookies, open signup, the setup token
    `dev-setup` and its log archives under `apps/backend/tmp/runwisp-data`.
-4. seeds a dev account on an empty database: **`dev@poppycake.eu` /
-   `devdevdev`**, with a sample org, two runners, a few tasks and fabricated
-   runs (`scripts/dev-seed.mjs`). An existing database is left
-   alone.
+4. seeds a dev account on an empty database, `dev@poppycake.eu` / `devdevdev`,
+   with a sample org, two runners, a few tasks and fabricated runs
+   (`scripts/dev-seed.mjs`). An existing database is left alone.
 
-Useful neighbours:
+Related commands:
 
 ```sh
 moon run backend:dev-seed      # wipe + regenerate sample runs (server running)
@@ -120,9 +119,9 @@ bun --filter @runwisp/dash test:e2e
 
 `runner-sync.spec.ts` and `runner-live.spec.ts` drive a real daemon and are
 skipped unless the `runwisp` binary exists: `RUNWISP_BINARY`, else
-`apps/runwisp/runwisp` in `RUNWISP_DIR`, else the one `moon run
-connect-daemon` builds in `tmp/connect-daemon/runwisp`. Set `RUNWISP_E2E_DASH_URL` to test against the Vite
-dev server instead.
+`apps/runwisp/runwisp` in `RUNWISP_DIR`, else the one `moon run connect-daemon`
+builds in `tmp/connect-daemon/runwisp`. Set `RUNWISP_E2E_DASH_URL` to test
+against the Vite dev server instead.
 
 The email specs (`auth-email.spec.ts`, and `invite-accept.spec.ts` when SMTP is
 on) read the station's mail from [Mailpit](https://mailpit.axllent.org) and skip
@@ -138,12 +137,13 @@ verification is required and skips otherwise.
 ## README screenshot
 
 `moon run readme-screenshot` regenerates `docs/assets/station-overview.webp`.
-It boots a throwaway station on `:8797` (a scratch `readme_screenshot`
-database on the dev Postgres container, files in `tmp/readme-screenshot`),
-connects four real daemons with made-up tasks, fabricates two days of runs
-and captures the overview with Playwright. It builds the daemon from the daemon repo's `main` branch (cached in
-`tmp/connect-daemon`, shared with `connect-daemon`) unless `RUNWISP_BINARY`
-points at one that speaks `runwisp.v1`, and needs `cwebp`. Commit the new image.
+It boots a throwaway station on `:8797` (a scratch `readme_screenshot` database
+on the dev Postgres container, files in `tmp/readme-screenshot`), connects four
+real daemons with made-up tasks, fabricates two days of runs and captures the
+overview with Playwright. It builds the daemon from the daemon repo's `main`
+branch (cached in `tmp/connect-daemon`, shared with `connect-daemon`) unless
+`RUNWISP_BINARY` points at one that speaks `runwisp.v1`, and needs `cwebp`.
+Commit the new image.
 
 ## Code generation
 
@@ -179,11 +179,11 @@ cd <this repo>/apps/dash && bun link @runwisp/ui     # same in packages/station-
 
 ## Troubleshooting
 
-- **Port 8787 in use**: a previous server or the compose stack is still
-  running. `lsof -ti tcp:8787 | xargs kill`, or `moon run down`.
-- **Inspecting the database**:
+- Port 8787 in use: a previous server or the compose stack is still running.
+  `lsof -ti tcp:8787 | xargs kill`, or `moon run down`.
+- Inspecting the database:
   `psql postgres://station:station@127.0.0.1:55432/station` (or
-  `podman exec -it runwisp-station-dev-pg psql -U station`), then `SET search_path = org;` and filter
-  on `org_id`.
-- **Dashboard shows a "not bundled" page**: the binary was built without
+  `podman exec -it runwisp-station-dev-pg psql -U station`), then
+  `SET search_path = org;` and filter on `org_id`.
+- Dashboard shows a "not bundled" page: the binary was built without
   `backend:build-ui`.

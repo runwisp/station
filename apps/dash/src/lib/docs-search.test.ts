@@ -28,7 +28,7 @@ test("searchDocs links sections, ranks heading hits first and escapes markup", (
     expect(rest.map((h) => h.page.slug)).toEqual(["proxy"]);
 
     // Every word must match; the page title counts.
-    expect(search("configuration metrics").map((h) => h.id)).toEqual(["ports-amp-tags"]);
+    expect(search("configuration metrics").map((h) => h.id)).toEqual(["ports--tags"]);
     // Source HTML is stripped, & is escaped and a term can't split an entity.
     expect(search("amp")).toEqual([]);
     expect(search("ports")[0].heading).toBe("<mark>Ports</mark> &amp; tags");

@@ -59,7 +59,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 
 ## Out of scope
 
-- Code execution through a task by a member who is allowed to edit tasks. That's the product.
+- Code execution through a task by a member who is allowed to edit tasks. That's what tasks are for.
 - Anything reachable after reading the data directory, the database or the environment.
 - Open signup when the operator set `RUNWISP_SIGNUP_MODE=open`.
 - Missing security headers when a reverse proxy is in front of the station; those are the proxy's job.
@@ -68,8 +68,8 @@ sha256sum -c SHA256SUMS --ignore-missing
 
 ## Deployment hardening
 
-1. Serve it over HTTPS. Put a TLS-terminating reverse proxy in front, keep the station listening on loopback, and set `RUNWISP_HTTP_TRUSTED_PROXIES` to the proxy's address. Over plain HTTP the session cookie and runner tokens travel in cleartext.
-2. Keep `RUNWISP_AUTH_SECRET_KEY` secret and at least 32 random bytes (`openssl rand -hex 32`). See [Rotating the auth secret](docs/backups.md#rotating-the-auth-secret) for what rotating it invalidates.
+1. Serve it over HTTPS. Put a TLS-terminating reverse proxy in front, keep the station listening on loopback, and set `RUNWISP_HTTP_TRUSTED_PROXIES` to the proxy's address. Over plain HTTP, passwords, the session cookie, API tokens and log uploads travel in cleartext.
+2. Keep `RUNWISP_AUTH_SECRET_KEY` secret and at least 32 random bytes (`openssl rand -hex 32`). See [Changing the auth secret](docs/backups.md#changing-the-auth-secret) for what rotating it invalidates.
 3. Leave signup at its default unless you mean to let anyone who reaches the station create an account. Invite the rest of your team.
 4. Give `tasks.manage` only to people you'd trust with a shell on your runners.
 5. Back up the Postgres database and the data directory ([Backups](docs/backups.md)) and keep the backups as private as the station itself.

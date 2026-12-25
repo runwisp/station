@@ -2,8 +2,8 @@ import { test, expect } from "./fixtures";
 
 test.describe("Docs", () => {
     test("are readable signed out, deep links included", async ({ page }) => {
-        await page.goto("/docs/administration#first-account");
-        await expect(page).toHaveURL(/\/docs\/administration#first-account$/);
+        await page.goto("/docs/install#first-account");
+        await expect(page).toHaveURL(/\/docs\/install#first-account$/);
         await expect(page.getByRole("heading", { name: "First account" })).toBeInViewport();
         await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
 

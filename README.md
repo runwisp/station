@@ -4,7 +4,7 @@
 
 **Every cron job on every server, in one dashboard.**
 
-RunWisp Station is a self-hosted job scheduler and cron dashboard for many servers. Schedule cron jobs, run scripts and keep services up across your fleet, follow their logs live, and get an alert on Slack, Microsoft Teams, PagerDuty, Discord, Telegram or email when a run fails. A self-hosted alternative to Rundeck and Cronicle: one container plus Postgres, and your servers need no open ports or SSH keys.
+RunWisp Station is a self-hosted job scheduler and cron dashboard for many servers. Schedule cron jobs, run scripts and keep services up, follow their logs live, and get an alert on Slack, Microsoft Teams, PagerDuty, Discord, Telegram or email when a run fails. It's an alternative to Rundeck and Cronicle that runs as one container plus Postgres, and your servers need no open ports or SSH keys.
 
 [runwisp.com](https://runwisp.com/station/) · [Docs](docs/README.md) · [Docker Hub](https://hub.docker.com/r/runwisp/station) · [Quick Start](#quick-start) · [Features](#features) · [Alternatives](#alternatives) · [FAQ](#faq)
 
@@ -20,7 +20,7 @@ Every server runs the [RunWisp daemon](https://github.com/runwisp/runwisp), a si
 
 <div align="center">
 <img alt="RunWisp Station cron job dashboard with four online servers, a chart of runs over the last 24 hours, recent job runs and upcoming scheduled tasks" src="docs/assets/station-overview.webp" width="780">
-<p><em>The overview: fleet health, what ran in the last 24 hours, and what runs next.</em></p>
+<p><em>The overview: which servers are online, what ran in the last 24 hours and what runs next.</em></p>
 </div>
 
 ## Quick Start
@@ -131,7 +131,7 @@ RUNWISP_HTTP_PUBLISH=127.0.0.1:8787
 
 Docker publishes ports past ufw and firewalld rules. Without the HTTPS lines, port 8787 is open to anyone who can reach the server.
 
-Already have Postgres? Run the image alone: [Postgres requirements](docs/backups.md#postgres-requirements). The [docs](docs/README.md) cover [TLS](docs/reverse-proxy.md), [backups and upgrades](docs/backups.md) and [every setting](docs/configuration.md), and are built into the dashboard at `/docs`.
+If you already have Postgres, you can [run the image alone](docs/install.md#container-with-your-own-postgres). The [quick start](docs/getting-started.md) goes on from here to the first task and alert. The [docs](docs/README.md) cover [HTTPS](docs/reverse-proxy.md), [backups and upgrades](docs/backups.md) and [every setting](docs/configuration.md), and are built into the dashboard at `/docs`.
 
 ## Features
 
@@ -142,7 +142,7 @@ Already have Postgres? Run the image alone: [Postgres requirements](docs/backups
 - Always-on services next to cron jobs, restarted when they exit, with status combined across servers
 - Manual runs with inputs, retries, timeouts, trigger chains and per-task concurrency limits
 - Run a task on one server of a group (load-balanced) or on all of them (fan-out)
-- Jobs for an offline server wait for it instead of getting lost
+- Jobs for an offline server wait until it reconnects
 - Tasks from each server's `runwisp.toml` sync up on connect; tasks created in the dashboard or REST API run on the servers you allow
 
 ### Logs
@@ -175,12 +175,12 @@ Already have Postgres? Run the image alone: [Postgres requirements](docs/backups
 
 | Coming from                | What Station does differently                                                                                                                                                                         |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| crontab on each server     | One dashboard for the jobs on every server, with exit codes, full logs and alerts. [Move a crontab](https://docs.runwisp.com/coming-from/cron/) into `runwisp.toml`.                                  |
+| crontab on each server     | One dashboard for the jobs on every server, with exit codes, full logs and alerts. [Move a crontab](docs/crontab.md) into `runwisp.toml`.                                  |
 | Rundeck                    | Servers connect out to Station, so there are no SSH keys to hand out and no inbound ports to open. The same daemon keeps long-running services up, not only jobs. One Go binary and Postgres, no JVM. |
 | Cronicle                   | Always-on services next to cron jobs, Docker and Compose tasks, and single sign-on with any OIDC provider.                                                                                            |
-| Jenkins as a cron server   | Made for scheduled jobs: time zones, DST, retries, timeouts, concurrency limits, runs queued for offline servers. No pipelines or plugins to keep alive.                                              |
-| Healthchecks.io, Cronitor  | Those tell you a job didn't check in. Station runs the job, so it also tells you why: exit code and the whole log.                                                                                    |
-| supervisord on each server | Services and cron jobs side by side, restarted by the daemon, watched from one place.                                                                                                                 |
+| Jenkins as a cron server   | Made for scheduled jobs: time zones, DST, retries, timeouts, concurrency limits, runs queued for offline servers. No pipelines or plugins to maintain.                                                |
+| Healthchecks.io, Cronitor  | Those only hear from a job when it pings. Station runs the job itself, so you also get its exit code and the whole log. Jobs that stay outside RunWisp can ping a [check-in](docs/check-ins.md).      |
+| supervisord on each server | The daemon restarts services that exit and runs your cron jobs too, and one dashboard covers every server.                                                                                            |
 
 ## Station or just the daemon?
 
@@ -193,7 +193,7 @@ Already have Postgres? Run the image alone: [Postgres requirements](docs/backups
 | Audit log        | No                            | With a license key                                |
 | Storage          | Local SQLite                  | Postgres                                          |
 
-One server? The daemon alone is enough, and it has its own web UI and terminal UI.
+For one server the daemon alone is enough. It has its own web UI and terminal UI.
 
 ## FAQ
 
@@ -207,7 +207,7 @@ Install the RunWisp daemon on each server and connect it to Station; the dashboa
 
 ### Is there a web UI for crontab?
 
-Yes. Move a server's crontab into the daemon's `runwisp.toml` ([how](https://docs.runwisp.com/coming-from/cron/)) and its jobs show up in Station with every run's exit code, duration and log. You can also create and edit cron jobs in the dashboard, and run them by hand.
+Yes. Move a server's crontab into the daemon's `runwisp.toml` ([how](docs/crontab.md)) and its jobs show up in Station with every run's exit code, duration and log. You can also create and edit cron jobs in the dashboard, and run them by hand.
 
 ### How do I get an alert when a cron job fails?
 
@@ -223,7 +223,7 @@ Its scheduled runs wait and start when it reconnects, one per task by default so
 
 ### Do I need Station to use RunWisp?
 
-No. The daemon works on its own. Station is for managing many daemons, and teams.
+No. The daemon works on its own. Station is for teams and for managing many daemons.
 
 ### Is it free? Is it open source?
 
@@ -235,17 +235,15 @@ REST API endpoints and fields can still change between 0.x releases. What upgrad
 
 ### Does it need a database?
 
-It needs Postgres. `compose.yml` runs one next to the station, so `docker compose up -d` is all it takes. To use your own server instead, point `RUNWISP_DATABASE_URL` at it ([Postgres requirements](docs/backups.md#postgres-requirements)).
+Yes, Postgres. `compose.yml` runs one next to the station. To use your own server instead, point `RUNWISP_DATABASE_URL` at it ([Postgres requirements](docs/install.md#postgres-requirements)).
 
 ### Can I run it without Docker?
 
-Yes. Every [release](https://github.com/runwisp/station/releases) has static `station` binaries for Linux amd64 and arm64, signed with cosign. It needs a Postgres and the settings from [configuration](docs/configuration.md).
+Yes. Every [release](https://github.com/runwisp/station/releases) has static `station` binaries for Linux amd64 and arm64, signed with cosign. It needs a Postgres; [Binary with systemd](docs/install.md#binary-with-systemd) has the steps.
 
 ## Documentation
 
-- [`docs/`](docs/README.md): using and running Station: runners, tasks,
-  schedules, services, runs and logs, notifications, access control, the REST
-  API, reverse proxy, backups, monitoring and every setting.
+- [`docs/`](docs/README.md): the user docs, from the first task to backups.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how it works inside.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md): hacking on Station.
 - [`docs/PROTOCOL-COMPAT.md`](docs/PROTOCOL-COMPAT.md): evolving the daemon
@@ -257,7 +255,7 @@ Yes. Every [release](https://github.com/runwisp/station/releases) has static `st
 
 ## License
 
-[Fair Source](https://fair.io), under the [Fair Core License 1.0](LICENSE), with AGPL-3.0 as its future license. Free with any number of machines and users. The audit log, custom roles, permissions given to a single member and sign-in through enterprise identity providers (Microsoft Entra ID, ADFS, Okta, Ping and the like) need a license key, set on the Station page or in `RUNWISP_LICENSE_KEY`, get one at <https://license.runwisp.com>. During Early Access, keys are free. You may fork and modify it for your own use, but not sell it as a competing product or service, or bypass the license key. Each release becomes AGPL-3.0-or-later two years after it ships. The daemon protocol types in `apps/backend/internal/protocol/daemon` are Apache-2.0.
+[Fair Source](https://fair.io), under the [Fair Core License 1.0](LICENSE), with AGPL-3.0 as its future license. Free with any number of machines and users. The audit log, custom roles, permissions given to a single member and sign-in through enterprise identity providers (Microsoft Entra ID, ADFS, Okta, Ping and the like) need a license key. Keys are free during Early Access: get one at <https://license.runwisp.com> and set it on the Station page or in `RUNWISP_LICENSE_KEY`. You may fork and modify it for your own use, but not sell it as a competing product or service, or bypass the license key. Each release becomes AGPL-3.0-or-later two years after it ships. The daemon protocol types in `apps/backend/internal/protocol/daemon` are Apache-2.0.
 
 Release builds check for a newer Station release every few hours, sending an anonymous ping with installation counts; `RUNWISP_CHECK_UPDATES=false` turns it off. Details in [`docs/monitoring.md`](docs/monitoring.md#update-check).
 

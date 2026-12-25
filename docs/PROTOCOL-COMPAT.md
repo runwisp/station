@@ -1,34 +1,33 @@
-# Evolving the Station ↔ daemon protocol safely
+# Protocol compatibility
 
-Daemons ship from [github.com/runwisp/runwisp](https://github.com/runwisp/runwisp),
-upgrade independently, and stay in the field for a long time. At any moment
-**old and new daemons are connected at the same time**, and new Station
-features must keep working against daemons nobody can retrofit.
+Daemons ship from
+[github.com/runwisp/runwisp](https://github.com/runwisp/runwisp), and upgrade
+independently, so old and new daemons are connected at the same time and new
+Station features must work with both.
 
-The protocol is `runwisp.v1`, frozen as of Station's first public release,
-and Station supports every daemon from 1.13.0 on. The source of truth for the
-wire is the AsyncAPI spec in the daemon repo
-(`packages/asyncapi/asyncapi.yaml`); this doc is the Station-side companion.
-The wire is JSON, and the Go types in `internal/protocol/daemon/` are
-generated from the spec; never hand-edit them.
+The protocol is `runwisp.v1`, frozen as of Station's first public release, and
+Station supports every daemon from 1.13.0 on. The source of truth for the wire
+is the AsyncAPI spec in the daemon repo (`packages/asyncapi/asyncapi.yaml`);
+this page covers the Station side. The wire is JSON, and the Go types in
+`internal/protocol/daemon/` are generated from the spec; never hand-edit them.
 
 ## How v1 versions itself
 
-- **The major version is the WebSocket subprotocol.** A daemon offers
-  `runwisp.v1` in `Sec-WebSocket-Protocol`; Station accepts nothing else. A
-  v2 would be offered next to v1, never instead of it. There is no version
-  field in messages.
-- **Features, not the daemon's version, decide what it can do.** Daemons
-  older than 1.13.0 can't authenticate (see below), so they never connect.
-- **Everything else is a feature.** The daemon lists its features in `hello`
-  as a map from name (`exec.shell`, `exec.container`, `agent.restart`, ...)
-  to `{state, reason}`, and updates them with `agent:update`. `state` is
-  `available`, `disabled` or `unavailable`; anything but `available` means
-  the feature can't be used now. A feature names
-  a capability (messages and fields), not a message type.
-- **Every command gets exactly one `result`**, or a stream that ends in one.
-  That includes commands the receiver doesn't know: they get
-  `result{error: unsupported}`, not silence.
+- The major version is the WebSocket subprotocol. A daemon offers `runwisp.v1`
+  in `Sec-WebSocket-Protocol`; Station accepts nothing else. A v2 would be
+  offered next to v1, never instead of it. There is no version field in
+  messages.
+- Features decide what a daemon can do; its version doesn't. The daemon lists
+  its features in `hello` as a map from name (`exec.shell`, `exec.container`,
+  `agent.restart`, ...) to `{state, reason}`, and updates them with
+  `agent:update`. `state` is `available`, `disabled` or `unavailable`; anything
+  but `available` means the feature can't be used now. A feature names a
+  capability (messages and fields), not a message type.
+- Daemons older than 1.13.0 can't authenticate (see below), so they never
+  connect.
+- Every command gets exactly one `result`, or a stream that ends in one. That
+  includes commands the receiver doesn't know: they get
+  `result{error: unsupported}`.
 
 ## Authentication and encryption
 
@@ -56,35 +55,34 @@ The golden vector `internal/protocol/daemon/testdata/vectors/auth.json`
 
 ## The rules
 
-1. **Adding a field is safe.** Both sides ignore fields they don't know. A
-   field the receiver **must** honour belongs to a feature, and the sender
-   sets `requires: [feature]` on the command whenever the field is set; a
-   receiver missing a required feature answers `unsupported` instead of
-   half-doing it, or `forbidden` when it has the feature but it is disabled.
-2. **Adding a message type is safe.** An unknown event is ignored; an unknown
-   command is answered `unsupported`. A command Station depends on belongs to
-   a feature: check the connection's feature set first
-   (`wsserver.Command.Requires`, refused locally with a `*wsserver.FeatureError`
-   before anything is sent), and treat the daemon's `unsupported` as the
-   backstop. Surface the refusal to the caller (the restart, upgrade and
-   service-control endpoints return each daemon's result).
-3. **Never remove, rename, retype or repurpose a field, a feature or an error
-   code.** Deprecate by no longer sending it; keep accepting it. Mark it
+1. Adding a field is safe. Both sides ignore fields they don't know. A field
+   the receiver must honour belongs to a feature, and the sender sets
+   `requires: [feature]` on the command whenever the field is set; a receiver
+   missing a required feature answers `unsupported` instead of half-doing it,
+   or `forbidden` when it has the feature but it is disabled.
+2. Adding a message type is safe. An unknown event is ignored; an unknown
+   command is answered `unsupported`. A command Station depends on belongs to a
+   feature: check the connection's feature set first
+   (`wsserver.Command.Requires`, refused locally with a
+   `*wsserver.FeatureError` before anything is sent), and treat the daemon's
+   `unsupported` as the backstop. Surface the refusal to the caller (the
+   restart, upgrade and service-control endpoints return each daemon's result).
+3. Never remove, rename, retype or repurpose a field, a feature or an error
+   code. Deprecate by no longer sending it; keep accepting it. Mark it
    deprecated in the AsyncAPI spec and say so in the changelog.
-4. **Enums are open unless the spec marks them CLOSED.** The only closed one
-   is an execution's `status` (`accepted`, `running`, `finished`); it never
-   grows. An unknown value of an open enum is handled as the spec describes
-   it: by the field next to it (an unknown `reason` on a finished
-   `execution:update` maps by `isFailure` (`forwarder.finishedStatus`), an
-   unknown error `code` by its `retryable`, an unknown goodbye `code` by its
-   `retry`), as a named fallback value, shown as is (`EnvBase`,
-   `ComposeMode`, `ComposePull`, `PortProtocol`, `HTTPBodyKind`, a
-   `failures` entry's `EndReason`), or by refusing the command as
-   `unsupported`. A `tasks:sync` never fails over one: a task of an unknown
-   kind or spec type is left out (its stored row is kept), and every other
-   unknown value takes its fallback.
-5. **Station drops support for a daemon version only with a new subprotocol
-   major.**
+4. Enums are open unless the spec marks them CLOSED. The only closed one is an
+   execution's `status` (`accepted`, `running`, `finished`); it never grows. An
+   unknown value of an open enum is handled as the spec describes it: by the
+   field next to it (an unknown `reason` on a finished `execution:update` maps
+   by `isFailure` (`forwarder.finishedStatus`), an unknown error `code` by its
+   `retryable`, an unknown goodbye `code` by its `retry`), as a named fallback
+   value, shown as is (`EnvBase`, `ComposeMode`, `ComposePull`, `PortProtocol`,
+   `HTTPBodyKind`, a `failures` entry's `EndReason`), or by refusing the
+   command as `unsupported`. A `tasks:sync` never fails over one: a task of an
+   unknown kind or spec type is left out (its stored row is kept), and every
+   other unknown value takes its fallback.
+5. Station drops support for a daemon version only with a new subprotocol
+   major.
 
 Station 1.0 is the one exception to rules 3 and 5: it stops accepting
 everything deprecated during 0.x. Its release notes list what goes and the
@@ -112,12 +110,12 @@ and writes.
   interval meanwhile so the daemon doesn't time it out. If nothing applies
   for 5 minutes, Station closes it (`apply-stalled`) and the daemon resends
   after reconnecting.
-- Station sets the session's pace in `welcome`: heartbeat interval and
-  timeout, stats interval and the frame size limit
-  (`RUNWISP_HUB_HEARTBEAT_INTERVAL`, `RUNWISP_HUB_HEARTBEAT_TIMEOUT`,
-  `RUNWISP_HUB_STATS_INTERVAL`, `RUNWISP_HUB_MAX_FRAME_BYTES`), so they can be
-  tuned without touching daemons. The timeout must exceed the interval, the
-  interval be at least 1s, and the stats interval be off or at least 1s.
+- Station sets the session's pace in `welcome`: heartbeat interval and timeout,
+  stats interval and the frame size limit (`RUNWISP_HUB_HEARTBEAT_INTERVAL`,
+  `RUNWISP_HUB_HEARTBEAT_TIMEOUT`, `RUNWISP_HUB_STATS_INTERVAL`,
+  `RUNWISP_HUB_MAX_FRAME_BYTES`), so they can be tuned without touching
+  daemons. The timeout must exceed the interval, the interval must be at least
+  1s, and the stats interval must be off or at least 1s.
 - Station enforces the spec's bounds as the spec says: an oversized `hello`
   gets goodbye `protocol_error`, an oversized `agent:update` or
   `service:status` is dropped (a status's instance list is cut), a task of
@@ -160,4 +158,4 @@ Paths are under `apps/backend/` unless they name the daemon repo.
 | `tasks:sync` and `upload:request` relays | `internal/services/hub/forwarder/relays.go` |
 | Dispatch and stop results | `internal/services/hub/router/router.go` |
 | Re-apply on connect, `hello.services` removals | `internal/services/api/servicereconcile/consumer.go` |
-| Wire-compat regression net | `internal/protocol/daemon/codec_test.go` (+ `testdata/v1/`) |
+| Wire-compat regression tests | `internal/protocol/daemon/codec_test.go` (+ `testdata/v1/`) |
