@@ -23,8 +23,10 @@ type TaskRepo struct {
 	Triggers   map[string][]domain.TaskTrigger       // by source task
 	Executions map[string][]domain.Execution         // by task
 	Rewound    []string                              // RewindQueuedByRunner runner ids
-	LogStorage domain.LogStorage
-	Retention  domain.OrgRetention
+	// MissedRestarts is the last service SetServiceDesiredState restarted.
+	MissedRestarts []string
+	LogStorage     domain.LogStorage
+	Retention      domain.OrgRetention
 }
 
 // NewTaskRepo returns an empty TaskRepo.
@@ -131,7 +133,7 @@ func (r *TaskRepo) GetTaskByID(_ context.Context, id string) (domain.Task, error
 	return v, nil
 }
 
-func (r *TaskRepo) SetServiceDesiredState(_ context.Context, id string, state domain.ServiceDesiredState) error {
+func (r *TaskRepo) SetServiceDesiredState(_ context.Context, id string, state domain.ServiceDesiredState, restartAt *time.Time) error {
 	r.Lock()
 	defer r.Unlock()
 	t, ok := r.Tasks[id]
@@ -140,7 +142,19 @@ func (r *TaskRepo) SetServiceDesiredState(_ context.Context, id string, state do
 	}
 	t.DesiredState = state
 	r.Tasks[id] = t
+	r.MissedRestarts = nil
+	if restartAt != nil {
+		r.MissedRestarts = []string{id}
+	}
 	return nil
+}
+
+// MissedServiceRestarts returns MissedRestarts: the last restart asked for,
+// as if every connecting daemon had been away for it.
+func (r *TaskRepo) MissedServiceRestarts(context.Context, string) ([]string, error) {
+	r.Lock()
+	defer r.Unlock()
+	return r.MissedRestarts, nil
 }
 
 func (r *TaskRepo) GetTaskByRunnerName(_ context.Context, runnerID, name string) (domain.Task, error) {

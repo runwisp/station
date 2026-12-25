@@ -4,6 +4,7 @@
     import TaskSchedules from "./TaskSchedules.svelte";
     import Overridable from "./Overridable.svelte";
     import type { TaskEditFields } from "./task-detail-state.js";
+    import { countError } from "./form-problem.js";
     import type { TaskSchedule } from "./types.js";
 
     let {
@@ -61,7 +62,12 @@
                             <Input
                                 type="number"
                                 label="Max catch-up runs"
+                                min={1}
                                 bind:value={form.maxCatchUpRuns}
+                                bind:error={
+                                    () => countError("maxCatchUpRuns", form.maxCatchUpRuns),
+                                    () => {}
+                                }
                                 placeholder="100"
                             />
                         </Overridable>

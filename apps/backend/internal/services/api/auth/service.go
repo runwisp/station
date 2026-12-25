@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -50,6 +49,13 @@ type Repo interface {
 	DeleteAPITokensByCreatorAll(ctx context.Context, userID string) error
 	UpdateUserEmailVerified(ctx context.Context, userID, email string, verifiedAt time.Time) error
 	UpdateUserProfile(ctx context.Context, u domain.User) error
+	// SetUserPendingEmail stores u's pending email, unless the password is no
+	// longer the one on u.
+	SetUserPendingEmail(ctx context.Context, u domain.User) error
+	// ApplyUserPendingEmail moves the account to its pending email, verified:
+	// core.ErrNotFound when that isn't what is pending, core.ErrConflict when
+	// another account has it.
+	ApplyUserPendingEmail(ctx context.Context, userID, email string, image *string, now time.Time) error
 	GetMemberByOrgUser(ctx context.Context, orgID, userID string) (domain.Member, error)
 	ListUserOrgPage(ctx context.Context, userID, q, afterName, afterID string, limit int) ([]domain.Organization, error)
 	CountUserOrgs(ctx context.Context, userID, q string, limit int) (int, error)
@@ -71,7 +77,7 @@ type Sender interface {
 	SendPasswordReset(ctx context.Context, email, dashURL string) error
 	SendEmailVerification(ctx context.Context, userID, email, dashURL string) error
 	SendAccountExists(ctx context.Context, email, dashURL string) error
-	SendEmailChanged(ctx context.Context, oldEmail, newEmail string) error
+	SendEmailChanged(ctx context.Context, oldEmail, newEmail string, pending bool) error
 	VerifyTokenForIdentifier(identifier, fullToken string, expiresAt, now time.Time) error
 }
 
@@ -97,11 +103,8 @@ type Service struct {
 
 	// setupToken is the random secret that authorizes the first account while
 	// the instance has none (see ArmSetup). Set once before the listener
-	// serves, read-only afterwards; empty when no setup is pending.
+	// serves, read-only afterwards.
 	setupToken string
-	// claimed caches "at least one user exists": the user table never empties
-	// again, so NeedsSetup stops counting once it has seen a user.
-	claimed atomic.Bool
 
 	// oidc is the single sign-on wiring (EnableOIDC); nil when it is off.
 	oidc *OIDCDeps

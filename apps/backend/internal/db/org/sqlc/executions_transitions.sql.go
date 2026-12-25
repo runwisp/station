@@ -195,6 +195,7 @@ SET status                        = 'dispatched',
     daemon_acked_at               = NULL,
     dispatch_attempts             = dispatch_attempts + 1,
     log_path                      = $5,
+    script                        = $9,
     alert_at                      = CASE WHEN alert_at IS NOT NULL THEN GREATEST(alert_at, $6::bigint + 60000) END,
     updated_at                    = $6
 WHERE org_id = $8 AND id = $7 AND status = 'pending'
@@ -209,13 +210,15 @@ type MarkExecutionDispatchedParams struct {
 	UpdatedAt                   int64
 	ID                          string
 	OrgID                       string
+	Script                      *string
 }
 
 // pending -> dispatched. The daemon confirms with the dispatch's ok result before the
 // ack_deadline or the scheduler re-publishes / terminalizes. Returns rows
 // affected: 0 means a concurrent claimant already dispatched (or otherwise
 // moved) the row, so the caller must release its concurrency slot and NOT
-// publish the dispatch cmd. log_path is the chunk prefix of a streamed run
+// publish the dispatch cmd. script is the task's command as the run starts,
+// which may have changed since the run was created. log_path is the chunk prefix of a streamed run
 // (logobject.ChunkPrefix), NULL otherwise. A late alert already due gives the
 // daemon a minute to report the start first.
 func (q *Queries) MarkExecutionDispatched(ctx context.Context, arg MarkExecutionDispatchedParams) (int64, error) {
@@ -228,6 +231,7 @@ func (q *Queries) MarkExecutionDispatched(ctx context.Context, arg MarkExecution
 		arg.UpdatedAt,
 		arg.ID,
 		arg.OrgID,
+		arg.Script,
 	)
 	if err != nil {
 		return 0, err

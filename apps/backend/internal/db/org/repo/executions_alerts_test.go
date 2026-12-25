@@ -76,6 +76,8 @@ func TestMarkExecutionRunning_ArmsWarnAfter(t *testing.T) {
 	r := openOrgSchemaRepo(t)
 	ctx := context.Background()
 	now := time.UnixMilli(1_000)
+	// Creates task1, which every case updates before its own run.
+	dbtest.InsertExecution(t, r.db, map[string]any{"id": "seed", "task_id": "task1", "runner_id": "r1", "status": "ok"})
 	for name, tc := range map[string]struct {
 		warn, timeout, instance any
 		want                    int64
@@ -123,7 +125,7 @@ func TestMarkExecutionDispatched_HoldsDueLateAlert(t *testing.T) {
 			"id": id, "task_id": "task1", "runner_id": "r1", "status": string(domain.ExecutionStatusPending), "alert_at": tc.at,
 			"created_at": int64(1), "updated_at": int64(1),
 		})
-		if n, err := r.MarkExecutionDispatched(ctx, id, "c1", nil, nil, now, nil, now); err != nil || n != 1 {
+		if n, err := r.MarkExecutionDispatched(ctx, id, "c1", nil, nil, now, nil, nil, now); err != nil || n != 1 {
 			t.Fatalf("%s: rows=%d err=%v", id, n, err)
 		}
 		if got := alertAt(t, r, id); got != tc.want {

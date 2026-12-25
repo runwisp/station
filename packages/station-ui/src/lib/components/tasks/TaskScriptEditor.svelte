@@ -68,11 +68,14 @@
     // refuses to save it, and this says why next to the rows.
     const problem = $derived(readonly ? null : scriptProblem(value ?? ""));
 
-    // Sync draft → value when user edits via form controls
+    // Sync draft → value when user edits via form controls. value is untracked:
+    // a script the page brings in must not be overwritten by the old draft.
     $effect.pre(() => {
         if (readonly || !draftDriven) return;
         const next = JSON.stringify(draft, null, 2);
-        if (value !== next) value = next;
+        untrack(() => {
+            if (value !== next) value = next;
+        });
     });
 
     // Parse external value → draft

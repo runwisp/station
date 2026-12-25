@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/runwisp/station-backend/internal/logquery"
 )
 
 // Bounds on one stored-log search. The upload cap limits the compressed size
@@ -71,11 +73,11 @@ type StoredLogSearch struct {
 	FromLine      int64
 }
 
-// StoredLogHit is a matching line. Text is the stored line as is (stderr
-// lines already carry their stream prefix).
+// StoredLogHit is a matching line, its stream prefix taken off into Stream.
 type StoredLogHit struct {
-	N    int64
-	Text string
+	N      int64
+	Stream string
+	Text   string
 }
 
 // StoredLogResult mirrors the daemon's search reply: NextLine resumes a scan
@@ -106,7 +108,7 @@ func (s *Service) SearchStoredLog(ctx context.Context, in RunRef, q StoredLogSea
 
 	res := StoredLogResult{Hits: []StoredLogHit{}, Exhausted: true}
 	err = s.scanStored(ctx, keys, firstLine, func(line int64, text []byte) (stop bool) {
-		if line < q.FromLine || !match(string(text)) {
+		if line < q.FromLine || !match(logquery.Visible(string(text))) {
 			return false
 		}
 		if q.Limit > 0 && int64(len(res.Hits)) >= q.Limit {
@@ -114,7 +116,8 @@ func (s *Service) SearchStoredLog(ctx context.Context, in RunRef, q StoredLogSea
 			res.Exhausted = false
 			return true
 		}
-		res.Hits = append(res.Hits, StoredLogHit{N: line, Text: truncateHit(string(text))})
+		stream, hit := logquery.SplitStream(string(text))
+		res.Hits = append(res.Hits, StoredLogHit{N: line, Stream: stream, Text: truncateHit(hit)})
 		return false
 	})
 	if err != nil {

@@ -1,7 +1,8 @@
 <script lang="ts">
     import Eyebrow from "../Eyebrow.svelte";
     import { Trash, ChevronDown } from "@lucide/svelte";
-    import { Button, Badge, TimezoneSelect, CronInput, Toggle } from "@runwisp/ui";
+    import { Button, Badge, TimezoneSelect, Toggle } from "@runwisp/ui";
+    import CronField from "./CronField.svelte";
     import type { TaskSchedule } from "./types.js";
     import {
         formatRelativeDate,
@@ -94,7 +95,7 @@
         <div class="border-outline-faint border-t px-4 pt-4 pb-6">
             <div class="grid grid-cols-1 gap-6 md:grid-cols-3">
                 <div class="col-span-1 md:col-span-2">
-                    <CronInput bind:value={schedule.cron} timezone={schedule.timezone || "UTC"} />
+                    <CronField bind:value={schedule.cron} timezone={schedule.timezone || "UTC"} />
                 </div>
                 <div class="col-span-1 md:col-span-1">
                     <TimezoneSelect bind:value={schedule.timezone} />

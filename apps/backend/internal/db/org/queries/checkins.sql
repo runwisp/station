@@ -154,6 +154,13 @@ SELECT DISTINCT host FROM checkin_hosts
 WHERE org_id = sqlc.arg(org_id) AND down
   AND (sqlc.arg(checkin)::text = '' OR checkin = sqlc.arg(checkin)::text);
 
+-- name: ListMachineCheckins :many
+-- The check-ins that expect pings from a machine.
+SELECT h.checkin FROM checkin_hosts h
+JOIN checkins c ON c.org_id = h.org_id AND c.name = h.checkin
+WHERE h.org_id = $1 AND h.host = $2 AND NOT h.removed AND NOT c.disabled AND c.cron <> ''
+ORDER BY h.checkin;
+
 -- name: ClearMachineDown :execrows
 UPDATE checkin_hosts SET down = false WHERE org_id = $1 AND host = $2 AND down;
 

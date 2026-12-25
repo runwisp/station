@@ -84,9 +84,9 @@ func (s *Sender) Deliver(ctx context.Context, n domain.Notifier, fields map[stri
 	case domain.NotifierPushover:
 		return s.deliverPushover(ctx, n, fields, sev, title, body)
 	case domain.NotifierSMTP:
-		return s.deliverSMTP(ctx, orgID, n, fields, title, body)
+		return s.deliverSMTP(ctx, orgID, n, fields, m)
 	case domain.NotifierSendmail:
-		return s.deliverSendmail(ctx, orgID, n, fields, title, body)
+		return s.deliverSendmail(ctx, orgID, n, fields, m)
 	default:
 		return fmt.Errorf("notifyx: unsupported channel type %q", n.Type)
 	}

@@ -19,7 +19,12 @@ SELECT r.id AS runner_id,
              AND e.triggered_by <> 'v'
        )::bigint AS n
 FROM runners r
-WHERE r.org_id = $1 AND r.concurrency_limit IS NOT NULL
+WHERE r.org_id = $1
+  AND (r.concurrency_limit IS NOT NULL OR EXISTS (
+      SELECT 1 FROM executions a
+      WHERE a.org_id = r.org_id AND a.runner_id = r.id
+        AND a.status IN ('dispatched', 'running', 'stopping')
+        AND a.triggered_by <> 'v'))
 `
 
 type ActiveConcurrencyByRunnerRow struct {
@@ -28,19 +33,18 @@ type ActiveConcurrencyByRunnerRow struct {
 }
 
 // Authoritative per-runner count of slot-holding executions, zero-filled for
-// EVERY runner that enforces a concurrency_limit (LEFT JOIN, not a plain
-// GROUP BY over executions). The worker's Sync is lower-only and blind to
+// EVERY runner that enforces a concurrency_limit (not a plain GROUP BY over
+// executions). The worker's Sync is lower-only and blind to
 // any key absent from its input map, so a counter leaked to >0 (a Release
 // missed after the terminal UPDATE, by a bug or an early return) can only be
 // repaired
 // while the runner still has active rows; once the last one drains, a plain
 // GROUP BY would stop emitting that runner and the leak would ride out its
-// 2h TTL instead of being caught here. Runners with no limit are excluded:
-// TryClaim never enforces an unset limit, so a leaked counter there is
-// inert and not worth the zero-fill row. The correlated COUNT seeks
-// idx_executions_runner_pending on (runner_id, status), so it reads only the
-// active rows, never the runner's history. A service run ('v') holds no slot:
-// its daemon started it, never the dispatcher.
+// 2h TTL instead of being caught here. Runners with no limit are listed only
+// while something runs on them: a limit set later must count those runs. The
+// correlated COUNT seeks idx_executions_runner_pending on (runner_id, status),
+// so it reads only the active rows, never the runner's history. A service run
+// ('v') holds no slot: its daemon started it, never the dispatcher.
 func (q *Queries) ActiveConcurrencyByRunner(ctx context.Context, orgID string) ([]ActiveConcurrencyByRunnerRow, error) {
 	rows, err := q.db.QueryContext(ctx, activeConcurrencyByRunner, orgID)
 	if err != nil {
@@ -74,7 +78,11 @@ SELECT t.id AS task_id,
              AND e.status IN ('dispatched', 'running', 'stopping')
        )::bigint AS n
 FROM tasks t
-WHERE t.org_id = $1 AND t.concurrency_limit IS NOT NULL
+WHERE t.org_id = $1
+  AND (t.concurrency_limit IS NOT NULL OR t.id IN (
+      SELECT a.task_id FROM runners r
+      JOIN executions a ON a.org_id = r.org_id AND a.runner_id = r.id
+      WHERE r.org_id = $1 AND a.status IN ('dispatched', 'running', 'stopping')))
 `
 
 type ActiveConcurrencyByTaskRow struct {
@@ -153,26 +161,6 @@ func (q *Queries) CountActiveByConnection(ctx context.Context, arg CountActiveBy
 		return nil, err
 	}
 	return items, nil
-}
-
-const countPendingByRunnerTask = `-- name: CountPendingByRunnerTask :one
-SELECT COUNT(*) FROM executions
-WHERE org_id = $1 AND runner_id = $2 AND task_id = $3 AND status = 'pending'
-`
-
-type CountPendingByRunnerTaskParams struct {
-	OrgID    string
-	RunnerID string
-	TaskID   string
-}
-
-// runner_id lets this seek idx_executions_runner_pending and read only the
-// backlog, not the task's whole history.
-func (q *Queries) CountPendingByRunnerTask(ctx context.Context, arg CountPendingByRunnerTaskParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countPendingByRunnerTask, arg.OrgID, arg.RunnerID, arg.TaskID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
 }
 
 const deferOfflinePendingByRunner = `-- name: DeferOfflinePendingByRunner :execrows
@@ -352,6 +340,7 @@ func (q *Queries) IncrementDispatchAttempts(ctx context.Context, arg IncrementDi
 const oldestPendingByRunnerTask = `-- name: OldestPendingByRunnerTask :one
 SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal, log_first_line, alert_at FROM executions
 WHERE org_id = $1 AND runner_id = $2 AND task_id = $3 AND status = 'pending'
+  AND retry_of_execution_id IS NULL
 ORDER BY id ASC
 LIMIT 1
 `
@@ -362,8 +351,9 @@ type OldestPendingByRunnerTaskParams struct {
 	TaskID   string
 }
 
-// Seeks idx_executions_runner_pending and sorts only the (queue-capped)
-// backlog.
+// The run the queue cap drops for a newer one; a retry doesn't count against
+// the cap, so it isn't dropped for it either. Seeks
+// idx_executions_runner_pending and sorts only the (queue-capped) backlog.
 func (q *Queries) OldestPendingByRunnerTask(ctx context.Context, arg OldestPendingByRunnerTaskParams) (Execution, error) {
 	row := q.db.QueryRowContext(ctx, oldestPendingByRunnerTask, arg.OrgID, arg.RunnerID, arg.TaskID)
 	var i Execution
@@ -410,6 +400,49 @@ func (q *Queries) OldestPendingByRunnerTask(ctx context.Context, arg OldestPendi
 		&i.Signal,
 		&i.LogFirstLine,
 		&i.AlertAt,
+	)
+	return i, err
+}
+
+const queueCounts = `-- name: QueueCounts :one
+SELECT COUNT(*) FILTER (WHERE e.task_id = $1 AND e.status = 'pending'
+                          AND e.retry_of_execution_id IS NULL)::bigint AS waiting,
+       COUNT(*) FILTER (WHERE e.task_id = $1 AND e.status <> 'pending')::bigint AS task_active,
+       COUNT(*) FILTER (WHERE e.status <> 'pending' AND e.triggered_by <> 'v')::bigint AS runner_active,
+       COALESCE((SELECT r.concurrency_limit FROM runners r
+                 WHERE r.org_id = $2 AND r.id = $3), 0)::bigint AS runner_limit
+FROM executions e
+WHERE e.org_id = $2 AND e.runner_id = $3
+  AND e.status IN ('pending', 'dispatched', 'running', 'stopping')
+`
+
+type QueueCountsParams struct {
+	TaskID   string
+	OrgID    string
+	RunnerID string
+}
+
+type QueueCountsRow struct {
+	Waiting      int64
+	TaskActive   int64
+	RunnerActive int64
+	RunnerLimit  int64
+}
+
+// What the queue cap weighs a new run of a task against, in one snapshot: a
+// run between the counts as pending and as active would otherwise count twice.
+// waiting is the task's pending runs without its retries, which the cap leaves
+// out. A service run ('v') holds no runner slot. runner_id lets this seek
+// idx_executions_runner_pending and read only the runner's backlog and active
+// rows, not its history.
+func (q *Queries) QueueCounts(ctx context.Context, arg QueueCountsParams) (QueueCountsRow, error) {
+	row := q.db.QueryRowContext(ctx, queueCounts, arg.TaskID, arg.OrgID, arg.RunnerID)
+	var i QueueCountsRow
+	err := row.Scan(
+		&i.Waiting,
+		&i.TaskActive,
+		&i.RunnerActive,
+		&i.RunnerLimit,
 	)
 	return i, err
 }

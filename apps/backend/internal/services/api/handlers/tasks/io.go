@@ -63,13 +63,13 @@ type CreateTaskInput struct {
 		Group               string                                     `json:"group,omitempty"     maxLength:"100"`
 		Description         string                                     `json:"description,omitempty"`
 		Distribution        string                                     `json:"distribution,omitempty" enum:"load-balanced,fan-out"`
-		ConcurrencyLimit    *int                                       `json:"concurrencyLimit,omitempty"`
+		ConcurrencyLimit    *int                                       `json:"concurrencyLimit,omitempty" minimum:"0" doc:"0 = unlimited"`
 		ConcurrencyBehavior string                                     `json:"concurrencyBehavior,omitempty" enum:"queue,skip,terminate"`
 		MaxQueueSize        *int                                       `json:"maxQueueSize,omitempty" minimum:"0" doc:"cap on queued runs per runner; unset = 1, 0 = unlimited"`
 		RestartPolicy       string                                     `json:"restartPolicy,omitempty" enum:"never,always,on-failure"`
-		RetryDelay          *int                                       `json:"retryDelay,omitempty"`
+		RetryDelay          *int                                       `json:"retryDelay,omitempty" minimum:"0"`
 		RetryBackoff        *string                                    `json:"retryBackoff,omitempty" enum:"linear,exponential"`
-		MaxRetries          *int                                       `json:"maxRetries,omitempty"`
+		MaxRetries          *int                                       `json:"maxRetries,omitempty" minimum:"0"`
 		Timeout             *int                                       `json:"timeout,omitempty"`
 		WarnAfter           *int                                       `json:"warnAfter,omitempty" minimum:"0" doc:"one run.long_running notification for a run still going this many milliseconds after it started; the run keeps going"`
 		Env                 map[string]string                          `json:"env,omitempty"`
@@ -135,13 +135,13 @@ type UpdateTaskBody struct {
 	Group               *string                                    `json:"group,omitempty"     maxLength:"100"`
 	Description         *string                                    `json:"description,omitempty"`
 	Distribution        *string                                    `json:"distribution,omitempty" enum:"load-balanced,fan-out"`
-	ConcurrencyLimit    *int                                       `json:"concurrencyLimit,omitempty"`
+	ConcurrencyLimit    *int                                       `json:"concurrencyLimit,omitempty" minimum:"0" doc:"0 = unlimited"`
 	ConcurrencyBehavior *string                                    `json:"concurrencyBehavior,omitempty" enum:"queue,skip,terminate"`
 	MaxQueueSize        *int                                       `json:"maxQueueSize,omitempty" minimum:"0" doc:"cap on queued runs per runner; unset = 1, 0 = unlimited"`
 	RestartPolicy       *string                                    `json:"restartPolicy,omitempty" enum:"never,always,on-failure"`
-	RetryDelay          *int                                       `json:"retryDelay,omitempty"`
+	RetryDelay          *int                                       `json:"retryDelay,omitempty" minimum:"0"`
 	RetryBackoff        *string                                    `json:"retryBackoff,omitempty" enum:"linear,exponential"`
-	MaxRetries          *int                                       `json:"maxRetries,omitempty"`
+	MaxRetries          *int                                       `json:"maxRetries,omitempty" minimum:"0"`
 	Timeout             *int                                       `json:"timeout,omitempty"`
 	WarnAfter           *int                                       `json:"warnAfter,omitempty" minimum:"0" doc:"one run.long_running notification for a run still going this many milliseconds after it started; the run keeps going"`
 	Env                 *map[string]string                         `json:"env,omitempty"`

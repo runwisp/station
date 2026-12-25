@@ -156,3 +156,34 @@ func TestSlots(t *testing.T) {
 		t.Errorf("interval slots = %d", n)
 	}
 }
+
+// Clocks jump from 02:00 to 03:00 on 28 March 2027 in Prague. Cron runs a job
+// of 02:30 at 03:00, other schedulers at 03:30: neither is a miss.
+func TestSkippedHour(t *testing.T) {
+	c := domain.CheckIn{Cron: "30 2 * * *", Timezone: "Europe/Prague"}
+	loc, err := time.LoadLocation(c.Timezone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(day, hour, minute int) time.Time { return time.Date(2027, 3, day, hour, minute, 5, 0, loc) }
+	last := at(27, 2, 30)
+	expected, due := Deadline(c, last, last)
+	h := domain.CheckInHost{Joined: true, LastPingAt: last, ExpectedAt: expected, DueAt: due}
+	for _, ping := range []time.Time{at(28, 3, 0), at(28, 3, 30)} {
+		if p := Judge(c, h, ping); p.OffSchedule || p.Late != 0 || !p.Slot.Equal(*expected) {
+			t.Errorf("ping at %s judged %+v, want the one of %s", ping, p, expected)
+		}
+		next, _ := Deadline(c, ping, ping)
+		if want := at(29, 2, 30).Truncate(time.Minute); !next.Equal(want) {
+			t.Errorf("after a ping at %s the next is expected %s, want %s", ping, next, want)
+		}
+	}
+	// An ordinary day has no such leeway, nor has a job that runs every hour.
+	if p := Judge(c, h, at(29, 2, 0)); !p.OffSchedule {
+		t.Errorf("half an hour early on another day: %+v", p)
+	}
+	hourly := domain.CheckIn{Cron: "30 * * * *", Timezone: c.Timezone}
+	if p := Judge(hourly, domain.CheckInHost{}, at(28, 3, 10)); !p.OffSchedule {
+		t.Errorf("an hourly job at 03:10: %+v", p)
+	}
+}

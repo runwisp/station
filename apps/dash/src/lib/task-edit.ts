@@ -8,24 +8,20 @@ import {
 } from "#lib/api/mappers.js";
 import { toTriggers } from "#lib/task-detail.js";
 import { parseJsonRecord, parseJsonStringRecord } from "#lib/utils.js";
-import type { SecretPatch, Task, TaskSchedule, TaskTrigger } from "@runwisp/station-ui";
+import type { EditedTask, TaskTrigger } from "@runwisp/station-ui";
 import { groupPatch, samePatches, type TaskBody } from "#lib/task-group.js";
 
 // The task page's writes. Each throws on a non-2xx, so the page's save flow
 // reports the failure and keeps its unsaved state instead of looking saved.
 
-/** The task form as the page saves it: the task, its schedules and its secrets' changes. */
-type Edited = Task & { taskSchedules: TaskSchedule[]; secretPatch?: SecretPatch };
-
-/** The PATCH body that saves the task form and its schedules. */
-export function taskBody(updatedTask: Edited) {
+/** The PATCH body that saves the whole task form and its schedules. */
+export function taskBody(updatedTask: EditedTask) {
     // No script: a runwisp.toml task running its TOML's command; leave it be.
     const parsedScript = updatedTask.script ? parseJsonRecord(updatedTask.script) : undefined;
     const parsedInput = parseJsonStringRecord(updatedTask.defaultInput);
     const schedules = serializeSchedules(updatedTask.taskSchedules);
     return {
         ...serializeTaskPayload(updatedTask, parsedScript, parsedInput, schedules),
-        enabled: updatedTask.enabled,
         secrets: serializeSecretPatch(updatedTask.secretPatch),
         // An omitted field is left unchanged, so an emptied input
         // has to be cleared by name.
@@ -33,12 +29,22 @@ export function taskBody(updatedTask: Edited) {
     };
 }
 
-/** Saves the task form and its schedules. */
-export async function saveTask(orgId: string, taskId: string, updatedTask: Edited): Promise<void> {
+/**
+ * Saves what edited changes in saved, the task as the form loaded it. The
+ * other fields stay out: someone else may have changed them since.
+ */
+export async function saveTask(
+    orgId: string,
+    taskId: string,
+    saved: EditedTask,
+    edited: EditedTask,
+): Promise<void> {
+    const body = groupPatch(taskBody(saved), taskBody(edited));
+    if (Object.keys(body).length === 0) return;
     unwrapVoid(
         await apiClient.PATCH("/api/v1/orgs/{orgId}/tasks/{taskId}", {
             params: { path: { orgId, taskId } },
-            body: taskBody(updatedTask),
+            body,
         }),
     );
 }
@@ -90,6 +96,7 @@ export async function deleteTask(orgId: string, taskId: string): Promise<void> {
 // A task on several runners: one edit to the task's copy on each listed runner.
 
 type Edit = Partial<TaskBody> & {
+    enabled?: boolean;
     triggers?: { targetTaskId: string; condition: TaskTrigger["condition"] }[];
 };
 
@@ -110,7 +117,7 @@ async function patchRunners(orgId: string, taskId: string, runnerIds: string[], 
 export async function saveOnRunners(
     orgId: string,
     taskId: string,
-    edits: { runnerId: string; saved: Edited; edited: Edited }[],
+    edits: { runnerId: string; saved: EditedTask; edited: EditedTask }[],
 ): Promise<void> {
     const patches = edits
         .map((e) => ({

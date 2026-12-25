@@ -256,6 +256,32 @@ func TestSignupFirstAccountNeedsSetupToken(t *testing.T) {
 	}
 }
 
+// The last account can be deleted while the station runs: its setup link, and
+// nothing less, must then create a first account again.
+func TestSetupLinkWorksAfterLastAccountIsDeleted(t *testing.T) {
+	ctx := context.Background()
+	svc, repo, _, _, _ := newSvcWithAccess(t, "", AccessPolicy{SignupMode: config.SignupInviteOnly})
+	repo.Users["u1"] = domain.User{ID: "u1", Email: "old@user.com"}
+	if link, err := svc.ArmSetup(ctx, "http://x", "tok"); err != nil || link != "" {
+		t.Fatalf("ArmSetup with an account = %q, %v; want no link", link, err)
+	}
+	if needs, _ := svc.NeedsSetup(ctx); needs {
+		t.Fatal("NeedsSetup with an account")
+	}
+	if err := repo.DeleteUser(ctx, "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if needs, _ := svc.NeedsSetup(ctx); !needs {
+		t.Error("NeedsSetup = false without accounts")
+	}
+	if _, err := svc.Signup(ctx, "first@user.com", "hunter2!", "F", "", "", "", ""); !errors.Is(err, ErrSetupRequired) {
+		t.Fatalf("without the token: err = %v, want ErrSetupRequired", err)
+	}
+	if _, err := svc.Signup(ctx, "first@user.com", "hunter2!", "F", "", "", "", "tok"); err != nil {
+		t.Fatalf("with the token: %v", err)
+	}
+}
+
 // armSetup arms the first-account bootstrap and returns the token from the link.
 func armSetup(t *testing.T, svc *Service) string {
 	t.Helper()

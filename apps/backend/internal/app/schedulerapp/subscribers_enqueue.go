@@ -99,7 +99,7 @@ func handleEnqueue(ctx context.Context, data []byte, repos worker.RepoFactory, w
 		exec.ScheduleID = &s
 	}
 	// The queue cap shared with the cron and trigger paths
-	// (skip/terminate/queue) may drop the row; nothing to wake for then.
+	// (skip/terminate/queue) may drop the row.
 	// The new row is never dispatched, but the run the API answered with
 	// still gets a row (recordQueueLimitSkip).
 	_, inserted, err := bundle.Inserter.InsertCapped(ctx, exec, task)
@@ -115,10 +115,13 @@ func handleEnqueue(ctx context.Context, data []byte, repos worker.RepoFactory, w
 		return fmt.Errorf("insert pending: %w", err)
 	}
 	if !inserted {
-		if cmd.ExecutionID != "" {
-			return recordQueueLimitSkip(ctx, bundle, exec, task, now, logger)
+		if cmd.ExecutionID == "" {
+			return nil
 		}
-		return nil
+		if err := recordQueueLimitSkip(ctx, bundle, cmd.OrgID, exec, task, clock, logger); err != nil {
+			return err
+		}
+		// Still wake the org: the skip may have triggered other tasks.
 	}
 	wake.Bump(cmd.OrgID, now.UnixMilli())
 	if nudge != nil {
@@ -134,7 +137,8 @@ func handleEnqueue(ctx context.Context, data []byte, repos worker.RepoFactory, w
 // moment it is pending; a failed skip is retried by redelivery up to the
 // dedup lookup, which then finds the row and stops, leaving it pending for an
 // hour (one run over the cap, the rare cost of a failed write).
-func recordQueueLimitSkip(ctx context.Context, bundle worker.OrgRepos, exec domain.Execution, task domain.Task, now time.Time, logger *slog.Logger) error {
+func recordQueueLimitSkip(ctx context.Context, bundle worker.OrgRepos, orgID string, exec domain.Execution, task domain.Task, clock timex.Clock, logger *slog.Logger) error {
+	now := clock.Now()
 	later := now.Add(time.Hour)
 	exec.DispatchAfter = &later
 	if _, err := bundle.Inserter.Insert(ctx, exec, task); err != nil {
@@ -151,6 +155,10 @@ func recordQueueLimitSkip(ctx context.Context, bundle worker.OrgRepos, exec doma
 	if rows == 1 {
 		terminalize.RecordEvent(ctx, logger, bundle.Executions, exec.ID, now, domain.ExecutionEventSkipped,
 			domain.EventDetail("endReason", string(reason)))
+		exec.Status = domain.ExecutionStatusSkip
+		terminalize.ExpandTriggers(ctx, terminalize.PostEffectsDeps{
+			Tasks: bundle.Tasks, Triggers: bundle.Triggers, Execs: bundle.Executions, Inserter: bundle.Inserter,
+		}, clock, logger, orgID, exec)
 	}
 	return nil
 }

@@ -78,7 +78,19 @@ func resetIdentifier(email string) string { return "reset:" + email }
 // verifyIdentifier also names the account the link was minted for: a link
 // proves the inbox for that account only, never for whichever account holds
 // the address by the time it is clicked.
-func verifyIdentifier(userID, email string) string { return "verify:" + userID + ":" + email }
+func verifyIdentifier(userID, email string) string { return verifyPrefix + userID + ":" + email }
+
+const verifyPrefix = "verify:"
+
+// ParseVerifyIdentifier is the account and address an email-verification
+// token was minted for; ok is false for any other identifier.
+func ParseVerifyIdentifier(s string) (userID, email string, ok bool) {
+	rest, ok := strings.CutPrefix(s, verifyPrefix)
+	if !ok {
+		return "", "", false
+	}
+	return strings.Cut(rest, ":")
+}
 
 // VerifyPasswordReset checks a password-reset token for email and consumes it.
 func (s *Sender) VerifyPasswordReset(ctx context.Context, email, token string) error {
@@ -286,12 +298,21 @@ func (s *Sender) SendAccountExists(_ context.Context, email, dashURL string) err
 
 // SendEmailChanged tells an account's previous address that the account moved
 // to newEmail, so a takeover doesn't go unnoticed: password resets go to the
-// new address from now on.
-func (s *Sender) SendEmailChanged(_ context.Context, oldEmail, newEmail string) error {
+// new address from now on. pending: it moves once newEmail is verified, and a
+// new password stops that.
+func (s *Sender) SendEmailChanged(_ context.Context, oldEmail, newEmail string, pending bool) error {
+	subject := "Your RunWisp email address was changed"
 	body := fmt.Sprintf("The email address of your RunWisp account was changed from %s to %s. "+
 		"If you didn't change it, someone else has access to your account: "+
 		"contact your RunWisp administrator.", oldEmail, newEmail)
-	if err := s.sendMail(oldEmail, "Your RunWisp email address was changed", body, ""); err != nil {
+	if pending {
+		subject = "Your RunWisp email address is about to change"
+		body = fmt.Sprintf("The email address of your RunWisp account changes from %s to %s once the new address is confirmed. "+
+			"Until then you sign in with this one. "+
+			"If you didn't ask for this, someone else has access to your account: "+
+			"reset your password right away, which also stops the change.", oldEmail, newEmail)
+	}
+	if err := s.sendMail(oldEmail, subject, body, ""); err != nil {
 		return fmt.Errorf("magiclink: send email changed: smtp: %w", err)
 	}
 	return nil

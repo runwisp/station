@@ -154,6 +154,10 @@ func (q *Queries) GetRunnerTasksHash(ctx context.Context, arg GetRunnerTasksHash
 }
 
 const insertRunner = `-- name: InsertRunner :one
+WITH unmuted AS (
+    DELETE FROM notification_mutes
+    WHERE notification_mutes.org_id = $1 AND target_kind = 'runner' AND target_id = $2
+)
 INSERT INTO runners (
     org_id, id, enabled, concurrency_limit, task_names, updated_at
 ) VALUES (
@@ -173,6 +177,8 @@ type InsertRunnerParams struct {
 
 // The type column (host/cluster) is no longer used and keeps its default;
 // it stays so a station mid-upgrade that still reads it keeps working.
+// A new runner starts with its notifications on, whatever a deleted runner of
+// the same name had.
 func (q *Queries) InsertRunner(ctx context.Context, arg InsertRunnerParams) (Runner, error) {
 	row := q.db.QueryRowContext(ctx, insertRunner,
 		arg.OrgID,

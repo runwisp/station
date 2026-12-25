@@ -273,3 +273,19 @@ func TestDecide_LogStorageModes(t *testing.T) {
 		})
 	}
 }
+
+// A run starts with its task's script as it is now, not as it was when the
+// run was queued.
+func TestDecide_SendsCurrentScript(t *testing.T) {
+	repo, dp := &fakeRepo{}, &fakeDispatchPublisher{}
+	clk := timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	d := newDispatcherWithQueue(testutil.LiveRegistry(domain.RunnerConnection{ID: "c1"}), memstate.NewConcurrencyChecker(nil), &pubrec.Publisher{}, dp, clk)
+	old, now := json.RawMessage(`{"type":"shell","script":"old"}`), json.RawMessage(`{"type":"shell","script":"new"}`)
+	if _, err := d.Decide(context.Background(), repo, fakeInserter{repo: repo}, "org1", domain.Execution{ID: "x1", TaskID: "t1", Script: old},
+		domain.Task{ID: "t1", Enabled: true, Script: now}, domain.Runner{ID: "r1"}, PostEffectsRepos{Tasks: repo, Triggers: repo}); err != nil {
+		t.Fatal(err)
+	}
+	if len(dp.calls) != 1 || string(dp.calls[0].cmd.Script) != string(now) || string(repo.dispatchedScript) != string(now) {
+		t.Fatalf("sent %+v, stored %s, want the current script in both", dp.calls, repo.dispatchedScript)
+	}
+}

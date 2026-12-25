@@ -2,6 +2,7 @@
      happens at the limit. -->
 <script lang="ts">
     import type { TaskEditFields } from "./task-detail-state.js";
+    import { countError } from "./form-problem.js";
     import Overridable from "./Overridable.svelte";
     import OptionCards from "./OptionCards.svelte";
     import DurationField from "../DurationField.svelte";
@@ -26,7 +27,11 @@
                     <Input
                         type="number"
                         label="Max concurrent runs"
+                        min={0}
                         bind:value={form.concurrencyLimit}
+                        bind:error={
+                            () => countError("concurrencyLimit", form.concurrencyLimit), () => {}
+                        }
                         placeholder="Unlimited"
                     />
                 </Overridable>
@@ -35,6 +40,7 @@
                         type="number"
                         label="Max queue size"
                         bind:value={form.maxQueueSize}
+                        bind:error={() => countError("maxQueueSize", form.maxQueueSize), () => {}}
                         placeholder="1"
                         min={0}
                     />

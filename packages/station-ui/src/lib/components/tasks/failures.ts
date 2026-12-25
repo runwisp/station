@@ -88,6 +88,8 @@ interface FailureRules {
 }
 
 const OUTPUT = "output:";
+/** Stands for "only some codes fail" with none entered yet; failuresProblem holds back its save. */
+const NO_CODES = "";
 const isDelta = (t: string) => t[0] === "+" || t[0] === "-";
 
 /**
@@ -112,7 +114,7 @@ export function parseFailures(tokens: readonly string[] | null | undefined): Fai
     const any = reasons.delete("failed");
     return {
         reasons: [...reasons],
-        exit: any ? "any" : codes.length ? "codes" : "ignore",
+        exit: any ? "any" : codes.length || tokens?.includes(NO_CODES) ? "codes" : "ignore",
         codes: codes.join(", "),
         patterns,
     };
@@ -131,11 +133,26 @@ export function invalidCode(codes: string): string | undefined {
     });
 }
 
+/** Why the exit codes can't be saved, if they can't. */
+export function codesError(rules: FailureRules): string | undefined {
+    if (rules.exit !== "codes") return undefined;
+    if (!rules.codes.trim()) return "Enter the exit codes that fail";
+    const bad = invalidCode(rules.codes);
+    return bad && `"${bad}" isn't an exit code or range between 1 and 255`;
+}
+
+/** What makes a failures list one that can't be saved; null when nothing does. */
+export function failuresProblem(tokens: readonly string[] | null | undefined): string | null {
+    const error = codesError(parseFailures(tokens));
+    return error ? `What counts as a failure: ${error}` : null;
+}
+
 /** Form state back to an absolute token list. */
 export function serializeFailures(rules: FailureRules): string[] {
+    const codes = splitCodes(rules.codes);
     return [
         ...(rules.exit === "any" ? ["failed"] : []),
-        ...(rules.exit === "codes" ? splitCodes(rules.codes) : []),
+        ...(rules.exit === "codes" ? (codes.length ? codes : [NO_CODES]) : []),
         ...rules.reasons.filter((r) => r !== "failed"),
         ...rules.patterns
             .map((p) => p.trim())

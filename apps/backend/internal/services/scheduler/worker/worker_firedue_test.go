@@ -107,12 +107,13 @@ func TestFireDueSchedules_ExactlyOnceWhenCyclesDisagreeOnCatchUpCount(t *testing
 // TestFireDueSchedules_JitterWithinWindow verifies the per-task start jitter:
 // the advanced next_run_at must land in [exact boundary, boundary+jitter]
 // (never before the boundary, never past the window) so coincident fires
-// spread out without ever firing early. Run many times because the offset is
+// spread out without ever firing early. The window ends short of the next
+// tick, which a longer jitter would otherwise swallow. Run many times because the offset is
 // random; the bounds must hold every time.
 func TestFireDueSchedules_JitterWithinWindow(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	boundary := time.Date(2026, 1, 1, 12, 5, 0, 0, time.UTC)
-	const jitterMS = 10 * 60 * 1000 // 10 minutes
+	const jitterMS = 10 * 60 * 1000 // 10 minutes, past the next tick
 	clk := timex.NewFakeAt(now)
 	for i := 0; i < 200; i++ {
 		due := now
@@ -132,7 +133,7 @@ func TestFireDueSchedules_JitterWithinWindow(t *testing.T) {
 		if got.Before(boundary) {
 			t.Fatalf("next_run_at %v fired before the cron boundary %v", got, boundary)
 		}
-		if max := boundary.Add(jitterMS * time.Millisecond); got.After(max) {
+		if max := boundary.Add(5 * time.Minute * 9 / 10); got.After(max) {
 			t.Fatalf("next_run_at %v exceeds the jitter window ceiling %v", got, max)
 		}
 	}

@@ -195,7 +195,7 @@ export interface paths {
         put?: never;
         /**
          * Verify email
-         * @description Consume a single-use verification token and mark the user's email as verified.
+         * @description Consume a single-use verification token and mark the user's email as verified. For an address the account is changing to, the change takes effect.
          */
         post: operations["auth-verify-email"];
         delete?: never;
@@ -383,7 +383,7 @@ export interface paths {
         head?: never;
         /**
          * Update profile
-         * @description Update the authenticated user's name, email and avatar. An email change needs the current password (an account without one: a sign-in within the last 10 minutes) and, when verification is required, re-verifies the new address.
+         * @description Update the authenticated user's name, email and avatar. An email change needs the current password (an account without one: a sign-in within the last 10 minutes) and, when verification is required, takes effect once the link mailed to the new address is opened; until then it is pendingEmail. Sending the current email cancels a pending change.
          */
         patch: operations["me-update"];
         trace?: never;
@@ -423,7 +423,7 @@ export interface paths {
         put?: never;
         /**
          * Delete my account
-         * @description Delete the signed-in user after checking their password (for a user without one, that they signed in within the last 10 minutes): their memberships, API tokens and sessions, and every organization where they are the only member. Refused while they are the last owner of an organization that has other members.
+         * @description Delete the signed-in user after checking their password (for a user without one, that they signed in within the last 10 minutes): their memberships, API tokens and sessions, and every organization where they are the only member. Refused while they are the last owner of an organization that has other members, and for the station's operator while other accounts exist.
          */
         post: operations["me-delete"];
         delete?: never;
@@ -2295,7 +2295,10 @@ export interface components {
              * @example https://example.com/schemas/CreateRunnerInputBody.json
              */
             readonly $schema?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 0 = unlimited
+             */
             concurrencyLimit?: number;
             enabled?: boolean;
             /** @description Letters, digits and dashes. */
@@ -2331,7 +2334,10 @@ export interface components {
             catchUp?: "latest" | "all" | "skip";
             /** @enum {string} */
             concurrencyBehavior?: "queue" | "skip" | "terminate";
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 0 = unlimited
+             */
             concurrencyLimit?: number;
             /** @description a task whose secrets every copy starts with, before secrets applies (duplicating a task); needs tasks.manage.edit on it */
             copySecretsFrom?: string;
@@ -2487,6 +2493,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Orgs where the caller is the only member; deleting the account deletes them too */
             deleted: components["schemas"]["DeleteBlockerDTO"][];
+            /** @description The caller is the station's operator and other accounts exist; the delete is refused until the role is handed over */
+            operator: boolean;
             /** @description Orgs where the caller is the last owner and others are members; the delete is refused while any remain */
             orgs: components["schemas"]["DeleteBlockerDTO"][];
         };
@@ -4781,7 +4789,7 @@ export interface components {
             currentPassword?: string;
             /**
              * Format: email
-             * @description Email address; changing it requires currentPassword, or a sign-in within the last 10 minutes for an account without a password
+             * @description Email address (the pending one, to leave a pending change as it is); changing it requires currentPassword, or a sign-in within the last 10 minutes for an account without a password
              */
             email: string;
             /** @description Use the Gravatar for email as the avatar */
@@ -4864,7 +4872,10 @@ export interface components {
             readonly $schema?: string;
             /** @description optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field */
             clear?: "concurrencyLimit"[];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 0 = unlimited
+             */
             concurrencyLimit?: number;
             enabled?: boolean;
             /** @description replaces the runner's variables; {} removes them all. Needs tasks.manage.edit on the runner too, since they reach its tasks' runs */
@@ -4908,7 +4919,10 @@ export interface components {
             clear?: ("concurrencyLimit" | "maxQueueSize" | "retryDelay" | "retryBackoff" | "maxRetries" | "timeout" | "warnAfter" | "gracefulStop" | "logMaxSize" | "maxCatchUpRuns" | "jitter" | "instances" | "restartDelay" | "restartBackoff" | "backoffResetAfter" | "retentionRuns" | "retentionInterval" | "failures")[];
             /** @enum {string} */
             concurrencyBehavior?: "queue" | "skip" | "terminate";
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 0 = unlimited
+             */
             concurrencyLimit?: number;
             description?: string;
             /** @enum {string} */
@@ -5044,7 +5058,10 @@ export interface components {
             clear?: ("concurrencyLimit" | "maxQueueSize" | "retryDelay" | "retryBackoff" | "maxRetries" | "timeout" | "warnAfter" | "gracefulStop" | "logMaxSize" | "maxCatchUpRuns" | "jitter" | "instances" | "restartDelay" | "restartBackoff" | "backoffResetAfter" | "retentionRuns" | "retentionInterval" | "failures")[];
             /** @enum {string} */
             concurrencyBehavior?: "queue" | "skip" | "terminate";
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 0 = unlimited
+             */
             concurrencyLimit?: number;
             description?: string;
             /** @enum {string} */
@@ -5178,6 +5195,8 @@ export interface components {
             id: string;
             image?: string;
             name: string;
+            /** @description The address email changes to once the link mailed there is opened */
+            pendingEmail?: string;
         };
         VerifyEmailInputBody: {
             /**
@@ -8272,9 +8291,9 @@ export interface operations {
                 trigger?: string;
                 /** @description filter on exit code (exact match) */
                 exitCode?: string;
-                /** @description filter startedAt >= this yyyy-mm-dd (UTC) */
+                /** @description runs from this RFC 3339 time or yyyy-mm-dd (UTC) on, by when they started or, if they never did, were created */
                 dateFrom?: string;
-                /** @description filter startedAt <= this yyyy-mm-dd (UTC, inclusive) */
+                /** @description runs up to this RFC 3339 time or yyyy-mm-dd (UTC, inclusive), by when they started or, if they never did, were created */
                 dateTo?: string;
                 /** @description created: by when the run was queued; duration: by how long it ran, unfinished runs as the shortest */
                 sort?: "created" | "duration";
@@ -8751,9 +8770,9 @@ export interface operations {
                 trigger?: string;
                 /** @description filter on exit code (exact match) */
                 exitCode?: string;
-                /** @description filter startedAt >= this yyyy-mm-dd (UTC) */
+                /** @description runs from this RFC 3339 time or yyyy-mm-dd (UTC) on, by when they started or, if they never did, were created */
                 dateFrom?: string;
-                /** @description filter startedAt <= this yyyy-mm-dd (UTC, inclusive) */
+                /** @description runs up to this RFC 3339 time or yyyy-mm-dd (UTC, inclusive), by when they started or, if they never did, were created */
                 dateTo?: string;
                 /** @description created: by when the run was queued; duration: by how long it ran, unfinished runs as the shortest */
                 sort?: "created" | "duration";
@@ -9482,9 +9501,9 @@ export interface operations {
                 trigger?: string;
                 /** @description filter on exit code (exact match) */
                 exitCode?: string;
-                /** @description filter startedAt >= this yyyy-mm-dd (UTC) */
+                /** @description runs from this RFC 3339 time or yyyy-mm-dd (UTC) on, by when they started or, if they never did, were created */
                 dateFrom?: string;
-                /** @description filter startedAt <= this yyyy-mm-dd (UTC, inclusive) */
+                /** @description runs up to this RFC 3339 time or yyyy-mm-dd (UTC, inclusive), by when they started or, if they never did, were created */
                 dateTo?: string;
                 /** @description created: by when the run was queued; duration: by how long it ran, unfinished runs as the shortest */
                 sort?: "created" | "duration";

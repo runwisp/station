@@ -23,8 +23,8 @@ type RunListParams struct {
 	Status   string `query:"status"   doc:"filter on run status (exact match)"`
 	Trigger  string `query:"trigger"  doc:"filter on trigger type (manual/schedule/success/failure/service)"`
 	ExitCode string `query:"exitCode" doc:"filter on exit code (exact match)"`
-	DateFrom string `query:"dateFrom" doc:"filter startedAt >= this yyyy-mm-dd (UTC)"`
-	DateTo   string `query:"dateTo"   doc:"filter startedAt <= this yyyy-mm-dd (UTC, inclusive)"`
+	DateFrom string `query:"dateFrom" doc:"runs from this RFC 3339 time or yyyy-mm-dd (UTC) on, by when they started or, if they never did, were created"`
+	DateTo   string `query:"dateTo"   doc:"runs up to this RFC 3339 time or yyyy-mm-dd (UTC, inclusive), by when they started or, if they never did, were created"`
 	Sort     string `query:"sort" enum:"created,duration" default:"created" doc:"created: by when the run was queued; duration: by how long it ran, unfinished runs as the shortest"`
 	Dir      string `query:"dir"  enum:"asc,desc" default:"desc"`
 }
@@ -42,7 +42,7 @@ func (p RunListParams) cursorSort() string { return p.Sort + "." + p.Dir }
 
 // BuildRunFilter parses the wire query params into a domain filter.
 // Empty/unparseable values become "no filter" so a blank form field never
-// narrows results. Dates are yyyy-mm-dd interpreted as UTC; dateTo is inclusive
+// narrows results. A bare yyyy-mm-dd date is a UTC day; dateTo is inclusive
 // of the whole day. The human trigger name is encoded to its 1-char DB code.
 func BuildRunFilter(p RunListParams, deletedOnly bool) (domain.ExecutionListFilter, error) {
 	f := domain.ExecutionListFilter{
@@ -51,8 +51,8 @@ func BuildRunFilter(p RunListParams, deletedOnly bool) (domain.ExecutionListFilt
 		Asc:         p.Dir == "asc",
 		DeletedOnly: deletedOnly,
 		Limit:       p.Limit,
-		FromMS:      dayStartMS(p.DateFrom),
-		ToMS:        dayEndMS(p.DateTo),
+		FromMS:      dateMS(p.DateFrom, 0),
+		ToMS:        dateMS(p.DateTo, 24*time.Hour-time.Millisecond),
 	}
 	if f.Limit <= 0 {
 		f.Limit = pagecursor.DefaultLimit
@@ -99,30 +99,18 @@ func ToRunListPage(p RunListParams, execs []domain.Execution, more bool, total *
 	return out
 }
 
-// dayStartMS returns the unix-ms start of the given yyyy-mm-dd (UTC), or 0 when
-// empty/unparseable (the query's 0 = no-filter sentinel).
-func dayStartMS(date string) int64 {
-	if date == "" {
-		return 0
+// dateMS returns date in unix ms: an RFC 3339 instant as it is, a yyyy-mm-dd as
+// the start of that UTC day plus endOfDay. 0 (the query's no-filter sentinel)
+// when empty or unparseable.
+func dateMS(date string, endOfDay time.Duration) int64 {
+	if t, err := time.Parse(time.RFC3339, date); err == nil {
+		return t.UnixMilli()
 	}
-	t, err := time.Parse("2006-01-02", date)
+	t, err := time.Parse(time.DateOnly, date)
 	if err != nil {
 		return 0
 	}
-	return t.UTC().UnixMilli()
-}
-
-// dayEndMS returns the unix-ms last instant of the given yyyy-mm-dd (UTC), so a
-// started_at <= dateTo comparison includes the whole day.
-func dayEndMS(date string) int64 {
-	if date == "" {
-		return 0
-	}
-	t, err := time.Parse("2006-01-02", date)
-	if err != nil {
-		return 0
-	}
-	return t.UTC().Add(24*time.Hour - time.Millisecond).UnixMilli()
+	return t.Add(endOfDay).UnixMilli()
 }
 
 // ExecutionDTO is the wire projection of an execution row. Shared across

@@ -302,3 +302,25 @@ func TestRunPageSeeksItsIndex(t *testing.T) {
 		}
 	}
 }
+
+// A run that never started is dated by its creation, so the date filter finds
+// skipped and queued runs too.
+func TestDateFilter_RunsThatNeverStarted(t *testing.T) {
+	r := openOrgSchemaRepo(t)
+	seedExec(t, r, "ran", "ok", 2000, nil)
+	for id, at := range map[string]int64{"skipped": 2500, "earlier": 500} {
+		dbtest.InsertExecution(t, r.db, map[string]any{"id": id, "status": "skip", "created_at": at})
+	}
+	f := domain.ExecutionListFilter{FromMS: 1000, ToMS: 3000, Limit: 10}
+	got, err := r.ListExecutions(context.Background(), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, id := range ids(got) {
+		found[id] = true
+	}
+	if len(got) != 2 || !found["ran"] || !found["skipped"] {
+		t.Fatalf("got %v, want ran and skipped", ids(got))
+	}
+}

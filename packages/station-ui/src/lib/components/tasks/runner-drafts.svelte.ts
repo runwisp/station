@@ -5,6 +5,7 @@ import {
     pendingOf,
     prune,
     setValue,
+    settle,
     TAB_KEYS,
     valueOf,
     type Edits,
@@ -76,8 +77,13 @@ export class RunnerDrafts {
         return Object.values(this.edits).some((e) => TAB_KEYS[tab].some((k) => k in e));
     }
 
-    /** Drops the runners' edits (every runner's by default). */
-    discard(runners: readonly string[] = this.edited) {
-        for (const id of runners) delete this.edits[id];
+    /** Drops every runner's edits. */
+    discard() {
+        this.edits = {};
+    }
+
+    /** Drops the edits in sent, now saved; what the user changed since stays. */
+    settle(sent: Edits) {
+        settle(this.edits, sent);
     }
 }

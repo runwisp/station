@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"time"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/platform/ptr"
 
 	platformsqlc "github.com/runwisp/station-backend/internal/db/platform/sqlc"
@@ -184,6 +185,34 @@ func (r *Repo) UpdateUserProfile(ctx context.Context, user domain.User) error {
 	})
 }
 
+// SetUserPendingEmail records the address user moves to once it is verified
+// (user.PendingEmail, "" cancels). Nothing changes if the password is no
+// longer the one on user.
+func (r *Repo) SetUserPendingEmail(ctx context.Context, user domain.User) error {
+	return r.q.SetUserPendingEmail(ctx, platformsqlc.SetUserPendingEmailParams{
+		PendingEmail: ptr.NilIfZero(user.PendingEmail),
+		ExpiresAt:    nullableTimeToEpochMS(user.PendingEmailExpiresAt),
+		ID:           user.ID,
+		PasswordHash: user.PasswordHash,
+	})
+}
+
+// ApplyUserPendingEmail moves the user to email, verified, with image as the
+// avatar. core.ErrNotFound when email isn't what is pending, core.ErrConflict
+// when another account has it.
+func (r *Repo) ApplyUserPendingEmail(ctx context.Context, userID, email string, image *string, now time.Time) error {
+	n, err := r.q.ApplyUserPendingEmail(ctx, platformsqlc.ApplyUserPendingEmailParams{
+		ID: userID, Email: email, Image: image, Now: timeToEpochMS(now),
+	})
+	if err != nil {
+		return mapConflict(err)
+	}
+	if n == 0 {
+		return core.ErrNotFound
+	}
+	return nil
+}
+
 // CountUsers returns the total number of user rows. Used by the auth
 // service to gate the first-user bootstrap path in invite-only signup mode.
 func (r *Repo) CountUsers(ctx context.Context) (int64, error) {
@@ -221,6 +250,9 @@ func toDomainUser(row platformsqlc.User) domain.User {
 		OIDCIssuer:      ptr.Deref(row.OidcIssuer),
 		OIDCSubject:     ptr.Deref(row.OidcSubject),
 		LastActiveOrgID: ptr.Deref(row.LastActiveOrgID),
+
+		PendingEmail:          ptr.Deref(row.PendingEmail),
+		PendingEmailExpiresAt: nullableEpochMS(row.PendingEmailExpiresAt),
 	}
 }
 

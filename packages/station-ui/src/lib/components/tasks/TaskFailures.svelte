@@ -5,7 +5,7 @@
     import { getTaskOverrides } from "./overrides.js";
     import {
         FAILURE_REASONS,
-        invalidCode,
+        codesError,
         parseFailures,
         serializeFailures,
         type ExitRule,
@@ -53,11 +53,7 @@
         commit();
     }
 
-    const codesError = $derived(
-        rules.exit === "codes" && invalidCode(rules.codes)
-            ? `"${invalidCode(rules.codes)}" isn't an exit code or range between 1 and 255.`
-            : undefined,
-    );
+    const codeError = $derived(codesError(rules));
 </script>
 
 <AccordionItem bind:open>
@@ -99,7 +95,7 @@
                             <Input
                                 placeholder="e.g. 1, 3-5, 42"
                                 aria-label="Exit codes that fail"
-                                aria-invalid={codesError ? "true" : undefined}
+                                aria-invalid={codeError ? "true" : undefined}
                                 bind:value={
                                     () => rules.codes,
                                     (v: string) => {
@@ -109,8 +105,8 @@
                                 }
                             />
                             <!-- Not Input's error prop: Input clears that on every keystroke. -->
-                            {#if codesError}
-                                <p class="text-danger-soft-text text-xs">{codesError}</p>
+                            {#if codeError}
+                                <p class="text-danger-soft-text text-xs">{codeError}</p>
                             {/if}
                         </div>
                     {/if}

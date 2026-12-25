@@ -60,6 +60,10 @@ type Repo interface {
 	GetUserByID(ctx context.Context, id string) (domain.User, error)
 	GetUserByEmail(ctx context.Context, email string) (domain.User, error)
 	DeleteUser(ctx context.Context, id string) error
+	CountUsers(ctx context.Context) (int64, error)
+	// InstallationOperator is the ID of the account that runs the station, ""
+	// when none.
+	InstallationOperator(ctx context.Context) (string, error)
 
 	// API tokens.
 	InsertAPIToken(ctx context.Context, t domain.APIToken) (domain.APIToken, error)

@@ -6,6 +6,7 @@
     import DurationField from "../DurationField.svelte";
     import SectionHeading from "../SectionHeading.svelte";
     import type { TaskEditFields } from "./task-detail-state.js";
+    import { countError } from "./form-problem.js";
 
     // A task's automatic retry of failed runs.
     let { form = $bindable() }: { form: TaskEditFields } = $props();
@@ -36,7 +37,13 @@
                     class="border-outline-faint grid grid-cols-1 gap-4 border-t pt-4 sm:grid-cols-3"
                 >
                     <Overridable field="maxRetries">
-                        <Input type="number" label="Max retries" bind:value={form.maxRetries} />
+                        <Input
+                            type="number"
+                            min={0}
+                            label="Max retries"
+                            bind:value={form.maxRetries}
+                            bind:error={() => countError("maxRetries", form.maxRetries), () => {}}
+                        />
                     </Overridable>
                     <Overridable field="retryDelay">
                         <DurationField label="Retry delay" bind:value={form.retryDelay} />
@@ -49,7 +56,7 @@
                                 {
                                     value: "linear",
                                     label: "Linear",
-                                    description: "Fixed delay between retries",
+                                    description: "Delay grows by a fixed step",
                                 },
                                 {
                                     value: "exponential",

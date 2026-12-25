@@ -65,7 +65,8 @@ export function toEnvRows(
 
 /**
  * Editor rows as the env map and the secret patch a save sends. Blank keys
- * are dropped, a later row wins, toml rows are never sent. savedSecrets are
+ * are dropped, a later row wins (envRowErrors keeps such rows from being
+ * saved), toml rows are never sent. savedSecrets are
  * the station secrets the rows were built from.
  */
 export function fromEnvRows(
@@ -90,9 +91,36 @@ export function fromEnvRows(
     return { env, secrets };
 }
 
+/** Why each row can't be saved, by index; undefined where it can. */
+export function envRowErrors(rows: EnvRow[]): (string | undefined)[] {
+    const names = new Set<string>();
+    return rows.map((row) => {
+        if (row.source) return undefined;
+        const key = row.key.trim();
+        // A row just added is blank; it isn't a variable yet.
+        if (!key) return row.value || row.sealedFrom ? "Needs a name" : undefined;
+        if (names.has(key)) return "Already used";
+        names.add(key);
+        return undefined;
+    });
+}
+
+/** The first of envRowErrors as one line; null when there is none. */
+export function envProblem(rows: EnvRow[]): string | null {
+    const errors = envRowErrors(rows);
+    const i = errors.findIndex(Boolean);
+    return i < 0 ? null : `${rows[i]!.key.trim() || "Environment variable"}: ${errors[i]}`;
+}
+
 /** The station secrets' names: what fromEnvRows compares against. */
 export const savedSecretNames = (secrets: SecretRef[] | null | undefined): string[] =>
     (secrets ?? []).filter((s) => s.source !== "toml").map((s) => s.name);
+
+/** What the patch now holds beyond the one sent, whose changes are saved. */
+export const patchSince = (sent: SecretPatch = {}, now: SecretPatch = {}): SecretPatch =>
+    Object.fromEntries(
+        Object.entries(now).filter(([k, e]) => JSON.stringify(e) !== JSON.stringify(sent[k])),
+    );
 
 /** A patch as text equal for equal patches; an empty patch equals none. */
 export function canonPatch(patch: SecretPatch | null | undefined): string {

@@ -50,3 +50,8 @@ func (r *Repo) InstallationOperator(ctx context.Context) (string, error) {
 	}
 	return ptr.Deref(id), err
 }
+
+// SetInstallationOperator makes userID the operator, whoever was before.
+func (r *Repo) SetInstallationOperator(ctx context.Context, userID string) error {
+	return r.q.SetInstallationOperator(ctx, platformsqlc.SetInstallationOperatorParams{ID: rand.Text(), OperatorUserID: &userID})
+}

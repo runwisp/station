@@ -372,8 +372,9 @@ func (w *Writer) raiseStarted(ctx context.Context, execs ExecutionRepo, tasks Ta
 //   - pending: no runner has it, so end it here as stopped/manual-stop. The
 //     UPDATE is guarded on pending, as is the worker's MarkExecutionDispatched,
 //     so exactly one of the two wins. A user's stop is not a failure: no
-//     retry, alert or trigger runs, and no daemon round trip is needed (it
-//     would answer not_found and end the row err/rejected).
+//     retry or alert runs, only "finishes any way" triggers, and no daemon
+//     round trip is needed (it would answer not_found and end the row
+//     err/rejected).
 //   - dispatched/running: terminalize.RequestStop moves it to stopping and,
 //     only on winning, sends the runner the stop; the wake bump at the
 //     deadline lets the sweep end it stopped/abandoned if the runner never
@@ -394,7 +395,7 @@ func (w *Writer) applyStopping(ctx context.Context, ev msg.ExecutionUpdateEvent,
 		return fmt.Errorf("stop pending: %w", err)
 	}
 	if rows == 1 {
-		w.stoppedPending(ctx, execs, ev.OrgID, ev.ExecutionID, reason, now)
+		w.stoppedPending(ctx, r, ev.OrgID, ev.ExecutionID, reason, now)
 		return nil
 	}
 	exec, err := execs.GetExecutionByID(ctx, ev.ExecutionID)
@@ -431,10 +432,11 @@ func (w *Writer) applyStopping(ctx context.Context, ev msg.ExecutionUpdateEvent,
 }
 
 // stoppedPending records the terminal a stopped pending row just took and
-// tells SSE viewers. Nothing else follows: the row held no slot, and a user's
-// stop runs no retry, alert or trigger.
-func (w *Writer) stoppedPending(ctx context.Context, execs ExecutionRepo, orgID, executionID, reason string, now time.Time) {
-	terminalize.RecordEvent(ctx, w.logger, execs, executionID, now, domain.ExecutionEventTerminal,
+// tells SSE viewers, then starts what follows the run however it ends. The row
+// held no slot, and a user's stop runs no retry or alert.
+func (w *Writer) stoppedPending(ctx context.Context, r OrgRepos, orgID, executionID, reason string, now time.Time) {
+	defer w.expandStopped(ctx, r, orgID, executionID, now)
+	terminalize.RecordEvent(ctx, w.logger, r.Executions, executionID, now, domain.ExecutionEventTerminal,
 		domain.EventDetail("status", string(domain.ExecutionStatusStopped),
 			"endReason", string(domain.EndReasonManualStop), "reason", reason))
 	if w.metrics != nil {
@@ -453,6 +455,22 @@ func (w *Writer) stoppedPending(ctx context.Context, execs ExecutionRepo, orgID,
 	}
 	if err := w.publisher.Publish(ctx, msg.TopicExecutionUpdate(orgID, executionID), ev); err != nil {
 		w.logger.Warn("statewriter: publish stopped update", "orgId", orgID, "executionId", executionID, "err", err)
+	}
+}
+
+// expandStopped fires the triggers of a run stopped before it started.
+func (w *Writer) expandStopped(ctx context.Context, r OrgRepos, orgID, executionID string, now time.Time) {
+	exec, err := r.Executions.GetExecutionByID(ctx, executionID)
+	if err != nil {
+		w.logger.Warn("statewriter: triggers of a stopped run", "orgId", orgID, "executionId", executionID, "err", err)
+		return
+	}
+	terminalize.ExpandTriggers(ctx, terminalize.PostEffectsDeps{
+		Tasks: r.Tasks, Triggers: r.Triggers, Execs: r.Executions, Inserter: r.Inserter,
+	}, w.clock, w.logger, orgID, exec)
+	w.wake.Bump(orgID, now.UnixMilli())
+	if w.nudge != nil {
+		w.nudge()
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
 	"github.com/runwisp/station-backend/internal/services/scheduler/worker"
 	"github.com/runwisp/station-backend/internal/testutil"
+	"github.com/runwisp/station-backend/internal/testutil/orgfake"
 	"github.com/runwisp/station-backend/internal/testutil/pubrec"
 )
 
@@ -119,6 +120,7 @@ func newEnqueueFixture() (*enqFactory, *enqExecs, *memstate.WakeIndex) {
 	bundle := worker.OrgRepos{
 		Tasks:      &enqTasks{tasks: map[string]domain.Task{"t1": {ID: "t1", RunnerID: "r1"}}},
 		Executions: execs,
+		Triggers:   orgfake.NewTaskRepo(),
 		Inserter:   &enqInserter{execs: execs},
 	}
 	return &enqFactory{bundle: bundle}, execs, memstate.NewWakeIndex()
@@ -192,8 +194,9 @@ func TestHandleEnqueue_QueueCapDropKeepsSkippedRow(t *testing.T) {
 	if execs.ended["01JX0000000000000000000002"] != domain.EndReasonQueueLimit || len(execs.events) != 1 {
 		t.Errorf("ended = %v events = %d, want skipped/queue-limit with one timeline entry", execs.ended, len(execs.events))
 	}
-	if _, ok := wake.Score("org1"); ok {
-		t.Error("wake bumped, want none")
+	// The skip may have triggered other tasks' runs.
+	if _, ok := wake.Score("org1"); !ok {
+		t.Error("wake not bumped")
 	}
 }
 

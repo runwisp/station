@@ -39,7 +39,7 @@ func (w *Worker) seedNewSchedules(ctx context.Context, orgID string, bundle OrgR
 		} else {
 			// Jitter the very first fire too: a batch of tasks created with the
 			// same cron is exactly the coincident-fire case jitter exists for.
-			next = w.applyJitter(task, next)
+			next = w.applyJitter(s, task, next)
 		}
 		// CAS from NULL: rows==0 means a concurrent cycle seeded first - fine.
 		if _, err := bundle.Schedules.AdvanceScheduleNextRunAt(ctx, s.ID, nil, next, now); err != nil {
@@ -102,8 +102,9 @@ func (w *Worker) fireDueSchedules(ctx context.Context, orgID string, bundle OrgR
 		// errors stop the advance so the unfired ticks retry next pass
 		// (idempotency dedups the already-inserted ones).
 		fired := true
-		for _, tick := range w.catchUpTicks(s, task, *s.NextRunAt, now) {
-			if err := w.enqueueScheduled(ctx, orgID, bundle, s, task, runner, scheduleIdemKey(s.ID, tick), tick, now); err != nil {
+		ticks := w.catchUpTicks(s, task, *s.NextRunAt, now)
+		for _, tick := range ticks {
+			if err := w.enqueueScheduled(ctx, orgID, bundle, s, task, runner, tick, now, len(ticks) > 1); err != nil {
 				w.logger.Error("worker: enqueue scheduled",
 					"orgId", orgID, "scheduleId", s.ID, "err", err)
 				fired = false
@@ -115,7 +116,7 @@ func (w *Worker) fireDueSchedules(ctx context.Context, orgID string, bundle OrgR
 		}
 		// Fold the per-task jitter offset into the persisted next_run_at so it
 		// survives restart and naturally flows into the org's wake score.
-		next = w.applyJitter(task, next)
+		next = w.applyJitter(s, task, next)
 		if _, err := bundle.Schedules.AdvanceScheduleNextRunAt(ctx, s.ID, s.NextRunAt, next, now); err != nil {
 			w.logger.Warn("worker: advance next_run_at",
 				"orgId", orgID, "scheduleId", s.ID, "err", err)
@@ -204,17 +205,23 @@ const MaxCatchUpRunsCap = 1000
 // computed next-fire instant so cron tasks sharing a fire time spread out
 // instead of stampeding. The jittered instant is persisted as next_run_at, so
 // the offset survives a restart (it lives in the DB, not process memory) and is
-// never re-rolled mid-fire. Station's simpler analog of the daemon's jitter gate:
+// never re-rolled mid-fire. The offset stays within the first 90% of the gap to
+// the tick after next: next_run_at holds one tick at a time, so one pushed past
+// the following tick would swallow it. Station's simpler analog of the daemon's jitter gate:
 // a fixed per-fire offset rather than a work-conserving one-at-a-time queue.
 // Returns next unchanged when the task sets no jitter. Manual "run now" never
 // reaches this path, so it is never jittered.
-func (w *Worker) applyJitter(task domain.Task, next time.Time) time.Time {
+func (w *Worker) applyJitter(s domain.Schedule, task domain.Task, next time.Time) time.Time {
 	if task.Jitter == nil || *task.Jitter <= 0 {
 		return next
 	}
+	jitter := *task.Jitter
+	if following, err := w.cron.Next(s.Cron, s.Timezone, next); err == nil {
+		jitter = min(jitter, int(following.Sub(next).Milliseconds()*9/10))
+	}
 	// rand.N is concurrency-safe; concurrent cycles rolling different offsets is
 	// fine, only one wins the next_run_at CAS, so exactly one offset persists.
-	return next.Add(time.Duration(rand.N(*task.Jitter+1)) * time.Millisecond)
+	return next.Add(time.Duration(rand.N(jitter+1)) * time.Millisecond)
 }
 
 // scheduleIdemKey builds the deterministic per-tick idempotency key, keyed by
@@ -229,7 +236,10 @@ func scheduleIdemKey(scheduleID string, tick time.Time) string {
 	return fmt.Sprintf("sched:%s:%d", scheduleID, tick.UnixMilli())
 }
 
-func (w *Worker) enqueueScheduled(ctx context.Context, orgID string, bundle OrgRepos, s domain.Schedule, task domain.Task, runner domain.Runner, idemKey string, due, now time.Time) error {
+// enqueueScheduled inserts the run of one due tick. backlog says the tick is
+// one of several an "all" catch-up starts, which its own max_catch_up_runs
+// bounds instead of the queue cap.
+func (w *Worker) enqueueScheduled(ctx context.Context, orgID string, bundle OrgRepos, s domain.Schedule, task domain.Task, runner domain.Runner, due, now time.Time, backlog bool) error {
 	// Trashed: the runner's TOML dropped the task. Its schedules linger in the
 	// DB until the trash purge, so guard here (not just !Enabled) to stop the
 	// orphan firing config-reference executions the runner can no longer
@@ -238,7 +248,7 @@ func (w *Worker) enqueueScheduled(ctx context.Context, orgID string, bundle OrgR
 	if !task.RunsAutomatically() || !runner.Enabled {
 		return nil
 	}
-	scheduleID := s.ID
+	scheduleID, idemKey := s.ID, scheduleIdemKey(s.ID, due)
 	exec := domain.Execution{
 		ID:             ulid.Make().String(),
 		TaskID:         task.ID,
@@ -253,7 +263,13 @@ func (w *Worker) enqueueScheduled(ctx context.Context, orgID string, bundle OrgR
 	}
 	// The task's queue cap (maxQueueSize) may drop the tick: that is handled
 	// too, the schedule still advances.
-	if _, _, err := bundle.Inserter.InsertCapped(ctx, exec, task); err != nil {
+	var err error
+	if backlog {
+		_, err = bundle.Inserter.Insert(ctx, exec, task)
+	} else {
+		_, _, err = bundle.Inserter.InsertCapped(ctx, exec, task)
+	}
+	if err != nil {
 		if errors.Is(err, core.ErrConflict) {
 			w.logger.Debug("worker: schedule tick already fired",
 				"orgId", orgID, "scheduleId", s.ID, "dueMs", due.UnixMilli())

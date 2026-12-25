@@ -144,6 +144,25 @@ func (q *Queries) ClaimDueAlerts(ctx context.Context, arg ClaimDueAlertsParams) 
 	return items, nil
 }
 
+const executionIDByIdempotencyKey = `-- name: ExecutionIDByIdempotencyKey :one
+SELECT id FROM executions
+WHERE org_id = $1 AND task_id = $2 AND idempotency_key = $3
+`
+
+type ExecutionIDByIdempotencyKeyParams struct {
+	OrgID          string
+	TaskID         string
+	IdempotencyKey *string
+}
+
+// Seeks uq_executions_idempotency.
+func (q *Queries) ExecutionIDByIdempotencyKey(ctx context.Context, arg ExecutionIDByIdempotencyKeyParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, executionIDByIdempotencyKey, arg.OrgID, arg.TaskID, arg.IdempotencyKey)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getExecutionByID = `-- name: GetExecutionByID :one
 SELECT org_id, id, task_id, schedule_id, runner_id, runner_connection_id, runner_connection_fingerprint, status, started_at, finished_at, exit_code, end_reason, log_path, log_size, script, input_values, retry_of_execution_id, retry_attempt, dispatch_after, priority, triggered_by, triggered_by_execution_id, idempotency_key, updated_at, dispatch_attempts, expected_terminal_by, task_counter, daemon_acked_at, ack_deadline, ack_attempts, created_at, deleted_at, is_failure, peak_memory_bytes, cpu_time_ms, queued_at, triggered_by_user_id, stopped_by_user_id, service_instance, signal, log_first_line, alert_at FROM executions WHERE org_id = $1 AND id = $2
 `

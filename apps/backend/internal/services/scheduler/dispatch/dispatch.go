@@ -5,6 +5,7 @@ package dispatch
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"hash/fnv"
 	"log/slog"
@@ -97,8 +98,9 @@ type ExecutionRepo interface {
 	// MarkExecutionDispatched is guarded on status='pending'. rows==0 means
 	// a concurrent claimant already moved the row; the caller must release
 	// its concurrency slot and must not publish the dispatch cmd.
-	// logPath is stored as log_path (a streamed run's chunk prefix).
-	MarkExecutionDispatched(ctx context.Context, id, connectionID string, fingerprint *string, expectedTerminalBy *time.Time, ackDeadline time.Time, logPath *string, updatedAt time.Time) (int64, error)
+	// logPath is stored as log_path (a streamed run's chunk prefix), script as
+	// the command the run started with.
+	MarkExecutionDispatched(ctx context.Context, id, connectionID string, fingerprint *string, expectedTerminalBy *time.Time, ackDeadline time.Time, logPath *string, script json.RawMessage, updatedAt time.Time) (int64, error)
 	MarkExecutionRedispatched(ctx context.Context, id, connectionID string, fingerprint *string, ackDeadline time.Time, updatedAt time.Time) (int64, error)
 	MarkPendingTerminal(ctx context.Context, id string, status domain.ExecutionStatus, reason domain.EndReason, finishedAt, updatedAt time.Time) (int64, error)
 	IncrementDispatchAttempts(ctx context.Context, id string, dispatchAfter, updatedAt time.Time) error
@@ -118,7 +120,7 @@ type ExecutionRepo interface {
 type RetentionInserter = triggers.RetentionInserter
 
 // PostEffectsRepos carries the two repos Decide needs only for its reap
-// branch's terminalize.RunPostEffects call (retry insert, notification
+// and skip branches' post-effects (retry insert, notification
 // publish, trigger fan-out): kept out of the always-needed repo/inserter
 // params so the common online-dispatch path doesn't thread fields it never
 // touches. The worker's per-org OrgRepos bundle satisfies both.
@@ -278,6 +280,8 @@ func (d *Dispatcher) Decide(ctx context.Context, repo ExecutionRepo, inserter Re
 					runner.ID),
 				OccurredAt: now.UnixMilli(),
 			})
+			exec.Status = domain.ExecutionStatusSkip
+			terminalize.ExpandTriggers(ctx, postEffects(repo, inserter, postDeps), d.clock, d.logger, orgID, exec)
 			return DecisionSkipConcurrency, nil
 		case domain.ConcurrencyBehaviorTerminate:
 			return d.terminate(ctx, repo, orgID, exec, task, runner, now)
@@ -301,11 +305,15 @@ func (d *Dispatcher) Decide(ctx context.Context, repo ExecutionRepo, inserter Re
 		h.Write([]byte(exec.ID))
 		conn = conns[h.Sum32()%uint32(len(conns))]
 	}
+	// The run starts its task as it is now, like the variables and the rest that
+	// go out with it: the task may have been fixed, or renamed in its
+	// runwisp.toml, while the run waited.
+	exec.Script = task.Script
 	deadline := timeouts.DeadlineFor(now, task.Timeout, task.GracefulStop)
 	if deadline != nil && task.BuildsContainer() {
 		*deadline = deadline.Add(timeouts.ContainerBuildGrace)
 	}
-	rows, err := repo.MarkExecutionDispatched(ctx, exec.ID, conn.ID, conn.Fingerprint, deadline, now.Add(d.ackTimeout), d.dispatchLogPath(orgID, exec.ID, task), now)
+	rows, err := repo.MarkExecutionDispatched(ctx, exec.ID, conn.ID, conn.Fingerprint, deadline, now.Add(d.ackTimeout), d.dispatchLogPath(orgID, exec.ID, task), exec.Script, now)
 	if err != nil {
 		// Best-effort release of the slot we just claimed.
 		d.concurrency.Release(orgID, runner.ID, task.ID)
@@ -344,8 +352,13 @@ func (d *Dispatcher) Decide(ctx context.Context, repo ExecutionRepo, inserter Re
 	return DecisionDispatch, nil
 }
 
+func postEffects(repo ExecutionRepo, inserter RetentionInserter, r PostEffectsRepos) terminalize.PostEffectsDeps {
+	return terminalize.PostEffectsDeps{Tasks: r.Tasks, Triggers: r.Triggers, Execs: repo, Inserter: inserter, Routes: r.Routes}
+}
+
 // skipTaskDisabled ends a pending execution whose task can no longer start
-// runs as skipped/task-disabled. No alert: the operator turned the task off.
+// runs as skipped/task-disabled. No alert and no triggers: the operator turned
+// the task off.
 func (d *Dispatcher) skipTaskDisabled(ctx context.Context, repo ExecutionRepo, orgID string, exec domain.Execution, now time.Time) (Decision, error) {
 	reason := domain.EndReasonTaskDisabled
 	rows, err := repo.MarkPendingTerminal(ctx, exec.ID, domain.ExecutionStatusSkip, reason, now, now)
@@ -376,13 +389,7 @@ func (d *Dispatcher) reap(ctx context.Context, repo ExecutionRepo, inserter Rete
 		return DecisionReap, fmt.Errorf("dispatch: mark reap: %w", err)
 	}
 	if won {
-		d.terminalizer.RunPostEffects(ctx, terminalize.PostEffectsDeps{
-			Tasks:    postDeps.Tasks,
-			Triggers: postDeps.Triggers,
-			Execs:    repo,
-			Inserter: inserter,
-			Routes:   postDeps.Routes,
-		}, orgID, exec, task, term)
+		d.terminalizer.RunPostEffects(ctx, postEffects(repo, inserter, postDeps), orgID, exec, task, term)
 	}
 	d.logger.Warn("execution reaped after max attempts",
 		"orgId", orgID, "executionId", exec.ID, "attempts", exec.DispatchAttempts)

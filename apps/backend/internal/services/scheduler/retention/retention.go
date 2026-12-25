@@ -47,8 +47,13 @@ type Inserter struct {
 	orgID       string
 	defaultRuns int
 	queueFull   *QueueFullAlert
+	online      func(orgID, runnerID string) bool
 	clock       timex.Clock
 	logger      *slog.Logger
+
+	// OnSkipped (optional) is told of a pending run the queue cap ended to make
+	// room for a newer one, to start what it triggers.
+	OnSkipped func(ctx context.Context, exec domain.Execution)
 
 	// orgRuns is the org's default keep-N, read once on first need.
 	orgRunsOnce sync.Once
@@ -58,14 +63,16 @@ type Inserter struct {
 // New builds an Inserter for one org. defaultRuns is how many executions a
 // task that sets no retention of its own keeps (RUNWISP_RETENTION_RUNS) when
 // the org doesn't override it; 0 keeps them all. queueFull (nil-safe) raises run.queue_full when
-// InsertCapped drops a row.
-func New(repo Repo, orgID string, defaultRuns int, queueFull *QueueFullAlert, clock timex.Clock, logger *slog.Logger) *Inserter {
+// InsertCapped drops a row. online says whether a runner can start runs now, so
+// that its free slots count for the queue cap; nil means it always can.
+func New(repo Repo, orgID string, defaultRuns int, queueFull *QueueFullAlert, online func(orgID, runnerID string) bool, clock timex.Clock, logger *slog.Logger) *Inserter {
 	logger = cmp.Or(logger, slog.Default())
 	return &Inserter{
 		repo:        repo,
 		orgID:       orgID,
 		defaultRuns: defaultRuns,
 		queueFull:   queueFull,
+		online:      online,
 		clock:       clock,
 		logger:      logger,
 	}

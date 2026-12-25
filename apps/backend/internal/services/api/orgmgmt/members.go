@@ -411,17 +411,25 @@ func (s *Service) AcceptInvite(ctx context.Context, sess core.Session, fullToken
 }
 
 // activateInvite turns the pending membership into the caller's active one,
-// consumes its invite token, and switches the session to the org.
+// consumes its invite token, and switches the session to the org. A caller who
+// is a member already (invited at an address they moved to since) keeps the
+// membership they have, and the invite is dropped.
 func (s *Service) activateInvite(ctx context.Context, sess core.Session, member domain.Member, verificationID string, now time.Time) (domain.Organization, error) {
 	orgID := member.OrgID
 	uid := sess.UserID
-	member.UserID = &uid
-	member.InvitedEmail = nil
-	member.InvitedName = nil
-	member.Status = domain.MemberActive
-	member.UpdatedAt = now
-
-	updated, err := s.repo.UpdateMember(ctx, member)
+	updated, err := s.repo.GetMemberByOrgUser(ctx, orgID, uid)
+	joined := errors.Is(err, core.ErrNotFound)
+	switch {
+	case joined:
+		member.UserID = &uid
+		member.InvitedEmail = nil
+		member.InvitedName = nil
+		member.Status = domain.MemberActive
+		member.UpdatedAt = now
+		updated, err = s.repo.UpdateMember(ctx, member)
+	case err == nil:
+		err = s.repo.DeleteMember(ctx, member.ID)
+	}
 	if err != nil {
 		return domain.Organization{}, fmt.Errorf("orgmgmt: accept invite: activate: %w", err)
 	}
@@ -441,6 +449,8 @@ func (s *Service) activateInvite(ctx context.Context, sess core.Session, member 
 	if err != nil {
 		return domain.Organization{}, fmt.Errorf("orgmgmt: accept invite: org: %w", err)
 	}
-	s.recordMember(ctx, "member.join", updated, nil)
+	if joined {
+		s.recordMember(ctx, "member.join", updated, nil)
+	}
 	return org, nil
 }

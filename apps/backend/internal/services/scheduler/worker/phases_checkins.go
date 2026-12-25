@@ -148,8 +148,13 @@ func machinesDown(ctx context.Context, orgID string, tx CheckInRepo, machines []
 			continue
 		}
 		raised[d.Host] = true
+		// All of them go quiet with it, those not due yet included.
+		names, err := tx.MachineCheckIns(ctx, d.Host)
+		if err != nil {
+			return nil, nil, fmt.Errorf("check-ins of %s: %w", d.Host, err)
+		}
 		alerts = append(alerts, msg.NotificationRaisedEvent{
-			OrgID: orgID, Kind: string(domain.KindMachineMissed), TaskName: d.Host,
+			OrgID: orgID, Kind: string(domain.KindMachineMissed), TaskName: d.Host, CheckIns: names,
 			Detail:     fmt.Sprintf("%d check-ins missed · last ping %s", d.Missed, d.LastPing.UTC().Format(missedTime)),
 			OccurredAt: now.UnixMilli(),
 		})

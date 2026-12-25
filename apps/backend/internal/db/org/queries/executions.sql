@@ -241,3 +241,8 @@ WHERE org_id = $1 AND task_id = $2 AND id < $3
   AND status IN ('ok', 'err', 'timeout', 'crashed')
 ORDER BY id DESC
 LIMIT 1;
+
+-- name: ExecutionIDByIdempotencyKey :one
+-- Seeks uq_executions_idempotency.
+SELECT id FROM executions
+WHERE org_id = $1 AND task_id = $2 AND idempotency_key = $3;

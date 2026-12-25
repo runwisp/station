@@ -8,6 +8,7 @@ import { toast } from "@runwisp/ui/utils/toast.svelte.js";
 import { bulkRuns } from "./api/client";
 import { toastError } from "./api/errors";
 import { bulkSkips } from "./bulk-skips";
+import { localInstant } from "./utils";
 import { readTableQuery, sameTableQuery, writeTableQuery, type TableQuery } from "./table-state";
 
 const DEFAULTS = { sortKey: "startedAt", sortDir: "desc" as const };
@@ -74,8 +75,8 @@ export function runListParams(q: RunQuery, after: string | undefined) {
         status: q.status || undefined,
         trigger: q.trigger || undefined,
         exitCode: q.exitCode?.toString(),
-        dateFrom: q.dateFrom || undefined,
-        dateTo: q.dateTo || undefined,
+        dateFrom: localInstant(q.dateFrom, "00:00:00"),
+        dateTo: localInstant(q.dateTo, "23:59:59.999"),
         sort: q.sortKey === "duration" ? ("duration" as const) : ("created" as const),
         dir: q.sortDirection,
         deleted: q.deleted || undefined,

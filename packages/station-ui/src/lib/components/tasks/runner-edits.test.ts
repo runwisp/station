@@ -6,6 +6,7 @@ import {
     prune,
     secretCoverage,
     setValue,
+    settle,
     type Edits,
     type Saved,
 } from "./runner-edits.js";
@@ -117,4 +118,12 @@ describe("runner edits", () => {
         expect(secrets.map((s) => s.name)).toEqual(["TOKEN", "DB_PASSWORD", "TOML"]);
         expect(coverage).toEqual({ TOKEN: { have: 3, of: 3 }, DB_PASSWORD: { have: 1, of: 3 } });
     });
+});
+
+test("settle drops what was saved and keeps what was typed since", () => {
+    const sent: Edits = { a: { description: "one", timeout: 1 }, b: { timeout: 1 } };
+    const edits: Edits = structuredClone(sent);
+    edits.a!.description = "one two";
+    settle(edits, sent);
+    expect(edits).toEqual({ a: { description: "one two" } });
 });

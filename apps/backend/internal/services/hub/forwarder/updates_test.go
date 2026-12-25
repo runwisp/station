@@ -83,6 +83,7 @@ func TestExecutionUpdate_EndReason(t *testing.T) {
 		"crashed":          domain.EndReasonCrashed,
 		"log_overflow":     domain.EndReasonLogOverflow,
 		"unhealthy":        domain.EndReasonUnhealthy,
+		"out_of_memory":    domain.EndReasonOutOfMemory,
 		"daemon_stopped":   domain.EndReasonDaemonStopped,
 		"missed":           domain.EndReasonMissed,
 		"dst_skipped":      domain.EndReasonDSTSkipped,

@@ -35,6 +35,9 @@ type NotificationRaisedEvent struct {
 	// raise several events).
 	EventID  string `json:"eventId,omitempty"`
 	RunnerID string `json:"runnerId,omitempty"`
+	// CheckIns are the check-ins of the machine a machine alert is about: a
+	// rule narrowed to one of them sends it too.
+	CheckIns []string `json:"checkIns,omitempty"`
 	// Detail is free-text body content for explicit-Kind events.
 	Detail string `json:"detail,omitempty"`
 	// Quiet marks an all-clear nobody is told about, as another alert took the

@@ -10,10 +10,12 @@ import (
 
 	"github.com/runwisp/station-backend/internal/core"
 	orgrepo "github.com/runwisp/station-backend/internal/db/org/repo"
+	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/platform/metrics"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/retention"
 	"github.com/runwisp/station-backend/internal/services/scheduler/statewriter"
+	"github.com/runwisp/station-backend/internal/services/scheduler/terminalize"
 	"github.com/runwisp/station-backend/internal/services/scheduler/worker"
 )
 
@@ -31,6 +33,8 @@ type Deps struct {
 	// QueueFull (optional) raises run.queue_full when a capped insert drops
 	// a row (see retention.Inserter.InsertCapped).
 	QueueFull *retention.QueueFullAlert
+	// Online reports whether a runner can start runs now (see retention.New).
+	Online func(orgID, runnerID string) bool
 }
 
 // Factory implements worker.RepoFactory and statewriter.RepoFactory by
@@ -42,6 +46,7 @@ type Factory struct {
 	reg           *metrics.Registry
 	retentionRuns int
 	queueFull     *retention.QueueFullAlert
+	online        func(orgID, runnerID string) bool
 }
 
 // New wires a Factory around a per-org DB opener and the cross-cutting deps.
@@ -56,6 +61,7 @@ func New(d Deps) *Factory {
 		reg:           d.Metrics,
 		retentionRuns: d.RetentionRuns,
 		queueFull:     d.QueueFull,
+		online:        d.Online,
 	}
 }
 
@@ -66,19 +72,28 @@ func (f *Factory) Open(ctx context.Context, orgID string) (worker.OrgRepos, func
 		return worker.OrgRepos{}, func() {}, err
 	}
 	r := orgrepo.New(db, orgID, f.reg)
-	inserter := retention.New(r, orgID, f.retentionRuns, f.queueFull, f.clock, f.logger)
 	return worker.OrgRepos{
 		Schedules:   r,
 		Tasks:       r,
 		Runners:     r,
 		Executions:  r,
 		Triggers:    r,
-		Inserter:    inserter,
+		Inserter:    f.inserter(r, orgID),
 		Routes:      r,
 		Settings:    r,
 		Connections: r,
 		CheckIns:    orgrepo.InTx[worker.CheckInRepo]{Repo: r},
 	}, release, nil
+}
+
+// inserter builds the org's retention Inserter. A run its queue cap ends fires
+// its triggers like any other skipped run.
+func (f *Factory) inserter(r *orgrepo.Repo, orgID string) *retention.Inserter {
+	ins := retention.New(r, orgID, f.retentionRuns, f.queueFull, f.online, f.clock, f.logger)
+	ins.OnSkipped = func(ctx context.Context, exec domain.Execution) {
+		terminalize.ExpandTriggers(ctx, terminalize.PostEffectsDeps{Tasks: r, Triggers: r, Execs: r, Inserter: ins}, f.clock, f.logger, orgID, exec)
+	}
+	return ins
 }
 
 // OpenWriter returns the executions, tasks, triggers repos plus a retention
@@ -95,7 +110,7 @@ func (f *Factory) OpenWriter(ctx context.Context, orgID string) (statewriter.Org
 		Executions: r,
 		Tasks:      r,
 		Triggers:   r,
-		Inserter:   retention.New(r, orgID, f.retentionRuns, f.queueFull, f.clock, f.logger),
+		Inserter:   f.inserter(r, orgID),
 	}, release, nil
 }
 

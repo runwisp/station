@@ -22,6 +22,9 @@
     let { data }: { data: PageData } = $props();
     let user = $derived(data.user);
 
+    // The address the account is moving to counts until its link is opened.
+    const savedEmail = $derived(user?.pendingEmail ?? user?.email ?? "");
+
     let name = $state("");
     let email = $state("");
     let gravatar = $state(false);
@@ -32,7 +35,7 @@
     $effect.pre(() => {
         if (!user) return;
         name = user.name ?? "";
-        email = user.email;
+        email = savedEmail;
         gravatar = !!user.image;
         currentPassword = "";
     });
@@ -47,9 +50,12 @@
             !user.instance.ssoLinked,
     );
 
-    const emailChanged = $derived(!!user && email.trim().toLowerCase() !== user.email);
+    const typedEmail = $derived(email.trim().toLowerCase());
+    // Going back to the address in force only cancels, so it needs no password.
+    const emailChanged = $derived(!!user && typedEmail !== savedEmail && typedEmail !== user.email);
     const dirty = $derived(
-        !!user && (name !== (user.name ?? "") || emailChanged || gravatar !== !!user.image),
+        !!user &&
+            (name !== (user.name ?? "") || typedEmail !== savedEmail || gravatar !== !!user.image),
     );
 
     let pwCurrent = $state("");
@@ -75,6 +81,13 @@
         }
     }
 
+    const deleteBlocked = $derived(
+        data.deleteBlockedAsOperator
+            ? "You're the station's operator. Run 'station set-operator' to hand that over first."
+            : data.deleteBlockers.length
+              ? `You're the last owner of ${data.deleteBlockers.map((o) => o.name).join(", ")}. Make someone else an owner first.`
+              : undefined,
+    );
     let deleteOpen = $state(false);
     let deletePassword = $state("");
     let deleteTyped = $state("");
@@ -148,10 +161,8 @@
                                             label: "Delete account",
                                             icon: Trash,
                                             danger: true,
-                                            disabled: data.deleteBlockers.length > 0,
-                                            disabledReason: data.deleteBlockers.length
-                                                ? `You're the last owner of ${data.deleteBlockers.map((o) => o.name).join(", ")}. Make someone else an owner first.`
-                                                : undefined,
+                                            disabled: !!deleteBlocked,
+                                            disabledReason: deleteBlocked,
                                             onClick: () => {
                                                 deletePassword = "";
                                                 deleteTyped = "";
@@ -174,6 +185,9 @@
                             bind:value={email}
                             required
                             autocomplete="email"
+                            hint={user.pendingEmail && typedEmail === savedEmail
+                                ? `Not confirmed yet. You still sign in with ${user.email}.`
+                                : undefined}
                         />
                         {#if emailChanged && !user.instance.hasPassword}
                             <p class="text-sm text-on-surface-muted">{SSO_RECENT_SIGNIN}</p>

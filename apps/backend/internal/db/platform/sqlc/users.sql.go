@@ -9,6 +9,34 @@ import (
 	"context"
 )
 
+const applyUserPendingEmail = `-- name: ApplyUserPendingEmail :execrows
+UPDATE users SET email = $1, email_verified_at = $2::bigint, updated_at = $2::bigint,
+    image = $3, pending_email = NULL, pending_email_expires_at = NULL
+WHERE id = $4 AND pending_email = $1
+`
+
+type ApplyUserPendingEmailParams struct {
+	Email string
+	Now   int64
+	Image *string
+	ID    string
+}
+
+// Moves the account to its pending address, now proven. Changes nothing when
+// another address is pending by now.
+func (q *Queries) ApplyUserPendingEmail(ctx context.Context, arg ApplyUserPendingEmailParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, applyUserPendingEmail,
+		arg.Email,
+		arg.Now,
+		arg.Image,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const countInstanceUsers = `-- name: CountInstanceUsers :one
 SELECT count(*)::bigint FROM (
     SELECT 1 FROM users u
@@ -53,7 +81,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id string) error {
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, name, email, image, password_hash, email_verified_at, created_at, updated_at, oidc_issuer, oidc_subject, last_active_org_id, oidc_checked_at FROM users WHERE email = $1
+SELECT id, name, email, image, password_hash, email_verified_at, created_at, updated_at, oidc_issuer, oidc_subject, last_active_org_id, oidc_checked_at, pending_email, pending_email_expires_at FROM users WHERE email = $1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -72,12 +100,14 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.OidcSubject,
 		&i.LastActiveOrgID,
 		&i.OidcCheckedAt,
+		&i.PendingEmail,
+		&i.PendingEmailExpiresAt,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, name, email, image, password_hash, email_verified_at, created_at, updated_at, oidc_issuer, oidc_subject, last_active_org_id, oidc_checked_at FROM users WHERE id = $1
+SELECT id, name, email, image, password_hash, email_verified_at, created_at, updated_at, oidc_issuer, oidc_subject, last_active_org_id, oidc_checked_at, pending_email, pending_email_expires_at FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id string) (User, error) {
@@ -96,12 +126,14 @@ func (q *Queries) GetUserByID(ctx context.Context, id string) (User, error) {
 		&i.OidcSubject,
 		&i.LastActiveOrgID,
 		&i.OidcCheckedAt,
+		&i.PendingEmail,
+		&i.PendingEmailExpiresAt,
 	)
 	return i, err
 }
 
 const getUserByOIDC = `-- name: GetUserByOIDC :one
-SELECT id, name, email, image, password_hash, email_verified_at, created_at, updated_at, oidc_issuer, oidc_subject, last_active_org_id, oidc_checked_at FROM users WHERE oidc_issuer = $1 AND oidc_subject = $2
+SELECT id, name, email, image, password_hash, email_verified_at, created_at, updated_at, oidc_issuer, oidc_subject, last_active_org_id, oidc_checked_at, pending_email, pending_email_expires_at FROM users WHERE oidc_issuer = $1 AND oidc_subject = $2
 `
 
 type GetUserByOIDCParams struct {
@@ -125,6 +157,8 @@ func (q *Queries) GetUserByOIDC(ctx context.Context, arg GetUserByOIDCParams) (U
 		&i.OidcSubject,
 		&i.LastActiveOrgID,
 		&i.OidcCheckedAt,
+		&i.PendingEmail,
+		&i.PendingEmailExpiresAt,
 	)
 	return i, err
 }
@@ -152,7 +186,7 @@ INSERT INTO users (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
-RETURNING id, name, email, image, password_hash, email_verified_at, created_at, updated_at, oidc_issuer, oidc_subject, last_active_org_id, oidc_checked_at
+RETURNING id, name, email, image, password_hash, email_verified_at, created_at, updated_at, oidc_issuer, oidc_subject, last_active_org_id, oidc_checked_at, pending_email, pending_email_expires_at
 `
 
 type InsertUserParams struct {
@@ -195,6 +229,8 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (User, e
 		&i.OidcSubject,
 		&i.LastActiveOrgID,
 		&i.OidcCheckedAt,
+		&i.PendingEmail,
+		&i.PendingEmailExpiresAt,
 	)
 	return i, err
 }
@@ -331,6 +367,31 @@ func (q *Queries) SetUserOIDCCheckedAt(ctx context.Context, arg SetUserOIDCCheck
 	return err
 }
 
+const setUserPendingEmail = `-- name: SetUserPendingEmail :exec
+UPDATE users SET pending_email = $1, pending_email_expires_at = $2
+WHERE id = $3 AND password_hash IS NOT DISTINCT FROM $4::text
+`
+
+type SetUserPendingEmailParams struct {
+	PendingEmail *string
+	ExpiresAt    *int64
+	ID           string
+	PasswordHash *string
+}
+
+// The address the account moves to once verified; NULLs cancel. Only while the
+// password is still the one the caller confirmed, so a change racing a
+// password reset is dropped with it.
+func (q *Queries) SetUserPendingEmail(ctx context.Context, arg SetUserPendingEmailParams) error {
+	_, err := q.db.ExecContext(ctx, setUserPendingEmail,
+		arg.PendingEmail,
+		arg.ExpiresAt,
+		arg.ID,
+		arg.PasswordHash,
+	)
+	return err
+}
+
 const updateUserEmailVerified = `-- name: UpdateUserEmailVerified :exec
 UPDATE users SET email_verified_at = $1, updated_at = $2 WHERE id = $3 AND email = $4
 `
@@ -355,7 +416,8 @@ func (q *Queries) UpdateUserEmailVerified(ctx context.Context, arg UpdateUserEma
 }
 
 const updateUserPasswordHash = `-- name: UpdateUserPasswordHash :exec
-UPDATE users SET password_hash = $1, updated_at = $2 WHERE id = $3
+UPDATE users SET password_hash = $1, updated_at = $2, pending_email = NULL, pending_email_expires_at = NULL
+WHERE id = $3
 `
 
 type UpdateUserPasswordHashParams struct {
@@ -364,6 +426,8 @@ type UpdateUserPasswordHashParams struct {
 	ID           string
 }
 
+// A new password also drops a pending email change: whoever asked for it may
+// be who the password was changed to keep out.
 func (q *Queries) UpdateUserPasswordHash(ctx context.Context, arg UpdateUserPasswordHashParams) error {
 	_, err := q.db.ExecContext(ctx, updateUserPasswordHash, arg.PasswordHash, arg.UpdatedAt, arg.ID)
 	return err

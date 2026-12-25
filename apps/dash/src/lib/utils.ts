@@ -22,3 +22,9 @@ export function parseDate(value: string | null | undefined): Date | null {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? null : date;
 }
+
+/** The viewer's yyyy-mm-dd at time as an instant: the list shows local times, the API reads a bare date as UTC. */
+export function localInstant(date: string | undefined, time: string): string | undefined {
+    const d = new Date(`${date}T${time}`);
+    return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}

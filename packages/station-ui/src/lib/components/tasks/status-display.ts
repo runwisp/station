@@ -142,6 +142,7 @@ const END_REASON_TEXT: Record<string, string> = {
     "start-failed": "It couldn't start or didn't stay up",
     "log-overflow": "Its output passed the log size limit",
     unhealthy: "Stopped by its health check",
+    "out-of-memory": "It used more memory than its limit",
     "daemon-stopped": "The runner shut down while it was running",
     missed: "The runner was down when it was due",
     "dst-skipped": "Its time came round twice when the clocks went back",

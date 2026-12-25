@@ -16,6 +16,10 @@ import (
 // unfinished run has none yet and sorts as -1, the shortest.
 const runDurationKey = "COALESCE(finished_at - started_at, -1)"
 
+// runTime is when a run happened, for the date filter: its start, or for one
+// that never started (skipped, still queued) when it was created.
+const runTime = "COALESCE(started_at, created_at)"
+
 // CountExecutionsFiltered counts the rows ListExecutions would match (no
 // order/offset), stopping at limit so the read touches at most limit rows. It
 // backs every execution list endpoint's total (org-, task- and runner-scoped:
@@ -65,10 +69,10 @@ func executionWhere(p *params, orgID string, f domain.ExecutionListFilter) strin
 		conds = append(conds, "exit_code = "+p.add(int64(*f.ExitCode)))
 	}
 	if f.FromMS != 0 {
-		conds = append(conds, "started_at >= "+p.add(f.FromMS))
+		conds = append(conds, runTime+" >= "+p.add(f.FromMS))
 	}
 	if f.ToMS != 0 {
-		conds = append(conds, "started_at <= "+p.add(f.ToMS))
+		conds = append(conds, runTime+" <= "+p.add(f.ToMS))
 	}
 	return strings.Join(conds, " AND ")
 }

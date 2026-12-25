@@ -27,7 +27,7 @@ so a station whose port is open to the internet can't be claimed by a
 stranger. The link uses `RUNWISP_DASH_URL`, or the listen address when that
 isn't set. If you reach the station on another address, open that address
 and paste the link (or just its `setup=` code) into the sign-in page. The link
-stays the same across restarts.
+stays the same across restarts. It works again if every account is deleted.
 
 The first account becomes the operator and creates the first organization.
 After that, who else can sign up is the [signup mode](sign-in.md#who-can-sign-up).
@@ -35,6 +35,17 @@ After that, who else can sign up is the [signup mode](sign-in.md#who-can-sign-up
 The operator also teaches the station its address: unless `RUNWISP_DASH_URL`
 is set, links in emails and notifications use the address the operator last
 signed in through.
+
+## Changing the operator
+
+To hand the role to another account, or to fill it when the operator is gone,
+use the station's shell:
+
+```sh
+docker compose exec station /station set-operator you@example.com
+# with the station stopped:
+docker compose run --rm station set-operator you@example.com
+```
 
 ## License key
 
@@ -97,8 +108,10 @@ restart finishes at the next boot.
 Users delete their own account on their profile page, with their password
 (single sign-on accounts: a sign-in within the last 10 minutes). That's
 refused while they're the last owner of an organization that has other
-members. Otherwise their memberships, API tokens and sessions go with the
-account, and so does every organization where they were the only member.
+members, and for the operator while anyone else has an account ([hand the
+role over](#changing-the-operator) first). Otherwise their memberships, API
+tokens and sessions go with the account, and so does every organization where
+they were the only member.
 
 ## Lost passwords
 

@@ -172,3 +172,98 @@ func TestTakeOverUserOIDC(t *testing.T) {
 		t.Error("the takeover touched another account")
 	}
 }
+
+// The role is claimed again on a station whose last account was deleted, and
+// SetInstallationOperator hands it on.
+func TestInstallationOperatorAfterDelete(t *testing.T) {
+	r := New(dbtest.Platform(t), nil)
+	ctx := context.Background()
+	add := func() string {
+		t.Helper()
+		now := time.Now().UTC()
+		u, err := r.InsertUserGated(ctx, domain.User{
+			ID: util.NewULID(), Name: "u", Email: util.NewULID() + "@x.test", CreatedAt: now, UpdatedAt: now,
+		}, func(int64) error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.ID
+	}
+	want := func(id string) {
+		t.Helper()
+		if op, err := r.InstallationOperator(ctx); err != nil || op != id {
+			t.Fatalf("operator = %q, %v; want %q", op, err, id)
+		}
+	}
+	if err := r.DeleteUser(ctx, add()); err != nil {
+		t.Fatal(err)
+	}
+	want("")
+	first, second := add(), add()
+	want(first)
+	if err := r.SetInstallationOperator(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	want(second)
+}
+
+// A pending email applies only while it is still the pending one and free,
+// and a new password drops it.
+func TestUserPendingEmail(t *testing.T) {
+	r := New(dbtest.Platform(t), nil)
+	ctx := context.Background()
+	now := time.UnixMilli(1_700_000_000_000).UTC()
+	hash := "h1"
+	u, err := r.InsertUser(ctx, domain.User{ID: "u1", Name: "u", Email: "old@x.test", PasswordHash: &hash, CreatedAt: now, UpdatedAt: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.InsertUser(ctx, domain.User{ID: "u2", Name: "u", Email: "taken@x.test", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	pend := func(email string) {
+		t.Helper()
+		u.PendingEmail, u.PendingEmailExpiresAt = email, &now
+		if err := r.SetUserPendingEmail(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stored := func() domain.User {
+		t.Helper()
+		got, err := r.GetUserByID(ctx, "u1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	pend("taken@x.test")
+	if got := stored(); got.PendingEmail != "taken@x.test" || !got.PendingEmailExpiresAt.Equal(now) {
+		t.Fatalf("stored %+v", got)
+	}
+	if err := r.ApplyUserPendingEmail(ctx, "u1", "taken@x.test", nil, now); !errors.Is(err, core.ErrConflict) {
+		t.Fatalf("taken: err = %v, want ErrConflict", err)
+	}
+	pend("new@x.test")
+	if err := r.ApplyUserPendingEmail(ctx, "u1", "taken@x.test", nil, now); !errors.Is(err, core.ErrNotFound) {
+		t.Fatalf("no longer pending: err = %v, want ErrNotFound", err)
+	}
+	if err := r.UpdateUserPasswordHash(ctx, "u1", "h2", now); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored(); got.PendingEmail != "" || got.PendingEmailExpiresAt != nil {
+		t.Fatalf("a new password kept %+v", got)
+	}
+	pend("new@x.test") // read before the password changed
+	if got := stored(); got.PendingEmail != "" {
+		t.Fatal("a change confirmed with the old password was stored")
+	}
+	u = stored()
+	pend("new@x.test")
+	if err := r.ApplyUserPendingEmail(ctx, "u1", "new@x.test", nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored(); got.Email != "new@x.test" || got.EmailVerifiedAt == nil || got.PendingEmail != "" {
+		t.Fatalf("applied %+v", got)
+	}
+}

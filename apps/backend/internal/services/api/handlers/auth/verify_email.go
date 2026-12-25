@@ -18,7 +18,7 @@ func RegisterVerifyEmail(api huma.API, deps Deps) {
 		Method:        http.MethodPost,
 		Path:          "/api/v1/auth/verify-email",
 		Summary:       "Verify email",
-		Description:   "Consume a single-use verification token and mark the user's email as verified.",
+		Description:   "Consume a single-use verification token and mark the user's email as verified. For an address the account is changing to, the change takes effect.",
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusNoContent,
 		Metadata:      middleware.Public(),
@@ -27,6 +27,8 @@ func RegisterVerifyEmail(api huma.API, deps Deps) {
 		switch {
 		case errors.Is(err, authsvc.ErrInvalidToken):
 			return nil, huma.Error400BadRequest("This verification link is invalid or has expired.")
+		case errors.Is(err, authsvc.ErrEmailTaken):
+			return nil, huma.Error409Conflict("Another account already uses this email.")
 		case err != nil:
 			return nil, err
 		}

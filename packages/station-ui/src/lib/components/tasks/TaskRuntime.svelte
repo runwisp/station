@@ -13,11 +13,13 @@
     import EnvEditor from "./EnvEditor.svelte";
     import {
         canonPatch,
+        envProblem,
         fromEnvRows,
         savedSecretNames,
         toEnvRows,
         type EnvRow,
     } from "./env-rows.js";
+    import { countError } from "./form-problem.js";
     import { untrack } from "svelte";
 
     let {
@@ -41,15 +43,20 @@
     const isService = $derived(form.kind === "service");
 
     // env is a map on the wire and secrets a patch over the saved ones; the
-    // editor edits both as rows, written back on every change. Blank keys are
-    // dropped. The rows re-seed only when env or the patch changes to
-    // something the editor didn't write itself (a reset to the runwisp.toml
-    // value, a discard, a save), or the saved secrets change, so a parent
-    // update never clobbers an in-progress edit.
-    const envKey = (e: typeof form.env, p: typeof form.secretPatch) =>
-        JSON.stringify(e ?? {}) + canonPatch(p);
-    let envRows = $state<EnvRow[]>(untrack(() => toEnvRows(form.env, secrets, form.secretPatch)));
-    let envWritten = untrack(() => envKey(form.env, form.secretPatch));
+    // editor edits both as rows, written back on every change. Rows a map can't
+    // hold (a name used twice, a value without one) go along in envRows, so
+    // they block the save and survive a tab switch. The rows re-seed only when
+    // env or the patch changes to something the editor didn't write itself (a
+    // reset to the runwisp.toml value, a discard, a save), or the saved secrets
+    // change, so a parent update never clobbers an in-progress edit.
+    const envKey = (f: Pick<TaskEditFields, "env" | "secretPatch" | "envRows">) =>
+        JSON.stringify(f.env ?? {}) + canonPatch(f.secretPatch) + !!f.envRows;
+    let envRows = $state<EnvRow[]>(
+        untrack(
+            () => $state.snapshot(form.envRows) ?? toEnvRows(form.env, secrets, form.secretPatch),
+        ),
+    );
+    let envWritten = untrack(() => envKey(form));
     let secretsSeen = untrack(() => JSON.stringify(secrets ?? []));
     // Only the rows may re-run the write: assigning to the form reads it,
     // so a tracked write re-ran when the page loaded another copy and put the
@@ -58,13 +65,15 @@
         const rows = $state.snapshot(envRows);
         untrack(() => {
             const next = fromEnvRows(rows, savedSecretNames(secrets));
-            envWritten = envKey(next.env, next.secrets);
+            const kept = envProblem(rows) ? rows : undefined;
+            envWritten = envKey({ env: next.env, secretPatch: next.secrets, envRows: kept });
             form.env = Object.keys(next.env).length ? next.env : undefined;
             form.secretPatch = next.secrets;
+            form.envRows = kept;
         });
     });
     $effect(() => {
-        const incoming = envKey(form.env, form.secretPatch);
+        const incoming = envKey(form);
         const seen = JSON.stringify(secrets ?? []);
         if (incoming !== envWritten || seen !== secretsSeen) {
             envWritten = incoming;
@@ -169,9 +178,10 @@
                     />
                     <Input
                         type="number"
-                        min="0"
+                        min={1}
                         label="Max runs"
                         bind:value={form.retentionRuns}
+                        bind:error={() => countError("retentionRuns", form.retentionRuns), () => {}}
                         placeholder={form.retentionInterval
                             ? "No count limit"
                             : "Organization default"}

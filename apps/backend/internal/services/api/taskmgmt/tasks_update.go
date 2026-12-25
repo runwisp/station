@@ -44,6 +44,7 @@ type updateResult struct {
 	out               TaskWithChildren
 	schedulesChange   bool
 	concurrencyChange bool
+	jitterChange      bool
 	afterHasSched     bool
 	// fields is what the update changed, for the audit entry, and secrets
 	// the names it set and removed.
@@ -106,6 +107,15 @@ func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput,
 			return res, fmt.Errorf("rewind queued: %w", err)
 		}
 		res.concurrencyChange = true
+	}
+
+	if res.jitterChange, err = shortenJitter(ctx, tx, existing, updated, now); err != nil {
+		return res, err
+	}
+	if res.jitterChange {
+		if out.Schedules, err = tx.ListSchedulesByTaskID(ctx, taskID); err != nil {
+			return res, fmt.Errorf("list schedules: %w", err)
+		}
 	}
 
 	var triggersChange bool
@@ -202,7 +212,7 @@ func (s *Service) afterUpdate(ctx context.Context, orgID string, res updateResul
 	out := res.out
 	if res.schedulesChange {
 		s.publishSchedule(ctx, orgID, out.Task.ID, res.afterHasSched)
-	} else if res.concurrencyChange {
+	} else if res.concurrencyChange || res.jitterChange {
 		s.bumpWake(orgID)
 	}
 	// Re-declare the updated service so a config edit (instances, env, backoff)

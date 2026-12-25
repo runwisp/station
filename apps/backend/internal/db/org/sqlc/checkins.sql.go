@@ -826,6 +826,42 @@ func (q *Queries) ListDueCheckinHosts(ctx context.Context, arg ListDueCheckinHos
 	return items, nil
 }
 
+const listMachineCheckins = `-- name: ListMachineCheckins :many
+SELECT h.checkin FROM checkin_hosts h
+JOIN checkins c ON c.org_id = h.org_id AND c.name = h.checkin
+WHERE h.org_id = $1 AND h.host = $2 AND NOT h.removed AND NOT c.disabled AND c.cron <> ''
+ORDER BY h.checkin
+`
+
+type ListMachineCheckinsParams struct {
+	OrgID string
+	Host  string
+}
+
+// The check-ins that expect pings from a machine.
+func (q *Queries) ListMachineCheckins(ctx context.Context, arg ListMachineCheckinsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listMachineCheckins, arg.OrgID, arg.Host)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var checkin string
+		if err := rows.Scan(&checkin); err != nil {
+			return nil, err
+		}
+		items = append(items, checkin)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markCheckinHostsAlerted = `-- name: MarkCheckinHostsAlerted :exec
 UPDATE checkin_hosts SET alerted = true
 WHERE org_id = $1 AND checkin = $2 AND missed_at IS NOT NULL

@@ -18,6 +18,10 @@ type User struct {
 	OIDCSubject string
 	// LastActiveOrgID is the org the user last switched to; "" when none.
 	LastActiveOrgID string
+	// PendingEmail is the address the account moves to once the link mailed
+	// there is opened, "" when none; the link dies at PendingEmailExpiresAt.
+	PendingEmail          string
+	PendingEmailExpiresAt *time.Time
 }
 
 // TwoFactor is a user's two-factor sign-in, once turned on.

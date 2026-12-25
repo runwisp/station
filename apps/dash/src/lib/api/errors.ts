@@ -9,21 +9,26 @@ export class ApiError extends Error {
     readonly status: number;
     readonly title: string;
     readonly detail: string;
-    readonly fieldErrors: ApiErrorDetail[];
     /** The client interceptor already toasted this (5xx, 401/403); read by alreadyReported. */
     readonly reported: boolean;
 
     constructor(status: number, model: ApiErrorModel | undefined) {
         const title = model?.title ?? "Request failed";
         const detail = model?.detail ?? title;
-        super(detail);
+        super(describe(detail, model?.errors?.[0]));
         this.name = "ApiError";
         this.status = model?.status ?? status;
         this.title = title;
         this.detail = detail;
-        this.fieldErrors = model?.errors ?? [];
         this.reported = this.status >= 500 || this.status === 401 || this.status === 403;
     }
+}
+
+// A 422 names the first field that failed, since "Validation failed" alone says nothing.
+function describe(detail: string, field: ApiErrorDetail | undefined): string {
+    if (!field?.message) return detail;
+    const where = field.location?.replace(/^body\./, "");
+    return `${detail.replace(/\.$/, "")}: ${where ? `${where} ` : ""}${field.message}.`;
 }
 
 type ApiResult<T> = {
@@ -63,16 +68,11 @@ export class NetworkError extends Error {
 }
 
 // errorMessage extracts a user-facing string from a thrown error, falling
-// back to a friendly default for non-ApiError values. A 422 names the first
-// field that failed, since "Validation failed" alone says nothing.
+// back to a friendly default for non-ApiError values.
 export function errorMessage(err: unknown, fallback = "An unexpected error occurred."): string {
-    if (err instanceof NetworkError) return err.message;
-    if (!(err instanceof ApiError) || !err.detail) return fallback;
-    const field = err.fieldErrors[0];
-    if (!field?.message) return err.detail;
-    const where = field.location?.replace(/^body\./, "");
-    const detail = err.detail.replace(/\.$/, "");
-    return where ? `${detail}: ${where} ${field.message}.` : `${detail}: ${field.message}.`;
+    return err instanceof NetworkError || err instanceof ApiError
+        ? err.message || fallback
+        : fallback;
 }
 
 /** Why a detail page didn't load; notFound when what it is about doesn't exist. */

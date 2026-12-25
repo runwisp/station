@@ -14,6 +14,9 @@ import type {
     SecretPatch,
 } from "./types.js";
 
+/** The task form as the page saves it: the task, its schedules and its secrets' changes. */
+export type EditedTask = Task & { taskSchedules: TaskSchedule[]; secretPatch?: SecretPatch };
+
 /** TaskDetailPage's props. */
 export type TaskDetailPageProps = {
     task: Task;
@@ -26,8 +29,11 @@ export type TaskDetailPageProps = {
      * Without onSave the editors are read-only: no drafts, no leave guard.
      */
     onSave?: (
-        updatedTask: Task & { taskSchedules: TaskSchedule[]; secretPatch?: SecretPatch },
-    ) => Promise<void>;
+        edited: EditedTask,
+        /** The task as the form loaded it: what edited is a change to. */
+        saved: EditedTask,
+        /** The task as saved; undefined when it was saved but couldn't be read back. */
+    ) => Promise<{ task: Task; schedules: TaskSchedule[] } | undefined>;
     /**
      * On a task on several runners, saves each listed runner's drafts
      * (runnerScope.drafts) in place of onSave.

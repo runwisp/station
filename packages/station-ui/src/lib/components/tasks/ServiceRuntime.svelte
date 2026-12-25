@@ -5,6 +5,7 @@
     import TaskFailures from "./TaskFailures.svelte";
     import DurationField from "../DurationField.svelte";
     import type { TaskEditFields } from "./task-detail-state.js";
+    import { countError } from "./form-problem.js";
 
     // A service's runtime settings: how many instances, and how a crashed one
     // is brought back.
@@ -27,6 +28,7 @@
                     type="number"
                     label="Instances"
                     bind:value={form.instances}
+                    bind:error={() => countError("instances", form.instances), () => {}}
                     placeholder="1"
                     min={1}
                     max={64}

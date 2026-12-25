@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
     canonPatch,
+    envProblem,
+    envRowErrors,
     fromEnvRows,
     looksSecret,
     parseDotenv,
     pasteDotenv,
+    patchSince,
     toEnvRows,
     variableNames,
     type EnvRow,
@@ -181,4 +184,23 @@ test("variableNames", () => {
             { name: "TOML_KEY", secret: true },
         ],
     );
+});
+
+test("rows a map can't hold are errors", () => {
+    const row = (key: string, value = ""): EnvRow => ({ key, value, secret: false });
+    expect(
+        envRowErrors([row("REGION", "eu"), row(" REGION", "us"), row("", "x"), row("")]),
+    ).toEqual([undefined, "Already used", "Needs a name", undefined]);
+    // A saved secret whose name was emptied would be deleted; a row over a
+    // runwisp.toml secret is an override.
+    const rows = toEnvRows({ TOML_KEY: "x" }, saved);
+    expect(envProblem(rows)).toBeNull();
+    rows[1]!.key = "";
+    expect(envProblem(rows)).toBe("Environment variable: Needs a name");
+});
+
+test("patchSince keeps what changed after the save went out", () => {
+    const sent = { A: { value: "1" }, B: null };
+    expect(patchSince(sent, sent)).toEqual({});
+    expect(patchSince(sent, { ...sent, A: { value: "2" } })).toEqual({ A: { value: "2" } });
 });

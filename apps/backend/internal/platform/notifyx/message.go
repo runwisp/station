@@ -18,6 +18,9 @@ type Message struct {
 	// repeat of it and for its all-clear, which sets Resolved.
 	Incident string
 	Resolved bool
+	// Test marks a send someone is waiting on: it fails when any recipient
+	// can't be reached instead of skipping that one.
+	Test bool
 }
 
 // Event is a notification's facts, as a webhook's JSON fields and a PagerDuty

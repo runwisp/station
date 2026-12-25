@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/mail"
 	"net/netip"
 	"net/url"
 	"path/filepath"
@@ -186,8 +187,9 @@ type SMTPConfig struct {
 	TLS      string `env:"RUNWISP_SMTP_TLS"`
 	Username string `env:"RUNWISP_SMTP_USERNAME"`
 	Password string `env:"RUNWISP_SMTP_PASSWORD"`
-	// From is required with Host: no default, since a made-up sender domain
-	// fails SPF/DMARC at the recipient and the mail silently lands in spam.
+	// From is an address, with or without a name ("RunWisp <a@example.com>").
+	// Required with Host: no default, since a made-up sender domain fails
+	// SPF/DMARC at the recipient and the mail silently lands in spam.
 	From string `env:"RUNWISP_SMTP_FROM"`
 }
 
@@ -195,10 +197,15 @@ type SMTPConfig struct {
 func (c SMTPConfig) Enabled() bool { return c.Host != "" }
 
 // validate rejects an unknown TLS mode at startup rather than falling back to
-// an unexpected transport, and a relay with no sender address.
+// an unexpected transport, and a relay with no usable sender address.
 func (c SMTPConfig) validate() error {
 	if c.Enabled() && strings.TrimSpace(c.From) == "" {
 		return errors.New("config: RUNWISP_SMTP_HOST is set but RUNWISP_SMTP_FROM is empty (set the address emails are sent from)")
+	}
+	if c.Enabled() {
+		if _, err := mail.ParseAddress(c.From); err != nil {
+			return fmt.Errorf("config: RUNWISP_SMTP_FROM must be an email address like station@example.com or RunWisp Station <station@example.com>, got %q", c.From)
+		}
 	}
 	switch strings.ToLower(strings.TrimSpace(c.TLS)) {
 	case "", "starttls", "implicit", "none":

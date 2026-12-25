@@ -35,7 +35,7 @@ func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) error {
 }
 
 const getTaskByID = `-- name: GetTaskByID :one
-SELECT tasks.org_id, tasks.id, tasks.runner_id, tasks.name, tasks.distribution, tasks.concurrency_limit, tasks.concurrency_behavior, tasks.max_queue_size, tasks.restart_policy, tasks.retry_delay, tasks.retry_backoff, tasks.max_retries, tasks.timeout, tasks.priority, tasks.script, tasks.sync, tasks.enabled, tasks.input_definition, tasks.input_values, tasks.updated_at, tasks.retention_runs, tasks.retention_interval, tasks.resolved_script, tasks.task_group, tasks.description, tasks.env, tasks.graceful_stop, tasks.log_max_size, tasks.log_on_full, tasks.catch_up, tasks.max_catch_up_runs, tasks.kind, tasks.instances, tasks.autostart, tasks.restart_delay, tasks.restart_backoff, tasks.backoff_reset_after, tasks.jitter, tasks.desired_state, tasks.overridden_fields, tasks.failures, tasks.log_storage, tasks.execution_counter, tasks.deleted_at, tasks.toml_snapshot, tasks.compose_service, tasks.manual_trigger, tasks.secrets, tasks.toml_secret_names, tasks.warn_after, task_display_name(org_id, runner_id, id, name, compose_service)::text AS display_name
+SELECT tasks.org_id, tasks.id, tasks.runner_id, tasks.name, tasks.distribution, tasks.concurrency_limit, tasks.concurrency_behavior, tasks.max_queue_size, tasks.restart_policy, tasks.retry_delay, tasks.retry_backoff, tasks.max_retries, tasks.timeout, tasks.priority, tasks.script, tasks.sync, tasks.enabled, tasks.input_definition, tasks.input_values, tasks.updated_at, tasks.retention_runs, tasks.retention_interval, tasks.resolved_script, tasks.task_group, tasks.description, tasks.env, tasks.graceful_stop, tasks.log_max_size, tasks.log_on_full, tasks.catch_up, tasks.max_catch_up_runs, tasks.kind, tasks.instances, tasks.autostart, tasks.restart_delay, tasks.restart_backoff, tasks.backoff_reset_after, tasks.jitter, tasks.desired_state, tasks.overridden_fields, tasks.failures, tasks.log_storage, tasks.execution_counter, tasks.deleted_at, tasks.toml_snapshot, tasks.compose_service, tasks.manual_trigger, tasks.secrets, tasks.toml_secret_names, tasks.warn_after, tasks.restart_requested_at, task_display_name(org_id, runner_id, id, name, compose_service)::text AS display_name
 FROM tasks WHERE org_id = $1 AND id = $2
 `
 
@@ -103,13 +103,14 @@ func (q *Queries) GetTaskByID(ctx context.Context, arg GetTaskByIDParams) (GetTa
 		&i.Task.Secrets,
 		&i.Task.TomlSecretNames,
 		&i.Task.WarnAfter,
+		&i.Task.RestartRequestedAt,
 		&i.DisplayName,
 	)
 	return i, err
 }
 
 const getTaskByRunnerName = `-- name: GetTaskByRunnerName :one
-SELECT org_id, id, runner_id, name, distribution, concurrency_limit, concurrency_behavior, max_queue_size, restart_policy, retry_delay, retry_backoff, max_retries, timeout, priority, script, sync, enabled, input_definition, input_values, updated_at, retention_runs, retention_interval, resolved_script, task_group, description, env, graceful_stop, log_max_size, log_on_full, catch_up, max_catch_up_runs, kind, instances, autostart, restart_delay, restart_backoff, backoff_reset_after, jitter, desired_state, overridden_fields, failures, log_storage, execution_counter, deleted_at, toml_snapshot, compose_service, manual_trigger, secrets, toml_secret_names, warn_after FROM tasks WHERE org_id = $1 AND runner_id = $2 AND name = $3
+SELECT org_id, id, runner_id, name, distribution, concurrency_limit, concurrency_behavior, max_queue_size, restart_policy, retry_delay, retry_backoff, max_retries, timeout, priority, script, sync, enabled, input_definition, input_values, updated_at, retention_runs, retention_interval, resolved_script, task_group, description, env, graceful_stop, log_max_size, log_on_full, catch_up, max_catch_up_runs, kind, instances, autostart, restart_delay, restart_backoff, backoff_reset_after, jitter, desired_state, overridden_fields, failures, log_storage, execution_counter, deleted_at, toml_snapshot, compose_service, manual_trigger, secrets, toml_secret_names, warn_after, restart_requested_at FROM tasks WHERE org_id = $1 AND runner_id = $2 AND name = $3
 `
 
 type GetTaskByRunnerNameParams struct {
@@ -172,6 +173,7 @@ func (q *Queries) GetTaskByRunnerName(ctx context.Context, arg GetTaskByRunnerNa
 		&i.Secrets,
 		&i.TomlSecretNames,
 		&i.WarnAfter,
+		&i.RestartRequestedAt,
 	)
 	return i, err
 }
@@ -214,7 +216,7 @@ INSERT INTO tasks (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49
 )
-RETURNING tasks.org_id, tasks.id, tasks.runner_id, tasks.name, tasks.distribution, tasks.concurrency_limit, tasks.concurrency_behavior, tasks.max_queue_size, tasks.restart_policy, tasks.retry_delay, tasks.retry_backoff, tasks.max_retries, tasks.timeout, tasks.priority, tasks.script, tasks.sync, tasks.enabled, tasks.input_definition, tasks.input_values, tasks.updated_at, tasks.retention_runs, tasks.retention_interval, tasks.resolved_script, tasks.task_group, tasks.description, tasks.env, tasks.graceful_stop, tasks.log_max_size, tasks.log_on_full, tasks.catch_up, tasks.max_catch_up_runs, tasks.kind, tasks.instances, tasks.autostart, tasks.restart_delay, tasks.restart_backoff, tasks.backoff_reset_after, tasks.jitter, tasks.desired_state, tasks.overridden_fields, tasks.failures, tasks.log_storage, tasks.execution_counter, tasks.deleted_at, tasks.toml_snapshot, tasks.compose_service, tasks.manual_trigger, tasks.secrets, tasks.toml_secret_names, tasks.warn_after, task_display_name(org_id, runner_id, id, name, compose_service)::text AS display_name
+RETURNING tasks.org_id, tasks.id, tasks.runner_id, tasks.name, tasks.distribution, tasks.concurrency_limit, tasks.concurrency_behavior, tasks.max_queue_size, tasks.restart_policy, tasks.retry_delay, tasks.retry_backoff, tasks.max_retries, tasks.timeout, tasks.priority, tasks.script, tasks.sync, tasks.enabled, tasks.input_definition, tasks.input_values, tasks.updated_at, tasks.retention_runs, tasks.retention_interval, tasks.resolved_script, tasks.task_group, tasks.description, tasks.env, tasks.graceful_stop, tasks.log_max_size, tasks.log_on_full, tasks.catch_up, tasks.max_catch_up_runs, tasks.kind, tasks.instances, tasks.autostart, tasks.restart_delay, tasks.restart_backoff, tasks.backoff_reset_after, tasks.jitter, tasks.desired_state, tasks.overridden_fields, tasks.failures, tasks.log_storage, tasks.execution_counter, tasks.deleted_at, tasks.toml_snapshot, tasks.compose_service, tasks.manual_trigger, tasks.secrets, tasks.toml_secret_names, tasks.warn_after, tasks.restart_requested_at, task_display_name(org_id, runner_id, id, name, compose_service)::text AS display_name
 `
 
 type InsertTaskParams struct {
@@ -378,6 +380,7 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (InsertT
 		&i.Task.Secrets,
 		&i.Task.TomlSecretNames,
 		&i.Task.WarnAfter,
+		&i.Task.RestartRequestedAt,
 		&i.DisplayName,
 	)
 	return i, err
@@ -500,7 +503,7 @@ func (q *Queries) ListTaskRefsByIDs(ctx context.Context, arg ListTaskRefsByIDsPa
 }
 
 const listTasksByName = `-- name: ListTasksByName :many
-SELECT tasks.org_id, tasks.id, tasks.runner_id, tasks.name, tasks.distribution, tasks.concurrency_limit, tasks.concurrency_behavior, tasks.max_queue_size, tasks.restart_policy, tasks.retry_delay, tasks.retry_backoff, tasks.max_retries, tasks.timeout, tasks.priority, tasks.script, tasks.sync, tasks.enabled, tasks.input_definition, tasks.input_values, tasks.updated_at, tasks.retention_runs, tasks.retention_interval, tasks.resolved_script, tasks.task_group, tasks.description, tasks.env, tasks.graceful_stop, tasks.log_max_size, tasks.log_on_full, tasks.catch_up, tasks.max_catch_up_runs, tasks.kind, tasks.instances, tasks.autostart, tasks.restart_delay, tasks.restart_backoff, tasks.backoff_reset_after, tasks.jitter, tasks.desired_state, tasks.overridden_fields, tasks.failures, tasks.log_storage, tasks.execution_counter, tasks.deleted_at, tasks.toml_snapshot, tasks.compose_service, tasks.manual_trigger, tasks.secrets, tasks.toml_secret_names, tasks.warn_after, task_display_name(org_id, runner_id, id, name, compose_service)::text AS display_name
+SELECT tasks.org_id, tasks.id, tasks.runner_id, tasks.name, tasks.distribution, tasks.concurrency_limit, tasks.concurrency_behavior, tasks.max_queue_size, tasks.restart_policy, tasks.retry_delay, tasks.retry_backoff, tasks.max_retries, tasks.timeout, tasks.priority, tasks.script, tasks.sync, tasks.enabled, tasks.input_definition, tasks.input_values, tasks.updated_at, tasks.retention_runs, tasks.retention_interval, tasks.resolved_script, tasks.task_group, tasks.description, tasks.env, tasks.graceful_stop, tasks.log_max_size, tasks.log_on_full, tasks.catch_up, tasks.max_catch_up_runs, tasks.kind, tasks.instances, tasks.autostart, tasks.restart_delay, tasks.restart_backoff, tasks.backoff_reset_after, tasks.jitter, tasks.desired_state, tasks.overridden_fields, tasks.failures, tasks.log_storage, tasks.execution_counter, tasks.deleted_at, tasks.toml_snapshot, tasks.compose_service, tasks.manual_trigger, tasks.secrets, tasks.toml_secret_names, tasks.warn_after, tasks.restart_requested_at, task_display_name(org_id, runner_id, id, name, compose_service)::text AS display_name
 FROM tasks WHERE org_id = $1 AND name = $2 AND deleted_at IS NULL ORDER BY runner_id
 `
 
@@ -576,6 +579,7 @@ func (q *Queries) ListTasksByName(ctx context.Context, arg ListTasksByNameParams
 			&i.Task.Secrets,
 			&i.Task.TomlSecretNames,
 			&i.Task.WarnAfter,
+			&i.Task.RestartRequestedAt,
 			&i.DisplayName,
 		); err != nil {
 			return nil, err
@@ -592,7 +596,7 @@ func (q *Queries) ListTasksByName(ctx context.Context, arg ListTasksByNameParams
 }
 
 const listTasksByRunnerID = `-- name: ListTasksByRunnerID :many
-SELECT org_id, id, runner_id, name, distribution, concurrency_limit, concurrency_behavior, max_queue_size, restart_policy, retry_delay, retry_backoff, max_retries, timeout, priority, script, sync, enabled, input_definition, input_values, updated_at, retention_runs, retention_interval, resolved_script, task_group, description, env, graceful_stop, log_max_size, log_on_full, catch_up, max_catch_up_runs, kind, instances, autostart, restart_delay, restart_backoff, backoff_reset_after, jitter, desired_state, overridden_fields, failures, log_storage, execution_counter, deleted_at, toml_snapshot, compose_service, manual_trigger, secrets, toml_secret_names, warn_after FROM tasks WHERE org_id = $1 AND runner_id = $2 ORDER BY updated_at DESC, id ASC
+SELECT org_id, id, runner_id, name, distribution, concurrency_limit, concurrency_behavior, max_queue_size, restart_policy, retry_delay, retry_backoff, max_retries, timeout, priority, script, sync, enabled, input_definition, input_values, updated_at, retention_runs, retention_interval, resolved_script, task_group, description, env, graceful_stop, log_max_size, log_on_full, catch_up, max_catch_up_runs, kind, instances, autostart, restart_delay, restart_backoff, backoff_reset_after, jitter, desired_state, overridden_fields, failures, log_storage, execution_counter, deleted_at, toml_snapshot, compose_service, manual_trigger, secrets, toml_secret_names, warn_after, restart_requested_at FROM tasks WHERE org_id = $1 AND runner_id = $2 ORDER BY updated_at DESC, id ASC
 `
 
 type ListTasksByRunnerIDParams struct {
@@ -660,6 +664,7 @@ func (q *Queries) ListTasksByRunnerID(ctx context.Context, arg ListTasksByRunner
 			&i.Secrets,
 			&i.TomlSecretNames,
 			&i.WarnAfter,
+			&i.RestartRequestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -674,21 +679,72 @@ func (q *Queries) ListTasksByRunnerID(ctx context.Context, arg ListTasksByRunner
 	return items, nil
 }
 
+const missedServiceRestarts = `-- name: MissedServiceRestarts :many
+SELECT t.id FROM runner_connections c
+JOIN tasks t ON t.org_id = c.org_id AND t.runner_id = c.runner_id
+WHERE c.org_id = $1 AND c.id = $2
+  AND t.restart_requested_at <= c.connected_at
+  AND t.restart_requested_at >= (
+      SELECT p.disconnected_at FROM runner_connections p
+      WHERE p.org_id = c.org_id AND p.runner_id = c.runner_id AND p.id <> c.id
+        AND p.fingerprint IS NOT DISTINCT FROM c.fingerprint
+        AND p.connected_at <= c.connected_at
+      ORDER BY p.connected_at DESC, p.id DESC LIMIT 1)
+`
+
+type MissedServiceRestartsParams struct {
+	OrgID        string
+	ConnectionID string
+}
+
+// The runner's services restarted while the daemon behind this connection was
+// away: after the same install's previous connection closed and before this
+// one opened. An install's first connection missed nothing.
+func (q *Queries) MissedServiceRestarts(ctx context.Context, arg MissedServiceRestartsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, missedServiceRestarts, arg.OrgID, arg.ConnectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setTaskDesiredState = `-- name: SetTaskDesiredState :exec
-UPDATE tasks SET desired_state = $1 WHERE org_id = $2 AND id = $3
+UPDATE tasks SET desired_state = $1, restart_requested_at = $4 WHERE org_id = $2 AND id = $3
 `
 
 type SetTaskDesiredStateParams struct {
-	DesiredState *string
-	OrgID        string
-	ID           string
+	DesiredState       *string
+	OrgID              string
+	ID                 string
+	RestartRequestedAt *int64
 }
 
 // Focused single-column write for ControlService start/stop/restart. Avoids a
 // full-task rewrite so a concurrent config edit is never clobbered, and leaves
 // updated_at untouched (a control action is not a config change).
+// restart_requested_at is set by a restart only.
 func (q *Queries) SetTaskDesiredState(ctx context.Context, arg SetTaskDesiredStateParams) error {
-	_, err := q.db.ExecContext(ctx, setTaskDesiredState, arg.DesiredState, arg.OrgID, arg.ID)
+	_, err := q.db.ExecContext(ctx, setTaskDesiredState,
+		arg.DesiredState,
+		arg.OrgID,
+		arg.ID,
+		arg.RestartRequestedAt,
+	)
 	return err
 }
 
@@ -741,7 +797,7 @@ SET name                 = $1,
     toml_secret_names    = $47,
     warn_after           = $48
 WHERE org_id = $43 AND id = $42
-RETURNING tasks.org_id, tasks.id, tasks.runner_id, tasks.name, tasks.distribution, tasks.concurrency_limit, tasks.concurrency_behavior, tasks.max_queue_size, tasks.restart_policy, tasks.retry_delay, tasks.retry_backoff, tasks.max_retries, tasks.timeout, tasks.priority, tasks.script, tasks.sync, tasks.enabled, tasks.input_definition, tasks.input_values, tasks.updated_at, tasks.retention_runs, tasks.retention_interval, tasks.resolved_script, tasks.task_group, tasks.description, tasks.env, tasks.graceful_stop, tasks.log_max_size, tasks.log_on_full, tasks.catch_up, tasks.max_catch_up_runs, tasks.kind, tasks.instances, tasks.autostart, tasks.restart_delay, tasks.restart_backoff, tasks.backoff_reset_after, tasks.jitter, tasks.desired_state, tasks.overridden_fields, tasks.failures, tasks.log_storage, tasks.execution_counter, tasks.deleted_at, tasks.toml_snapshot, tasks.compose_service, tasks.manual_trigger, tasks.secrets, tasks.toml_secret_names, tasks.warn_after, task_display_name(org_id, runner_id, id, name, compose_service)::text AS display_name
+RETURNING tasks.org_id, tasks.id, tasks.runner_id, tasks.name, tasks.distribution, tasks.concurrency_limit, tasks.concurrency_behavior, tasks.max_queue_size, tasks.restart_policy, tasks.retry_delay, tasks.retry_backoff, tasks.max_retries, tasks.timeout, tasks.priority, tasks.script, tasks.sync, tasks.enabled, tasks.input_definition, tasks.input_values, tasks.updated_at, tasks.retention_runs, tasks.retention_interval, tasks.resolved_script, tasks.task_group, tasks.description, tasks.env, tasks.graceful_stop, tasks.log_max_size, tasks.log_on_full, tasks.catch_up, tasks.max_catch_up_runs, tasks.kind, tasks.instances, tasks.autostart, tasks.restart_delay, tasks.restart_backoff, tasks.backoff_reset_after, tasks.jitter, tasks.desired_state, tasks.overridden_fields, tasks.failures, tasks.log_storage, tasks.execution_counter, tasks.deleted_at, tasks.toml_snapshot, tasks.compose_service, tasks.manual_trigger, tasks.secrets, tasks.toml_secret_names, tasks.warn_after, tasks.restart_requested_at, task_display_name(org_id, runner_id, id, name, compose_service)::text AS display_name
 `
 
 type UpdateTaskParams struct {
@@ -903,6 +959,7 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (UpdateT
 		&i.Task.Secrets,
 		&i.Task.TomlSecretNames,
 		&i.Task.WarnAfter,
+		&i.Task.RestartRequestedAt,
 		&i.DisplayName,
 	)
 	return i, err

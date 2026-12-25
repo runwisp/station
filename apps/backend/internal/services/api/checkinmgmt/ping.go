@@ -14,6 +14,7 @@ import (
 	"github.com/runwisp/station-backend/internal/checkin"
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/msg"
 )
 
 // PingKeyPrefix starts every ping key. The org rides in the key, packed with
@@ -129,31 +130,31 @@ func (s *Service) Ping(ctx context.Context, in PingInput) error {
 	if err != nil {
 		return err
 	}
-	// It is stored: the alert goes out even if curl hung up meanwhile.
-	ctx = context.WithoutCancel(ctx)
 	s.wakeAt(orgID, out.due)
-	on := ""
+	ev := msg.NotificationRaisedEvent{TaskName: name}
 	if host != "" {
-		on = "Machine " + host
-	}
-	if out.machineBack {
-		s.raise(ctx, orgID, domain.KindMachineRecovered, host, "", nil)
+		ev.Detail = "Machine " + host
 	}
 	switch {
 	case out.failed:
-		s.raise(ctx, orgID, domain.KindCheckInFailed, name, on, &in.ExitCode)
+		ev.Kind, ev.ExitCode = string(domain.KindCheckInFailed), &in.ExitCode
 	case out.recovered:
-		s.raise(ctx, orgID, domain.KindCheckInRecovered, name, on, nil)
+		ev.Kind = string(domain.KindCheckInRecovered)
 	}
+	if ev.Kind != "" {
+		out.machines = append(out.machines, ev)
+	}
+	s.raise(ctx, orgID, out.machines...)
 	return nil
 }
 
 // pinged is what a ping changed.
 type pinged struct {
-	due         *time.Time // the machine's next deadline
-	failed      bool       // the job started to fail
-	recovered   bool       // the check-in's last alerted machine is fine again
-	machineBack bool       // a machine that was down pings again
+	due       *time.Time // the machine's next deadline
+	failed    bool       // the job started to fail
+	recovered bool       // the check-in's last alerted machine is fine again
+	// machines are the all-clears of machines that were down.
+	machines []msg.NotificationRaisedEvent
 }
 
 // record stores a ping as h's new state, within a transaction.
@@ -204,11 +205,15 @@ func record(ctx context.Context, tx Repo, h domain.CheckInHost) (pinged, error) 
 		return out, err
 	}
 	if h.Joined {
-		settled, err := tx.SettleCheckInTests(ctx, h.CheckIn, now.Add(-checkin.TestExpires))
+		down, err := downMachines(ctx, tx, h.CheckIn)
 		if err != nil {
 			return out, err
 		}
-		if err := resolveMachines(ctx, tx, settled, now); err != nil {
+		delete(down, h.Host) // it pings: ClearMachineDown below
+		if _, err := tx.SettleCheckInTests(ctx, h.CheckIn, now.Add(-checkin.TestExpires)); err != nil {
+			return out, err
+		}
+		if out.machines, err = closeMachines(ctx, tx, down, "It isn't expected anymore", now); err != nil {
 			return out, err
 		}
 	}
@@ -223,7 +228,13 @@ func record(ctx context.Context, tx Repo, h domain.CheckInHost) (pinged, error) 
 		return out, nil
 	}
 	others, err := tx.ClearMachineDown(ctx, h.Host)
-	out.machineBack = others || prev.Down
+	if err != nil || (!others && !prev.Down) {
+		return out, err
+	}
+	names, err := tx.MachineCheckIns(ctx, h.Host)
+	out.machines = append(out.machines, msg.NotificationRaisedEvent{
+		Kind: string(domain.KindMachineRecovered), TaskName: h.Host, CheckIns: names,
+	})
 	return out, err
 }
 

@@ -89,18 +89,20 @@ type Session struct {
 }
 
 type User struct {
-	ID              string
-	Name            string
-	Email           string
-	Image           *string
-	PasswordHash    *string
-	EmailVerifiedAt *int64
-	CreatedAt       int64
-	UpdatedAt       int64
-	OidcIssuer      *string
-	OidcSubject     *string
-	LastActiveOrgID *string
-	OidcCheckedAt   *int64
+	ID                    string
+	Name                  string
+	Email                 string
+	Image                 *string
+	PasswordHash          *string
+	EmailVerifiedAt       *int64
+	CreatedAt             int64
+	UpdatedAt             int64
+	OidcIssuer            *string
+	OidcSubject           *string
+	LastActiveOrgID       *string
+	OidcCheckedAt         *int64
+	PendingEmail          *string
+	PendingEmailExpiresAt *int64
 }
 
 type UserTwoFactor struct {

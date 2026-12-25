@@ -84,7 +84,8 @@ the scheduler rewinds that runner's deferred runs and wakes the org, so the
 backlog dispatches at once. After 30 deferred attempts in one outage (about
 25 days) a pending run is dropped and raises `run.missed`. Each task's
 `maxQueueSize` (1 unless set, 0 for no cap) caps how big the backlog can
-grow; it applies to every new run, not to retries.
+grow; it applies to every new run, not to retries, and counts only runs that
+can't start yet.
 
 ## Data
 

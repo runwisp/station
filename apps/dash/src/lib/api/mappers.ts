@@ -217,7 +217,7 @@ export function serializeSchedules(
     schedules: { cron: string; timezone: string; enabled: boolean; input?: string }[],
 ) {
     return schedules.map((s) => ({
-        cron: s.cron,
+        cron: s.cron.trim(),
         timezone: s.timezone,
         enabled: s.enabled,
         inputValues: parseJsonStringRecord(s.input ?? "{}"),

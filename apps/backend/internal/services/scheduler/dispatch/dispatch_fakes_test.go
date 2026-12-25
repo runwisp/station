@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"time"
@@ -38,6 +39,8 @@ type fakeRepo struct {
 	dispatchedDeadline *time.Time
 	ackDeadline        *time.Time
 	dispatchNoRows     bool // MarkExecutionDispatched reports 0 rows
+	triggers           []domain.TaskTrigger
+	dispatchedScript   json.RawMessage
 	redispatched       []string
 	redispatchNoRows   bool // MarkExecutionRedispatched reports 0 rows
 	terminal           []string
@@ -60,10 +63,11 @@ type fakeRepo struct {
 	stopDeadline       time.Time
 }
 
-func (f *fakeRepo) MarkExecutionDispatched(_ context.Context, id, connID string, _ *string, expectedTerminalBy *time.Time, ackDeadline time.Time, logPath *string, _ time.Time) (int64, error) {
+func (f *fakeRepo) MarkExecutionDispatched(_ context.Context, id, connID string, _ *string, expectedTerminalBy *time.Time, ackDeadline time.Time, logPath *string, script json.RawMessage, _ time.Time) (int64, error) {
 	if f.dispatchNoRows {
 		return 0, nil
 	}
+	f.dispatchedScript = script
 	f.dispatched = append(f.dispatched, id)
 	if logPath != nil {
 		if f.dispatchedLogPath == nil {
@@ -134,7 +138,7 @@ func (f *fakeRepo) GetTaskByID(_ context.Context, id string) (domain.Task, error
 }
 
 func (f *fakeRepo) ListTaskTriggersBySource(_ context.Context, _ string) ([]domain.TaskTrigger, error) {
-	return nil, nil
+	return f.triggers, nil
 }
 
 func (f *fakeRepo) InsertExecutionPending(_ context.Context, exec domain.Execution) (domain.Execution, error) {

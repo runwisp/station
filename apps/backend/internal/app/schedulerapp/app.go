@@ -94,6 +94,8 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.SchedulerConfig, i
 
 	// Every capped insert (cron fire, manual enqueue, trigger chain) raises
 	// run.queue_full through the org repo bundle's retention inserter.
+	registry := in.Stores.Registry
+	startupGrace := clock.Now().Add(cfg.DisconnectGrace)
 	queueFull := &retention.QueueFullAlert{Raise: term.Raise, Flags: in.Stores.NotifyDedup}
 	repoFactory := orgrepos.New(orgrepos.Deps{
 		Opener:        in.OrgOpener,
@@ -102,9 +104,13 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.SchedulerConfig, i
 		Metrics:       mx,
 		RetentionRuns: cfg.RetentionRuns,
 		QueueFull:     queueFull,
+		// Right after a start the daemons are still reconnecting: until their
+		// grace is over they count as online, or runs due by then would find a
+		// "full" queue.
+		Online: func(orgID, runnerID string) bool {
+			return len(registry.ListForOrg(orgID, runnerID)) > 0 || clock.Now().Before(startupGrace)
+		},
 	})
-
-	registry := in.Stores.Registry
 
 	secrets, err := config.SecretsBox(cfg.AuthSecretKey)
 	if err != nil {

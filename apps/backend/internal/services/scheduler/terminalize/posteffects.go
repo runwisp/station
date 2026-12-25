@@ -2,12 +2,14 @@ package terminalize
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/oklog/ulid/v2"
 
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/services/scheduler/retry"
 	"github.com/runwisp/station-backend/internal/services/scheduler/triggers"
 )
@@ -77,17 +79,25 @@ func (t *Terminalizer) RunPostEffects(ctx context.Context, deps PostEffectsDeps,
 		return
 	}
 
+	parent.Status = term.Status
+	ExpandTriggers(ctx, deps, t.clock, t.logger, orgID, parent)
+}
+
+// ExpandTriggers starts what parent's end triggers: the last post-effect of a
+// terminal, and the only one of a run that ended without ever starting
+// (skipped, or stopped while it waited), for which "finishes any way"
+// triggers still fire. Best-effort: an error is logged.
+func ExpandTriggers(ctx context.Context, deps PostEffectsDeps, clock timex.Clock, logger *slog.Logger, orgID string, parent domain.Execution) {
 	expander := triggers.Expander{
 		Triggers: deps.Triggers,
 		Tasks:    deps.Tasks,
 		Execs:    deps.Execs,
 		Inserter: deps.Inserter,
-		Clock:    t.clock,
-		Logger:   t.logger,
+		Clock:    clock,
+		Logger:   logger,
 	}
-	parent.Status = term.Status
 	if _, err := expander.Expand(ctx, parent); err != nil {
-		t.logger.Warn("terminalize: trigger expand", "orgId", orgID, "executionId", parent.ID, "err", err)
+		logger.Warn("terminalize: trigger expand", "orgId", orgID, "executionId", parent.ID, "err", err)
 	}
 }
 
@@ -127,7 +137,7 @@ func (t *Terminalizer) maybeRetry(ctx context.Context, deps PostEffectsDeps, par
 	delay := retry.Backoff(delayMs, task.RetryBackoff, parent.RetryAttempt)
 	dispatchAfter := now.Add(time.Duration(delay) * time.Millisecond)
 	parentID := parent.ID
-	// A retry replays the parent run: its script, input values (a schedule's
+	// A retry replays the parent run: its input values (a schedule's
 	// or a manual run's overrides, not the task's defaults) and priority, who
 	// or which schedule started it, and its place in a trigger chain. Without TriggeredByExecutionID each retry
 	// would restart the chain's hop count, so a task that triggers itself on

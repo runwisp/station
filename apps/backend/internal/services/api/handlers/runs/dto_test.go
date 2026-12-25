@@ -105,3 +105,24 @@ func TestToRunDTO_HasStoredLog(t *testing.T) {
 		}
 	}
 }
+
+// A bare date is a UTC day; the dashboard sends the viewer's day as instants.
+func TestBuildRunFilter_Dates(t *testing.T) {
+	for _, c := range []struct{ from, to, wantFrom, wantTo string }{
+		{"2026-12-24", "2026-12-24", "2026-12-24T00:00:00Z", "2026-12-24T23:59:59.999Z"},
+		{"2026-12-23T23:00:00.000Z", "2026-12-24T23:59:59.999+01:00", "2026-12-23T23:00:00Z", "2026-12-24T22:59:59.999Z"},
+	} {
+		f, err := runshandlers.BuildRunFilter(runshandlers.RunListParams{DateFrom: c.from, DateTo: c.to}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		from := time.UnixMilli(f.FromMS).UTC().Format(time.RFC3339Nano)
+		to := time.UnixMilli(f.ToMS).UTC().Format(time.RFC3339Nano)
+		if from != c.wantFrom || to != c.wantTo {
+			t.Errorf("%s..%s = %s..%s, want %s..%s", c.from, c.to, from, to, c.wantFrom, c.wantTo)
+		}
+	}
+	if f, _ := runshandlers.BuildRunFilter(runshandlers.RunListParams{DateFrom: "nope"}, false); f.FromMS != 0 {
+		t.Errorf("unparseable date filters: %d", f.FromMS)
+	}
+}

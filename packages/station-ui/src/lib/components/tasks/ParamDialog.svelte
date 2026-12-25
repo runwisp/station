@@ -119,13 +119,18 @@
 >
     <form id="{formId}-form" class="space-y-4" onsubmit={submit} novalidate>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <!-- Input clears an error it owns on the next keystroke, valid or
+                 not; these stay for as long as they hold. -->
             <Input
                 label="Name"
                 bind:value={form.name}
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck="false"
-                error={tried || (name && taken.includes(name)) ? nameError : undefined}
+                bind:error={
+                    () => (tried || (name && taken.includes(name)) ? nameError : undefined),
+                    () => {}
+                }
             />
             {#if kinds.length > 1}
                 <Select label="Pass as" bind:value={form.kind} options={[...kinds]} />
@@ -150,7 +155,11 @@
                         ]}
                     />
                 {:else}
-                    <Input label="Default" bind:value={form.default} error={defaultError} />
+                    <Input
+                        label="Default"
+                        bind:value={form.default}
+                        bind:error={() => defaultError, () => {}}
+                    />
                 {/if}
             {/if}
         </div>

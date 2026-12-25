@@ -5,7 +5,7 @@ import {
     SCHEDULING_KEYS,
     type TaskEditFields,
 } from "./task-detail-state.js";
-import { canonPatch } from "./env-rows.js";
+import { canonPatch, patchSince } from "./env-rows.js";
 import type { SecretRef, TaskSchedule } from "./types.js";
 
 // Unsaved edits to a task on several runners. Each runner keeps its own:
@@ -88,6 +88,19 @@ export function applyForm(
     for (const key of FIELD_KEYS) {
         if (canon(key, form[key]) !== canon(key, valueOf(saved, edits, from, key)))
             setValue(saved, edits, key, runners, form[key]);
+    }
+}
+
+/** Drops the edits that were sent and saved; what changed since stays. */
+export function settle(edits: Edits, sent: Edits) {
+    for (const [id, s] of Object.entries(sent)) {
+        const e = edits[id];
+        if (!e) continue;
+        for (const key of Object.keys(s) as FieldKey[]) {
+            if (canon(key, e[key]) === canon(key, s[key])) delete e[key];
+        }
+        if (e.secretPatch) e.secretPatch = patchSince(s.secretPatch, e.secretPatch);
+        if (Object.keys(e).length === 0) delete edits[id];
     }
 }
 

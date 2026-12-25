@@ -170,17 +170,22 @@ func (r *Repo) ActiveConcurrencyCounts(ctx context.Context) (runners map[string]
 	return runners, tasks, nil
 }
 
-// CountPendingByRunnerTask is the queue-cap input.
-func (r *Repo) CountPendingByRunnerTask(ctx context.Context, runnerID, taskID string) (int, error) {
-	n, err := r.q.CountPendingByRunnerTask(ctx, orgsqlc.CountPendingByRunnerTaskParams{
+// QueueCounts is the queue-cap input.
+func (r *Repo) QueueCounts(ctx context.Context, runnerID, taskID string) (domain.QueueCounts, error) {
+	n, err := r.q.QueueCounts(ctx, orgsqlc.QueueCountsParams{
 		OrgID:    r.orgID,
 		RunnerID: runnerID,
 		TaskID:   taskID,
 	})
 	if err != nil {
-		return 0, err
+		return domain.QueueCounts{}, err
 	}
-	return int(n), nil
+	return domain.QueueCounts{
+		Waiting:      int(n.Waiting),
+		TaskActive:   int(n.TaskActive),
+		RunnerActive: int(n.RunnerActive),
+		RunnerLimit:  int(n.RunnerLimit),
+	}, nil
 }
 
 // OldestPendingByRunnerTask returns the oldest pending execution for the

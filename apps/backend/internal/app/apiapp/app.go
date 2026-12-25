@@ -152,8 +152,8 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	if setupBase == "" {
 		setupBase = httpx.DisplayURL(cfg.HTTP.Addr)
 	}
-	// Not fatal: without the link the first signup is refused until a restart
-	// can count the users, which beats keeping the API down.
+	// Not fatal: only the link's log line is lost, and the link itself is the
+	// same at every boot.
 	setupToken, err := cfg.Access.ResolveSetupToken(cfg.Auth.SecretKey)
 	if err != nil {
 		return fmt.Errorf("setup token: %w", err)

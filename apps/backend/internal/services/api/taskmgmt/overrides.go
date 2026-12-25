@@ -256,12 +256,12 @@ func withScriptParams(fields []string) []string {
 func (s *Service) ClearTaskOverrides(ctx context.Context, orgID, taskID string, fields []string) (TaskWithChildren, error) {
 	now := s.clock.Now().UTC()
 	var (
-		out                                TaskWithChildren
-		schedulesChange, concurrencyChange bool
+		out                         TaskWithChildren
+		schedulesChange, wakeChange bool
 	)
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		return repo.RunInTx(ctx, func(tx Repo) error {
-			out, schedulesChange, concurrencyChange = TaskWithChildren{}, false, false // reset on a retried attempt
+			out, schedulesChange, wakeChange = TaskWithChildren{}, false, false // reset on a retried attempt
 			existing, err := requireTask(ctx, tx, taskID)
 			if err != nil {
 				return err
@@ -285,8 +285,13 @@ func (s *Service) ClearTaskOverrides(ctx context.Context, orgID, taskID string, 
 				if err := tx.RewindQueuedByRunner(ctx, existing.RunnerID, now); err != nil {
 					return fmt.Errorf("rewind queued: %w", err)
 				}
-				concurrencyChange = true
+				wakeChange = true
 			}
+			moved, err := shortenJitter(ctx, tx, existing, updated, now)
+			if err != nil {
+				return err
+			}
+			wakeChange = wakeChange || moved
 			if haveSnap && hasOverride(existing, overrideSchedules) && !hasOverride(updated, overrideSchedules) {
 				if out.Schedules, schedulesChange, err = replaceSchedules(ctx, tx, taskID, snap.Schedules, true, now); err != nil {
 					return err
@@ -302,7 +307,7 @@ func (s *Service) ClearTaskOverrides(ctx context.Context, orgID, taskID string, 
 	}
 	if schedulesChange {
 		s.publishSchedule(ctx, orgID, taskID, len(out.Schedules) > 0)
-	} else if concurrencyChange {
+	} else if wakeChange {
 		s.bumpWake(orgID)
 	}
 	if out.Task.Kind.IsService() {

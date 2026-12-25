@@ -140,6 +140,7 @@ func TestVerifyEmailStampsUser(t *testing.T) {
 	signup, _ := svc.Signup(context.Background(), "a@b.c", "hunter2!", "A", "", "", "", testSetup)
 
 	sender.verifyOK = true
+	repo.verifyLink(signup.User.ID, "a@b.c", "any")
 	if err := svc.VerifyEmail(context.Background(), "a@b.c", "any"); err != nil {
 		t.Fatalf("verify: %v", err)
 	}
@@ -150,10 +151,11 @@ func TestVerifyEmailStampsUser(t *testing.T) {
 }
 
 func TestVerifyEmailInvalidToken(t *testing.T) {
-	svc, _, sender, _, _ := newSvc(t, "")
-	_, _ = svc.Signup(context.Background(), "a@b.c", "hunter2!", "A", "", "", "", testSetup)
+	svc, repo, sender, _, _ := newSvc(t, "")
+	signup, _ := svc.Signup(context.Background(), "a@b.c", "hunter2!", "A", "", "", "", testSetup)
 
 	sender.verifyOK = false
+	repo.verifyLink(signup.User.ID, "a@b.c", "bad")
 	if err := svc.VerifyEmail(context.Background(), "a@b.c", "bad"); !errors.Is(err, ErrInvalidToken) {
 		t.Errorf("err = %v, want ErrInvalidToken", err)
 	}

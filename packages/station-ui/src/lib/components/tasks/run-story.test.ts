@@ -174,6 +174,7 @@ test("run story", () => {
         "crashed",
         "log-overflow",
         "unhealthy",
+        "out-of-memory",
         "daemon-stopped",
         "missed",
         "dst-skipped",

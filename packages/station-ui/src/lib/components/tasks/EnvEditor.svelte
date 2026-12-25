@@ -8,7 +8,7 @@
     import { SvelteSet } from "svelte/reactivity";
     import { Eye, EyeOff, Lock, LockOpen, Plus, Trash } from "@lucide/svelte";
     import { Badge, Button, Input } from "@runwisp/ui";
-    import { autoLock, pasteDotenv, type EnvRow } from "./env-rows.js";
+    import { autoLock, envRowErrors, pasteDotenv, type EnvRow } from "./env-rows.js";
 
     interface Props {
         value?: EnvRow[];
@@ -43,6 +43,7 @@
 
     // A Station row overrides the runwisp.toml secret of the same name.
     const stationNames = $derived(new Set(value.filter((r) => !r.source).map((r) => r.key.trim())));
+    const errors = $derived(envRowErrors(value));
     const hasSecret = $derived(value.some((r) => r.secret && !r.source));
 
     const lineCount = (v: string) => v.split("\n").length;
@@ -161,6 +162,7 @@
                             placeholder="NAME"
                             disabled={readonly}
                             value={row.key}
+                            bind:error={() => errors[i], () => {}}
                             oninput={(e) => {
                                 row.key = e.currentTarget.value;
                                 autoLock(row);

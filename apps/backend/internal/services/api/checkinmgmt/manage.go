@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/runwisp/station-backend/internal/checkin"
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/cron"
 	"github.com/runwisp/station-backend/internal/platform/ptr"
 )
@@ -76,19 +78,24 @@ func create(ctx context.Context, tx Repo, c domain.CheckIn, now time.Time) error
 }
 
 // change stores c's new settings and what they mean for its machines, and
-// returns the soonest deadline. A new schedule, like enabling, starts from
-// now: nothing it would have expected before counts.
-func change(ctx context.Context, tx Repo, prev, c domain.CheckIn, now time.Time) (*time.Time, error) {
+// returns the soonest deadline and the all-clears of the alerts that ends. A
+// new schedule, like enabling, starts from now: nothing it would have expected
+// before counts.
+func change(ctx context.Context, tx Repo, prev, c domain.CheckIn, now time.Time) (*time.Time, []msg.NotificationRaisedEvent, error) {
 	c.CreatedAt, c.UpdatedAt = prev.CreatedAt, prev.UpdatedAt
 	if c == prev {
-		return nil, nil
+		return nil, nil, nil
+	}
+	down, err := downMachines(ctx, tx, c.Name)
+	if err != nil {
+		return nil, nil, err
 	}
 	if err := tx.UpdateCheckIn(ctx, c, now); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	hosts, err := tx.CheckInHosts(ctx, []string{c.Name})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	fresh := c.Cron != prev.Cron || c.Timezone != prev.Timezone || c.Disabled != prev.Disabled
 	joined := false
@@ -97,14 +104,11 @@ func change(ctx context.Context, tx Repo, prev, c domain.CheckIn, now time.Time)
 		joined = joined || hosts[i].Joined
 	}
 	var soonest *time.Time
-	alerted := false
-	var wasDown []string
+	wasAlerted, alerted := false, false
 	for _, h := range hosts {
+		wasAlerted = wasAlerted || h.Alerted
 		last := h.LastPingAt
 		if fresh {
-			if h.Down {
-				wasDown = append(wasDown, h.Host)
-			}
 			last = now
 			h.MissedAt, h.LastMissedAt, h.Down, h.LastLate = nil, nil, false, 0
 			h.Alerted = h.Alerted && h.LastExitCode != 0 && !c.Disabled
@@ -126,36 +130,69 @@ func change(ctx context.Context, tx Repo, prev, c domain.CheckIn, now time.Time)
 			soonest = h.DueAt
 		}
 		if err := tx.SaveCheckInHost(ctx, h); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	if !alerted {
-		if err := tx.ResolveNotifications(ctx, "", "", c.Name, checkin.OwnAlerts, now); err != nil {
-			return nil, err
+	var closed []msg.NotificationRaisedEvent
+	if wasAlerted && !alerted {
+		ev, err := closeCheckIn(ctx, tx, c.Name, "Its settings changed", now)
+		if err != nil {
+			return nil, nil, err
 		}
+		closed = append(closed, ev)
 	}
-	return soonest, resolveMachines(ctx, tx, wasDown, now)
+	machines, err := closeMachines(ctx, tx, down, "Check-in "+c.Name+" changed", now)
+	return soonest, append(closed, machines...), err
 }
 
-// resolveMachines resolves the alerts of those of the machines that aren't
-// down on any check-in anymore.
-func resolveMachines(ctx context.Context, tx Repo, hosts []string, now time.Time) error {
-	if len(hosts) == 0 {
-		return nil
-	}
-	down, err := tx.DownHosts(ctx, "")
+// closeCheckIn resolves the alerts of a check-in that no ping will end and
+// returns the all-clear to raise once that is stored.
+func closeCheckIn(ctx context.Context, tx Repo, name, why string, now time.Time) (msg.NotificationRaisedEvent, error) {
+	return msg.NotificationRaisedEvent{
+		Kind: string(domain.KindCheckInRecovered), TaskName: name, EndReason: checkin.Closed, Detail: why,
+	}, tx.ResolveNotifications(ctx, "", "", name, checkin.OwnAlerts, now)
+}
+
+// downMachines returns the machines that are down on a check-in, "" for any,
+// with the check-ins that expect each. Read before a change, closeMachines
+// after it.
+func downMachines(ctx context.Context, tx Repo, name string) (map[string][]string, error) {
+	hosts, err := tx.DownHosts(ctx, name)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	down := make(map[string][]string, len(hosts))
 	for _, h := range hosts {
-		if slices.Contains(down, h) {
+		if down[h], err = tx.MachineCheckIns(ctx, h); err != nil {
+			return nil, err
+		}
+	}
+	return down, nil
+}
+
+// closeMachines is closeCheckIn for those of the down machines that aren't
+// down on any check-in anymore.
+func closeMachines(ctx context.Context, tx Repo, down map[string][]string, why string, now time.Time) ([]msg.NotificationRaisedEvent, error) {
+	if len(down) == 0 {
+		return nil, nil
+	}
+	still, err := tx.DownHosts(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	var closed []msg.NotificationRaisedEvent
+	for _, h := range slices.Sorted(maps.Keys(down)) {
+		if slices.Contains(still, h) {
 			continue
 		}
 		if err := tx.ResolveNotifications(ctx, "", "", h, []string{string(domain.KindMachineMissed)}, now); err != nil {
-			return err
+			return nil, err
 		}
+		closed = append(closed, msg.NotificationRaisedEvent{
+			Kind: string(domain.KindMachineRecovered), TaskName: h, CheckIns: down[h], EndReason: checkin.Closed, Detail: why,
+		})
 	}
-	return nil
+	return closed, nil
 }
 
 // Create sets check-ins up ahead of their first ping. One that exists keeps
@@ -176,10 +213,11 @@ func (s *Service) Create(ctx context.Context, orgID string, in map[string]Settin
 	var (
 		soonest *time.Time
 		created []string
+		closed  []msg.NotificationRaisedEvent
 	)
 	err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		return repo.RunInTx(ctx, func(tx Repo) error {
-			soonest, created = nil, nil
+			soonest, created, closed = nil, nil, nil
 			for _, c := range cs {
 				prev, err := tx.GetCheckIn(ctx, c.Name)
 				if errors.Is(err, core.ErrNotFound) {
@@ -190,9 +228,11 @@ func (s *Service) Create(ctx context.Context, orgID string, in map[string]Settin
 					next := prev
 					next.Cron, next.Timezone = c.Cron, c.Timezone
 					var due *time.Time
-					if due, err = change(ctx, tx, prev, next, now); due != nil && (soonest == nil || due.Before(*soonest)) {
+					var evs []msg.NotificationRaisedEvent
+					if due, evs, err = change(ctx, tx, prev, next, now); due != nil && (soonest == nil || due.Before(*soonest)) {
 						soonest = due
 					}
+					closed = append(closed, evs...)
 				}
 				if err != nil {
 					return err
@@ -205,6 +245,7 @@ func (s *Service) Create(ctx context.Context, orgID string, in map[string]Settin
 		return err
 	}
 	s.wakeAt(orgID, soonest)
+	s.raise(ctx, orgID, closed...)
 	for _, name := range created {
 		s.record(ctx, orgID, "check_in.create", name)
 	}
@@ -236,6 +277,7 @@ func (s *Service) save(ctx context.Context, orgID, name string, upsert bool, edi
 	var (
 		out     Row
 		soonest *time.Time
+		closed  []msg.NotificationRaisedEvent
 		action  string
 	)
 	now := s.clock.Now()
@@ -250,12 +292,12 @@ func (s *Service) save(ctx context.Context, orgID, name string, upsert bool, edi
 			if err := set.validate(); err != nil {
 				return err
 			}
-			action, soonest = "check_in.update", nil
+			action, soonest, closed = "check_in.update", nil, nil
 			if missing {
 				action = "check_in.create"
 				err = create(ctx, tx, set.of(name), now)
 			} else {
-				soonest, err = change(ctx, tx, prev, set.of(name), now)
+				soonest, closed, err = change(ctx, tx, prev, set.of(name), now)
 			}
 			if err != nil {
 				return err
@@ -271,6 +313,7 @@ func (s *Service) save(ctx context.Context, orgID, name string, upsert bool, edi
 		return Row{}, err
 	}
 	s.wakeAt(orgID, soonest)
+	s.raise(ctx, orgID, closed...)
 	s.record(ctx, orgID, action, name)
 	return out, nil
 }
@@ -279,9 +322,15 @@ func (s *Service) save(ctx context.Context, orgID, name string, upsert bool, edi
 // pings it again creates it anew.
 func (s *Service) Delete(ctx context.Context, orgID, name string) error {
 	now := s.clock.Now()
+	var closed []msg.NotificationRaisedEvent
 	err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		return repo.RunInTx(ctx, func(tx Repo) error {
-			wasDown, err := tx.DownHosts(ctx, name)
+			closed = nil
+			down, err := downMachines(ctx, tx, name)
+			if err != nil {
+				return err
+			}
+			_, _, alerted, err := tx.CountCheckInHosts(ctx, name)
 			if err != nil {
 				return err
 			}
@@ -292,13 +341,20 @@ func (s *Service) Delete(ctx context.Context, orgID, name string) error {
 			if !ok {
 				return ErrNotFound
 			}
-			if err := tx.ResolveNotifications(ctx, "", "", name, checkin.OwnAlerts, now); err != nil {
+			ev, err := closeCheckIn(ctx, tx, name, "The check-in was deleted", now)
+			if err != nil {
 				return err
 			}
-			return resolveMachines(ctx, tx, wasDown, now)
+			if alerted > 0 {
+				closed = append(closed, ev)
+			}
+			machines, err := closeMachines(ctx, tx, down, "Check-in "+name+" was deleted", now)
+			closed = append(closed, machines...)
+			return err
 		})
 	})
 	if err == nil {
+		s.raise(ctx, orgID, closed...)
 		s.record(ctx, orgID, "check_in.delete", name)
 	}
 	return err
@@ -309,8 +365,14 @@ func (s *Service) Delete(ctx context.Context, orgID, name string) error {
 // is back.
 func (s *Service) RemoveMachines(ctx context.Context, orgID, name string, hosts []string) error {
 	now := s.clock.Now()
+	var closed []msg.NotificationRaisedEvent
 	err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		return repo.RunInTx(ctx, func(tx Repo) error {
+			closed = nil
+			down, err := downMachines(ctx, tx, name)
+			if err != nil {
+				return err
+			}
 			alerted, err := tx.AlertedCheckIns(ctx, name, hosts)
 			if err != nil {
 				return err
@@ -330,16 +392,21 @@ func (s *Service) RemoveMachines(ctx context.Context, orgID, name string, hosts 
 				if left > 0 {
 					continue
 				}
-				if err := tx.ResolveNotifications(ctx, "", "", a, checkin.OwnAlerts, now); err != nil {
+				ev, err := closeCheckIn(ctx, tx, a, "Machine "+strings.Join(hosts, ", ")+" was removed", now)
+				if err != nil {
 					return err
 				}
+				closed = append(closed, ev)
 			}
-			return resolveMachines(ctx, tx, hosts, now)
+			machines, err := closeMachines(ctx, tx, down, "The machine was removed", now)
+			closed = append(closed, machines...)
+			return err
 		})
 	})
 	if err != nil {
 		return err
 	}
+	s.raise(ctx, orgID, closed...)
 	if name != "" {
 		s.record(ctx, orgID, "check_in.remove_machines", name)
 	} else {

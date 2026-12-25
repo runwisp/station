@@ -207,3 +207,20 @@ func TestResolveSetupToken(t *testing.T) {
 		t.Fatalf("pinned token ignored: %q", pinned)
 	}
 }
+
+func TestSMTPFrom(t *testing.T) {
+	for from, ok := range map[string]bool{
+		"station@example.com":                   true,
+		"RunWisp Station <station@example.com>": true,
+		"":                                      false,
+		"RunWisp Station":                       false,
+		"RunWisp Station station@example.com":   false,
+	} {
+		if err := (SMTPConfig{Host: "smtp.example.com", From: from}).validate(); (err == nil) != ok {
+			t.Errorf("From %q: err = %v, want ok %v", from, err, ok)
+		}
+	}
+	if err := (SMTPConfig{}).validate(); err != nil {
+		t.Errorf("no SMTP: %v", err)
+	}
+}

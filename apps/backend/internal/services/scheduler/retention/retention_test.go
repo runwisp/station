@@ -29,6 +29,7 @@ type fakeRepo struct {
 	insertedExecs    []domain.Execution
 	// queue-cap state
 	pendingCount  int
+	counts        domain.QueueCounts
 	oldestPending domain.Execution
 	skipped       []string
 	// org override
@@ -41,8 +42,10 @@ func (r *fakeRepo) GetOrgRetention(context.Context) (domain.OrgRetention, error)
 	return r.orgRetention, nil
 }
 
-func (r *fakeRepo) CountPendingByRunnerTask(context.Context, string, string) (int, error) {
-	return r.pendingCount, nil
+func (r *fakeRepo) QueueCounts(context.Context, string, string) (domain.QueueCounts, error) {
+	counts := r.counts
+	counts.Waiting = r.pendingCount
+	return counts, nil
 }
 
 func (r *fakeRepo) OldestPendingByRunnerTask(context.Context, string, string) (domain.Execution, error) {
@@ -83,6 +86,9 @@ func (r *fakeRepo) SoftDeleteByRetention(ctx context.Context, taskID string, kee
 	return r.softDeleteErr
 }
 
+// offline is a runner that can't take anything: every pending run waits.
+func offline(string, string) bool { return false }
+
 // newInserter builds an Inserter with the station default off, so each test
 // pins a task's own retention; newDefaultInserter sets the default.
 func newInserter(repo retention.Repo, now time.Time) *retention.Inserter {
@@ -90,7 +96,7 @@ func newInserter(repo retention.Repo, now time.Time) *retention.Inserter {
 }
 
 func newDefaultInserter(repo retention.Repo, now time.Time, defaultRuns int) *retention.Inserter {
-	return retention.New(repo, "org-test", defaultRuns, nil, timex.NewFakeAt(now), slog.New(slog.DiscardHandler))
+	return retention.New(repo, "org-test", defaultRuns, nil, offline, timex.NewFakeAt(now), slog.New(slog.DiscardHandler))
 }
 
 func TestInsert_NoRetention_NoSoftDelete(t *testing.T) {
@@ -319,7 +325,7 @@ func TestInsertCapped(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &fakeRepo{pendingCount: tc.pendingCount, oldestPending: tc.oldest}
 			var raised []msg.NotificationRaisedEvent
-			ins := retention.New(repo, "org1", 0, memQueueFullAlert(&raised), timex.NewFakeAt(now), slog.New(slog.DiscardHandler))
+			ins := retention.New(repo, "org1", 0, memQueueFullAlert(&raised), offline, timex.NewFakeAt(now), slog.New(slog.DiscardHandler))
 			_, inserted, err := ins.InsertCapped(context.Background(), domain.Execution{ID: "new"}, tc.task)
 			if err != nil {
 				t.Fatalf("InsertCapped: %v", err)
@@ -356,7 +362,7 @@ func TestInsertCapped_QueueFullOncePerEpisode(t *testing.T) {
 	alert := memQueueFullAlert(&raised)
 	tick := func(pending int) {
 		t.Helper()
-		ins := retention.New(&fakeRepo{pendingCount: pending}, "org1", 0, alert, timex.NewFakeAt(now), slog.New(slog.DiscardHandler))
+		ins := retention.New(&fakeRepo{pendingCount: pending}, "org1", 0, alert, offline, timex.NewFakeAt(now), slog.New(slog.DiscardHandler))
 		if _, _, err := ins.InsertCapped(ctx, domain.Execution{ID: "new"}, task); err != nil {
 			t.Fatal(err)
 		}
@@ -374,6 +380,51 @@ func TestInsertCapped_QueueFullOncePerEpisode(t *testing.T) {
 	}
 }
 
+// Runs a free slot is about to take don't count as queued.
+func TestInsertCapped_FreeSlots(t *testing.T) {
+	online := func(string, string) bool { return true }
+	three := 3
+	for name, tc := range map[string]struct {
+		online  func(string, string) bool
+		limit   *int
+		counts  domain.QueueCounts
+		waiting int
+		want    bool
+	}{
+		"idle, no limits: a burst goes in":   {online, nil, domain.QueueCounts{}, 20, true},
+		"offline: all of them wait":          {offline, nil, domain.QueueCounts{}, 1, false},
+		"task limit leaves two free":         {online, &three, domain.QueueCounts{TaskActive: 1}, 2, true},
+		"task limit leaves two, one waits":   {online, &three, domain.QueueCounts{TaskActive: 1}, 3, false},
+		"task limit full":                    {online, &three, domain.QueueCounts{TaskActive: 3}, 1, false},
+		"over the task limit":                {online, &three, domain.QueueCounts{TaskActive: 5}, 0, true},
+		"runner limit is the tighter one":    {online, &three, domain.QueueCounts{RunnerActive: 1, RunnerLimit: 2}, 2, false},
+		"runner limit with room for another": {online, &three, domain.QueueCounts{RunnerActive: 1, RunnerLimit: 2}, 1, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := &fakeRepo{pendingCount: tc.waiting, counts: tc.counts}
+			ins := retention.New(repo, "org1", 0, nil, tc.online, timex.NewFakeAt(time.Unix(0, 0)), slog.New(slog.DiscardHandler))
+			_, ok, err := ins.InsertCapped(context.Background(), domain.Execution{ID: "new"}, domain.Task{ID: "t1", RunnerID: "r1", ConcurrencyLimit: tc.limit})
+			if err != nil || ok != tc.want {
+				t.Fatalf("inserted = %v, %v, want %v", ok, err, tc.want)
+			}
+		})
+	}
+}
+
+// A run evicted to make room is reported, so what follows it still runs.
+func TestInsertCapped_ReportsEvicted(t *testing.T) {
+	repo := &fakeRepo{pendingCount: 1, oldestPending: domain.Execution{ID: "old1"}}
+	ins := newInserter(repo, time.Unix(0, 0))
+	var got domain.Execution
+	ins.OnSkipped = func(_ context.Context, e domain.Execution) { got = e }
+	if _, _, err := ins.InsertCapped(context.Background(), domain.Execution{ID: "new"}, domain.Task{ID: "t1", RunnerID: "r1", ConcurrencyBehavior: domain.ConcurrencyBehaviorTerminate}); err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != "old1" || got.Status != domain.ExecutionStatusSkip || got.EndReason == nil || *got.EndReason != domain.EndReasonQueueLimit {
+		t.Fatalf("evicted = %+v, want old1 skipped for the queue limit", got)
+	}
+}
+
 // countingRepo counts pending rows from its own inserts, so racing callers
 // see each other's writes the way they would in the database.
 type countingRepo struct {
@@ -382,10 +433,10 @@ type countingRepo struct {
 	inserted int
 }
 
-func (r *countingRepo) CountPendingByRunnerTask(context.Context, string, string) (int, error) {
+func (r *countingRepo) QueueCounts(context.Context, string, string) (domain.QueueCounts, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.inserted, nil
+	return domain.QueueCounts{Waiting: r.inserted}, nil
 }
 
 func (r *countingRepo) InsertExecutionPending(_ context.Context, exec domain.Execution) (domain.Execution, error) {
@@ -408,7 +459,7 @@ func TestInsertCapped_ConcurrentCallersRespectCap(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ins := retention.New(repo, "org1", 0, nil, timex.NewFakeAt(now), slog.New(slog.DiscardHandler))
+			ins := retention.New(repo, "org1", 0, nil, offline, timex.NewFakeAt(now), slog.New(slog.DiscardHandler))
 			if _, _, err := ins.InsertCapped(context.Background(), domain.Execution{ID: "new"}, task); err != nil {
 				t.Error(err)
 			}

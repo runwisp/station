@@ -82,3 +82,18 @@ func (q *Queries) SetDashURL(ctx context.Context, arg SetDashURLParams) error {
 	_, err := q.db.ExecContext(ctx, setDashURL, arg.ID, arg.DashUrl)
 	return err
 }
+
+const setInstallationOperator = `-- name: SetInstallationOperator :exec
+INSERT INTO installation (singleton, id, operator_user_id) VALUES (1, $1, $2)
+ON CONFLICT (singleton) DO UPDATE SET operator_user_id = EXCLUDED.operator_user_id
+`
+
+type SetInstallationOperatorParams struct {
+	ID             string
+	OperatorUserID *string
+}
+
+func (q *Queries) SetInstallationOperator(ctx context.Context, arg SetInstallationOperatorParams) error {
+	_, err := q.db.ExecContext(ctx, setInstallationOperator, arg.ID, arg.OperatorUserID)
+	return err
+}

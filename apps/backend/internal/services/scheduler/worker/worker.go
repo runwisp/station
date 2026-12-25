@@ -59,8 +59,8 @@ const SoftDeleteGrace = 7 * 24 * time.Hour
 // float64.
 const FarFutureWake = 100 * 365 * 24 * time.Hour
 
-// MinRewake floors how soon a processed org may be re-parked. Without it, an
-// org left with a past-due candidate after a full pass (a row that errors on
+// MinRewake is how soon an org whose next deadline has already passed is
+// re-parked. Without it, an org left with a past-due candidate after a full pass (a row that errors on
 // every attempt, a >MaxPendingsPerCycle backlog tail) parks "due now" and the
 // drain loop reclaims it instantly - a hot spin. One second converts that
 // pathology into a 1Hz retry while barely delaying genuine backlog tails.
@@ -198,9 +198,19 @@ func (w *Worker) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-w.nudgeCh:
-		case <-w.clock.After(w.sleepIdle):
+		case <-w.clock.After(w.idleFor()):
 		}
 	}
+}
+
+// idleFor is how long to sleep with nothing due: until the next org's wake, so
+// a schedule fires on its second, and at most sleepIdle.
+func (w *Worker) idleFor() time.Duration {
+	next, ok := w.wake.Next()
+	if !ok {
+		return w.sleepIdle
+	}
+	return max(min(time.UnixMilli(next).Sub(w.clock.Now()), w.sleepIdle), 0)
 }
 
 // tick claims up to claimMax due orgs and processes them, returning how many

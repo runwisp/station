@@ -52,7 +52,9 @@ func (r *Repo) SetUserLastActiveOrg(_ context.Context, userID, orgID string) err
 }
 
 func (r *Repo) UpdateUserPasswordHash(_ context.Context, userID, hash string, now time.Time) error {
-	return update(r, r.Users, userID, func(u *domain.User) { u.PasswordHash, u.UpdatedAt = &hash, now })
+	return update(r, r.Users, userID, func(u *domain.User) {
+		u.PasswordHash, u.UpdatedAt, u.PendingEmail, u.PendingEmailExpiresAt = &hash, now, "", nil
+	})
 }
 
 func (r *Repo) UpdateUserEmailVerified(_ context.Context, userID, _ string, at time.Time) error {
@@ -62,6 +64,24 @@ func (r *Repo) UpdateUserEmailVerified(_ context.Context, userID, _ string, at t
 func (r *Repo) UpdateUserProfile(_ context.Context, u domain.User) error {
 	_, err := replace(r, r.Users, u.ID, u)
 	return err
+}
+
+func (r *Repo) SetUserPendingEmail(_ context.Context, u domain.User) error {
+	return update(r, r.Users, u.ID, func(row *domain.User) {
+		row.PendingEmail, row.PendingEmailExpiresAt = u.PendingEmail, u.PendingEmailExpiresAt
+	})
+}
+
+func (r *Repo) ApplyUserPendingEmail(ctx context.Context, userID, email string, image *string, at time.Time) error {
+	if _, err := r.GetUserByEmail(ctx, email); err == nil {
+		return core.ErrConflict
+	}
+	if u, err := r.GetUserByID(ctx, userID); err != nil || u.PendingEmail != email {
+		return core.ErrNotFound
+	}
+	return update(r, r.Users, userID, func(u *domain.User) {
+		u.Email, u.EmailVerifiedAt, u.Image, u.PendingEmail, u.PendingEmailExpiresAt = email, &at, image, "", nil
+	})
 }
 
 func (r *Repo) DeleteUser(_ context.Context, id string) error {

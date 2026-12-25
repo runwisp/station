@@ -63,6 +63,9 @@ that, the page offers a delay that fits.
 
 Pings that were due while the station itself was down don't count as missed.
 
+When the clocks go forward over a job's time, its ping may come right after
+the jump, when Debian's cron runs it, or an hour later, as other schedulers do.
+
 A job that dies before it pings, like a PowerShell script that throws, shows as
 missed instead of failed.
 
@@ -88,8 +91,8 @@ A machine that misses two of its check-ins without pinging in between gets
 one alert for the machine (`db-3 stopped pinging`) in place of one per
 check-in. It clears when the machine pings again.
 
-**Remove** a machine that is gone for good. Its history stays, and a new ping
-brings it back.
+**Remove** a machine that is gone for good. Its history stays, its alerts are
+closed, and a new ping brings it back.
 
 ## Notifications
 
@@ -97,6 +100,10 @@ brings it back.
 [notifications](notifications.md); `checkin.recovered` and
 `checkin.machine_recovered` resolve them. The default Failures rule includes
 all five.
+
+An alert also ends when you delete or disable the check-in, change its schedule
+so nothing is overdue, or remove the machine. The all-clear then says that the
+alert was closed and why.
 
 ## Ping key
 

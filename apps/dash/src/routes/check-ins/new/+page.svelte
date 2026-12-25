@@ -300,9 +300,13 @@
                                             maxlength={64}
                                             spellcheck={false}
                                             autocomplete="off"
-                                            error={kind === "cron" || nameEdited
-                                                ? nameError(job)
-                                                : undefined}
+                                            bind:error={
+                                                () =>
+                                                    kind === "cron" || nameEdited
+                                                        ? nameError(job)
+                                                        : undefined,
+                                                () => {}
+                                            }
                                             oninput={(e) => {
                                                 const v = slug(e.currentTarget.value);
                                                 if (kind === "cron") renamed[job.line] = v;

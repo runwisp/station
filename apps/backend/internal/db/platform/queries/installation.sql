@@ -19,3 +19,7 @@ SELECT operator_user_id FROM installation WHERE singleton = 1;
 INSERT INTO installation (singleton, id, operator_user_id) VALUES (1, $1, $2)
 ON CONFLICT (singleton) DO UPDATE SET operator_user_id = EXCLUDED.operator_user_id
 WHERE installation.operator_user_id IS NULL;
+
+-- name: SetInstallationOperator :exec
+INSERT INTO installation (singleton, id, operator_user_id) VALUES (1, $1, $2)
+ON CONFLICT (singleton) DO UPDATE SET operator_user_id = EXCLUDED.operator_user_id;

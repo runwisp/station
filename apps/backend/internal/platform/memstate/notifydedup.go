@@ -2,6 +2,7 @@ package memstate
 
 import (
 	"maps"
+	"strings"
 	"sync"
 	"time"
 )
@@ -65,6 +66,14 @@ func (d *NotifyDedup) Uncoalesce(key string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	delete(d.coalesce, key)
+}
+
+// UncoalescePrefix is Uncoalesce for every key that starts with prefix.
+// ponytail: scans the live keys (a few minutes' worth), index them if that shows up.
+func (d *NotifyDedup) UncoalescePrefix(prefix string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	maps.DeleteFunc(d.coalesce, func(key string, _ *coalesceEntry) bool { return strings.HasPrefix(key, prefix) })
 }
 
 // SetIncident records that an event of time at opened (or ended) the incident

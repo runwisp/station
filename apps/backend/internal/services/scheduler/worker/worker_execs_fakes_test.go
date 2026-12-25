@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -43,7 +44,7 @@ type memExecs struct {
 	activeRunners map[string]int // ActiveConcurrencyCounts (runner side)
 }
 
-func (m *memExecs) MarkExecutionDispatched(_ context.Context, id, _ string, _ *string, _ *time.Time, _ time.Time, _ *string, _ time.Time) (int64, error) {
+func (m *memExecs) MarkExecutionDispatched(_ context.Context, id, _ string, _ *string, _ *time.Time, _ time.Time, _ *string, _ json.RawMessage, _ time.Time) (int64, error) {
 	m.dispatched = append(m.dispatched, id)
 	return 1, nil
 }
@@ -177,8 +178,8 @@ func (m *memExecs) WakeCandidates(context.Context) (domain.WakeCandidates, error
 	return domain.WakeCandidates{OldestDeletedAt: m.trashedAt, AckDeadline: m.ackDeadline, AlertAt: m.alertAt}, nil
 }
 
-func (m *memExecs) CountPendingByRunnerTask(context.Context, string, string) (int, error) {
-	return m.pendingCount, nil
+func (m *memExecs) QueueCounts(context.Context, string, string) (domain.QueueCounts, error) {
+	return domain.QueueCounts{Waiting: m.pendingCount}, nil
 }
 
 func (m *memExecs) OldestPendingByRunnerTask(context.Context, string, string) (domain.Execution, error) {
@@ -246,7 +247,7 @@ func (m *memInserter) Insert(ctx context.Context, exec domain.Execution, _ domai
 // InsertCapped runs the real queue cap over memExecs, so the cron path's cap
 // stays covered here (TestProcessOrg_QueueCapStopsBacklogGrowth).
 func (m *memInserter) InsertCapped(ctx context.Context, exec domain.Execution, task domain.Task) (domain.Execution, bool, error) {
-	return retention.New(m.execs, "org1", 0, nil, timex.NewFakeAt(time.Time{}), nil).InsertCapped(ctx, exec, task)
+	return retention.New(m.execs, "org1", 0, nil, func(string, string) bool { return false }, timex.NewFakeAt(time.Time{}), nil).InsertCapped(ctx, exec, task)
 }
 
 // SoftDeleteByRetention lets memExecs back a real retention.Inserter; the
