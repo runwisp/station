@@ -2,7 +2,9 @@ package memstate
 
 import (
 	"context"
+	"math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -78,6 +80,63 @@ func TestWakeRemove(t *testing.T) {
 	w.Park("org2", lease, 300)
 	if ids, _ := w.Claim(400, 10); len(ids) != 1 || ids[0] != "org2" {
 		t.Fatalf("expected only org2 after removing org1, got %v", ids)
+	}
+}
+
+// The earliest org comes first whatever order wakes are set, claimed, parked
+// and removed in, checked against a plain map.
+func TestWakeOrder(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // a repeatable test sequence
+	w, want := NewWakeIndex(), map[string]int64{}
+	earliest := func() (id string) {
+		for o, at := range want {
+			if id == "" || at < want[id] || at == want[id] && o < id {
+				id = o
+			}
+		}
+		return id
+	}
+	for i := range 5000 {
+		org, at := strconv.Itoa(rng.IntN(50)), rng.Int64N(1000)
+		cur, known := want[org]
+		switch rng.IntN(6) {
+		case 0:
+			w.Schedule(org, at)
+			want[org] = at
+		case 1:
+			w.Bump(org, at)
+			if !known || at < cur {
+				want[org] = at
+			}
+		case 2:
+			w.EnsureMembers([]string{org}, at)
+			if !known {
+				want[org] = at
+			}
+		case 3:
+			w.Remove(org)
+			delete(want, org)
+		case 4:
+			w.Park(org, cur, at)
+			if known {
+				want[org] = at
+			}
+		case 5:
+			ids, lease := w.Claim(at, 3)
+			for _, id := range ids {
+				if first := earliest(); id != first || want[id] > at {
+					t.Fatalf("step %d: claimed %s (due %d) at %d, want %s", i, id, want[id], at, first)
+				}
+				want[id] = lease
+			}
+			if first := earliest(); len(ids) < 3 && first != "" && want[first] <= at {
+				t.Fatalf("step %d: %s is due and was not claimed", i, first)
+			}
+		}
+		next, ok := w.Next()
+		if first := earliest(); ok != (first != "") || ok && next != want[first] {
+			t.Fatalf("step %d: next = %d %v, want %d", i, next, ok, want[first])
+		}
 	}
 }
 

@@ -1,7 +1,7 @@
 package memstate
 
 import (
-	"sort"
+	"container/heap"
 	"sync"
 	"time"
 )
@@ -15,21 +15,75 @@ const wakeLeaseTTL = 90 * time.Second
 // (next wake, in ms) per org, with wake-if-earlier / claim-lease / park-CAS
 // semantics. Callers pass the time in; the scheduler seeder rebuilds it from
 // the platform DB on boot, so loss-on-restart is benign.
+//
+// It is a min-heap, so the worker loop's Next and Claim cost the same however
+// many idle orgs the index holds.
 type WakeIndex struct {
-	mu    sync.Mutex
-	score map[string]int64
+	mu   sync.Mutex
+	orgs map[string]*wakeEntry
+	heap wakeHeap
+}
+
+type wakeEntry struct {
+	orgID string
+	at    int64
+	pos   int // index in the heap
+}
+
+// wakeHeap orders by wake time (most overdue first), then by id for
+// determinism.
+type wakeHeap []*wakeEntry
+
+func (h wakeHeap) Len() int { return len(h) }
+
+func (h wakeHeap) Less(i, j int) bool {
+	if h[i].at != h[j].at {
+		return h[i].at < h[j].at
+	}
+	return h[i].orgID < h[j].orgID
+}
+
+func (h wakeHeap) Swap(i, j int) {
+	h[i], h[j] = h[j], h[i]
+	h[i].pos, h[j].pos = i, j
+}
+
+func (h *wakeHeap) Push(x any) {
+	e := x.(*wakeEntry)
+	e.pos = len(*h)
+	*h = append(*h, e)
+}
+
+func (h *wakeHeap) Pop() any {
+	last := len(*h) - 1
+	e := (*h)[last]
+	(*h)[last] = nil
+	*h = (*h)[:last]
+	return e
 }
 
 // NewWakeIndex builds an empty index.
 func NewWakeIndex() *WakeIndex {
-	return &WakeIndex{score: map[string]int64{}}
+	return &WakeIndex{orgs: map[string]*wakeEntry{}}
+}
+
+// set moves the org to atMs, adding it if it's missing. Callers hold mu.
+func (w *WakeIndex) set(orgID string, atMs int64) {
+	if e, ok := w.orgs[orgID]; ok {
+		e.at = atMs
+		heap.Fix(&w.heap, e.pos)
+		return
+	}
+	e := &wakeEntry{orgID: orgID, at: atMs}
+	w.orgs[orgID] = e
+	heap.Push(&w.heap, e)
 }
 
 // Schedule sets the org's wake at exactly atMs (overwrites any existing).
 func (w *WakeIndex) Schedule(orgID string, atMs int64) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.score[orgID] = atMs
+	w.set(orgID, atMs)
 }
 
 // Bump is lower-only: insert a missing org, or lower an existing score, but
@@ -38,8 +92,8 @@ func (w *WakeIndex) Schedule(orgID string, atMs int64) {
 func (w *WakeIndex) Bump(orgID string, atMs int64) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if cur, ok := w.score[orgID]; !ok || atMs < cur {
-		w.score[orgID] = atMs
+	if e, ok := w.orgs[orgID]; !ok || atMs < e.at {
+		w.set(orgID, atMs)
 	}
 }
 
@@ -59,23 +113,14 @@ func (w *WakeIndex) Claim(nowMs int64, max int) (ids []string, leaseExpiryMs int
 	defer w.mu.Unlock()
 
 	due := make([]string, 0)
-	for id, s := range w.score {
-		if s <= nowMs {
-			due = append(due, id)
-		}
-	}
-	// Lowest score first (most overdue); stable tie-break by id for determinism.
-	sort.Slice(due, func(i, j int) bool {
-		if w.score[due[i]] != w.score[due[j]] {
-			return w.score[due[i]] < w.score[due[j]]
-		}
-		return due[i] < due[j]
-	})
-	if len(due) > max {
-		due = due[:max]
+	// Out of the heap first, leased after: one claim never returns an org twice.
+	for len(due) < max && len(w.heap) > 0 && w.heap[0].at <= nowMs {
+		due = append(due, heap.Pop(&w.heap).(*wakeEntry).orgID)
 	}
 	for _, id := range due {
-		w.score[id] = leaseExpiry
+		e := w.orgs[id]
+		e.at = leaseExpiry
+		heap.Push(&w.heap, e)
 	}
 	return due, leaseExpiry
 }
@@ -86,8 +131,8 @@ func (w *WakeIndex) Claim(nowMs int64, max int) (ids []string, leaseExpiryMs int
 func (w *WakeIndex) Park(orgID string, leaseExpiryMs, nextWakeMs int64) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.score[orgID] == leaseExpiryMs {
-		w.score[orgID] = nextWakeMs
+	if e, ok := w.orgs[orgID]; ok && e.at == leaseExpiryMs {
+		w.set(orgID, nextWakeMs)
 	}
 }
 
@@ -98,8 +143,8 @@ func (w *WakeIndex) EnsureMembers(orgIDs []string, atMs int64) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, id := range orgIDs {
-		if _, ok := w.score[id]; !ok {
-			w.score[id] = atMs
+		if _, ok := w.orgs[id]; !ok {
+			w.set(id, atMs)
 		}
 	}
 }
@@ -109,21 +154,21 @@ func (w *WakeIndex) EnsureMembers(orgIDs []string, atMs int64) {
 func (w *WakeIndex) Next() (int64, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	first, ok := int64(0), false
-	for _, at := range w.score {
-		if !ok || at < first {
-			first, ok = at, true
-		}
+	if len(w.heap) == 0 {
+		return 0, false
 	}
-	return first, ok
+	return w.heap[0].at, true
 }
 
 // Score returns the org's next wake (ms) and whether the org is in the index.
 func (w *WakeIndex) Score(orgID string) (int64, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	at, ok := w.score[orgID]
-	return at, ok
+	e, ok := w.orgs[orgID]
+	if !ok {
+		return 0, false
+	}
+	return e.at, true
 }
 
 // Remove drops the org, for an org that no longer exists. A later Schedule,
@@ -131,5 +176,8 @@ func (w *WakeIndex) Score(orgID string) (int64, bool) {
 func (w *WakeIndex) Remove(orgID string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	delete(w.score, orgID)
+	if e, ok := w.orgs[orgID]; ok {
+		heap.Remove(&w.heap, e.pos)
+		delete(w.orgs, orgID)
+	}
 }
