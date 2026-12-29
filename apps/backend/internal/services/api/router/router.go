@@ -20,6 +20,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
+	chimiddleware "github.com/go-chi/chi/v5/middleware"
 
 	"github.com/runwisp/station-backend/internal/auth/idempotency"
 	"github.com/runwisp/station-backend/internal/auth/middleware"
@@ -48,12 +49,14 @@ import (
 	runnertokenshandlers "github.com/runwisp/station-backend/internal/services/api/handlers/runnertokens"
 	runshandlers "github.com/runwisp/station-backend/internal/services/api/handlers/runs"
 	taskshandlers "github.com/runwisp/station-backend/internal/services/api/handlers/tasks"
+	usagehandlers "github.com/runwisp/station-backend/internal/services/api/handlers/usage"
 	"github.com/runwisp/station-backend/internal/services/api/instancemgmt"
 	"github.com/runwisp/station-backend/internal/services/api/notifymgmt"
 	"github.com/runwisp/station-backend/internal/services/api/orgmgmt"
 	"github.com/runwisp/station-backend/internal/services/api/runnermgmt"
 	"github.com/runwisp/station-backend/internal/services/api/sse"
 	"github.com/runwisp/station-backend/internal/services/api/taskmgmt"
+	"github.com/runwisp/station-backend/internal/services/api/usagemgmt"
 )
 
 // APIVersion is stamped into OpenAPI Info. GET /api/v1/me and the ops
@@ -83,6 +86,8 @@ type Deps struct {
 	// CheckIns backs the check-in endpoints and the public ping URL. nil for
 	// gen-openapi.
 	CheckIns *checkinmgmt.Service
+	// Usage backs the CPU and memory history reads. nil for gen-openapi.
+	Usage *usagemgmt.Service
 	// Audit backs the audit log read. nil for gen-openapi.
 	Audit *auditlog.Service
 	// LogReplay backs the on-demand log range endpoint (scroll-up paging).
@@ -191,6 +196,7 @@ func New(deps Deps, cfg config.APIConfig) (chi.Router, huma.API) {
 		mux.Use(deps.Metrics.Instrument())
 	}
 	mux.Use(noStoreAPI)
+	mux.Use(gzipUsage)
 	mux.Use(httpx.CSRF)
 	clientIP := httpx.ClientIPResolver(deps.TrustedProxies, deps.Logger)
 	if deps.RateLimiter != nil {
@@ -292,6 +298,19 @@ func noStoreAPI(next http.Handler) http.Handler {
 	})
 }
 
+// gzipUsage compresses the usage charts' answers: lists of numbers, which shrink
+// to about a tenth.
+func gzipUsage(next http.Handler) http.Handler {
+	zipped := chimiddleware.Compress(5, "application/json")(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") && strings.HasSuffix(r.URL.Path, "/usage") {
+			zipped.ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // endWith cancels the request context once stop is done, so a handler that
 // blocks on r.Context() (the SSE streams) returns and its connection goes idle
 // for http.Server.Shutdown to close. A nil stop is a pass-through.
@@ -375,6 +394,7 @@ func RegisterRoutes(api huma.API, deps Deps, cfg config.APIConfig) {
 	audithandlers.Register(api, audithandlers.Deps{Service: deps.Audit, Users: users})
 	notificationshandlers.Register(api, notificationshandlers.Deps{Service: deps.NotifyMgmt})
 	checkinshandlers.Register(api, checkinshandlers.Deps{Service: deps.CheckIns})
+	usagehandlers.Register(api, usagehandlers.Deps{Service: deps.Usage})
 	runshandlers.Register(api, runshandlers.Deps{
 		Service:  deps.DispatchMgmt,
 		Replay:   deps.LogReplay,

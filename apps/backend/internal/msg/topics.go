@@ -58,6 +58,15 @@ const (
 	// TopicReqLogUploads is Hub → API request-reply: signed upload targets for
 	// a run's log archive or chunks, asked for by the runner running it.
 	TopicReqLogUploads = "req.log.uploads"
+	// TopicReqUsageReport is Hub → API request-reply: store what a daemon
+	// reported its tasks used (UsageReportRequest).
+	TopicReqUsageReport = "req.usage.report"
+	// TopicReqUsageCurrent is API → Hub request-reply: the report a daemon is
+	// still filling (UsageCurrentRequest).
+	TopicReqUsageCurrent = "req.usage.current"
+	// TopicReqRunUsage is API → Hub request-reply: read a run's CPU and memory
+	// history from the daemon that ran it (RunUsageRequest).
+	TopicReqRunUsage = "req.usage.run"
 	// TopicReqRunnerAgent is API → Hub request-reply: restart or upgrade a
 	// runner's daemons (RunnerAgentRequest), one result per daemon.
 	TopicReqRunnerAgent = "req.runner.agent"

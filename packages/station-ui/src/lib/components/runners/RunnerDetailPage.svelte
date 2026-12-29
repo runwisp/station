@@ -15,6 +15,7 @@
     import {
         Activity,
         Bell,
+        ChartArea,
         History,
         Zap,
         Pause,
@@ -60,6 +61,7 @@
         onTabChange,
         notifications,
         changes,
+        resources,
         onDelete,
         onRestartAgent,
         onCreateToken,
@@ -97,6 +99,8 @@
         notifications?: Snippet;
         /** The Changes tab's content (who changed the runner lately); no tab without it. */
         changes?: Snippet;
+        /** The Resources tab's content (CPU and memory history); no tab without it. */
+        resources?: Snippet;
         /** Reports its own failure toast. */
         onDelete?: (id: string) => Promise<void>;
         onRestartAgent?: () => Promise<void> | void;
@@ -126,6 +130,7 @@
     const TAB_IDS = [
         "overview",
         "runs",
+        ...(untrack(() => resources) ? ["resources"] : []),
         ...(untrack(() => notifications) ? ["notifications"] : []),
         ...(untrack(() => changes) ? ["changes"] : []),
     ];
@@ -257,6 +262,7 @@
         tabs={[
             { id: "overview", label: "Overview", icon: Zap },
             { id: "runs", label: "Runs", icon: RotateCcwClock },
+            ...(resources ? [{ id: "resources", label: "Resources", icon: ChartArea }] : []),
             ...(notifications ? [{ id: "notifications", label: "Notifications", icon: Bell }] : []),
             ...(changes ? [{ id: "changes", label: "Changes", icon: History }] : []),
         ]}
@@ -303,6 +309,8 @@
                     </div>
                 {:else if tabId === "notifications"}
                     {@render notifications?.()}
+                {:else if tabId === "resources"}
+                    {@render resources?.()}
                 {:else if tabId === "changes"}
                     {@render changes?.()}
                 {:else if tabId === "runs"}

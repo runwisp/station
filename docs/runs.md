@@ -29,6 +29,19 @@ A long log opens at its end, since that's where the error usually is. Scroll up 
 older lines. The magnifier icon beside the log searches in this log, and the
 download icon saves the whole log as a file.
 
+## CPU and memory of a run
+
+Switch from **Output** to **Details** to see how much CPU and memory the run used from start
+to end. It updates while the run is going. Memory that only climbs until the run dies with
+exit code 137 means that the script needs more than the server has.
+
+**RAM time** is memory times how long it was held: 2 GB for half an hour are `1 GB·h`.
+
+The chart of a failed run is stored with it. For other runs the server keeps it, and Station
+stores it once somebody opens it. Runs shorter than 5 seconds have none,
+and neither do runs from daemons older than 1.15.0. To compare runs and
+tasks, open [**Resources**](runners.md#cpu-and-memory-history).
+
 ## My run failed
 
 1. Read the last lines of the log. In the picture, `connection refused` says that the script

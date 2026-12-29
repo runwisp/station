@@ -139,6 +139,10 @@ const (
 	FeatureExecPrefix   = "exec."
 	FeatureAgentRestart = "agent.restart"
 	FeatureAgentUpgrade = "agent.upgrade"
+	// FeatureUsageSeries: the daemon has the CPU and memory history of its runs.
+	FeatureUsageSeries = "usage.series"
+	// FeatureUsageReport: it reports the history of its machine.
+	FeatureUsageReport = "usage.report"
 )
 
 // RunnerConnection mirrors the per-org `runner_connections` audit row plus

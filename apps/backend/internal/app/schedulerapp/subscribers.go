@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
+	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
@@ -129,15 +130,25 @@ func subscribeReports(ctx context.Context, consumers core.QueueConsumerFactory, 
 	})
 }
 
+// minUsageRun is how long a failed run has to take for its CPU and memory history
+// to be worth fetching when it finishes: a shorter one has two buckets at most.
+// Any other run's is only fetched when somebody opens it.
+const minUsageRun = 5 * time.Second
+
 // reportDone tells Hub a daemon's queued report is done with, so it can ack
 // the daemon's update (or, failed, make the daemon resend it). Reports from
-// other producers carry no connection and announce nothing.
+// other producers carry no connection and announce nothing. The API fetches a
+// failed run's CPU and memory history on it.
 func reportDone(ctx context.Context, publisher core.EventPublisher, data []byte, failed bool, logger *slog.Logger) {
 	var ev msg.ExecutionUpdateEvent
 	if wire.Decode(data, &ev) != nil || ev.ConnectionID == "" || ev.Seq <= 0 {
 		return
 	}
 	done := msg.ExecutionReportDone{OrgID: ev.OrgID, ConnectionID: ev.ConnectionID, Seq: ev.Seq, Failed: failed}
+	if !failed && ev.Status != string(domain.ExecutionStatusOK) && ev.PeakMemoryBytes != nil && ev.StartedAt != nil && ev.FinishedAt != nil &&
+		ev.FinishedAt.Sub(*ev.StartedAt) >= minUsageRun {
+		done.RunnerID, done.ExecutionID = ev.RunnerID, ev.ExecutionID
+	}
 	if err := publisher.Publish(ctx, msg.TopicExecutionReportDone, done); err != nil {
 		logger.Warn("report done: publish", "connId", ev.ConnectionID, "seq", ev.Seq, "err", err)
 	}

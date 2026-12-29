@@ -2,7 +2,7 @@
     import { toastFailure } from "../../utils/toast-failure.js";
     import { tick, untrack } from "svelte";
     import { AlertDialog, PageContainer, LogConsole, TickingNow } from "@runwisp/ui";
-    import type { FindPage, FindQuery } from "@runwisp/ui";
+    import type { FetchUsageFn, FindPage, FindQuery } from "@runwisp/ui";
     import { LogFind } from "@runwisp/ui/log-console/log-find.svelte.js";
     import LogFindBar from "@runwisp/ui/log-console/LogFindBar.svelte";
     import { isTypingTarget } from "@runwisp/ui/utils/typing-target.js";
@@ -43,6 +43,8 @@
         /** Lifecycle timeline rows from the events endpoint. */
         events?: RunEvent[];
         eventsLoading?: boolean;
+        /** Reads the run's CPU and memory history. */
+        fetchUsage?: FetchUsageFn;
         /** Last SSE `status` frame state from the log stream. */
         streamState?: StreamStatusState | null;
         streamDetail?: string | null;
@@ -102,6 +104,7 @@
         highlightLine = null,
         events = [],
         eventsLoading = false,
+        fetchUsage,
         streamState = null,
         streamDetail = null,
         streamFailed = false,
@@ -478,6 +481,7 @@
                     {inputs}
                     {events}
                     {eventsLoading}
+                    {fetchUsage}
                 />
             </div>
         {/if}

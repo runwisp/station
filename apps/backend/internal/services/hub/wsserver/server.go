@@ -63,6 +63,8 @@ type Session struct {
 	HeartbeatTimeout  time.Duration
 	// StatsInterval is how often the daemon sends agent:stats; 0 = never.
 	StatsInterval time.Duration
+	// UsageReports: the daemon sends usage:report.
+	UsageReports bool
 	// MaxFrameBytes is the largest frame the hub reads.
 	MaxFrameBytes int
 }

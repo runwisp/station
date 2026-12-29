@@ -20,12 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `run.late` notifies when a run hasn't started 15 minutes after it was due, because it's queued behind other runs or its runner is offline. Late runs on one runner fold into one notification
 - Both are part of **Failures**, so rules about Failures send them from now on
 - A run killed for passing its `max_memory` (daemon newer than 1.15.0) says so, and `out_of_memory` can be listed in a task's `failures` (it counts as a failure by default)
+- A run's **Details** charts its CPU and memory from start to end, live while it runs (daemon 1.15.0 and newer)
+- **Resources** in the sidebar ranks tasks, services, runners and runs by the CPU time, RAM time (memory times how long it was held) and peak RAM they used, from the last hour to the last year, with a trend and the change from the period before. Needs a daemon newer than 1.15.0
+- The same ranking for one server is on the runner's new **Resources** tab, and a task's **Resources** tab charts each of its runs, so you can see it getting heavier and which run was unusual. Hourly numbers are kept for 13 months and the last 48 hours by the minute, also while the server is offline
+- A run's **Details** shows its RAM time
+- `GET /api/v1/orgs/{orgId}/usage` and `GET /api/v1/orgs/{orgId}/usage/runs` return the same numbers, and `GET /api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/usage` the chart of a run
+- `RUNWISP_HUB_USAGE_HISTORY=false` stops servers from reporting what their tasks use
 - `station set-operator <email>` makes another account the station's operator, also when the previous one is gone
 - Docs are rewritten from start to end with screenshots, one topic per page. New are a [quick start](docs/getting-started.md), [a tour of the dashboard](docs/dashboard.md), [moving a crontab](docs/crontab.md), [running a task on several servers](docs/several-servers.md), [installing without Compose](docs/install.md) and [what happens while the station is down](docs/runners.md#when-the-station-is-down)
 
 ### Changed
 
 - Resetting a `runwisp.toml` task's script resets its parameters too, and the API refuses changed parameters on a task that still runs its TOML's command
+- A runner's CPU figure is its actual CPU use instead of the load average, with a daemon newer than 1.15.0
 - Every duration in the dashboard is entered as a number and a unit (`1` `hours`), audit log retention and API token expiry included
 - With email verification on, a changed email address takes effect once the link sent to it is opened. Until then you sign in with the old one
 - The operator can't delete their account while other accounts exist

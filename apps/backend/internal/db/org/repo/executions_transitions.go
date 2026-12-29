@@ -172,20 +172,21 @@ func (r *Repo) terminalParams(
 		endReasonStr = &s
 	}
 	return orgsqlc.MarkExecutionTerminalIfActiveParams{
-		OrgID:           r.orgID,
-		Status:          string(status),
-		FinishedAt:      nullableTimeToEpochMS(finishedAt),
-		ExitCode:        nullableIntToInt64(exitCode),
-		EndReason:       endReasonStr,
-		LogPath:         logPath,
-		LogSize:         logSize,
-		IsFailure:       nullableBoolToInt64(report.IsFailure),
-		PeakMemoryBytes: report.PeakMemoryBytes,
-		CpuTimeMs:       report.CPUTimeMs,
-		Signal:          ptr.NilIfZero(report.Signal),
-		LogFirstLine:    ptr.NilIfZero(report.LogFirstLine),
-		UpdatedAt:       timeToEpochMS(updatedAt),
-		ID:              id,
+		OrgID:            r.orgID,
+		Status:           string(status),
+		FinishedAt:       nullableTimeToEpochMS(finishedAt),
+		ExitCode:         nullableIntToInt64(exitCode),
+		EndReason:        endReasonStr,
+		LogPath:          logPath,
+		LogSize:          logSize,
+		IsFailure:        nullableBoolToInt64(report.IsFailure),
+		PeakMemoryBytes:  report.PeakMemoryBytes,
+		CpuTimeMs:        report.CPUTimeMs,
+		MemoryKibSeconds: report.MemoryKiBSeconds,
+		Signal:           ptr.NilIfZero(report.Signal),
+		LogFirstLine:     ptr.NilIfZero(report.LogFirstLine),
+		UpdatedAt:        timeToEpochMS(updatedAt),
+		ID:               id,
 	}
 }
 
@@ -210,16 +211,17 @@ func (r *Repo) ResumeLostExecution(ctx context.Context, id, runnerID, connection
 // or doesn't exist.
 func (r *Repo) AttachExecutionLogArchive(ctx context.Context, id, logPath string, logSize int64, report domain.TerminalReport, updatedAt time.Time) (int64, error) {
 	return r.q.AttachExecutionLogArchive(ctx, orgsqlc.AttachExecutionLogArchiveParams{
-		OrgID:           r.orgID,
-		LogPath:         &logPath,
-		LogSize:         &logSize,
-		IsFailure:       nullableBoolToInt64(report.IsFailure),
-		PeakMemoryBytes: report.PeakMemoryBytes,
-		CpuTimeMs:       report.CPUTimeMs,
-		Signal:          ptr.NilIfZero(report.Signal),
-		LogFirstLine:    ptr.NilIfZero(report.LogFirstLine),
-		UpdatedAt:       timeToEpochMS(updatedAt),
-		ID:              id,
+		OrgID:            r.orgID,
+		LogPath:          &logPath,
+		LogSize:          &logSize,
+		IsFailure:        nullableBoolToInt64(report.IsFailure),
+		PeakMemoryBytes:  report.PeakMemoryBytes,
+		CpuTimeMs:        report.CPUTimeMs,
+		MemoryKibSeconds: report.MemoryKiBSeconds,
+		Signal:           ptr.NilIfZero(report.Signal),
+		LogFirstLine:     ptr.NilIfZero(report.LogFirstLine),
+		UpdatedAt:        timeToEpochMS(updatedAt),
+		ID:               id,
 	})
 }
 

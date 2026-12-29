@@ -215,6 +215,7 @@ func (s *Server) welcome(conn *WSConn, tasksKnown bool) []byte {
 			TimeoutMs:  int(s.session.HeartbeatTimeout.Milliseconds()),
 		},
 		StatsIntervalMs: int(s.session.StatsInterval.Milliseconds()),
+		UsageReports:    s.session.UsageReports,
 		MaxFrameBytes:   s.session.MaxFrameBytes,
 		// The daemon then never sends more than the read loop takes before
 		// waiting on applies (awaitApplied), so it holds back instead of

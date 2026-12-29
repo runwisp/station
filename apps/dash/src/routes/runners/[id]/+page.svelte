@@ -11,6 +11,7 @@
     import EntityNotifications from "#lib/notifications/EntityNotifications.svelte";
     import { canReadAudit } from "#lib/audit.js";
     import RecentChanges from "#lib/components/RecentChanges.svelte";
+    import UsageExplorer from "#lib/usage/UsageExplorer.svelte";
     import { page } from "$app/state";
     import { apiClient } from "#lib/api/client.js";
     import {
@@ -422,8 +423,14 @@
             ? notificationsTab
             : undefined}
         {health}
+        resources={canReadTasks ? resourcesTab : undefined}
         changes={user?.activeOrgId && canReadAudit(user) ? changesTab : undefined}
     />
+    {#snippet resourcesTab()}
+        {#key runner!.id}
+            <UsageExplorer orgId={user!.activeOrgId!} runnerId={runner!.id} />
+        {/key}
+    {/snippet}
     {#snippet changesTab()}
         <RecentChanges orgId={user!.activeOrgId!} targetId={runner!.id} />
     {/snippet}

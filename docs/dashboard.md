@@ -78,6 +78,12 @@ or another task.
 Click a run to read its output. While it's still going, the output appears as the
 script prints it. See [Runs and logs](runs.md).
 
+## Resources
+
+Which tasks, services, servers and runs use the most CPU and memory, and whether it's going
+up. Look here before you buy a bigger server, or when one is slow and you don't know why. See
+[CPU and memory history](runners.md#cpu-and-memory-history).
+
 ## Members and Roles
 
 **Members** lists the people in your organization and has the button to invite more.

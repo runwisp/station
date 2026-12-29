@@ -198,6 +198,7 @@ func scanExecutionRow(rows *sql.Rows) (i orgsqlc.Execution, taskName, taskDispla
 		&i.Signal,
 		&i.LogFirstLine,
 		&i.AlertAt,
+		&i.MemoryKibSeconds,
 		&name,
 		&displayName,
 	)

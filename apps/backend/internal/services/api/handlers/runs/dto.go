@@ -145,9 +145,10 @@ type RunDTO struct {
 	InputValues map[string]string `json:"inputValues,omitempty"`
 	DurationMs  *int64            `json:"durationMs,omitempty" doc:"finishedAt − startedAt in milliseconds, populated only when both ends exist"`
 	// Terminal report from the daemon; absent when it was not reported.
-	IsFailure       *bool  `json:"isFailure,omitempty" doc:"the task's failures verdict, which decides ok or err: an ok run with a non-zero exit code means the policy excluded it"`
-	PeakMemoryBytes *int64 `json:"peakMemoryBytes,omitempty" doc:"highest resident memory of the run's process group, in bytes"`
-	CPUTimeMs       *int64 `json:"cpuTimeMs,omitempty" doc:"user plus system CPU time of the run's processes, in milliseconds"`
+	IsFailure        *bool  `json:"isFailure,omitempty" doc:"the task's failures verdict, which decides ok or err: an ok run with a non-zero exit code means the policy excluded it"`
+	PeakMemoryBytes  *int64 `json:"peakMemoryBytes,omitempty" doc:"highest resident memory of the run's process group, in bytes"`
+	CPUTimeMs        *int64 `json:"cpuTimeMs,omitempty" doc:"user plus system CPU time of the run's processes, in milliseconds"`
+	MemoryKiBSeconds *int64 `json:"memoryKibSeconds,omitempty" doc:"memory of the run's processes times how long they held it, in KiB x seconds"`
 	// DispatchAttempts counts dispatch_after pushes (offline-backoff + queue
 	// backoff) while the row is pending: it drives the "attempt N" text on the
 	// offline-wait banner. 0 until first deferred.
@@ -201,6 +202,7 @@ func ToRunDTO(e domain.Execution, runnerOnline *bool) RunDTO {
 		IsFailure:          e.IsFailure,
 		PeakMemoryBytes:    e.PeakMemoryBytes,
 		CPUTimeMs:          e.CPUTimeMs,
+		MemoryKiBSeconds:   e.MemoryKiBSeconds,
 		DispatchAttempts:   e.DispatchAttempts,
 		AckAttempts:        e.AckAttempts,
 		CreatedAt:          e.CreatedAt,

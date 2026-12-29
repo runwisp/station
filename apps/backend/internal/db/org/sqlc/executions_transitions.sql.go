@@ -17,6 +17,7 @@ WITH attached AS (
         is_failure = COALESCE(is_failure, $3),
         peak_memory_bytes = COALESCE(peak_memory_bytes, $4),
         cpu_time_ms = COALESCE(cpu_time_ms, $5),
+        memory_kib_seconds = COALESCE(memory_kib_seconds, $11),
         updated_at = $6,
         signal = COALESCE(signal, $9),
         log_first_line = $10
@@ -33,16 +34,17 @@ SELECT count(*) FROM attached
 `
 
 type AttachExecutionLogArchiveParams struct {
-	LogPath         *string
-	LogSize         *int64
-	IsFailure       *int64
-	PeakMemoryBytes *int64
-	CpuTimeMs       *int64
-	UpdatedAt       int64
-	ID              string
-	OrgID           string
-	Signal          *string
-	LogFirstLine    *int64
+	LogPath          *string
+	LogSize          *int64
+	IsFailure        *int64
+	PeakMemoryBytes  *int64
+	CpuTimeMs        *int64
+	UpdatedAt        int64
+	ID               string
+	OrgID            string
+	Signal           *string
+	LogFirstLine     *int64
+	MemoryKibSeconds *int64
 }
 
 // Late log-archive attach: the daemon now sends the terminal update before
@@ -69,6 +71,7 @@ func (q *Queries) AttachExecutionLogArchive(ctx context.Context, arg AttachExecu
 		arg.OrgID,
 		arg.Signal,
 		arg.LogFirstLine,
+		arg.MemoryKibSeconds,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -87,6 +90,7 @@ WITH corrected AS (
         is_failure   = $7,
         peak_memory_bytes = $8,
         cpu_time_ms  = $9,
+        memory_kib_seconds = $15,
         updated_at   = $10,
         signal       = $13,
         log_first_line = COALESCE($14, log_first_line)
@@ -103,20 +107,21 @@ SELECT count(*) FROM corrected
 `
 
 type CorrectLostExecutionParams struct {
-	Status          string
-	FinishedAt      *int64
-	ExitCode        *int64
-	EndReason       *string
-	LogPath         *string
-	LogSize         *int64
-	IsFailure       *int64
-	PeakMemoryBytes *int64
-	CpuTimeMs       *int64
-	UpdatedAt       int64
-	ID              string
-	OrgID           string
-	Signal          *string
-	LogFirstLine    *int64
+	Status           string
+	FinishedAt       *int64
+	ExitCode         *int64
+	EndReason        *string
+	LogPath          *string
+	LogSize          *int64
+	IsFailure        *int64
+	PeakMemoryBytes  *int64
+	CpuTimeMs        *int64
+	UpdatedAt        int64
+	ID               string
+	OrgID            string
+	Signal           *string
+	LogFirstLine     *int64
+	MemoryKibSeconds *int64
 }
 
 // A runner that reconnects after its grace reports how a run really ended,
@@ -143,6 +148,7 @@ func (q *Queries) CorrectLostExecution(ctx context.Context, arg CorrectLostExecu
 		arg.OrgID,
 		arg.Signal,
 		arg.LogFirstLine,
+		arg.MemoryKibSeconds,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -365,6 +371,7 @@ WITH ended AS (
         is_failure   = $7,
         peak_memory_bytes = $8,
         cpu_time_ms  = $9,
+        memory_kib_seconds = $15,
         ack_deadline = NULL,
         updated_at   = $10,
         signal       = $13,
@@ -380,20 +387,21 @@ SELECT count(*) FROM ended
 `
 
 type MarkExecutionTerminalIfActiveParams struct {
-	Status          string
-	FinishedAt      *int64
-	ExitCode        *int64
-	EndReason       *string
-	LogPath         *string
-	LogSize         *int64
-	IsFailure       *int64
-	PeakMemoryBytes *int64
-	CpuTimeMs       *int64
-	UpdatedAt       int64
-	ID              string
-	OrgID           string
-	Signal          *string
-	LogFirstLine    *int64
+	Status           string
+	FinishedAt       *int64
+	ExitCode         *int64
+	EndReason        *string
+	LogPath          *string
+	LogSize          *int64
+	IsFailure        *int64
+	PeakMemoryBytes  *int64
+	CpuTimeMs        *int64
+	UpdatedAt        int64
+	ID               string
+	OrgID            string
+	Signal           *string
+	LogFirstLine     *int64
+	MemoryKibSeconds *int64
 }
 
 // Exactly-once terminalization guard: the rows-affected result gates every
@@ -421,6 +429,7 @@ func (q *Queries) MarkExecutionTerminalIfActive(ctx context.Context, arg MarkExe
 		arg.OrgID,
 		arg.Signal,
 		arg.LogFirstLine,
+		arg.MemoryKibSeconds,
 	)
 	var count int64
 	err := row.Scan(&count)

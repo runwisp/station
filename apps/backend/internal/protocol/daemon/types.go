@@ -58,6 +58,8 @@ const (
 	// usage
 	TypeUsageSubscribe = "usage:subscribe"
 	TypeUsageChunks    = "usage:chunks"
+	TypeUsageReport    = "usage:report"
+	TypeUsageCurrent   = "usage:current"
 
 	// services
 	TypeServiceApply   = "service:apply"
@@ -83,6 +85,7 @@ var DaemonToStationTypes = []string{
 	TypeUploadRequest,
 	TypeServiceStatus,
 	TypeUsageChunks,
+	TypeUsageReport,
 }
 
 // FeatureSecrets is the feature RunOptions.Secrets and `${NAME}` references

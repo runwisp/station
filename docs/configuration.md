@@ -207,6 +207,7 @@ that closes quiet connections after less than 15 seconds and you can't change th
 | `RUNWISP_HUB_HEARTBEAT_TIMEOUT` | `45s` | A connection that's silent for this long is closed. |
 | `RUNWISP_SCHED_DISCONNECT_GRACE` | `30s` | How long a server may be disconnected before it counts as offline and its running tasks as crashed. |
 | `RUNWISP_HUB_STATS_INTERVAL` | `30s` | How often servers report CPU and memory. `0` turns it off. |
+| `RUNWISP_HUB_USAGE_HISTORY` | `true` | Whether servers report [what each task used](runners.md#cpu-and-memory-history). `false` turns it off. |
 | `RUNWISP_DATABASE_MAX_CONNS` | `32` | Connections to Postgres. Another 8 come on top. |
 | `RUNWISP_SCHED_WORKER_CLAIM_MAX` | `1` | How many organizations are scheduled at the same time. Raise it if you have many busy ones. |
 | `RUNWISP_HUB_CONNECTION_TTL` | `90s` | When a silent connection leaves the list of live ones. At least twice the heartbeat timeout. |

@@ -4,11 +4,13 @@
 //   - execution:update            → events.execution.{orgID}.{exeID}.update, and
 //     the dispatch work queue for running and finished (updates.go)
 //   - tasks:sync, upload:request  → API request-reply, answered with a result (relays.go)
+//   - usage:report                → API request-reply, answered with a result (usage.go)
 //   - service:status alert edges  → events.service.{orgID}.alert (servicecmd.go)
 //   - cmd.log.*                   → log:subscribe / log:search / cancel
 //     (viewers.go, logs.go)
 //   - cmd.service.*, req.service.control → service:apply / control / remove (servicecmd.go)
 //   - req.runner.agent            → agent:restart / agent:upgrade (runnercmd.go)
+//   - req.usage.*                 → usage:subscribe / usage:current (usage.go)
 //
 // Hub owns the runner WS, so every command acts only while the runner is
 // connected.
@@ -144,6 +146,8 @@ func (f *Forwarder) OnInbound(frame wsserver.InboundFrame) error {
 		f.relayTasksSync(frame)
 	case daemon.TypeUploadRequest:
 		f.relayUploadRequest(frame)
+	case daemon.TypeUsageReport:
+		f.relayUsageReport(frame)
 	case daemon.TypeServiceStatus:
 		// Only reaches here when wsserver saw a service enter `fatal` or
 		// `degraded`, or run again after one of those alerted.

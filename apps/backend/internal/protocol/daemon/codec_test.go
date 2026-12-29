@@ -41,6 +41,8 @@ var payloads = map[string]func() any{
 	TypeServiceStatus:     func() any { return new(ServiceStatus) },
 	TypeUsageSubscribe:    func() any { return new(UsageSubscribe) },
 	TypeUsageChunks:       func() any { return new(UsageChunks) },
+	TypeUsageReport:       func() any { return new(UsageReport) },
+	TypeUsageCurrent:      func() any { return new(Empty) },
 }
 
 // specVariants maps an ExecutionSpec `type` to its variant struct.

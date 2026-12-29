@@ -4,6 +4,7 @@
     import {
         Bell,
         CalendarClock,
+        ChartArea,
         History,
         FileCode,
         SlidersHorizontal,
@@ -37,6 +38,7 @@
         dirty,
         notifications,
         changes,
+        resources,
         liveRun,
         liveFetchLogs,
         onRunClick,
@@ -72,6 +74,7 @@
         dirty: { definition: boolean; scheduling: boolean; runtime: boolean };
         notifications?: Snippet;
         changes?: Snippet;
+        resources?: Snippet;
         liveRun?: TaskRun | null;
         liveFetchLogs?: FetchLogsFn;
         onRunClick?: (run: TaskRun) => void;
@@ -115,6 +118,7 @@
                   },
               ]),
         { id: "runtime", label: "Settings", icon: SlidersHorizontal, dirty: dirty.runtime },
+        ...(resources ? [{ id: "resources", label: "Resources", icon: ChartArea }] : []),
         ...(notifications ? [{ id: "notifications", label: "Notifications", icon: Bell }] : []),
         ...(changes ? [{ id: "changes", label: "Changes", icon: History }] : []),
     ]}
@@ -165,6 +169,8 @@
                 />
             {:else if tabId === "notifications"}
                 {@render notifications?.()}
+            {:else if tabId === "resources"}
+                {@render resources?.()}
             {:else if tabId === "changes"}
                 {@render changes?.()}
             {:else if !loaded}

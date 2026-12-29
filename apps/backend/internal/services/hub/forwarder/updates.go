@@ -59,7 +59,7 @@ func (f *Forwarder) handleExecutionUpdate(frame wsserver.InboundFrame) error {
 			ev.EndReason = string(r)
 		}
 		if up.Usage != nil {
-			ev.PeakMemoryBytes, ev.CPUTimeMs = up.Usage.PeakMemoryBytes, up.Usage.CpuTimeMs
+			ev.PeakMemoryBytes, ev.CPUTimeMs, ev.MemoryKiBSeconds = up.Usage.PeakMemoryBytes, up.Usage.CpuTimeMs, up.Usage.MemoryKibSeconds
 		}
 		f.applyLog(frame, up, &ev)
 	default:

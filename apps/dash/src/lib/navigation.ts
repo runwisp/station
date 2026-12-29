@@ -1,5 +1,6 @@
 import {
     Bell,
+    ChartArea,
     HardDrive,
     HeartPulse,
     LayoutDashboard,
@@ -68,6 +69,13 @@ export function makeNavigation(
                     href: "/runs",
                     icon: Play,
                     active: pathname.startsWith("/runs") || runFromRuns,
+                    requiredPermission: "tasks.read",
+                },
+                {
+                    label: "Resources",
+                    href: "/resources",
+                    icon: ChartArea,
+                    active: pathname.startsWith("/resources"),
                     requiredPermission: "tasks.read",
                 },
             ],
