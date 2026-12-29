@@ -4,12 +4,27 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/orggate"
 	"github.com/runwisp/station-backend/internal/platform/pgdb"
 	"github.com/runwisp/station-backend/internal/platform/wire"
+)
+
+// maxConcurrentSyncs bounds the tasks:sync transactions running at once and
+// syncTimeout each one, wait for its turn included (the hub stops waiting
+// after relayTimeout, also 15s, and the daemon asks again). The hub gives up
+// on a reply without cancelling the handler, so without them a daemon
+// re-sending a 10,000-task sync every few seconds stacks up serializable
+// transactions until the org pool, shared by every org, is gone.
+// An org runs one sync at a time, so one org's flood can't hold every slot
+// and keep the other orgs' daemons waiting.
+const (
+	maxConcurrentSyncs = 4
+	syncTimeout        = 15 * time.Second
 )
 
 // SubscribeRunnerSync answers the hub's req.runner.tasks.sync (a daemon's
@@ -17,7 +32,7 @@ import (
 // already known) until ctx is cancelled. A refusal still replies, with Code
 // set, so the hub doesn't wait out its timeout.
 func (s *Service) SubscribeRunnerSync(ctx context.Context, bus core.Replier, queue string, logger *slog.Logger) error {
-	gate := newSyncGate(maxConcurrentSyncs)
+	gate := orggate.New(maxConcurrentSyncs)
 	if err := bus.SubscribeReply(ctx, msg.TopicReqRunnerTasksSync, queue, func(m core.InboundMessage) ([]byte, error) {
 		var req msg.RunnerTasksSyncRequest
 		if err := wire.Decode(m.Data, &req); err != nil {
@@ -25,7 +40,7 @@ func (s *Service) SubscribeRunnerSync(ctx context.Context, bus core.Replier, que
 		}
 		ctx, cancel := context.WithTimeout(ctx, syncTimeout)
 		defer cancel()
-		leave, err := gate.enter(ctx, req.OrgID)
+		leave, err := gate.Enter(ctx, req.OrgID)
 		if err != nil {
 			// The hub has given up by now; busy is retryable all the same.
 			return wire.Encode(msg.RunnerTasksSyncReply{Code: "busy", Error: "too many task syncs waiting; try again shortly"})
