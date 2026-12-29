@@ -45,7 +45,7 @@ type UsagePointDTO struct {
 }
 
 // UseFilter is what both usage endpoints can be narrowed to. Exported because huma
-// skips the parameters of an unexported embedded struct.
+// skips the parameters of an anonymous field whose type is unexported.
 type UseFilter struct {
 	OrgID    string   `path:"orgId"`
 	Hours    int      `query:"hours" enum:"1,24,168,720,2160,8760" default:"24" doc:"How far back to go"`

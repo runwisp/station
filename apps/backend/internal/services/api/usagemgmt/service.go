@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
@@ -68,6 +69,9 @@ type Service struct {
 	Deps
 	cache cache
 	reads *orggate.Gate
+	// expired is when each org last had its old usage removed (Unix ms, in steps of
+	// rollEvery). Disposable: without it that is done once more.
+	expired sync.Map
 }
 
 // New returns a Service.

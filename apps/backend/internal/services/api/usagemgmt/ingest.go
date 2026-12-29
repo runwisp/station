@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime/pprof"
 	"slices"
 	"strings"
 	"time"
@@ -63,7 +64,7 @@ func (s *Service) SubscribeReports(ctx context.Context, bus core.Replier, queue 
 			return wire.Encode(msg.UsageReportReply{Code: "busy", Error: "the station is storing other reports; try again shortly"})
 		}
 		defer leave()
-		err = s.Report(ctx, req)
+		pprof.Do(ctx, pprof.Labels("org", req.OrgID), func(ctx context.Context) { err = s.Report(ctx, req) })
 		switch {
 		case errors.Is(err, ErrInvalid):
 			return wire.Encode(msg.UsageReportReply{Code: "invalid", Error: err.Error()})
@@ -126,8 +127,15 @@ func (s *Service) Report(ctx context.Context, req msg.UsageReportRequest) error 
 		if !rolled {
 			return nil
 		}
+		// It goes through all daemons of the org, so the first one that gets here
+		// does it for the others.
+		period := now.Truncate(rollEvery).UnixMilli()
+		if last, ok := s.expired.Swap(req.OrgID, period); ok && last == period {
+			return nil
+		}
 		// The report is stored: a failure here is for the next one to make good.
 		if err := expire(ctx, repo, now); err != nil {
+			s.expired.Delete(req.OrgID)
 			s.Logger.Warn("usagemgmt: old usage not removed", "orgId", req.OrgID, "err", err)
 		}
 		return nil

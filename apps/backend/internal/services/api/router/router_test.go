@@ -55,7 +55,7 @@ func TestRoutesRegistered(t *testing.T) {
 		}
 	}
 
-	// huma drops the parameters of an unexported embedded struct without a word.
+	// huma drops the parameters of an anonymous field of an unexported type without a word.
 	param := regexp.MustCompile(`{(\w+)}`)
 	for path, item := range doc.Paths {
 		for _, op := range []*huma.Operation{item.Get, item.Post, item.Put, item.Patch, item.Delete} {
