@@ -14,6 +14,7 @@ import (
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/msg"
+	"github.com/runwisp/station-backend/internal/platform/orggate"
 	"github.com/runwisp/station-backend/internal/platform/timex"
 	"github.com/runwisp/station-backend/internal/platform/wire"
 )
@@ -65,10 +66,12 @@ type Deps struct {
 // Service stores and reads CPU and memory history.
 type Service struct {
 	Deps
+	cache cache
+	reads *orggate.Gate
 }
 
 // New returns a Service.
-func New(d Deps) *Service { return &Service{Deps: d} }
+func New(d Deps) *Service { return &Service{Deps: d, reads: orggate.New(maxBigReads)} }
 
 // ask sends a request to Hub and decodes its answer. Hub gives a daemon
 // msg.UsageTimeout, so this waits a moment longer.

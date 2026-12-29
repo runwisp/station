@@ -4,6 +4,7 @@ package usagehandlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -58,7 +59,9 @@ type useInput struct {
 }
 
 type useOutput struct {
-	Body UseDTO
+	CacheControl string `header:"Cache-Control"`
+	Vary         string `header:"Vary"`
+	Body         UseDTO
 }
 
 // UseDTO is what tasks and runners used over a time.
@@ -180,7 +183,13 @@ func Register(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, mapErr(err, "Runner or task not found.")
 		}
-		return &useOutput{Body: toUseDTO(u)}, nil
+		out := &useOutput{Body: toUseDTO(u), Vary: "Cookie", CacheControl: "no-store"}
+		if u.MaxAge > 0 {
+			// Going back to a range then costs nothing. Vary keeps who is signed in apart;
+			// with Authorization in it too, Chrome would reuse nothing.
+			out.CacheControl = fmt.Sprintf("private, max-age=%d", int(u.MaxAge.Seconds()))
+		}
+		return out, nil
 	})
 
 	huma.Register(api, huma.Operation{
@@ -215,9 +224,10 @@ func toUseDTO(u usagemgmt.Usage) UseDTO {
 		return out
 	}
 	line := func(l usagemgmt.Line) UseLineDTO {
+		short := func(l usage.List) []int64 { return list(usage.Rounded(l)) } // a sum has digits that say nothing
 		dto := UseLineDTO{
 			Key: l.Key, Kind: l.Kind, TaskID: l.TaskID, RunnerID: l.RunnerID, Name: l.Name,
-			CPUMs: list(l.CPU), MemoryKiBSeconds: list(l.Memory), PeakMemoryKiB: list(l.Peak), Total: UseTotalsDTO(l.Total),
+			CPUMs: short(l.CPU), MemoryKiBSeconds: short(l.Memory), PeakMemoryKiB: short(l.Peak), Total: UseTotalsDTO(l.Total),
 		}
 		if l.Previous != nil {
 			dto.Previous = new(UseTotalsDTO(*l.Previous))

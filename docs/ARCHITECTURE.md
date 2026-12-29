@@ -110,6 +110,10 @@ CPU and memory use is stored in `org` (`internal/usage` has the format,
 - `execution_usage`: the chart of one run, fetched from the daemon when the run
   failed or somebody opens it, and removed with the run.
 
+An organization of up to 20 runners is always read fresh. One of more is read by
+one request at a time and the answer kept in memory for up to 5 minutes, shared by
+everyone who may see the same. Browsers keep the ranges over 24 hours as long.
+
 What a daemon hasn't reported yet is asked for while somebody looks at the
 last hours, and isn't stored.
 

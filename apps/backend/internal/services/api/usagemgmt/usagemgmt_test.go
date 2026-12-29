@@ -60,6 +60,7 @@ func (l fakeLive) ListForOrg(string, string) []domain.RunnerConnection { return 
 
 type fixture struct {
 	*Service
+	addTask   func(task, runner string)
 	insertRun func(map[string]any)
 	repo      *orgrepo.Repo
 	clock     *timex.FakeClock
@@ -75,7 +76,7 @@ func setup(t *testing.T) fixture {
 		"started_at": now.UnixMilli(), "finished_at": now.Add(5 * time.Second).UnixMilli(),
 	})
 	clock := timex.NewFakeAt(now)
-	return fixture{insertRun: func(row map[string]any) { dbtest.InsertExecution(t, db, row) }, clock: clock, repo: orgrepo.New(db, org, nil), Service: New(Deps{
+	return fixture{addTask: func(task, runner string) { dbtest.EnsureTask(t, db, task, runner) }, insertRun: func(row map[string]any) { dbtest.InsertExecution(t, db, row) }, clock: clock, repo: orgrepo.New(db, org, nil), Service: New(Deps{
 		Repo: orgrepo.NewFor[Repo](pgdb.NewOpener(db), nil), Requester: fakeHub(nil), Live: fakeLive(nil),
 		Clock: clock, Logger: slog.New(slog.DiscardHandler),
 	})}
@@ -279,6 +280,60 @@ func TestUsage_Lines(t *testing.T) {
 		if _, err := f.Usage(t.Context(), q); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%+v: %v", q, err)
 		}
+	}
+}
+
+// An org of many runners is read once for a while, for all who may see the same.
+func TestUsage_ManyRunners(t *testing.T) {
+	f := setup(t)
+	send := func() { f.store(t, report(f.clock.Now().Add(-10*time.Minute), 10, usage.Host, "id:t1")) }
+	send()
+	if q := (Query{Range: usage.Day}); f.usage(t, q).MaxAge != 0 || f.usage(t, Query{Range: usage.Week}).MaxAge != 5*time.Minute {
+		t.Error("an org of one runner is up to date, but for its long ranges")
+	}
+	fanOut := Query{Range: usage.Day, TaskIDs: []string{"t1"}}
+	for i := range manyRunners {
+		id := fmt.Sprint("many", i)
+		f.addTask(id, id)
+		fanOut.TaskIDs = append(fanOut.TaskIDs, id)
+	}
+	if n := len(f.usage(t, fanOut).Edges); n != 25 {
+		t.Errorf("a task of many runners has %d edges, want hours", n)
+	}
+
+	q := Query{Range: usage.Day}
+	none := q
+	none.Scope, none.SeesRunner = &domain.TaskScope{}, func(string) bool { return false }
+	first := f.usage(t, q)
+	f.clock.Advance(4 * time.Minute)
+	send()
+	if u := f.usage(t, q); runs(first) != 10 || runs(u) != 10 || u.MaxAge != time.Minute {
+		t.Errorf("read again: %d runs, good for %v", runs(u), u.MaxAge)
+	}
+	if u := f.usage(t, none); u.Machine != nil || slices.ContainsFunc(u.Tasks, func(l Line) bool { return l.TaskID != "" }) {
+		t.Errorf("a caller who may see nothing got %+v", u)
+	}
+	if u := f.usage(t, Query{Range: usage.Week}); runs(u) != 20 {
+		t.Errorf("another range has %d runs", runs(u))
+	}
+	f.clock.Advance(time.Minute)
+	if u := f.usage(t, q); runs(u) != 20 {
+		t.Errorf("%d runs after it expired", runs(u))
+	}
+}
+
+func TestCache_StaysSmall(t *testing.T) {
+	var c cache
+	third := Usage{Tasks: []Line{{Seconds: make(usage.List, maxCachedCells/3)}}}
+	for i := range 10 {
+		c.put(fmt.Sprint(i), third, now, now.Add(time.Minute))
+	}
+	if len(c.entries) != 3 || c.cells != 3*(maxCachedCells/3) {
+		t.Errorf("%d entries of %d cells", len(c.entries), c.cells)
+	}
+	c.put("later", Usage{}, now.Add(time.Minute), now.Add(time.Hour))
+	if len(c.entries) != 1 || c.cells != 0 {
+		t.Errorf("expired ones stay: %d entries of %d cells", len(c.entries), c.cells)
 	}
 }
 

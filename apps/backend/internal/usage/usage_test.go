@@ -55,11 +55,12 @@ func TestDecode_ProtocolVectors(t *testing.T) {
 }
 
 func TestBlock(t *testing.T) {
-	same := func(i int) int { return i }
 	b := Block{Seconds: List{60, 60, 0}, CoreSeconds: List{240, 240}, MemoryTotal: List{123456, 0}}
-	b.Use("id:a").Add(Use{CPU: List{1234, 0, 5}, Memory: List{0, 98765}, Peak: List{7, 9}, Runs: List{1234}}, same)
-	b.Use("id:a").Add(Use{CPU: List{0, 1}, Peak: List{8, 8}}, same)
-	b.Use("name:idle").Add(Use{}, same)
+	b.Use("id:a").Add(Use{CPU: List{1234, 0, 5}, Memory: List{0, 98765}, Peak: List{7, 9}, Runs: List{1234}}, nil)
+	b.Use("id:a").Add(Use{CPU: List{0, 1}, Peak: List{8, 8}}, nil)
+	const ulidKey = "id:01JC8Y7W5K3M9P2Q4R6S8T0V1X"
+	b.Use(ulidKey).Add(Use{CPU: List{0, 0, 9996}}, nil)
+	b.Use("name:idle").Add(Use{}, nil)
 	data, err := b.Encode()
 	if err != nil {
 		t.Fatal(err)
@@ -68,14 +69,28 @@ func TestBlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Block{Seconds: List{60, 60, 0}, CoreSeconds: List{240, 240}, MemoryTotal: List{123000}, Series: map[string]*Use{
-		"id:a": {CPU: List{1230, 1, 5}, Memory: List{0, 98800}, Peak: List{8, 9}, Runs: List{1234}},
+	want := Block{Seconds: List{60, 60, 0}, CoreSeconds: List{240, 240, 0}, MemoryTotal: List{123456, 0, 0}, Series: map[string]*Use{
+		"id:a":  {CPU: List{1230, 1, 5}, Memory: List{0, 98800, 0}, Peak: List{8, 9, 0}, Runs: List{1234, 0, 0}},
+		ulidKey: {CPU: List{0, 0, 10000}, Memory: List{0, 0, 0}, Peak: List{0, 0, 0}, Runs: List{0, 0, 0}},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 	if b.Series["id:a"].CPU[0] != 1234 {
 		t.Error("encoding rounded the block itself")
+	}
+	for _, broken := range [][]byte{nil, []byte("{}"), data[:len(data)/2]} {
+		if _, err := DecodeBlock(broken); err == nil {
+			t.Errorf("decoded %q", broken)
+		}
+	}
+}
+
+func TestRounded(t *testing.T) {
+	in := List{0, 1, 999, 1000, 1234, 1235, 9994, 9996, 99950, 1e13, 123456789012345}
+	want := List{0, 1, 999, 1000, 1230, 1240, 9990, 10000, 100000, 1e13, 123000000000000}
+	if got := Rounded(in); !slices.Equal(got, want) {
+		t.Errorf("rounded to %v, want %v", got, want)
 	}
 }
 

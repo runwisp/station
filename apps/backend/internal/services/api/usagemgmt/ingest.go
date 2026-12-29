@@ -171,12 +171,14 @@ func addTotals(ctx context.Context, tx Repo, d domain.UsageDaemon, blocks []bloc
 					row = &usage.Block{}
 					rows[start.UnixMilli()] = row
 				}
-				row.Add(b.Block, func(i int) int {
+				cells := make(usage.Cells, b.Len())
+				for i := range cells {
+					cells[i] = -1
 					if at := minute(i); t.Row(at).Equal(start) {
-						return int(at.Sub(start) / t.Bucket)
+						cells[i] = int(at.Sub(start) / t.Bucket)
 					}
-					return -1
-				})
+				}
+				row.Add(b.Block, cells)
 			}
 		}
 		for start, row := range rows {
@@ -190,7 +192,7 @@ func addTotals(ctx context.Context, tx Repo, d domain.UsageDaemon, blocks []bloc
 				if err != nil {
 					return err
 				}
-				row.Add(old, func(i int) int { return i })
+				row.Add(old, nil)
 			}
 			row.Fold(maxSeries)
 			data, err := row.Encode()
@@ -254,7 +256,7 @@ func reportBlock(r msg.UsageReport, now time.Time) (block, error) {
 	for _, line := range r.Series {
 		b.Use(cleanText(line.Key)).Add(usage.Use{
 			CPU: list(line.CPUMs), Memory: list(line.MemoryKiBSeconds), Peak: list(line.PeakMemoryKiB), Runs: list(line.Runs),
-		}, func(i int) int { return i })
+		}, nil)
 	}
 	b.Fold(maxSeries)
 	return b, nil

@@ -10637,6 +10637,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/UseDTO"
           description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Vary:
+              schema:
+                type: string
         default:
           content:
             application/problem+json:

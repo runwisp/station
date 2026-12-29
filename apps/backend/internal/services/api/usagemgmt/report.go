@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	// maxAsked is how many daemons one read asks for the report they are still
-	// filling. An org with more shows what is stored, up to 10 minutes behind.
-	maxAsked = 20
+	// manyRunners is where reading gets expensive. A read of more shows what is
+	// stored, up to 10 minutes behind, and not what their daemons are still
+	// filling; in hours at the finest for a day; and the same answer for a while.
+	manyRunners = 20
 	// maxLines is how many tasks each order (CPU, memory, peak) has in a Usage,
 	// the rest summed as other.
 	maxLines = 100
@@ -62,6 +63,8 @@ type Usage struct {
 	Tasks []Line
 	// NeedsUpgrade: there is nothing because the runner's daemons are too old.
 	NeedsUpgrade bool
+	// MaxAge is how long the answer is good for, 0 when it is of right now.
+	MaxAge time.Duration
 }
 
 // Line is what a runner or task used, cell by cell. Seconds, CoreSeconds and
@@ -89,14 +92,12 @@ func figures(u *usage.Use) Figures {
 	return f
 }
 
-// Usage reads what q covers. Daemons that are online are asked for the minutes
-// they haven't reported yet; when one doesn't answer, what is stored is shown.
-func (s *Service) Usage(ctx context.Context, q Query) (Usage, error) {
-	runners, tasks, err := s.covered(ctx, q)
-	if err != nil {
-		return Usage{}, err
-	}
+// read reads the usage of runners, and of tasks unless there are none. Daemons
+// that are online are asked for the minutes they haven't reported yet; when one
+// doesn't answer, what is stored is shown.
+func (s *Service) read(ctx context.Context, q Query, runners []string, tasks []domain.Task) (Usage, error) {
 	now := s.Clock.Now()
+	var err error
 	fresh, live, upgrade := s.openReports(ctx, q, runners, now)
 	whole := q.RunnerID == "" && len(q.TaskIDs) == 0
 	if len(runners) == 1 && !live && !whole {
@@ -104,15 +105,17 @@ func (s *Service) Usage(ctx context.Context, q Query) (Usage, error) {
 			return Usage{}, err
 		}
 	}
+	many := len(runners) > manyRunners
+	coarse := whole || many
 	if whole {
 		runners = nil // all of them; the list only says who to ask
 	}
-	grid := usage.NewGrid(q.Range.Edges(now, q.Loc, whole))
+	grid := usage.NewGrid(q.Range.Edges(now, q.Loc, coarse))
 	span := q.Range.Span().Milliseconds()
 	before := usage.NewGrid([]int64{grid.Edges[0] - span, now.UnixMilli() - span})
 	out := Usage{Edges: grid.Edges, Until: now.UnixMilli(), Runners: []Line{}, Tasks: []Line{}}
 	err = core.WithRepo(ctx, s.Repo, q.OrgID, func(repo Repo) error {
-		if err := fill(ctx, repo, grid, runners, totalsFor(q.Range, whole), fresh); err != nil {
+		if err := fill(ctx, repo, grid, runners, totalsFor(q.Range, coarse), fresh); err != nil {
 			return err
 		}
 		if q.Range < usage.Year { // the year before isn't kept
@@ -132,6 +135,9 @@ func (s *Service) Usage(ctx context.Context, q Query) (Usage, error) {
 		return Usage{}, err
 	}
 	addLines(&out, q, grid, before, tasks, whole)
+	if len(grid.Runners) > 0 {
+		out.MaxAge = maxAge(q.Range, many)
+	}
 	out.NeedsUpgrade = upgrade && len(grid.Runners) == 0
 	return out, nil
 }
@@ -196,7 +202,7 @@ func (s *Service) openReports(ctx context.Context, q Query, runners []string, no
 		}
 	}
 	upgrade = live && len(ask) == 0
-	if q.Range > usage.Day || len(ask) > maxAsked {
+	if q.Range > usage.Day || len(ask) > manyRunners {
 		return nil, live, upgrade
 	}
 	var (
@@ -310,7 +316,6 @@ func addLines(out *Usage, q Query, grid, before *usage.Grid, tasks []domain.Task
 		known[taskKey{t.RunnerID, usage.TaskID + t.ID}] = t
 		known[taskKey{t.RunnerID, usage.TaskName + t.Name}] = t
 	}
-	same := func(i int) int { return i }
 	lines := map[string]*Line{}
 	// add sums part and its previous period into the line of l.Key. Without a
 	// previous period of one part, the sum has none either.
@@ -321,7 +326,7 @@ func addLines(out *Usage, q Query, grid, before *usage.Grid, tasks []domain.Task
 			sum.Previous = &Figures{}
 			lines[l.Key] = sum
 		}
-		sum.Use.Add(*part, same)
+		sum.Use.Add(*part, nil)
 		if !comparable {
 			sum.Previous = nil
 		}
@@ -345,8 +350,8 @@ func addLines(out *Usage, q Query, grid, before *usage.Grid, tasks []domain.Task
 		}
 		if q.SeesRunner(runner) {
 			sees = true
-			machine.Add(*b, same)
-			machineBefore.Add(*prev, same)
+			machine.Add(*b, nil)
+			machineBefore.Add(*prev, nil)
 			if whole {
 				l := Line{Key: "runner:" + runner, Kind: KindRunner, RunnerID: runner, Name: runner}
 				l.Seconds, l.CoreSeconds, l.MemoryTotal = b.Seconds, b.CoreSeconds, b.MemoryTotal
@@ -425,7 +430,7 @@ func foldLines(lines []Line) []Line {
 			out = append(out, l)
 			continue
 		}
-		other.Use.Add(l.Use, func(i int) int { return i })
+		other.Use.Add(l.Use, nil)
 	}
 	other.Total = figures(&other.Use)
 	return append(out, other)

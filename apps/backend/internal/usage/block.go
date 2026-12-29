@@ -1,10 +1,7 @@
 package usage
 
 import (
-	"bytes"
 	"cmp"
-	"compress/zlib"
-	"encoding/json"
 	"maps"
 	"slices"
 	"time"
@@ -25,18 +22,18 @@ const (
 // days, whoever holds it knows). A list has a value per cell; the cells past its
 // end are 0.
 type Block struct {
-	Seconds     List            `json:"s"`           // measured
-	CoreSeconds List            `json:"c"`           // cores x Seconds
-	MemoryTotal List            `json:"t,omitempty"` // the machine's memory x Seconds, in KiB s
-	Series      map[string]*Use `json:"x"`
+	Seconds     List // measured
+	CoreSeconds List // cores x Seconds
+	MemoryTotal List // the machine's memory x Seconds, in KiB s
+	Series      map[string]*Use
 }
 
 // Use is what one series used.
 type Use struct {
-	CPU    List `json:"c,omitempty"` // ms
-	Memory List `json:"m,omitempty"` // KiB s
-	Peak   List `json:"p,omitempty"` // KiB
-	Runs   List `json:"r,omitempty"` // that ended
+	CPU    List // ms
+	Memory List // KiB s
+	Peak   List // KiB
+	Runs   List // that ended
 }
 
 // List grows as cells are set.
@@ -59,32 +56,51 @@ func (l List) Sum() (n int64) {
 }
 
 func (l *List) cell(i int) *int64 {
-	for len(*l) <= i {
-		*l = append(*l, 0)
+	if n := i + 1 - len(*l); n > 0 {
+		*l = append(*l, make(List, n)...)
 	}
 	return &(*l)[i]
 }
 
-func (l *List) add(from List, at func(int) int) {
+// Cells says which cell of a list each cell of another belongs to, negative for
+// none. nil: the same one.
+type Cells []int
+
+func (c Cells) of(i int) int {
+	if c == nil {
+		return i
+	}
+	return c[i]
+}
+
+func (l *List) add(from List, at Cells) {
 	for i, v := range from {
-		if to := at(i); v != 0 && to >= 0 {
+		if to := at.of(i); v != 0 && to >= 0 {
 			*l.cell(to) += v
 		}
 	}
 }
 
-func (l *List) highest(from List, at func(int) int) {
+func (l *List) highest(from List, at Cells) {
 	for i, v := range from {
-		if to := at(i); v != 0 && to >= 0 {
+		if to := at.of(i); v != 0 && to >= 0 {
 			c := l.cell(to)
 			*c = max(*c, v)
 		}
 	}
 }
 
-// Add adds from's cells to b's. at says which cell of b one of from's belongs
-// to, negative for none.
-func (b *Block) Add(from Block, at func(int) int) {
+// Len is how many cells b has.
+func (b *Block) Len() int {
+	n := max(len(b.Seconds), len(b.CoreSeconds), len(b.MemoryTotal))
+	for _, u := range b.Series {
+		n = max(n, len(u.CPU), len(u.Memory), len(u.Peak), len(u.Runs))
+	}
+	return n
+}
+
+// Add adds from's cells to the cells of b that at says.
+func (b *Block) Add(from Block, at Cells) {
 	b.Seconds.add(from.Seconds, at)
 	b.CoreSeconds.add(from.CoreSeconds, at)
 	b.MemoryTotal.add(from.MemoryTotal, at)
@@ -107,7 +123,7 @@ func (b *Block) Use(key string) *Use {
 }
 
 // Add adds from's cells to u's, see Block.Add. The peak is the higher one.
-func (u *Use) Add(from Use, at func(int) int) {
+func (u *Use) Add(from Use, at Cells) {
 	u.CPU.add(from.CPU, at)
 	u.Memory.add(from.Memory, at)
 	u.Runs.add(from.Runs, at)
@@ -135,64 +151,10 @@ func (b *Block) Fold(n int) {
 	})
 	for _, key := range keys[n-1:] {
 		if key != Other {
-			b.Use(Other).Add(*b.Series[key], func(i int) int { return i })
+			b.Use(Other).Add(*b.Series[key], nil)
 			delete(b.Series, key)
 		}
 	}
-}
-
-// Encode packs b for storage. Values keep 3 significant digits, so they
-// compress to about a third.
-func (b Block) Encode() ([]byte, error) {
-	out := Block{Seconds: b.Seconds, CoreSeconds: b.CoreSeconds, MemoryTotal: rounded(b.MemoryTotal), Series: map[string]*Use{}}
-	for key, u := range b.Series {
-		u := &Use{CPU: rounded(u.CPU), Memory: rounded(u.Memory), Peak: rounded(u.Peak), Runs: trimmed(u.Runs)}
-		if len(u.CPU)+len(u.Memory)+len(u.Peak)+len(u.Runs) > 0 {
-			out.Series[key] = u
-		}
-	}
-	var buf bytes.Buffer
-	z, err := zlib.NewWriterLevel(&buf, zlib.BestCompression)
-	if err != nil {
-		return nil, err
-	}
-	if err := json.NewEncoder(z).Encode(out); err != nil {
-		return nil, err
-	}
-	if err := z.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-// DecodeBlock reads what Encode wrote.
-func DecodeBlock(data []byte) (Block, error) {
-	var b Block
-	z, err := zlib.NewReader(bytes.NewReader(data))
-	if err != nil {
-		return b, err
-	}
-	err = json.NewDecoder(z).Decode(&b)
-	return b, err
-}
-
-func rounded(l List) List {
-	out := slices.Clone(trimmed(l))
-	for i, v := range out {
-		unit := int64(1)
-		for v/unit >= 1000 {
-			unit *= 10
-		}
-		out[i] = (v + unit/2) / unit * unit
-	}
-	return out
-}
-
-func trimmed(l List) List {
-	for len(l) > 0 && l[len(l)-1] == 0 {
-		l = l[:len(l)-1]
-	}
-	return l
 }
 
 // Minutes is the most cells a daemon's report has.

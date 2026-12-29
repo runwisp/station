@@ -2234,15 +2234,7 @@ export interface components {
              * @description The worst of its machines'. waiting: never pinged; connected: only pinged off schedule so far
              * @enum {string}
              */
-            state:
-                | "failed"
-                | "missed"
-                | "late"
-                | "no_schedule"
-                | "waiting"
-                | "connected"
-                | "ok"
-                | "disabled";
+            state: "failed" | "missed" | "late" | "no_schedule" | "waiting" | "connected" | "ok" | "disabled";
             /** @description Time zone of cron; empty is UTC */
             timezone: string;
             /** @description The first machines counted in failed, missed and late */
@@ -2658,15 +2650,7 @@ export interface components {
              * @description The worst of its machines'. waiting: never pinged; connected: only pinged off schedule so far
              * @enum {string}
              */
-            state:
-                | "failed"
-                | "missed"
-                | "late"
-                | "no_schedule"
-                | "waiting"
-                | "connected"
-                | "ok"
-                | "disabled";
+            state: "failed" | "missed" | "late" | "no_schedule" | "waiting" | "connected" | "ok" | "disabled";
             /** @description What each machine made of the slots; empty with over 20 machines */
             strips: components["schemas"]["StripDTO"][];
             /** @description Time zone of cron; empty is UTC */
@@ -2922,14 +2906,7 @@ export interface components {
              */
             keySource: "" | "env" | "settings";
             /** @enum {string} */
-            kind:
-                | "community"
-                | "pro"
-                | "trial"
-                | "noncommercial"
-                | "enterprise"
-                | "early_access"
-                | "pioneer";
+            kind: "community" | "pro" | "trial" | "noncommercial" | "enterprise" | "early_access" | "pioneer";
             /**
              * Format: date-time
              * @description when the lease runs out unless renewed
@@ -3102,14 +3079,7 @@ export interface components {
              * @description community when no valid key is set
              * @enum {string}
              */
-            kind:
-                | "community"
-                | "pro"
-                | "trial"
-                | "noncommercial"
-                | "enterprise"
-                | "early_access"
-                | "pioneer";
+            kind: "community" | "pro" | "trial" | "noncommercial" | "enterprise" | "early_access" | "pioneer";
             /**
              * Format: date-time
              * @description when the license lease runs out unless renewed; only for the installation operator
@@ -3706,19 +3676,7 @@ export interface components {
              * @description Channel type
              * @enum {string}
              */
-            type:
-                | "inapp"
-                | "webhook"
-                | "slack"
-                | "telegram"
-                | "discord"
-                | "teams"
-                | "pagerduty"
-                | "ntfy"
-                | "gotify"
-                | "pushover"
-                | "smtp"
-                | "sendmail";
+            type: "inapp" | "webhook" | "slack" | "telegram" | "discord" | "teams" | "pagerduty" | "ntfy" | "gotify" | "pushover" | "smtp" | "sendmail";
         };
         NotifierDTO: {
             config: {
@@ -4065,17 +4023,7 @@ export interface components {
             /** Format: date-time */
             startedAt?: string;
             /** @enum {string} */
-            status:
-                | "pending"
-                | "dispatched"
-                | "running"
-                | "ok"
-                | "err"
-                | "stopping"
-                | "stopped"
-                | "skip"
-                | "timeout"
-                | "crashed";
+            status: "pending" | "dispatched" | "running" | "ok" | "err" | "stopping" | "stopped" | "skip" | "timeout" | "crashed";
             /** @description the user who asked to stop it */
             stoppedByUserId?: string;
             /** @description single-run read only: that user's name; absent when the user no longer exists */
@@ -5042,26 +4990,7 @@ export interface components {
              */
             catchUp?: "latest" | "all" | "skip";
             /** @description optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field */
-            clear?: (
-                | "concurrencyLimit"
-                | "maxQueueSize"
-                | "retryDelay"
-                | "retryBackoff"
-                | "maxRetries"
-                | "timeout"
-                | "warnAfter"
-                | "gracefulStop"
-                | "logMaxSize"
-                | "maxCatchUpRuns"
-                | "jitter"
-                | "instances"
-                | "restartDelay"
-                | "restartBackoff"
-                | "backoffResetAfter"
-                | "retentionRuns"
-                | "retentionInterval"
-                | "failures"
-            )[];
+            clear?: ("concurrencyLimit" | "maxQueueSize" | "retryDelay" | "retryBackoff" | "maxRetries" | "timeout" | "warnAfter" | "gracefulStop" | "logMaxSize" | "maxCatchUpRuns" | "jitter" | "instances" | "restartDelay" | "restartBackoff" | "backoffResetAfter" | "retentionRuns" | "retentionInterval" | "failures")[];
             /** @enum {string} */
             concurrencyBehavior?: "queue" | "skip" | "terminate";
             /**
@@ -5200,26 +5129,7 @@ export interface components {
              */
             catchUp?: "latest" | "all" | "skip";
             /** @description optional fields to reset to unset (an omitted field is left unchanged); wins over a value sent for the same field */
-            clear?: (
-                | "concurrencyLimit"
-                | "maxQueueSize"
-                | "retryDelay"
-                | "retryBackoff"
-                | "maxRetries"
-                | "timeout"
-                | "warnAfter"
-                | "gracefulStop"
-                | "logMaxSize"
-                | "maxCatchUpRuns"
-                | "jitter"
-                | "instances"
-                | "restartDelay"
-                | "restartBackoff"
-                | "backoffResetAfter"
-                | "retentionRuns"
-                | "retentionInterval"
-                | "failures"
-            )[];
+            clear?: ("concurrencyLimit" | "maxQueueSize" | "retryDelay" | "retryBackoff" | "maxRetries" | "timeout" | "warnAfter" | "gracefulStop" | "logMaxSize" | "maxCatchUpRuns" | "jitter" | "instances" | "restartDelay" | "restartBackoff" | "backoffResetAfter" | "retentionRuns" | "retentionInterval" | "failures")[];
             /** @enum {string} */
             concurrencyBehavior?: "queue" | "skip" | "terminate";
             /**
@@ -10013,6 +9923,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "Cache-Control"?: string;
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {

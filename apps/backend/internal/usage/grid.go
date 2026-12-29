@@ -26,17 +26,18 @@ func (g *Grid) Fill(runner string, start int64, cell time.Duration, b Block) {
 		to = &Block{}
 		g.Runners[runner] = to
 	}
-	to.Add(b, func(i int) int {
-		at := middle + int64(i)*ms
-		n, exact := slices.BinarySearch(g.Edges, at)
+	at := make(Cells, b.Len())
+	for i := range at {
+		n, exact := slices.BinarySearch(g.Edges, middle+int64(i)*ms)
 		if !exact {
 			n--
 		}
 		if n >= len(g.Edges)-1 {
-			return -1
+			n = -1
 		}
-		return n
-	})
+		at[i] = n
+	}
+	to.Add(b, at)
 }
 
 // Range is how much a chart shows. Days before the current one it is part of.
