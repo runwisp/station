@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
@@ -29,7 +28,7 @@ func (s *Service) UpdateTask(ctx context.Context, orgID, taskID string, in Updat
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		return repo.RunInTx(ctx, func(tx Repo) error {
 			var err error
-			res, err = updateInTx(ctx, tx, taskID, in, now)
+			res, err = updateInTx(ctx, tx, taskID, in, newTaskChange(domain.TaskChangeUpdate, now))
 			return err
 		})
 	}); err != nil {
@@ -50,12 +49,15 @@ type updateResult struct {
 	// the names it set and removed.
 	fields  []string
 	secrets map[string]any
+	change  domain.TaskChange
 }
 
-// updateInTx applies the patch to one task inside the caller's transaction.
-// It builds its result from scratch, so a retried transaction starts clean.
-func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput, now time.Time) (updateResult, error) {
-	var res updateResult
+// updateInTx applies the patch to one task inside the caller's transaction
+// and records it in the task's history as change. It builds its result from
+// scratch, so a retried transaction starts clean.
+func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput, change domain.TaskChange) (updateResult, error) {
+	res := updateResult{change: change}
+	now := change.At
 	out := &res.out
 	existing, err := requireTask(ctx, tx, taskID)
 	if err != nil {
@@ -76,10 +78,15 @@ func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput,
 		return res, err
 	}
 
-	var prevSchedules []domain.Schedule
-	out.Schedules, prevSchedules, res.schedulesChange, err = updateSchedules(ctx, tx, existing, in, now)
+	before, err := loadChildren(ctx, tx, existing)
 	if err != nil {
 		return res, err
+	}
+	out.Schedules = before.Schedules
+	if in.Schedules != nil {
+		if out.Schedules, res.schedulesChange, err = replaceSchedules(ctx, tx, taskID, *in.Schedules, false, now); err != nil {
+			return res, err
+		}
 	}
 	res.afterHasSched = len(out.Schedules) > 0
 
@@ -87,7 +94,7 @@ func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput,
 	// (see buildSyncedTask). The running/stopped dimension is owned by
 	// desired_state and is never a key.
 	if existing.Sync != nil {
-		patched.OverriddenFields = diffOverrides(existing, patched, in.Schedules, prevSchedules)
+		patched.OverriddenFields = diffOverrides(existing, patched, in.Schedules, before.Schedules)
 	}
 
 	if in.Name != nil && *in.Name != existing.Name {
@@ -118,14 +125,19 @@ func updateInTx(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput,
 		}
 	}
 
-	var triggersChange bool
-	if out.Triggers, triggersChange, err = updateTriggers(ctx, tx, taskID, in); err != nil {
-		return res, err
+	out.Triggers = before.Triggers
+	if in.Triggers != nil {
+		if out.Triggers, err = replaceTriggers(ctx, tx, taskID, *in.Triggers); err != nil {
+			return res, err
+		}
 	}
 
-	res.fields = changedFields(existing, updated, res.schedulesChange, triggersChange)
+	res.fields = changedFields(existing, updated, res.schedulesChange, !sameTriggers(before.Triggers, out.Triggers))
 	res.secrets = domain.SecretAudit(existing.Secrets, in.sealed)
-	return res, nil
+	if err := recordChange(ctx, tx, change, before, *out, res.fields, res.secrets); err != nil {
+		return res, err
+	}
+	return res, scrubHistory(ctx, tx, taskID, in.Secrets)
 }
 
 // checkPatched checks the patched task against its inputs, kind and runner.
@@ -163,48 +175,12 @@ func checkPatched(ctx context.Context, tx Repo, existing, patched domain.Task, i
 	return checkRunnerCanRun(runner, patched.Script)
 }
 
-// updateSchedules replaces the task's schedules when the update sets them,
-// and returns the task's schedules after it. prev is what a synced task had
-// before: without a stored TOML entry, diffOverrides compares the edit with
-// the schedules it replaces.
-func updateSchedules(ctx context.Context, tx Repo, existing domain.Task, in UpdateTaskInput, now time.Time) (schedules, prev []domain.Schedule, changed bool, err error) {
-	if in.Schedules == nil {
-		schedules, err = tx.ListSchedulesByTaskID(ctx, existing.ID)
-		if err != nil {
-			return nil, nil, false, fmt.Errorf("list schedules: %w", err)
-		}
-		return schedules, nil, false, nil
-	}
-	if existing.Sync != nil {
-		if prev, err = tx.ListSchedulesByTaskID(ctx, existing.ID); err != nil {
-			return nil, nil, false, fmt.Errorf("list schedules: %w", err)
-		}
-	}
-	schedules, changed, err = replaceSchedules(ctx, tx, existing.ID, *in.Schedules, false, now)
-	if err != nil {
-		return nil, nil, false, err
-	}
-	return schedules, prev, changed, nil
-}
-
-// updateTriggers replaces the task's triggers when the update sets them,
-// and returns the task's triggers after it.
-func updateTriggers(ctx context.Context, tx Repo, taskID string, in UpdateTaskInput) ([]domain.TaskTrigger, bool, error) {
-	before, err := tx.ListTaskTriggersBySource(ctx, taskID)
-	if err != nil {
-		return nil, false, fmt.Errorf("list triggers: %w", err)
-	}
-	if in.Triggers == nil {
-		return before, false, nil
-	}
+// replaceTriggers replaces the task's whole trigger set.
+func replaceTriggers(ctx context.Context, tx Repo, taskID string, in []TriggerInput) ([]domain.TaskTrigger, error) {
 	if err := tx.DeleteTaskTriggersBySource(ctx, taskID); err != nil {
-		return nil, false, fmt.Errorf("delete triggers: %w", err)
+		return nil, fmt.Errorf("delete triggers: %w", err)
 	}
-	triggers, err := insertTriggers(ctx, tx, taskID, *in.Triggers)
-	if err != nil {
-		return nil, false, err
-	}
-	return triggers, !sameTriggers(before, triggers), nil
+	return insertTriggers(ctx, tx, taskID, in)
 }
 
 // afterUpdate publishes what a committed task update changed.
@@ -221,7 +197,7 @@ func (s *Service) afterUpdate(ctx context.Context, orgID string, res updateResul
 	if out.Task.Kind.IsService() {
 		s.publishServiceApply(ctx, orgID, out.Task)
 	}
-	s.recordTask(ctx, orgID, "task.update", out.Task, updateDetails(res.fields, res.secrets))
+	s.recordTask(ctx, orgID, "task."+string(res.change.Action), out.Task, updateDetails(res.fields, res.secrets, res.change.ID))
 }
 
 // concurrencyChanged reports whether a task edit can change who may hold a

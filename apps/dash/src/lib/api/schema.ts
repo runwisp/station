@@ -1829,6 +1829,66 @@ export interface paths {
         patch: operations["tasks-update"];
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/tasks/{taskId}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a task's changes
+         * @description The saved changes to the task's definition, newest first: the last 50. One save on several runners is one change. Who made it is in the audit log, whose event has the change's id as details.changeId.
+         */
+        get: operations["tasks-list-changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/tasks/{taskId}/changes/{changeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a task change
+         * @description What one change did to each copy of the task, and what restoring the version it replaced would do now.
+         */
+        get: operations["tasks-get-change"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/tasks/{taskId}/changes/{changeId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore the version a change replaced
+         * @description Puts the task back to how it was before the change, on each of runnerIds, all or nothing. It is an edit like any other: it needs the same permissions and lands in the changes itself. Secrets keep their current values. On a runwisp.toml task it restores the overrides; fields that weren't overridden follow the file.
+         */
+        post: operations["tasks-restore-change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/tasks/{taskId}/clear-overrides": {
         parameters: {
             query?: never;
@@ -2755,6 +2815,11 @@ export interface components {
              */
             type: string;
         };
+        FieldChangeDTO: {
+            field: string;
+            from?: unknown;
+            to?: unknown;
+        };
         ForgotPasswordInputBody: {
             /**
              * Format: uri
@@ -2822,6 +2887,15 @@ export interface components {
              */
             readonly $schema?: string;
             daemons: components["schemas"]["SystemStatsDTO"][];
+        };
+        GetTaskChangeOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GetTaskChangeOutputBody.json
+             */
+            readonly $schema?: string;
+            copies: components["schemas"]["TaskChangeCopyDTO"][];
         };
         GetTaskOutputBody: {
             /**
@@ -3334,6 +3408,15 @@ export interface components {
             total?: number;
             /** @description More rows match than total says */
             totalCapped?: boolean;
+        };
+        ListTaskChangesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ListTaskChangesOutputBody.json
+             */
+            readonly $schema?: string;
+            changes: components["schemas"]["TaskChangeDTO"][];
         };
         ListTaskRunsOutputBody: {
             /**
@@ -3887,6 +3970,16 @@ export interface components {
             email: string;
             newPassword: string;
             token: string;
+        };
+        RestoreTaskChangeInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RestoreTaskChangeInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description the runners whose copy to restore */
+            runnerIds: string[];
         };
         RoleDTO: {
             description: string;
@@ -4511,6 +4604,41 @@ export interface components {
             reportedAt: string;
             uptime: string;
             version: string;
+        };
+        TaskChangeCopyDTO: {
+            /** @description what the change did */
+            changed: components["schemas"]["FieldChangeDTO"][];
+            /** @description secrets set since the version; a restore leaves them as they are */
+            keptSecrets: string[];
+            /** @description fields a restore leaves as they are, because the version's held a value that has since become a secret */
+            maskedFields: string[];
+            /** @description secrets the version had and the task no longer has; a restore can't bring them back */
+            missingSecrets: string[];
+            /** @description trigger targets that no longer exist; a restore leaves them out */
+            missingTargets: string[];
+            /** @description what restoring would change now; empty when nothing would */
+            restore: components["schemas"]["FieldChangeDTO"][];
+            runnerId: string;
+            taskId: string;
+        };
+        TaskChangeDTO: {
+            /**
+             * @description update: an edit; reset: overrides put back to runwisp.toml; restore: an earlier version brought back; adopt: a runwisp.toml task took over the Station task of its name
+             * @enum {string}
+             */
+            action: "update" | "reset" | "restore" | "adopt";
+            /** Format: date-time */
+            at: string;
+            /** @description the fields it changed, keyed like the task's JSON fields */
+            fields: string[];
+            id: string;
+            /** @description for a restore: the change whose replaced version it brought back */
+            restoredFrom?: string;
+            /** @description the runners whose copy it changed, of those the caller can read */
+            runnerIds: string[];
+            secretsRemoved: string[];
+            /** @description names of the secrets it set; no value is ever kept */
+            secretsSet: string[];
         };
         TaskDTO: {
             /** @description for services: bring instances up the moment the service is applied */
@@ -9585,6 +9713,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UpdateTaskOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "tasks-list-changes": {
+        parameters: {
+            query?: {
+                /** @description only changes to the copies on these runners; every copy the caller can read when omitted */
+                runnerId?: string[];
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListTaskChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "tasks-get-change": {
+        parameters: {
+            query?: {
+                /** @description only changes to the copies on these runners; every copy the caller can read when omitted */
+                runnerId?: string[];
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                taskId: string;
+                changeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetTaskChangeOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "tasks-restore-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                taskId: string;
+                changeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreTaskChangeInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateTaskRunnersOutputBody"];
                 };
             };
             /** @description Error */

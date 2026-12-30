@@ -93,13 +93,19 @@
     async function resetOverrides(fields: string[]) {
         if (!onClearOverrides) return;
         const keys = fields.length > 0 ? [...fields] : [...task.overriddenFields];
-        // The form's name for the values; and the server resets the
-        // parameters along with the script they came with.
-        if (keys.includes("script")) keys.push("inputDefinition", "defaultInput");
-        if (keys.includes("inputValues")) keys.push("defaultInput");
-        const saved = savedSchedules();
+        // The server resets the parameters along with the script they came with.
+        if (keys.includes("script")) keys.push("inputDefinition", "inputValues");
         await onClearOverrides(fields);
-        pageState.adoptFields(task, keys);
+        adoptFields(keys);
+    }
+
+    // The form has its own name for the parameters' values.
+    const formKeys = (keys: string[]) =>
+        keys.map((k) => (k === "inputValues" ? "defaultInput" : k));
+
+    function adoptFields(keys: string[]) {
+        const saved = savedSchedules();
+        pageState.adoptFields(task, formKeys(keys));
         if (!keys.includes("schedules")) baselineSchedules(saved);
     }
 
@@ -109,6 +115,16 @@
     function baselineSchedules(saved: string) {
         const baseline = JSON.parse(pageState.baselineSnapshot);
         pageState.baselineSnapshot = JSON.stringify({ ...baseline, schedules: saved });
+    }
+
+    /**
+     * Shows the fields a restored version changed, once the task and its
+     * copies are loaded again; the other unsaved edits stay.
+     */
+    export function adoptRestored(keys: string[]) {
+        if (!scope) return adoptFields(keys);
+        scope.drafts.discardFields(scope.selected, formKeys(keys));
+        runnerForm.show(false);
     }
 
     setTaskOverrides({

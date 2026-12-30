@@ -180,9 +180,15 @@
         return undefined;
     }
 
+    // The change in its task's history, which shows what it did line by line.
+    function changeHref(e: AuditEvent): string | undefined {
+        const id = e.details?.changeId;
+        return typeof id === "string" ? `/tasks/${e.targetId}?tab=changes&change=${id}` : undefined;
+    }
+
     function detailText(e: AuditEvent): string {
         return Object.entries(e.details ?? {})
-            .filter(([k]) => k !== "taskId" && k !== "apiTokenId")
+            .filter(([k]) => k !== "taskId" && k !== "apiTokenId" && k !== "changeId")
             .map(([k, v]) => {
                 // Permission ids read as their labels ("tasks.read" → "View tasks").
                 const name = (x: unknown) =>
@@ -216,8 +222,13 @@
 {/snippet}
 
 {#snippet whatCell(e: AuditEvent)}
+    {@const href = changeHref(e)}
     <div class="min-w-0">
-        <span class="text-sm text-on-surface" title={e.action}>{actionText(e)}</span>
+        {#if href}
+            <Link {href}>{actionText(e)}</Link>
+        {:else}
+            <span class="text-sm text-on-surface" title={e.action}>{actionText(e)}</span>
+        {/if}
         {#if detailText(e)}
             <span class="mt-0.5 block truncate text-xs text-on-surface-muted">{detailText(e)}</span>
         {/if}

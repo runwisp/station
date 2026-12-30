@@ -236,6 +236,8 @@ All addresses start with `/api/v1/orgs/{orgId}`. Fields and answers are describe
 | `DELETE /tasks/{taskId}` | Delete a task with its runs. |
 | `GET /tasks/{taskId}/runners` | The same task on all its runners. `differs` lists the settings that aren't equal everywhere. |
 | `PATCH /tasks/{taskId}/runners` | Change it on several runners at once. The body is like the one above, plus `runnerIds`. |
+| `GET /tasks/{taskId}/changes`, `GET /tasks/{taskId}/changes/{changeId}` | The last 50 [changes](tasks.md#see-what-changed-and-go-back), and what one of them changed. |
+| `POST /tasks/{taskId}/changes/{changeId}/restore` | Bring back the version before a change, on `runnerIds`. |
 
 A task created here gets no limits unless you send them. The form in the dashboard fills in
 one run at a time, so for the same, send `"concurrencyLimit": 1`.

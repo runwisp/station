@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Task history: a task's Changes tab opens each saved change to show what it did, line by line, and restores the version before it, on every runner the change reached. It keeps the last 50 changes per task and needs no license key; secret values and who made a change are never in it
+- REST API: `GET /api/v1/orgs/{orgId}/tasks/{taskId}/changes`, `GET …/changes/{changeId}` and `POST …/changes/{changeId}/restore`
+- Audit log: a task change opens what it did, line by line, and a restored version shows as `task.restore`. In the API, those events carry the change's id as `changeId`
+
+### Changed
+
+- A task's Changes tab is there for everyone who can see the task. A license key and the audit log permission, which it used to need, now add who made each change and the audit log's other events
+
 ### Fixed
 
 - Runs no longer show as crashed, and their runner as offline, when a server's RunWisp restarts about 30 seconds after the station starts or after an organization's first activity

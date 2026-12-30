@@ -44,42 +44,37 @@ func (s *Service) recordTask(ctx context.Context, orgID, action string, t domain
 	})
 }
 
-// auditFields reads the task fields an update can change that are no
-// override key (see overrideFields), by their REST name.
-var auditFields = map[string]func(domain.Task) any{
-	"name":              func(t domain.Task) any { return t.Name },
-	"kind":              func(t domain.Task) any { return t.Kind },
-	"logStorage":        func(t domain.Task) any { return t.LogStorage },
-	"retentionRuns":     func(t domain.Task) any { return t.RetentionRuns },
-	"retentionInterval": func(t domain.Task) any { return t.RetentionInterval },
-}
-
 // changedFields lists, sorted, the REST names of the task fields that differ
 // between before and after, plus schedules and triggers when they changed.
 func changedFields(before, after domain.Task, schedules, triggers bool) []string {
-	keys := differingFields(before, after)
-	for key, get := range auditFields {
-		if !reflect.DeepEqual(get(before), get(after)) {
-			keys = append(keys, key)
+	var keys []string
+	b, a := reflect.ValueOf(before), reflect.ValueOf(after)
+	for _, f := range definitionFields {
+		was, is := b.FieldByIndex(f.task).Interface(), a.FieldByIndex(f.task).Interface()
+		if get, ok := overrideFields[f.key]; ok {
+			was, is = get(before), get(after)
+		}
+		if !reflect.DeepEqual(was, is) {
+			keys = append(keys, f.key)
 		}
 	}
 	if schedules {
 		keys = append(keys, overrideSchedules)
 	}
 	if triggers {
-		keys = append(keys, "triggers")
+		keys = append(keys, triggersField)
 	}
 	sort.Strings(keys)
 	return keys
 }
 
-// updateDetails says which fields a task update changed, and the names of
-// the secrets it set or removed.
-func updateDetails(fields []string, secrets map[string]any) map[string]any {
+// updateDetails says which fields a task update changed, the names of the
+// secrets it set or removed, and its entry in the task's history (changeID).
+func updateDetails(fields []string, secrets map[string]any, changeID string) map[string]any {
 	if len(fields) == 0 && secrets == nil {
 		return nil
 	}
-	d := map[string]any{}
+	d := map[string]any{"changeId": changeID}
 	if len(fields) > 0 {
 		d["fields"] = fields
 	}

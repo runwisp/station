@@ -17,12 +17,6 @@ import (
 // triggers holds each runner's list (see ResolveTriggersOnRunners). Returns
 // the copies in runnerIDs order.
 func (s *Service) UpdateTaskOnRunners(ctx context.Context, orgID, anchorID string, runnerIDs []string, in UpdateTaskInput, triggers map[string][]TriggerInput) ([]TaskWithChildren, error) {
-	if len(runnerIDs) == 0 {
-		return nil, fmt.Errorf("%w: runnerIds required", ErrInvalid)
-	}
-	if len(runnerIDs) > maxCreateRunners {
-		return nil, fmt.Errorf("%w: at most %d runners per request", ErrInvalid, maxCreateRunners)
-	}
 	if err := validateTaskFields(in); err != nil {
 		return nil, err
 	}
@@ -30,8 +24,27 @@ func (s *Service) UpdateTaskOnRunners(ctx context.Context, orgID, anchorID strin
 	if in.sealed, err = s.sealPatch(in.Secrets); err != nil {
 		return nil, err
 	}
-	now := s.clock.Now().UTC()
+	return s.updateOnRunners(ctx, orgID, anchorID, runnerIDs, domain.TaskChange{Action: domain.TaskChangeUpdate}, func(_ Repo, t domain.Task) (UpdateTaskInput, error) {
+		cin := in
+		if in.Triggers != nil {
+			list := triggers[t.RunnerID]
+			cin.Triggers = &list
+		}
+		return cin, nil
+	})
+}
 
+// updateOnRunners applies input's patch to each copy of anchorID's task on
+// runnerIDs, in one transaction and as one change in their history: an update
+// or a restore, as kind says. input may run more than once per copy.
+func (s *Service) updateOnRunners(ctx context.Context, orgID, anchorID string, runnerIDs []string, kind domain.TaskChange, input func(tx Repo, t domain.Task) (UpdateTaskInput, error)) ([]TaskWithChildren, error) {
+	if len(runnerIDs) == 0 {
+		return nil, fmt.Errorf("%w: runnerIds required", ErrInvalid)
+	}
+	if len(runnerIDs) > maxCreateRunners {
+		return nil, fmt.Errorf("%w: at most %d runners per request", ErrInvalid, maxCreateRunners)
+	}
+	now := s.clock.Now().UTC()
 	var results []updateResult
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		return repo.RunInTx(ctx, func(tx Repo) error {
@@ -40,13 +53,14 @@ func (s *Service) UpdateTaskOnRunners(ctx context.Context, orgID, anchorID strin
 			if err != nil {
 				return err
 			}
+			change := newTaskChange(kind.Action, now)
+			change.RestoredFrom = kind.RestoredFrom
 			for i, runnerID := range runnerIDs {
-				cin := in
-				if in.Triggers != nil {
-					list := triggers[runnerID]
-					cin.Triggers = &list
+				in, err := input(tx, copies[i])
+				if err != nil {
+					return &RunnerError{RunnerID: runnerID, Err: err}
 				}
-				res, err := updateInTx(ctx, tx, copies[i].ID, cin, now)
+				res, err := updateInTx(ctx, tx, copies[i].ID, in, change)
 				if err != nil {
 					return &RunnerError{RunnerID: runnerID, Err: err}
 				}

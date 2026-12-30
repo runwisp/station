@@ -184,6 +184,15 @@ func schedulesAsInput(rows []domain.Schedule) []ScheduleInput {
 	return out
 }
 
+// scheduleRows is in as rows, for comparing and showing it, never to store.
+func scheduleRows(in []ScheduleInput) []domain.Schedule {
+	out := make([]domain.Schedule, len(in))
+	for i, s := range in {
+		out[i] = newScheduleRow("", s, false, time.Time{})
+	}
+	return out
+}
+
 // emptyMapNil folds an empty map onto nil: the dashboard sends {} where the
 // TOML has nothing, and the two mean the same.
 func emptyMapNil[M ~map[string]V, V any](m M) M {
@@ -258,6 +267,8 @@ func (s *Service) ClearTaskOverrides(ctx context.Context, orgID, taskID string, 
 	var (
 		out                         TaskWithChildren
 		schedulesChange, wakeChange bool
+		changed                     []string
+		change                      domain.TaskChange
 	)
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		return repo.RunInTx(ctx, func(tx Repo) error {
@@ -268,6 +279,10 @@ func (s *Service) ClearTaskOverrides(ctx context.Context, orgID, taskID string, 
 			}
 			if existing.Trashed() {
 				return ErrTaskTrashed
+			}
+			before, err := loadChildren(ctx, tx, existing)
+			if err != nil {
+				return err
 			}
 			reset := existing
 			reset.OverriddenFields = removeOverrides(existing.OverriddenFields, withScriptParams(fields))
@@ -280,7 +295,7 @@ func (s *Service) ClearTaskOverrides(ctx context.Context, orgID, taskID string, 
 			if err != nil {
 				return err
 			}
-			out.Task = updated
+			out.Task, out.Schedules, out.Triggers = updated, before.Schedules, before.Triggers
 			if concurrencyChanged(existing, updated) {
 				if err := tx.RewindQueuedByRunner(ctx, existing.RunnerID, now); err != nil {
 					return fmt.Errorf("rewind queued: %w", err)
@@ -296,11 +311,10 @@ func (s *Service) ClearTaskOverrides(ctx context.Context, orgID, taskID string, 
 				if out.Schedules, schedulesChange, err = replaceSchedules(ctx, tx, taskID, snap.Schedules, true, now); err != nil {
 					return err
 				}
-			} else if out.Schedules, err = tx.ListSchedulesByTaskID(ctx, taskID); err != nil {
-				return err
 			}
-			out.Triggers, err = tx.ListTaskTriggersBySource(ctx, taskID)
-			return err
+			changed = changedFields(existing, updated, schedulesChange, false)
+			change = newTaskChange(domain.TaskChangeReset, now)
+			return recordChange(ctx, tx, change, before, out, changed, nil)
 		})
 	}); err != nil {
 		return TaskWithChildren{}, err
@@ -313,9 +327,12 @@ func (s *Service) ClearTaskOverrides(ctx context.Context, orgID, taskID string, 
 	if out.Task.Kind.IsService() {
 		s.publishServiceApply(ctx, orgID, out.Task)
 	}
-	var details map[string]any
+	details := map[string]any{}
 	if len(fields) > 0 { // none: every field was cleared
-		details = map[string]any{"fields": fields}
+		details["fields"] = fields
+	}
+	if len(changed) > 0 {
+		details["changeId"] = change.ID
 	}
 	s.recordTask(ctx, orgID, "task.clear_overrides", out.Task, details)
 	return out, nil

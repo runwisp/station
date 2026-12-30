@@ -323,6 +323,20 @@ type Task struct {
 	RestartRequestedAt  *int64
 }
 
+type TaskChange struct {
+	OrgID          string
+	TaskID         string
+	ID             string
+	At             int64
+	Action         string
+	Fields         string
+	SecretsSet     string
+	SecretsRemoved string
+	RestoredFrom   *string
+	Before         string
+	After          string
+}
+
 type TaskTrigger struct {
 	OrgID        string
 	SourceTaskID string

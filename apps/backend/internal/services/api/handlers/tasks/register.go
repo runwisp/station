@@ -57,6 +57,7 @@ func Register(api huma.API, deps Deps) {
 	registerOrgLogStorage(api, deps)
 	registerOrgRetention(api, deps)
 	registerClearOverrides(api, deps)
+	registerChanges(api, deps)
 }
 
 func registerList(api huma.API, deps Deps) {
@@ -273,6 +274,8 @@ func mapErr(err error) error {
 	switch {
 	case errors.Is(err, taskmgmt.ErrTaskNotFound):
 		return huma.Error404NotFound("Task not found.")
+	case errors.Is(err, taskmgmt.ErrChangeNotFound):
+		return huma.Error404NotFound("This change is no longer in the task's history.")
 	case errors.Is(err, taskmgmt.ErrExecutionNotFound):
 		return huma.Error404NotFound("Run not found.")
 	case errors.Is(err, taskmgmt.ErrUnknownRunner):

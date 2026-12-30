@@ -41,6 +41,7 @@ const ACTION_TEXT: Record<string, string> = {
     "task.update": "Changed a task",
     "task.delete": "Deleted a task",
     "task.delete_out_of_sync": "Removed out-of-sync tasks",
+    "task.restore": "Restored an earlier version of a task",
     "task.clear_overrides": "Reset a task to its synced config",
     "service.start": "Started a service",
     "service.stop": "Stopped a service",

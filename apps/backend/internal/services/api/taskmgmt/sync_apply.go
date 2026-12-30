@@ -130,10 +130,18 @@ func (a *syncApply) checkTaskCap(ctx context.Context, items []SyncTaskInput, byN
 // update overlays item onto the existing task prev (matched by name or as a
 // rename) and reconciles its schedules.
 func (a *syncApply) update(ctx context.Context, item SyncTaskInput, prev domain.Task) error {
+	adopts := prev.Sync == nil // a Station task the TOML takes over
+	var before TaskWithChildren
+	if adopts {
+		var err error
+		if before, err = loadChildren(ctx, a.tx, prev); err != nil {
+			return err
+		}
+	}
 	task := buildSyncedTask(item, prev, a.runnerID, a.syncID, a.now, true)
 	// A station-declared service a runwisp.toml one of its name
 	// adopts is the daemon's by name from now on.
-	if prev.Sync == nil && prev.Kind.IsService() {
+	if adopts && prev.Kind.IsService() {
 		a.res.adopted = append(a.res.adopted, prev.ID)
 	}
 	if prev.Name != item.Name {
@@ -155,6 +163,7 @@ func (a *syncApply) update(ctx context.Context, item SyncTaskInput, prev domain.
 		}
 		a.res.firesMoved = a.res.firesMoved || moved
 	}
+	schedulesChange := false
 	// When schedules are pinned, the operator's cron set is
 	// authoritative: keep it and skip overlaying the TOML schedules.
 	if !hasOverride(updated, overrideSchedules) {
@@ -164,7 +173,19 @@ func (a *syncApply) update(ctx context.Context, item SyncTaskInput, prev domain.
 		}
 		if ev.changed {
 			a.res.schedules = append(a.res.schedules, ev)
-			changed = true
+			changed, schedulesChange = true, true
+		}
+	}
+	// The history otherwise leaves the TOML's own changes to the file, but
+	// this one replaces what was only in Station.
+	if adopts {
+		after, err := loadChildren(ctx, a.tx, updated)
+		if err != nil {
+			return err
+		}
+		change := newTaskChange(domain.TaskChangeAdopt, a.now)
+		if err := recordChange(ctx, a.tx, change, before, after, changedFields(prev, updated, schedulesChange, false), nil); err != nil {
+			return err
 		}
 	}
 	if changed {

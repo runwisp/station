@@ -12,6 +12,7 @@ package taskmgmt
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -31,6 +32,7 @@ var (
 	// to 400 with one check and a new one can't fall through to a 500.
 	ErrInvalid                = errors.New("taskmgmt: invalid")
 	ErrTaskNotFound           = errors.New("taskmgmt: task not found")
+	ErrChangeNotFound         = errors.New("taskmgmt: change not found")
 	ErrExecutionNotFound      = errors.New("taskmgmt: execution not found")
 	ErrInvalidCron            = fmt.Errorf("%w cron expression", ErrInvalid)
 	ErrInvalidTimezone        = fmt.Errorf("%w timezone", ErrInvalid)
@@ -103,6 +105,13 @@ type Repo interface {
 	InsertTaskTrigger(ctx context.Context, tr domain.TaskTrigger) error
 	ListTaskTriggersBySource(ctx context.Context, sourceTaskID string) ([]domain.TaskTrigger, error)
 	DeleteTaskTriggersBySource(ctx context.Context, sourceTaskID string) error
+
+	InsertTaskChange(ctx context.Context, c domain.TaskChange, keep int) error
+	ListTaskChanges(ctx context.Context, taskIDs []string, limit int) ([]domain.TaskChange, error)
+	GetTaskChange(ctx context.Context, taskID, id string) (domain.TaskChange, error)
+	// RewriteTaskChanges stores what rewrite makes of each version in the
+	// task's history, those it leaves alone (ok false) aside.
+	RewriteTaskChanges(ctx context.Context, taskID string, rewrite func(version json.RawMessage) (out json.RawMessage, ok bool)) error
 
 	ListExecutionsByTaskID(ctx context.Context, taskID string, f domain.ExecutionListFilter) ([]domain.Execution, error)
 	CountExecutionsFiltered(ctx context.Context, f domain.ExecutionListFilter, limit int) (int, error)

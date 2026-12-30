@@ -18,6 +18,7 @@ var orgTables = []string{
 	"runner_connections",
 	"schedules",
 	"task_triggers",
+	"task_changes",
 	"tasks",
 	"runner_tokens",
 	"usage_minutes",

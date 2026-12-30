@@ -228,6 +228,35 @@ Every failure shows up under the bell at the top of the dashboard. To get it in 
 email, set that up [once for all tasks](notifications.md#send-failures-to-slack). The task's
 **Notifications** tab shows which rules cover it, and has a switch to silence this one task.
 
+## See what changed, and go back
+
+The backup worked for months, and since Tuesday it fails. Open the **Changes** tab to see
+what was saved since then: the script, schedules, triggers, variables and settings. Click a
+change to compare it with the version before, line by line.
+
+**Restore version before this change** brings that version back. If the task was changed
+again since, **If restored now** shows everything that would be different, because the later
+changes are undone too. A restore is a change like any other, so you can go back from it the
+same way.
+
+Anyone who can see the task can see its changes. To restore, you need the permission to edit
+it. For a task on [several servers](several-servers.md), one save is one change, and a restore
+covers all the servers it reached that you have picked.
+
+Some things don't come back:
+
+- Secrets. Station keeps only their names here, never the values, and a restore leaves the
+  task's secrets as they are. If one was deleted since, you have to type it in again. When you
+  turn a value into a secret, it's hidden in the task's older versions too, unless it's
+  shorter than 4 characters. A script that had it inside keeps its current text.
+- Triggers of tasks that no longer exist.
+- For a task from [runwisp.toml](runwisp-toml.md#change-a-setting-in-station), the file. You
+  get back what was overridden in Station then, and everything else is as in the file today.
+
+The last 50 changes are kept, and they're deleted with the task. Who made a change is in the
+[audit log](access.md#audit-log), which needs a license key. If you can read it, you see the
+names here too.
+
 ## Pause, copy or delete a task
 
 These are in the **⋯** menu at the top right of the task's page:
