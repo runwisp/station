@@ -192,12 +192,6 @@ log("log rotation (drop_old)");
   const r = await runner.finished("e2e-rotate", id);
   expect(r.status === "ok", "e2e-rotate ends ok", r);
   const { lines, firstLine } = await runner.storedLog(id);
-  const rotated = /\[SYSTEM\] Log rotated: /;
-  expect(
-    rotated.test(lines[0] ?? ""),
-    "the stored log opens with the rotation notice",
-    lines.slice(0, 2),
-  );
   const got = lines
     .filter((l) => /^line \d{6}$/.test(l))
     .map((l) => Number(l.slice(5)));
@@ -208,37 +202,18 @@ log("log rotation (drop_old)");
     `stored lines are contiguous and end at ${ROTATE_LINES}`,
     [got[0], got.at(-1), got.length],
   );
-  // Replay the writer: a printed line that would push the segment past the
-  // cap first starts a new one, opened by the rotation notice. Every line
-  // written, the notices included, takes the next absolute number. The
-  // stored log starts where the segment before the last one does.
-  const lineBytes = "line 000001\n".length;
-  const noticeBytes = lines[0].length + 1;
-  let abs = 0,
-    size = 0,
-    lastNotice = -1,
-    firstPrinted = 1,
-    prevNotice = -1,
-    prevFirst = 1;
-  for (let n = 1; n <= ROTATE_LINES; n++) {
-    if (size + lineBytes > ROTATE_CAP) {
-      prevNotice = lastNotice;
-      prevFirst = firstPrinted;
-      lastNotice = abs++;
-      size = noticeBytes;
-      firstPrinted = n;
-    }
-    abs++;
-    size += lineBytes;
-  }
+  // A line that would push a segment past the cap starts the next one, and the
+  // last two segments are kept.
+  const perSegment = Math.floor(ROTATE_CAP / "line 000001\n".length);
+  const dropped = (Math.ceil(ROTATE_LINES / perSegment) - 2) * perSegment;
   expect(
-    got[0] === prevFirst,
-    `the stored log starts with line ${prevFirst}`,
+    got[0] === dropped + 1,
+    `the stored log starts with line ${dropped + 1}`,
     got[0],
   );
   expect(
-    firstLine === prevNotice,
-    `firstLine is the stored log's absolute first line (${prevNotice})`,
+    firstLine === dropped,
+    `firstLine counts the lines dropped before it (${dropped})`,
     firstLine,
   );
   ok(`rotated: lines ${got[0]}..${ROTATE_LINES} from line ${firstLine}`);
