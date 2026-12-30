@@ -45,7 +45,7 @@
         "vite": "^8.3.3"
     },
     "dependencies": {
-        "@lucide/svelte": "^1.53.0",
+        "@lucide/svelte": "1.96.0",
         "@runwisp/station-common": "workspace:*",
         "@runwisp/station-ui": "workspace:*",
         "@runwisp/ui": "https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@bf9433e6",
