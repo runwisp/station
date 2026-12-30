@@ -3359,6 +3359,10 @@ components:
         isFailure:
           description: "the task's failures verdict, which decides ok or err: an ok run with a non-zero exit code means the policy excluded it"
           type: boolean
+        memoryKibSeconds:
+          description: memory of the run's processes times how long they held it, in KiB x seconds
+          format: int64
+          type: integer
         nextDispatchAt:
           format: date-time
           type: string
@@ -3527,6 +3531,23 @@ components:
           type: boolean
       required:
         - runs
+      type: object
+    RunOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/RunOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        points:
+          items:
+            $ref: "#/components/schemas/UsagePointDTO"
+          type: array
+      required:
+        - points
       type: object
     RunSummaryDTO:
       additionalProperties: false
@@ -5441,6 +5462,301 @@ components:
           type: string
       required:
         - version
+      type: object
+    UsagePointDTO:
+      additionalProperties: false
+      properties:
+        cpuPercent:
+          description: Average CPU use, 100 being every core of the machine
+          format: double
+          type: number
+        endAt:
+          description: Unix ms, on the runner's clock
+          format: int64
+          type: integer
+        memoryBytes:
+          description: Highest resident memory
+          format: int64
+          type: integer
+        startAt:
+          description: Unix ms, on the runner's clock
+          format: int64
+          type: integer
+      required:
+        - startAt
+        - endAt
+        - cpuPercent
+        - memoryBytes
+      type: object
+    UseDTO:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UseDTO.json
+          format: uri
+          readOnly: true
+          type: string
+        edges:
+          description: Unix ms. Cell i of every list goes from edges[i] to edges[i+1]
+          items:
+            format: int64
+            type: integer
+          type: array
+        machine:
+          $ref: "#/components/schemas/UseRunnerDTO"
+          description: The runners together, their whole machines. Absent without access to any
+        needsUpgrade:
+          description: There is nothing, because the runner's daemons are too old to report it
+          type: boolean
+        runners:
+          description: Each runner's whole machine, unless runnerId or taskId is set
+          items:
+            $ref: "#/components/schemas/UseRunnerDTO"
+          type: array
+        tasks:
+          description: Up to about 300, the most CPU time first
+          items:
+            $ref: "#/components/schemas/UseLineDTO"
+          type: array
+        until:
+          description: "Unix ms. How far the time goes: now, or the last report of an offline runner"
+          format: int64
+          type: integer
+      required:
+        - edges
+        - until
+        - needsUpgrade
+        - runners
+        - tasks
+      type: object
+    UseFiguresDTO:
+      additionalProperties: false
+      properties:
+        cpuMs:
+          format: int64
+          type: integer
+        memoryKibSeconds:
+          description: 0 when the runner's daemon is too old to measure it
+          format: int64
+          type: integer
+        peakMemoryBytes:
+          format: int64
+          type: integer
+      required:
+        - cpuMs
+        - memoryKibSeconds
+        - peakMemoryBytes
+      type: object
+    UseLineDTO:
+      additionalProperties: false
+      properties:
+        cpuMs:
+          description: CPU time per cell
+          items:
+            format: int64
+            type: integer
+          type: array
+        key:
+          description: Unique in the response
+          type: string
+        kind:
+          description: "runwisp: RunWisp itself. other: tasks that are deleted, that you have no access to, or past the limit, summed. Empty: a task that isn't in the station"
+          enum:
+            - task
+            - service
+            - runwisp
+            - runner
+            - other
+            - ""
+          type: string
+        memoryKibSeconds:
+          description: Memory times how long it was held, per cell
+          items:
+            format: int64
+            type: integer
+          type: array
+        name:
+          type: string
+        peakMemoryKib:
+          description: The most memory at once, per cell
+          items:
+            format: int64
+            type: integer
+          type: array
+        previous:
+          $ref: "#/components/schemas/UseTotalsDTO"
+          description: The same time before. Absent when it wasn't measured in full
+        runnerId:
+          type: string
+        taskId:
+          type: string
+        total:
+          $ref: "#/components/schemas/UseTotalsDTO"
+      required:
+        - key
+        - kind
+        - name
+        - cpuMs
+        - memoryKibSeconds
+        - peakMemoryKib
+        - total
+      type: object
+    UseRunDTO:
+      additionalProperties: false
+      properties:
+        finishedAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        number:
+          format: int64
+          type: integer
+        runnerId:
+          type: string
+        startedAt:
+          format: date-time
+          type: string
+        status:
+          type: string
+        taskId:
+          type: string
+        taskName:
+          type: string
+        use:
+          $ref: "#/components/schemas/UseFiguresDTO"
+        usual:
+          $ref: "#/components/schemas/UseFiguresDTO"
+          description: The medians of the task's runs in this time
+      required:
+        - id
+        - taskId
+        - taskName
+        - runnerId
+        - number
+        - status
+        - use
+        - usual
+      type: object
+    UseRunnerDTO:
+      additionalProperties: false
+      properties:
+        coreSeconds:
+          description: The machine's cores times seconds
+          items:
+            format: int64
+            type: integer
+          type: array
+        cpuMs:
+          description: CPU time per cell
+          items:
+            format: int64
+            type: integer
+          type: array
+        key:
+          description: Unique in the response
+          type: string
+        kind:
+          description: "runwisp: RunWisp itself. other: tasks that are deleted, that you have no access to, or past the limit, summed. Empty: a task that isn't in the station"
+          enum:
+            - task
+            - service
+            - runwisp
+            - runner
+            - other
+            - ""
+          type: string
+        memoryKibSeconds:
+          description: Memory times how long it was held, per cell
+          items:
+            format: int64
+            type: integer
+          type: array
+        memoryTotalKibSeconds:
+          description: The machine's memory times seconds
+          items:
+            format: int64
+            type: integer
+          type: array
+        name:
+          type: string
+        peakMemoryKib:
+          description: The most memory at once, per cell
+          items:
+            format: int64
+            type: integer
+          type: array
+        previous:
+          $ref: "#/components/schemas/UseTotalsDTO"
+          description: The same time before. Absent when it wasn't measured in full
+        runnerId:
+          type: string
+        seconds:
+          description: How much of each cell was measured
+          items:
+            format: int64
+            type: integer
+          type: array
+        taskId:
+          type: string
+        total:
+          $ref: "#/components/schemas/UseTotalsDTO"
+      required:
+        - seconds
+        - coreSeconds
+        - memoryTotalKibSeconds
+        - key
+        - kind
+        - name
+        - cpuMs
+        - memoryKibSeconds
+        - peakMemoryKib
+        - total
+      type: object
+    UseRunsOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/UseRunsOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        from:
+          description: Runs before it were not looked at, because there are too many
+          format: date-time
+          type: string
+        runs:
+          items:
+            $ref: "#/components/schemas/UseRunDTO"
+          type: array
+      required:
+        - runs
+      type: object
+    UseTotalsDTO:
+      additionalProperties: false
+      properties:
+        cpuMs:
+          format: int64
+          type: integer
+        memoryKibSeconds:
+          format: int64
+          type: integer
+        peakMemoryKib:
+          format: int64
+          type: integer
+        runs:
+          description: Runs that ended
+          format: int64
+          type: integer
+      required:
+        - cpuMs
+        - memoryKibSeconds
+        - peakMemoryKib
+        - runs
       type: object
     UserDTO:
       additionalProperties: false
@@ -8889,6 +9205,50 @@ paths:
       summary: Stop a run
       tags:
         - runs
+  /api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/usage:
+    get:
+      description: Oldest first, up to about 1,000 points. Empty for a run that wasn't measured.
+      operationId: runs-usage
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runnerId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+        - description: Only what was measured after this time.
+          explode: false
+          in: query
+          name: since
+          schema:
+            description: Only what was measured after this time.
+            format: date-time
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get a run's CPU and memory history
+      tags:
+        - runs
   /api/v1/orgs/{orgId}/runners/{runnerId}/system:
     get:
       description: "Latest live host snapshot (CPU, memory, uptime, identity) each of the runner's connected daemons piggybacked on its heartbeat, newest connection first, straight from the in-memory live registry, never the durable DB. An empty list means no snapshot is on hand: the runner is offline (snapshots go with their connection) or its daemons report none."
@@ -10218,6 +10578,162 @@ paths:
       summary: Get a service's latest supervisor status
       tags:
         - tasks
+  /api/v1/orgs/{orgId}/usage:
+    get:
+      description: "Per task, and per machine, up to a year back: in minutes for an hour, 15 minutes for a day (an hour for the whole organization), 6 hours for 7 days, days for 30 and 90 days and weeks for a year. Shell and agent runs are measured; containers and HTTP requests are not."
+      operationId: usage-get
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: How far back to go
+          explode: false
+          in: query
+          name: hours
+          schema:
+            default: 24
+            description: How far back to go
+            enum:
+              - 1
+              - 24
+              - 168
+              - 720
+              - 2160
+              - 8760
+            format: int64
+            type: integer
+        - description: Only this runner
+          explode: false
+          in: query
+          name: runnerId
+          schema:
+            description: Only this runner
+            type: string
+        - description: Only these tasks; repeat it for one task's copies on several runners
+          explode: true
+          in: query
+          name: taskId
+          schema:
+            description: Only these tasks; repeat it for one task's copies on several runners
+            items:
+              type: string
+            maxItems: 200
+            type: array
+        - description: IANA name of the time zone days start in
+          explode: false
+          in: query
+          name: tz
+          schema:
+            default: UTC
+            description: IANA name of the time zone days start in
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UseDTO"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Vary:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get the CPU time and memory tasks used
+      tags:
+        - usage
+  /api/v1/orgs/{orgId}/usage/runs:
+    get:
+      description: Next to what is usual for their task. Looks at the latest 20,000 runs of the time at most.
+      operationId: usage-runs
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - description: How far back to go
+          explode: false
+          in: query
+          name: hours
+          schema:
+            default: 24
+            description: How far back to go
+            enum:
+              - 1
+              - 24
+              - 168
+              - 720
+              - 2160
+              - 8760
+            format: int64
+            type: integer
+        - description: Only this runner
+          explode: false
+          in: query
+          name: runnerId
+          schema:
+            description: Only this runner
+            type: string
+        - description: Only these tasks; repeat it for one task's copies on several runners
+          explode: true
+          in: query
+          name: taskId
+          schema:
+            description: Only these tasks; repeat it for one task's copies on several runners
+            items:
+              type: string
+            maxItems: 200
+            type: array
+        - description: "What comes first: the most CPU time, memory times time, peak memory, or the latest"
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: cpu
+            description: "What comes first: the most CPU time, memory times time, peak memory, or the latest"
+            enum:
+              - cpu
+              - memory
+              - peak
+              - latest
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UseRunsOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Rank finished runs by the CPU time or memory they used
+      tags:
+        - usage
   /healthz:
     get:
       operationId: healthz

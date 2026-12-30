@@ -107,6 +107,7 @@ type Execution struct {
 	Signal                      *string
 	LogFirstLine                *int64
 	AlertAt                     *int64
+	MemoryKibSeconds            *int64
 }
 
 type ExecutionEvent struct {
@@ -116,6 +117,14 @@ type ExecutionEvent struct {
 	Ts          int64
 	Kind        string
 	Detail      *string
+}
+
+type ExecutionUsage struct {
+	OrgID       string
+	ExecutionID string
+	Chunk       int64
+	StartAt     int64
+	Data        []byte
 }
 
 type LogIndexEntry struct {
@@ -319,4 +328,28 @@ type TaskTrigger struct {
 	SourceTaskID string
 	TargetTaskID string
 	Condition    string
+}
+
+type UsageDaemon struct {
+	OrgID       string
+	RunnerID    string
+	Fingerprint string
+	RolledUntil int64
+}
+
+type UsageMinute struct {
+	OrgID       string
+	RunnerID    string
+	Fingerprint string
+	StartAt     int64
+	Data        []byte
+}
+
+type UsageTotal struct {
+	OrgID       string
+	RunnerID    string
+	Fingerprint string
+	BucketHours int64
+	StartAt     int64
+	Data        []byte
 }

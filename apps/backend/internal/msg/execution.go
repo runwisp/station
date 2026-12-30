@@ -151,6 +151,10 @@ type ExecutionReportDone struct {
 	ConnectionID string `json:"connectionId"`
 	Seq          int64  `json:"seq"`
 	Failed       bool   `json:"failed,omitempty"`
+	// RunnerID and ExecutionID are set when the report ended a run whose CPU and
+	// memory history is worth keeping: it failed, and was measured for long enough.
+	RunnerID    string `json:"runnerId,omitempty"`
+	ExecutionID string `json:"executionId,omitempty"`
 }
 
 // ExecutionDiagnosticEvent is published by Hub when a daemon refuses a

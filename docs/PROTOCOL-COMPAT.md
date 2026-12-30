@@ -116,6 +116,14 @@ and writes.
   `RUNWISP_HUB_MAX_FRAME_BYTES`), so they can be tuned without touching
   daemons. The timeout must exceed the interval, the interval must be at least
   1s, and the stats interval must be off or at least 1s.
+- With `welcome.usageReports` set, a daemon with the feature `usage.report` sends
+  `usage:report` every 10 minutes: what each task used, minute by minute. It
+  keeps a report until Station answers, for up to 7 days, and Station ignores
+  one it has, so a resend counts once. `usage:current` returns the report still
+  being filled, for a viewer.
+- A run's history is pulled with `usage:subscribe` (feature `usage.series`)
+  when it has failed and while its chart is open, starting at the first chunk
+  Station lacks.
 - Station enforces the spec's bounds as the spec says: an oversized `hello`
   gets goodbye `protocol_error`, an oversized `agent:update` or
   `service:status` is dropped (a status's instance list is cut), a task of
@@ -156,6 +164,7 @@ Paths are under `apps/backend/` unless they name the daemon repo.
 | Heartbeat, `agent:update`, `agent:stats` | `internal/services/hub/wsserver/heartbeat.go` |
 | Execution updates, reason mapping | `internal/services/hub/forwarder/updates.go` |
 | `tasks:sync` and `upload:request` relays | `internal/services/hub/forwarder/relays.go` |
+| `usage:report` relay, `usage:current`, `usage:subscribe` | `internal/services/hub/forwarder/usage.go` |
 | Dispatch and stop results | `internal/services/hub/router/router.go` |
 | Re-apply on connect, `hello.services` removals | `internal/services/api/servicereconcile/consumer.go` |
 | Wire-compat regression tests | `internal/protocol/daemon/codec_test.go` (+ `testdata/v1/`) |

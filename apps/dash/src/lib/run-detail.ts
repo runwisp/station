@@ -2,7 +2,7 @@ import { apiClient } from "#lib/api/client.js";
 import { toTaskRun } from "#lib/api/mappers.js";
 import { unwrap } from "#lib/api/errors.js";
 import type { RunEvent, TaskRun } from "@runwisp/station-ui";
-import type { FindPage, FindQuery } from "@runwisp/ui";
+import type { FetchUsageFn, FindPage, FindQuery } from "@runwisp/ui";
 
 // What the run page needs from the run's task: a service run's controls,
 // the time limit, and whether a rerun can start.
@@ -104,6 +104,19 @@ export async function fetchRunEvents(
         kind: e.kind,
         detail: e.detail ?? null,
     }));
+}
+
+// fetchRunUsage reads a run's CPU and memory history, from since on when given.
+export async function fetchRunUsage(
+    orgId: string,
+    runnerId: string,
+    ...[runId, since]: Parameters<FetchUsageFn>
+): ReturnType<FetchUsageFn> {
+    return unwrap(
+        await apiClient.GET("/api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/usage", {
+            params: { path: { orgId, runnerId, runId }, query: { since: since?.toISOString() } },
+        }),
+    ).points;
 }
 
 // As many runs as Overview reads, so a streak here is rarely shorter than there.

@@ -1483,6 +1483,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/runners/{runnerId}/runs/{runId}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a run's CPU and memory history
+         * @description Oldest first, up to about 1,000 points. Empty for a run that wasn't measured.
+         */
+        get: operations["runs-usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/runners/{runnerId}/system": {
         parameters: {
             query?: never;
@@ -1939,6 +1959,46 @@ export interface paths {
          * @description Latest per-instance state, restart counts, and rollup health the daemon reported for an always-on service, straight from the in-memory live registry, never the durable DB. available=false means no snapshot is on hand: the runner is offline (the snapshot expired with its connection) or the service has never reported. 400 if the task is not a service.
          */
         get: operations["tasks-get-service-status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the CPU time and memory tasks used
+         * @description Per task, and per machine, up to a year back: in minutes for an hour, 15 minutes for a day (an hour for the whole organization), 6 hours for 7 days, days for 30 and 90 days and weeks for a year. Shell and agent runs are measured; containers and HTTP requests are not.
+         */
+        get: operations["usage-get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/usage/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rank finished runs by the CPU time or memory they used
+         * @description Next to what is usual for their task. Looks at the latest 20,000 runs of the time at most.
+         */
+        get: operations["usage-runs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3936,6 +3996,11 @@ export interface components {
             instance?: number;
             /** @description the task's failures verdict, which decides ok or err: an ok run with a non-zero exit code means the policy excluded it */
             isFailure?: boolean;
+            /**
+             * Format: int64
+             * @description memory of the run's processes times how long they held it, in KiB x seconds
+             */
+            memoryKibSeconds?: number;
             /** Format: date-time */
             nextDispatchAt?: string;
             /**
@@ -4034,6 +4099,15 @@ export interface components {
             total?: number;
             /** @description More rows match than total says */
             totalCapped?: boolean;
+        };
+        RunOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RunOutputBody.json
+             */
+            readonly $schema?: string;
+            points: components["schemas"]["UsagePointDTO"][];
         };
         RunSummaryDTO: {
             /**
@@ -5185,6 +5259,153 @@ export interface components {
             readonly $schema?: string;
             /** @description The daemon version to install, e.g. 1.9.0. */
             version: string;
+        };
+        UsagePointDTO: {
+            /**
+             * Format: double
+             * @description Average CPU use, 100 being every core of the machine
+             */
+            cpuPercent: number;
+            /**
+             * Format: int64
+             * @description Unix ms, on the runner's clock
+             */
+            endAt: number;
+            /**
+             * Format: int64
+             * @description Highest resident memory
+             */
+            memoryBytes: number;
+            /**
+             * Format: int64
+             * @description Unix ms, on the runner's clock
+             */
+            startAt: number;
+        };
+        UseDTO: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UseDTO.json
+             */
+            readonly $schema?: string;
+            /** @description Unix ms. Cell i of every list goes from edges[i] to edges[i+1] */
+            edges: number[];
+            /** @description The runners together, their whole machines. Absent without access to any */
+            machine?: components["schemas"]["UseRunnerDTO"];
+            /** @description There is nothing, because the runner's daemons are too old to report it */
+            needsUpgrade: boolean;
+            /** @description Each runner's whole machine, unless runnerId or taskId is set */
+            runners: components["schemas"]["UseRunnerDTO"][];
+            /** @description Up to about 300, the most CPU time first */
+            tasks: components["schemas"]["UseLineDTO"][];
+            /**
+             * Format: int64
+             * @description Unix ms. How far the time goes: now, or the last report of an offline runner
+             */
+            until: number;
+        };
+        UseFiguresDTO: {
+            /** Format: int64 */
+            cpuMs: number;
+            /**
+             * Format: int64
+             * @description 0 when the runner's daemon is too old to measure it
+             */
+            memoryKibSeconds: number;
+            /** Format: int64 */
+            peakMemoryBytes: number;
+        };
+        UseLineDTO: {
+            /** @description CPU time per cell */
+            cpuMs: number[];
+            /** @description Unique in the response */
+            key: string;
+            /**
+             * @description runwisp: RunWisp itself. other: tasks that are deleted, that you have no access to, or past the limit, summed. Empty: a task that isn't in the station
+             * @enum {string}
+             */
+            kind: "task" | "service" | "runwisp" | "runner" | "other" | "";
+            /** @description Memory times how long it was held, per cell */
+            memoryKibSeconds: number[];
+            name: string;
+            /** @description The most memory at once, per cell */
+            peakMemoryKib: number[];
+            /** @description The same time before. Absent when it wasn't measured in full */
+            previous?: components["schemas"]["UseTotalsDTO"];
+            runnerId?: string;
+            taskId?: string;
+            total: components["schemas"]["UseTotalsDTO"];
+        };
+        UseRunDTO: {
+            /** Format: date-time */
+            finishedAt?: string;
+            id: string;
+            /** Format: int64 */
+            number: number;
+            runnerId: string;
+            /** Format: date-time */
+            startedAt?: string;
+            status: string;
+            taskId: string;
+            taskName: string;
+            use: components["schemas"]["UseFiguresDTO"];
+            /** @description The medians of the task's runs in this time */
+            usual: components["schemas"]["UseFiguresDTO"];
+        };
+        UseRunnerDTO: {
+            /** @description The machine's cores times seconds */
+            coreSeconds: number[];
+            /** @description CPU time per cell */
+            cpuMs: number[];
+            /** @description Unique in the response */
+            key: string;
+            /**
+             * @description runwisp: RunWisp itself. other: tasks that are deleted, that you have no access to, or past the limit, summed. Empty: a task that isn't in the station
+             * @enum {string}
+             */
+            kind: "task" | "service" | "runwisp" | "runner" | "other" | "";
+            /** @description Memory times how long it was held, per cell */
+            memoryKibSeconds: number[];
+            /** @description The machine's memory times seconds */
+            memoryTotalKibSeconds: number[];
+            name: string;
+            /** @description The most memory at once, per cell */
+            peakMemoryKib: number[];
+            /** @description The same time before. Absent when it wasn't measured in full */
+            previous?: components["schemas"]["UseTotalsDTO"];
+            runnerId?: string;
+            /** @description How much of each cell was measured */
+            seconds: number[];
+            taskId?: string;
+            total: components["schemas"]["UseTotalsDTO"];
+        };
+        UseRunsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UseRunsOutputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date-time
+             * @description Runs before it were not looked at, because there are too many
+             */
+            from?: string;
+            runs: components["schemas"]["UseRunDTO"][];
+        };
+        UseTotalsDTO: {
+            /** Format: int64 */
+            cpuMs: number;
+            /** Format: int64 */
+            memoryKibSeconds: number;
+            /** Format: int64 */
+            peakMemoryKib: number;
+            /**
+             * Format: int64
+             * @description Runs that ended
+             */
+            runs: number;
         };
         UserDTO: {
             /** Format: date-time */
@@ -8545,6 +8766,42 @@ export interface operations {
             };
         };
     };
+    "runs-usage": {
+        parameters: {
+            query?: {
+                /** @description Only what was measured after this time. */
+                since?: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                runnerId: string;
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "runners-get-system-stats": {
         parameters: {
             query?: never;
@@ -9630,6 +9887,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GetServiceStatusOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "usage-get": {
+        parameters: {
+            query?: {
+                /** @description How far back to go */
+                hours?: 1 | 24 | 168 | 720 | 2160 | 8760;
+                /** @description Only this runner */
+                runnerId?: string;
+                /** @description Only these tasks; repeat it for one task's copies on several runners */
+                taskId?: string[];
+                /** @description IANA name of the time zone days start in */
+                tz?: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UseDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "usage-runs": {
+        parameters: {
+            query?: {
+                /** @description How far back to go */
+                hours?: 1 | 24 | 168 | 720 | 2160 | 8760;
+                /** @description Only this runner */
+                runnerId?: string;
+                /** @description Only these tasks; repeat it for one task's copies on several runners */
+                taskId?: string[];
+                /** @description What comes first: the most CPU time, memory times time, peak memory, or the latest */
+                sort?: "cpu" | "memory" | "peak" | "latest";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UseRunsOutputBody"];
                 };
             };
             /** @description Error */

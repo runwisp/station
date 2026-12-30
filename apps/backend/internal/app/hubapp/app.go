@@ -85,6 +85,7 @@ func Start(ctx context.Context, logger *slog.Logger, cfg config.HubConfig, in In
 			HeartbeatInterval: cfg.Hub.HeartbeatInterval,
 			HeartbeatTimeout:  cfg.Hub.HeartbeatTimeout,
 			StatsInterval:     cfg.Hub.StatsInterval,
+			UsageReports:      cfg.Hub.UsageHistory,
 			MaxFrameBytes:     cfg.Hub.MaxFrameBytes,
 		},
 		SendBufferSize: cfg.Hub.SendBufferSize,
@@ -108,6 +109,9 @@ func Start(ctx context.Context, logger *slog.Logger, cfg config.HubConfig, in In
 	}
 	if err := fwd.SubscribeRunnerCommands(ctx, in.MQ.Replier); err != nil {
 		return nil, fmt.Errorf("forwarder subscribe runner cmds: %w", err)
+	}
+	if err := fwd.SubscribeUsageRequests(ctx, in.MQ.Replier); err != nil {
+		return nil, fmt.Errorf("forwarder subscribe usage requests: %w", err)
 	}
 	if err := fwd.SubscribeServiceCommands(ctx, in.MQ.Consumers, in.MQ.Replier); err != nil {
 		return nil, fmt.Errorf("forwarder subscribe service cmds: %w", err)

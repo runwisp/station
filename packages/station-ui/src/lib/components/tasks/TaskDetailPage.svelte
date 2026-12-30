@@ -68,6 +68,7 @@
         notifications,
         health: healthData = null,
         changes,
+        resources,
         runnerScope,
         secretsBlockedReason,
     }: TaskDetailPageProps = $props();
@@ -195,6 +196,7 @@
             "definition",
             "scheduling",
             "runtime",
+            ...(resources ? ["resources"] : []),
             ...(notifications ? ["notifications"] : []),
             ...(changes ? ["changes"] : []),
         ];
@@ -419,6 +421,7 @@
               }}
         {notifications}
         {changes}
+        {resources}
         {liveRun}
         {liveFetchLogs}
         {onRunClick}

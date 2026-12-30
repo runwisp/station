@@ -84,6 +84,8 @@ export type TaskDetailPageProps = {
     health?: RunHealth | null;
     /** The Changes tab's content (who changed the task lately); no tab without it. */
     changes?: Snippet;
+    /** The Resources tab's content (what the task uses of CPU and memory); no tab without it. */
+    resources?: Snippet;
     /** Why runs won't get the task's secrets (an old daemon); shown under its variables. */
     secretsBlockedReason?: string;
     /** The task's runners, for the runner picker; the picked ones are the page's scope. */

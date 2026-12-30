@@ -98,6 +98,25 @@ the audit log. Every org table leads its primary key, indexes and foreign
 keys with `org_id`, and the org repository (`internal/db/org/repo`) scopes
 every query to one org.
 
+CPU and memory use is stored in `org` (`internal/usage` has the format,
+`internal/services/api/usagemgmt` stores and reads it):
+
+- `usage_minutes`: one row per daemon report, all its tasks in it, never
+  updated and kept for 49 hours. A daemon reports every 10 minutes;
+  heartbeats still write nothing.
+- `usage_totals`: the same added up by hour (a row per daemon and day) and by
+  day (a row per month), kept for 13 months. Four times a day the next report
+  brings them up to date.
+- `execution_usage`: the chart of one run, fetched from the daemon when the run
+  failed or somebody opens it, and removed with the run.
+
+An organization of up to 20 runners is always read fresh. One of more is read by
+one request at a time and the answer kept in memory for up to 5 minutes, shared by
+everyone who may see the same. Browsers keep the ranges over 24 hours as long.
+
+What a daemon hasn't reported yet is asked for while somebody looks at the
+last hours, and isn't stored.
+
 Schemas are goose migrations in `internal/db/schema/{platform,org}/*.sql`,
 applied at boot; queries are sqlc-generated in `internal/db/{platform,org}`.
 Migrations run while another instance may still be serving, so they set

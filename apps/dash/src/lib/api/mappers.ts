@@ -101,6 +101,7 @@ export function toTaskRun(e: RunDTO): TaskRun {
         isFailure: e.isFailure ?? null,
         peakMemoryBytes: e.peakMemoryBytes ?? null,
         cpuTimeMs: e.cpuTimeMs ?? null,
+        memoryKibSeconds: e.memoryKibSeconds ?? null,
         endReason: e.endReason ?? null,
         nextDispatchAt: e.nextDispatchAt ? new Date(e.nextDispatchAt) : null,
         dispatchAttempts: e.dispatchAttempts ?? null,

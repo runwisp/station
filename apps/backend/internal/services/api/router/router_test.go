@@ -3,8 +3,12 @@ package router
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"runtime/pprof"
+	"slices"
 	"testing"
+
+	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/runwisp/station-backend/internal/platform/config"
 )
@@ -48,6 +52,21 @@ func TestRoutesRegistered(t *testing.T) {
 	for _, p := range wantPaths {
 		if doc.Paths[p] == nil {
 			t.Errorf("missing path %q", p)
+		}
+	}
+
+	// huma drops the parameters of an anonymous field of an unexported type without a word.
+	param := regexp.MustCompile(`{(\w+)}`)
+	for path, item := range doc.Paths {
+		for _, op := range []*huma.Operation{item.Get, item.Post, item.Put, item.Patch, item.Delete} {
+			if op == nil {
+				continue
+			}
+			for _, m := range param.FindAllStringSubmatch(path, -1) {
+				if !slices.ContainsFunc(op.Parameters, func(p *huma.Param) bool { return p.In == "path" && p.Name == m[1] }) {
+					t.Errorf("%s does not read %s", op.OperationID, m[0])
+				}
+			}
 		}
 	}
 }

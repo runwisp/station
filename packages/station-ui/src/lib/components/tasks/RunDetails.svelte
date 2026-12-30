@@ -5,7 +5,13 @@
 -->
 <script lang="ts">
     import { Check, Copy } from "@lucide/svelte";
-    import { CopyFeedback, formatBytes, formatDuration } from "@runwisp/ui";
+    import {
+        CopyFeedback,
+        formatBytes,
+        formatDuration,
+        RunUsage,
+        type FetchUsageFn,
+    } from "@runwisp/ui";
     import { taskRef } from "@runwisp/station-common";
     import {
         getEndReasonText,
@@ -27,6 +33,8 @@
         /** Lifecycle events: queued, sent, started, ended, and any trouble. */
         events?: RunEvent[];
         eventsLoading?: boolean;
+        /** Reads the run's CPU and memory history. */
+        fetchUsage?: FetchUsageFn;
     }
 
     let {
@@ -39,7 +47,29 @@
         inputs = null,
         events = [],
         eventsLoading = false,
+        fetchUsage,
     }: Props = $props();
+
+    // The chart stays out of sight until it has something to show: many runs
+    // are too short to measure, or ran on a daemon that keeps no history.
+    let chartedRun = $state<string>();
+    const usageRun = $derived({
+        id: run.id,
+        status: run.status === "running" ? ("running" as const) : ("ended" as const),
+        startedAt: run.startedAt.toISOString(),
+        createdAt: run.startedAt.toISOString(),
+        endedAt: run.finishedAt?.toISOString(),
+    });
+    const loadUsage: FetchUsageFn = async (id, since) => {
+        try {
+            const points = (await fetchUsage?.(id, since)) ?? [];
+            if (points.length) chartedRun = id;
+            return points;
+        } catch (err) {
+            chartedRun = id;
+            throw err;
+        }
+    };
 
     const copy = new CopyFeedback(1200);
     const started = $derived(run.hasStarted !== false);
@@ -105,6 +135,10 @@
                 value: formatBytes(run.peakMemoryBytes),
             },
             run.cpuTimeMs && { label: "CPU time", value: formatDuration(run.cpuTimeMs) },
+            run.memoryKibSeconds && {
+                label: "RAM time",
+                value: `${formatBytes((run.memoryKibSeconds * 1024) / 3600)}·h`,
+            },
         ]),
     );
     const references = $derived(
@@ -174,6 +208,11 @@
 {/snippet}
 
 <div class="mx-auto w-full max-w-5xl space-y-4 p-4 md:p-6">
+    {#if fetchUsage && run.hasStarted !== false && (run.status === "running" || run.peakMemoryBytes)}
+        <div class={chartedRun === run.id ? "" : "hidden"}>
+            <RunUsage run={usageRun} fetchUsage={loadUsage} />
+        </div>
+    {/if}
     <!-- Columns, not a grid: cards of different heights stack without gaps.
          The times live in the Timeline below, so no Timing card repeats them. -->
     <div class="gap-4 lg:columns-2">

@@ -99,6 +99,7 @@ WITH ended AS (
         is_failure   = $7,
         peak_memory_bytes = $8,
         cpu_time_ms  = $9,
+        memory_kib_seconds = $15,
         ack_deadline = NULL,
         updated_at   = $10,
         signal       = $13,
@@ -132,6 +133,7 @@ WITH corrected AS (
         is_failure   = $7,
         peak_memory_bytes = $8,
         cpu_time_ms  = $9,
+        memory_kib_seconds = $15,
         updated_at   = $10,
         signal       = $13,
         log_first_line = COALESCE($14, log_first_line)
@@ -193,6 +195,7 @@ WITH attached AS (
         is_failure = COALESCE(is_failure, $3),
         peak_memory_bytes = COALESCE(peak_memory_bytes, $4),
         cpu_time_ms = COALESCE(cpu_time_ms, $5),
+        memory_kib_seconds = COALESCE(memory_kib_seconds, $11),
         updated_at = $6,
         signal = COALESCE(signal, $9),
         log_first_line = $10

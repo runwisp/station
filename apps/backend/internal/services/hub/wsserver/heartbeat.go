@@ -75,7 +75,7 @@ func (s *Server) recordStats(conn *WSConn, data json.RawMessage) {
 	s.registry.SetSystemStats(conn.OrgID, conn.RunnerID, domain.SystemStats{
 		ConnectionID: conn.ID,
 		InstanceName: agent.Name,
-		CPUUsage:     loadPercent(host.Load1, host.CpuCores),
+		CPUUsage:     cpuPercent(host),
 		MemUsage:     percent(host.MemUsedBytes, host.MemTotalBytes),
 		MemTotal:     host.MemTotalBytes,
 		MemUsed:      host.MemUsedBytes,
@@ -105,8 +105,17 @@ func formatUptime(ms int64) string {
 	}
 }
 
-// loadPercent shows a load average as the share of cores busy, capped at 100:
-// the CPU figure the dashboard has. 0 when the daemon can't measure load.
+// cpuPercent is the machine's CPU use; a daemon too old to measure it
+// (before 1.16) shows its load instead.
+func cpuPercent(host daemon.HostStats) float64 {
+	if host.CpuPercent != nil {
+		return min(max(*host.CpuPercent, 0), 100)
+	}
+	return loadPercent(host.Load1, host.CpuCores)
+}
+
+// loadPercent shows a load average as the share of cores busy, capped at 100.
+// 0 when the daemon can't measure load.
 func loadPercent(load1 *float64, cores int) float64 {
 	if load1 == nil || cores <= 0 {
 		return 0

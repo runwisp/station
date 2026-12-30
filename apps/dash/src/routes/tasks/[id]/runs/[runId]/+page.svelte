@@ -10,6 +10,7 @@
     import {
         fetchRunDetail,
         fetchRunEvents,
+        fetchRunUsage,
         findInRunLog,
         loadRunNeighbours,
         stopRun,
@@ -442,6 +443,7 @@
         {highlightLine}
         {events}
         {eventsLoading}
+        fetchUsage={(id, since) => fetchRunUsage(user.activeOrgId!, run!.runnerId, id, since)}
         {streamState}
         {streamDetail}
         {streamFailed}

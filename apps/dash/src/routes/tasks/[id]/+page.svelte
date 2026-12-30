@@ -45,6 +45,7 @@
     import EntityNotifications from "#lib/notifications/EntityNotifications.svelte";
     import { canReadAudit } from "#lib/audit.js";
     import RecentChanges from "#lib/components/RecentChanges.svelte";
+    import TaskUsage from "#lib/usage/TaskUsage.svelte";
 
     let { data }: { data: PageData } = $props();
     let user = $derived(data.user);
@@ -458,10 +459,20 @@
         onTriggersChange={canEdit && !triggersDiffer ? handleTriggersChange : undefined}
         notifications={canReadNotifications ? notificationsTab : undefined}
         {health}
+        resources={resourcesTab}
         changes={canReadAudit(user) ? changesTab : undefined}
         {runnerScope}
         secretsBlockedReason={secretsBlocked}
     />
+    {#snippet resourcesTab()}
+        {#key task!.id}
+            <TaskUsage
+                orgId={user!.activeOrgId!}
+                copies={shownCopies}
+                service={task!.kind === "service"}
+            />
+        {/key}
+    {/snippet}
     {#snippet changesTab()}
         <RecentChanges orgId={user!.activeOrgId!} targets={shownCopies} />
     {/snippet}

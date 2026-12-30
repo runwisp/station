@@ -45,10 +45,10 @@
         "vite": "^8.3.3"
     },
     "dependencies": {
-        "@lucide/svelte": "^1.53.0",
+        "@lucide/svelte": "1.96.0",
         "@runwisp/station-common": "workspace:*",
         "@runwisp/station-ui": "workspace:*",
-        "@runwisp/ui": "https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@0c26978b",
+        "@runwisp/ui": "https://pkg.pr.new/runwisp/runwisp/@runwisp/ui@bf9433e6",
         "marked": "^18.2.0",
         "openapi-fetch": "^0.17.0",
         "uqr": "^0.1.3"

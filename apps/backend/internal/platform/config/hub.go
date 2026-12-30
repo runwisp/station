@@ -28,7 +28,10 @@ type HubKnobs struct {
 	HeartbeatTimeout  time.Duration `env:"RUNWISP_HUB_HEARTBEAT_TIMEOUT"   envDefault:"45s"`
 	// StatsInterval is how often a daemon reports host stats; 0 turns them off.
 	StatsInterval time.Duration `env:"RUNWISP_HUB_STATS_INTERVAL"      envDefault:"30s"`
-	MaxFrameBytes int           `env:"RUNWISP_HUB_MAX_FRAME_BYTES"     envDefault:"4194304"`
+	// UsageHistory has daemons report what their tasks used, which the station
+	// keeps for 13 months.
+	UsageHistory  bool `env:"RUNWISP_HUB_USAGE_HISTORY"       envDefault:"true"`
+	MaxFrameBytes int  `env:"RUNWISP_HUB_MAX_FRAME_BYTES"     envDefault:"4194304"`
 	// CmdAckWait is the dispatch/stop consumers' AckWait, also the spacing
 	// between redeliveries of a command the hub failed to deliver. Tests
 	// shorten it; production keeps the default.

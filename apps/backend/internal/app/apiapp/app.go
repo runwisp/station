@@ -51,6 +51,7 @@ import (
 	"github.com/runwisp/station-backend/internal/services/api/servicereconcile"
 	"github.com/runwisp/station-backend/internal/services/api/sse"
 	"github.com/runwisp/station-backend/internal/services/api/taskmgmt"
+	"github.com/runwisp/station-backend/internal/services/api/usagemgmt"
 )
 
 // Infra is the set of already-opened provider ports API consumes. The host owns
@@ -259,6 +260,19 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 	if err := dispatchService.SubscribeUploads(ctx, in.MQ.Replier, "api", logger); err != nil {
 		return fmt.Errorf("log uploads subscribe: %w", err)
 	}
+	usageService := usagemgmt.New(usagemgmt.Deps{
+		Repo:      orgrepo.NewFor[usagemgmt.Repo](in.OrgOpener, mx),
+		Requester: in.MQ.Requester,
+		Live:      liveRegistry,
+		Clock:     clock,
+		Logger:    logger,
+	})
+	if err := usageService.SubscribeReports(ctx, in.MQ.Replier, "api"); err != nil {
+		return fmt.Errorf("usage reports subscribe: %w", err)
+	}
+	if err := usageService.SubscribeFinished(ctx, bus, "api"); err != nil {
+		return fmt.Errorf("usage finished runs subscribe: %w", err)
+	}
 
 	// Re-declare an org's always-on services whenever their runner reconnects
 	// (the daemon may have restarted and lost its in-memory task registry).
@@ -334,6 +348,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.APIConfig, in Infr
 		DispatchMgmt:            dispatchService,
 		NotifyMgmt:              notifyService,
 		CheckIns:                checkInService,
+		Usage:                   usageService,
 		Audit:                   audit,
 		LogReplay:               logReplay,
 		LogSearch:               logSearch,

@@ -13,6 +13,39 @@ Click a runner on the **Runners** page to open this. **Connectivity & access** d
 the machine and the connection, **Live vitals** shows how busy it is, and **Task
 activity** how its tasks last went.
 
+## CPU and memory history
+
+The **Resources** tab shows which tasks, services and runs use the server, for the last
+hour up to the last year. **Resources** in the sidebar has the same for all your servers
+together, and can compare the servers too.
+
+- **CPU time** is how long a task kept a processor busy. Two processors for half an hour are
+  one hour.
+- **RAM time** is memory times how long it was held. 2 GB for half an hour are `1 GB·h`. A
+  small service that never stops can use more of it than a big job at night.
+- **Peak RAM** is the most memory a task had at once.
+
+**Change** compares with the period before, for example the 30 days before the last 30.
+**Runs** lists the single runs that used the most, and how far each is from what is usual for
+its task. The dashed **Whole server** under the chart adds everything else on the machine;
+click it to turn it on.
+
+A task has a **Resources** tab too. It has a dot for each run and a line through what's
+usual, so you see when a script is slowly getting heavier. For a service, dashed lines mark
+its restarts.
+
+The numbers are kept in Station, by the hour for 13 months and by the minute for the last
+48 hours, so they're there while the server is offline. The chart then ends at the server's
+last report, and you can see whether memory was filling up before it went down. Servers
+report every 10 minutes, and every minute while they're short of memory. What they recorded
+while Station was unreachable is sent once it's back, up to 7 days.
+
+Only commands and agents are measured. Containers, Compose services and HTTP requests aren't.
+You see the names of tasks you may read, the others are added up as **Other tasks**.
+
+This needs a daemon newer than 1.15.0. For a single run, see [its own
+chart](runs.md#cpu-and-memory-of-a-run).
+
 ## Online and offline
 
 A runner is online while its daemon is connected. If the connection drops, Station waits

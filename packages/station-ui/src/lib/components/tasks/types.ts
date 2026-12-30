@@ -386,6 +386,8 @@ export interface TaskRun {
     isFailure?: boolean | null;
     peakMemoryBytes?: number | null;
     cpuTimeMs?: number | null;
+    /** Memory times how long it was held. */
+    memoryKibSeconds?: number | null;
     /**
      * Dispatch-lifecycle fields (server-derived; absent on the history-list
      * projection, present on the run-detail fetch). They drive the

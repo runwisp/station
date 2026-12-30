@@ -301,6 +301,8 @@ type TerminalReport struct {
 	PeakMemoryBytes *int64 `json:"peakMemoryBytes,omitempty"`
 	// CPUTimeMs is user + system CPU time of the run's processes.
 	CPUTimeMs *int64 `json:"cpuTimeMs,omitempty"`
+	// MemoryKiBSeconds is the memory it held times how long, in KiB x seconds.
+	MemoryKiBSeconds *int64 `json:"memoryKibSeconds,omitempty"`
 	// Signal names the signal that killed the run's process (SIGKILL, or
 	// SIG<number> when unnamed); ExitCode is then nil. Empty = none.
 	Signal string `json:"signal,omitempty"`
