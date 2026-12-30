@@ -151,7 +151,7 @@ func EnsureTask(t testing.TB, db Execer, taskID, runnerID string) {
 }
 
 // SeedEveryOrgTable writes rows of orgID into every org table: runner r1 with
-// token h1 and connection c1, tasks t1 and t2 with a trigger and schedule s1,
+// token h1 and connection c1, tasks t1 and t2 with a trigger, a change and schedule s1,
 // execution e1 of t1 with an event, a notifier, a route, a notification and
 // the org's settings.
 func SeedEveryOrgTable(t testing.TB, db Execer, orgID string) {
@@ -163,6 +163,8 @@ func SeedEveryOrgTable(t testing.TB, db Execer, orgID string) {
 		`INSERT INTO tasks (org_id, id, runner_id, name, updated_at) VALUES ($1, 't1', 'r1', 't1', 0)`,
 		`INSERT INTO tasks (org_id, id, runner_id, name, updated_at) VALUES ($1, 't2', 'r1', 't2', 0)`,
 		`INSERT INTO task_triggers (org_id, source_task_id, target_task_id) VALUES ($1, 't1', 't2')`,
+		`INSERT INTO task_changes (org_id, task_id, id, at, action, fields, secrets_set, secrets_removed, before, after)
+		 VALUES ($1, 't1', 'tc1', 0, 'update', '[]', '[]', '[]', '{}', '{}')`,
 		`INSERT INTO schedules (org_id, id, task_id, cron, timezone, updated_at) VALUES ($1, 's1', 't1', '* * * * *', 'UTC', 0)`,
 		`INSERT INTO executions (org_id, id, task_id, runner_id, status, triggered_by, updated_at, task_counter)
 		 VALUES ($1, 'e1', 't1', 'r1', 'ok', 'm', 0, 1)`,

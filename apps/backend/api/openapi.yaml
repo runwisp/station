@@ -1233,6 +1233,16 @@ components:
           format: uri
           type: string
       type: object
+    FieldChangeDTO:
+      additionalProperties: false
+      properties:
+        field:
+          type: string
+        from: {}
+        to: {}
+      required:
+        - field
+      type: object
     ForgotPasswordInputBody:
       additionalProperties: false
       properties:
@@ -1349,6 +1359,23 @@ components:
           type: array
       required:
         - daemons
+      type: object
+    GetTaskChangeOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GetTaskChangeOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        copies:
+          items:
+            $ref: "#/components/schemas/TaskChangeCopyDTO"
+          type: array
+      required:
+        - copies
       type: object
     GetTaskOutputBody:
       additionalProperties: false
@@ -2172,6 +2199,23 @@ components:
           type: boolean
       required:
         - runners
+      type: object
+    ListTaskChangesOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ListTaskChangesOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        changes:
+          items:
+            $ref: "#/components/schemas/TaskChangeDTO"
+          type: array
+      required:
+        - changes
       type: object
     ListTaskRunsOutputBody:
       additionalProperties: false
@@ -3179,6 +3223,26 @@ components:
         - email
         - token
         - newPassword
+      type: object
+    RestoreTaskChangeInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/RestoreTaskChangeInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        runnerIds:
+          description: the runners whose copy to restore
+          items:
+            type: string
+          maxItems: 200
+          minItems: 1
+          type: array
+      required:
+        - runnerIds
       type: object
     RoleDTO:
       additionalProperties: false
@@ -4252,6 +4316,100 @@ components:
         - os
         - arch
         - reportedAt
+      type: object
+    TaskChangeCopyDTO:
+      additionalProperties: false
+      properties:
+        changed:
+          description: what the change did
+          items:
+            $ref: "#/components/schemas/FieldChangeDTO"
+          type: array
+        keptSecrets:
+          description: secrets set since the version; a restore leaves them as they are
+          items:
+            type: string
+          type: array
+        maskedFields:
+          description: fields a restore leaves as they are, because the version's held a value that has since become a secret
+          items:
+            type: string
+          type: array
+        missingSecrets:
+          description: secrets the version had and the task no longer has; a restore can't bring them back
+          items:
+            type: string
+          type: array
+        missingTargets:
+          description: trigger targets that no longer exist; a restore leaves them out
+          items:
+            type: string
+          type: array
+        restore:
+          description: what restoring would change now; empty when nothing would
+          items:
+            $ref: "#/components/schemas/FieldChangeDTO"
+          type: array
+        runnerId:
+          type: string
+        taskId:
+          type: string
+      required:
+        - taskId
+        - runnerId
+        - changed
+        - restore
+        - missingSecrets
+        - keptSecrets
+        - maskedFields
+        - missingTargets
+      type: object
+    TaskChangeDTO:
+      additionalProperties: false
+      properties:
+        action:
+          description: "update: an edit; reset: overrides put back to runwisp.toml; restore: an earlier version brought back; adopt: a runwisp.toml task took over the Station task of its name"
+          enum:
+            - update
+            - reset
+            - restore
+            - adopt
+          type: string
+        at:
+          format: date-time
+          type: string
+        fields:
+          description: the fields it changed, keyed like the task's JSON fields
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        restoredFrom:
+          description: "for a restore: the change whose replaced version it brought back"
+          type: string
+        runnerIds:
+          description: the runners whose copy it changed, of those the caller can read
+          items:
+            type: string
+          type: array
+        secretsRemoved:
+          items:
+            type: string
+          type: array
+        secretsSet:
+          description: names of the secrets it set; no value is ever kept
+          items:
+            type: string
+          type: array
+      required:
+        - id
+        - at
+        - action
+        - fields
+        - secretsSet
+        - secretsRemoved
+        - runnerIds
       type: object
     TaskDTO:
       additionalProperties: false
@@ -10205,6 +10363,135 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Update task
+      tags:
+        - tasks
+  /api/v1/orgs/{orgId}/tasks/{taskId}/changes:
+    get:
+      description: "The saved changes to the task's definition, newest first: the last 50. One save on several runners is one change. Who made it is in the audit log, whose event has the change's id as details.changeId."
+      operationId: tasks-list-changes
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+        - description: only changes to the copies on these runners; every copy the caller can read when omitted
+          explode: true
+          in: query
+          name: runnerId
+          schema:
+            description: only changes to the copies on these runners; every copy the caller can read when omitted
+            items:
+              type: string
+            maxItems: 200
+            type: array
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListTaskChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: List a task's changes
+      tags:
+        - tasks
+  /api/v1/orgs/{orgId}/tasks/{taskId}/changes/{changeId}:
+    get:
+      description: What one change did to each copy of the task, and what restoring the version it replaced would do now.
+      operationId: tasks-get-change
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+        - description: only changes to the copies on these runners; every copy the caller can read when omitted
+          explode: true
+          in: query
+          name: runnerId
+          schema:
+            description: only changes to the copies on these runners; every copy the caller can read when omitted
+            items:
+              type: string
+            maxItems: 200
+            type: array
+        - in: path
+          name: changeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetTaskChangeOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get a task change
+      tags:
+        - tasks
+  /api/v1/orgs/{orgId}/tasks/{taskId}/changes/{changeId}/restore:
+    post:
+      description: "Puts the task back to how it was before the change, on each of runnerIds, all or nothing. It is an edit like any other: it needs the same permissions and lands in the changes itself. Secrets keep their current values. On a runwisp.toml task it restores the overrides; fields that weren't overridden follow the file."
+      operationId: tasks-restore-change
+      parameters:
+        - in: path
+          name: orgId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: changeId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestoreTaskChangeInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateTaskRunnersOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Restore the version a change replaced
       tags:
         - tasks
   /api/v1/orgs/{orgId}/tasks/{taskId}/clear-overrides:

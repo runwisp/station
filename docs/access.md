@@ -175,6 +175,9 @@ The audit log answers "who changed this?". It records who created, changed or de
 members, roles, tokens and notification settings, and who started or stopped something by hand, each
 with the time and IP address. Runs started by a schedule and sign-ins aren't in it.
 
+When a task was changed, click the entry to see [what changed in
+it](tasks.md#see-what-changed-and-go-back).
+
 It needs a [license key](license-key.md). Owners find it at the bottom of **Settings**, under **Audit
 log**. **Export CSV** saves it as a file.
 

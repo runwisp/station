@@ -143,6 +143,7 @@ If you already have Postgres, you can [run the image alone](docs/install.md#cont
 - Manual runs with inputs, retries, timeouts, trigger chains and per-task concurrency limits
 - Run a task on one server of a group (load-balanced) or on all of them (fan-out)
 - Jobs for an offline server wait until it reconnects
+- Every change to a task keeps the version before it, to compare and restore
 - Tasks from each server's `runwisp.toml` sync up on connect; tasks created in the dashboard or REST API run on the servers you allow
 
 ### Logs

@@ -1,6 +1,7 @@
 import { pickTaskEditFields } from "./task-detail-state.js";
 import {
     applyForm,
+    FIELD_KEYS,
     groupsOf,
     pendingOf,
     prune,
@@ -85,5 +86,13 @@ export class RunnerDrafts {
     /** Drops the edits in sent, now saved; what the user changed since stays. */
     settle(sent: Edits) {
         settle(this.edits, sent);
+    }
+
+    /** Puts the runners' fields back to their saved values. */
+    discardFields(runners: readonly string[], keys: readonly string[]) {
+        for (const id of runners)
+            for (const k of FIELD_KEYS)
+                if (keys.includes(k))
+                    setValue(this.saved, this.edits, k, [id], $state.snapshot(this.saved[id]?.[k]));
     }
 }

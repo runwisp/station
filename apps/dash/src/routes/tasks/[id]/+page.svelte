@@ -44,7 +44,7 @@
     import type { PageData } from "./$types";
     import EntityNotifications from "#lib/notifications/EntityNotifications.svelte";
     import { canReadAudit } from "#lib/audit.js";
-    import RecentChanges from "#lib/components/RecentChanges.svelte";
+    import TaskHistory from "#lib/task-history/TaskHistory.svelte";
     import TaskUsage from "#lib/usage/TaskUsage.svelte";
 
     let { data }: { data: PageData } = $props();
@@ -321,6 +321,13 @@
         await Promise.all([loadTask(!resetsSchedules), taskCopies.load()]);
     }
 
+    // An earlier version is back on the shown runners: show its fields.
+    async function handleRestored(fields: string[]) {
+        await loadTask(!fields.includes("schedules"));
+        await taskCopies.load();
+        taskDetailPage?.adoptRestored(fields);
+    }
+
     // Watch the service snapshot while viewing a service; torn down on
     // navigate-away or kind change.
     let refreshServiceStatus = $state<() => void>(() => {});
@@ -460,7 +467,7 @@
         notifications={canReadNotifications ? notificationsTab : undefined}
         {health}
         resources={resourcesTab}
-        changes={canReadAudit(user) ? changesTab : undefined}
+        changes={changesTab}
         {runnerScope}
         secretsBlockedReason={secretsBlocked}
     />
@@ -474,7 +481,13 @@
         {/key}
     {/snippet}
     {#snippet changesTab()}
-        <RecentChanges orgId={user!.activeOrgId!} targets={shownCopies} />
+        <TaskHistory
+            orgId={user!.activeOrgId!}
+            copies={shownCopies}
+            audit={canReadAudit(user)}
+            version={task}
+            onRestored={canEdit && !task!.deletedAt ? handleRestored : undefined}
+        />
     {/snippet}
     {#snippet notificationsTab()}
         <EntityNotifications

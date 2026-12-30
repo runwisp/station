@@ -130,6 +130,9 @@ type UpdateTaskInput struct {
 	Secrets map[string]*domain.SecretInput
 	// sealed is Secrets with its values sealed, set before the transaction.
 	sealed map[string]*domain.SecretChange
+	// scriptFromTOML is set by a restore that puts a runwisp.toml task's
+	// script back to its file's: Script is then the config reference.
+	scriptFromTOML bool
 }
 
 // ClearableFields are the optional task fields UpdateTaskInput.Clear can reset,

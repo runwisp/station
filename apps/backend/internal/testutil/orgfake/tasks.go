@@ -2,6 +2,7 @@ package orgfake
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"sync"
@@ -22,6 +23,7 @@ type TaskRepo struct {
 	Schedules  map[string]map[string]domain.Schedule // by task, then schedule
 	Triggers   map[string][]domain.TaskTrigger       // by source task
 	Executions map[string][]domain.Execution         // by task
+	Changes    map[string][]domain.TaskChange        // by task, oldest first
 	Rewound    []string                              // RewindQueuedByRunner runner ids
 	// MissedRestarts is the last service SetServiceDesiredState restarted.
 	MissedRestarts []string
@@ -37,6 +39,7 @@ func NewTaskRepo() *TaskRepo {
 		Schedules:  map[string]map[string]domain.Schedule{},
 		Triggers:   map[string][]domain.TaskTrigger{},
 		Executions: map[string][]domain.Execution{},
+		Changes:    map[string][]domain.TaskChange{},
 	}
 }
 
@@ -313,6 +316,7 @@ func (r *TaskRepo) DeleteTask(_ context.Context, id string) error {
 	r.Lock()
 	defer r.Unlock()
 	delete(r.Tasks, id)
+	delete(r.Changes, id)
 	delete(r.Schedules, id)
 	delete(r.Triggers, id)
 	delete(r.Executions, id)
@@ -410,4 +414,54 @@ func (r *TaskRepo) ListLogPathsByTask(_ context.Context, taskID string) ([]strin
 		}
 	}
 	return out, nil
+}
+
+func (r *TaskRepo) InsertTaskChange(_ context.Context, c domain.TaskChange, keep int) error {
+	r.Lock()
+	defer r.Unlock()
+	list := append(r.Changes[c.TaskID], c)
+	r.Changes[c.TaskID] = list[max(0, len(list)-keep):]
+	return nil
+}
+
+func (r *TaskRepo) ListTaskChanges(_ context.Context, taskIDs []string, limit int) ([]domain.TaskChange, error) {
+	r.Lock()
+	defer r.Unlock()
+	var out []domain.TaskChange
+	for _, id := range taskIDs {
+		for _, c := range r.Changes[id] {
+			c.Before, c.After = nil, nil
+			out = append(out, c)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].ID > out[j].ID })
+	seen := map[string]bool{}
+	for i, c := range out {
+		if seen[c.ID] = true; len(seen) > limit {
+			return out[:i], nil
+		}
+	}
+	return out, nil
+}
+
+func (r *TaskRepo) GetTaskChange(_ context.Context, taskID, id string) (domain.TaskChange, error) {
+	r.Lock()
+	defer r.Unlock()
+	for _, c := range r.Changes[taskID] {
+		if c.ID == id {
+			return c, nil
+		}
+	}
+	return domain.TaskChange{}, core.ErrNotFound
+}
+
+func (r *TaskRepo) RewriteTaskChanges(_ context.Context, taskID string, rewrite func(json.RawMessage) (json.RawMessage, bool)) error {
+	r.Lock()
+	defer r.Unlock()
+	for i, c := range r.Changes[taskID] {
+		c.Before, _ = rewrite(c.Before)
+		c.After, _ = rewrite(c.After)
+		r.Changes[taskID][i] = c
+	}
+	return nil
 }
