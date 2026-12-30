@@ -9,6 +9,7 @@ import type {
     SecretPatch,
     ServiceStatus,
 } from "@runwisp/station-ui";
+import { editorScript } from "@runwisp/station-ui/components/tasks/task-script-schema.js";
 import type { components } from "./schema";
 import { parseJsonStringRecord } from "../utils";
 
@@ -193,7 +194,7 @@ export function toTask(t: TaskDTO, pretty = false): Task {
         tomlValues: t.tomlValues ?? {},
         priority: t.priority,
         // Empty while a runwisp.toml task runs its TOML's command.
-        script: t.script ? stringify(t.script) : "",
+        script: t.script ? editorScript(t.script as Record<string, unknown>) : "",
         resolvedScript: t.resolvedScript ? stringify(t.resolvedScript) : undefined,
         defaultInput: stringify(t.inputValues),
         inputDefinition: t.inputDefinition ?? {},
