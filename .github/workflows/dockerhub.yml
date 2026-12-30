@@ -1,0 +1,39 @@
+# Publishes .github/dockerhub.md as the overview on
+# https://hub.docker.com/r/runwisp/station whenever it changes on main.
+# DOCKERHUB_TOKEN needs the Read, Write, Delete scope: pushing images works
+# without it, editing the repository page doesn't.
+
+name: Docker Hub page
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/dockerhub.md
+      - .github/workflows/dockerhub.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Update the description and overview
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DESCRIPTION: Self-hosted cron dashboard and job scheduler for many servers. One container plus Postgres.
+        run: |
+          set -euo pipefail
+          token=$(jq -n '{identifier: env.DOCKERHUB_USERNAME, secret: env.DOCKERHUB_TOKEN}' \
+            | curl -fsS https://hub.docker.com/v2/auth/token -H 'Content-Type: application/json' -d @- \
+            | jq -r .access_token)
+          echo "::add-mask::${token}"
+          jq -n --rawfile overview .github/dockerhub.md \
+            '{description: env.DESCRIPTION, full_description: $overview}' \
+            | curl -fsS -o /dev/null -X PATCH https://hub.docker.com/v2/repositories/runwisp/station/ \
+              -H "Authorization: Bearer ${token}" -H 'Content-Type: application/json' -d @-
