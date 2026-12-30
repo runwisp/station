@@ -15,8 +15,8 @@ import (
 )
 
 // unseenConnections reconciles, for one org, the connections this process
-// never saw: made before the org's first cycle here, so no disconnect event of
-// theirs will ever reach afterDisconnectGrace. The worker runs it once per org,
+// never saw: an earlier process had them, so no disconnect event of theirs
+// will ever reach afterDisconnectGrace. The worker runs it once per org,
 // when the org's disconnect grace (counted from its first cycle) is over, so
 // daemons get the same chance to reconnect, and take their executions along,
 // as after a dropped socket (worker.Deps.SweepUnseenConnections).
@@ -28,6 +28,9 @@ type unseenConnections struct {
 	grace time.Duration
 	clock timex.Clock
 	log   *slog.Logger
+	// started is when this process began taking connections: one made since
+	// is its own.
+	started time.Time
 }
 
 // sweep closes the org's connections made before firstCycle that are still
@@ -35,7 +38,9 @@ type unseenConnections struct {
 // stamping open ones at firstCycle, and runs the post-grace disconnect body for
 // each, which also raises runner.offline for a runner that has not come back.
 // A connection live in the registry is left alone: its daemon is connected,
-// and adoption already moved its rows. With no grace there is no "still
+// and adoption already moved its rows. So is one this process had that was
+// still up at firstCycle: its disconnect event gives it its own full grace,
+// which may only have begun a moment ago. With no grace there is no "still
 // offline" signal, so rows are only crashed. Then alertClosed covers runners
 // whose last connection closed cleanly but whose grace a restart cut short.
 func (u *unseenConnections) sweep(ctx context.Context, orgID string, firstCycle time.Time) error {
@@ -50,6 +55,11 @@ func (u *unseenConnections) sweep(ctx context.Context, orgID string, firstCycle 
 	}
 	for _, c := range conns {
 		if _, live := u.reg.Get(orgID, c.RunnerID, c.ID); live {
+			continue
+		}
+		// Rows still open count too: Unregister leaves the registry before it
+		// stamps the row, and the list above may predate the disconnect.
+		if !c.ConnectedAt.Before(u.started) && (c.DisconnectedAt == nil || !c.DisconnectedAt.Before(firstCycle)) {
 			continue
 		}
 		ev := msg.RunnerDisconnectedEvent{

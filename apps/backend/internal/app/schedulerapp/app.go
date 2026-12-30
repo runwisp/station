@@ -95,7 +95,8 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.SchedulerConfig, i
 	// Every capped insert (cron fire, manual enqueue, trigger chain) raises
 	// run.queue_full through the org repo bundle's retention inserter.
 	registry := in.Stores.Registry
-	startupGrace := clock.Now().Add(cfg.DisconnectGrace)
+	started := clock.Now()
+	startupGrace := started.Add(cfg.DisconnectGrace)
 	queueFull := &retention.QueueFullAlert{Raise: term.Raise, Flags: in.Stores.NotifyDedup}
 	repoFactory := orgrepos.New(orgrepos.Deps{
 		Opener:        in.OrgOpener,
@@ -135,7 +136,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg config.SchedulerConfig, i
 	}
 	unseen := &unseenConnections{
 		repos: repoFactory, reg: registry, term: term, rn: rn,
-		grace: cfg.DisconnectGrace, clock: clock, log: logger,
+		grace: cfg.DisconnectGrace, clock: clock, log: logger, started: started,
 	}
 	purger := orgpurge.New(orgpurge.Deps{
 		Platform:  platformRepo,

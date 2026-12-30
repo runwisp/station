@@ -7,9 +7,8 @@ import (
 
 // FirstCycles is the scheduler worker's memory of when it first processed
 // each org in this process, and whether the org's connections this process
-// never saw have been reconciled since. A daemon connected before an org's
-// first cycle reached a socket this process never had, so its disconnect
-// event, if any, never arrives here: the org gets the disconnect grace from
+// never saw have been reconciled since. The disconnect event of a socket an
+// earlier process had never arrives here: the org gets the disconnect grace from
 // its first cycle, and after it those connections are reconciled once.
 //
 // Losing an entry (a restart, or Forget) only means the org's next cycle
