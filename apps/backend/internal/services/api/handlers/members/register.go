@@ -10,6 +10,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/auth/middleware"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/cron"
 	"github.com/runwisp/station-backend/internal/platform/httpx"
 	"github.com/runwisp/station-backend/internal/platform/pagecursor"
 	"github.com/runwisp/station-backend/internal/rbac"
@@ -105,7 +106,7 @@ func registerInvite(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, err
 		}
-		loc, err := time.LoadLocation(in.Body.TimeZone)
+		loc, err := cron.LoadZone(in.Body.TimeZone)
 		if err != nil {
 			loc = time.UTC // a zone this host doesn't know only costs the email its local time
 		}

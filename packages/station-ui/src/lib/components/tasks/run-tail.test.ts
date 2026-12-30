@@ -29,5 +29,9 @@ test("RunTail", () => {
     equal(t.last, null, "a log that fits on screen isn't quoted");
 
     t.reset();
+    t.note({ lines: { 98: "[ERR] boom", 99: "[OUT] [ERR] printed" }, sizeLines: 100, finished: true });
+    equal(t.last, "boom", "a line of output that looks like stderr isn't");
+
+    t.reset();
     equal(t.last, null);
 });

@@ -3,6 +3,7 @@ package stationapp
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -350,7 +351,9 @@ func TestCheckInScheduleSetLater(t *testing.T) {
 		t.Fatalf("state = %s", s)
 	}
 	r.to(dec(1, 12, 40))
-	if err := r.svc.Create(t.Context(), dbtest.OrgID, map[string]checkinmgmt.Settings{"ship": {Cron: "10 * * * *"}, "new-one": {Cron: "@every 2h0m0s"}}); err != nil {
+	if err := r.svc.Create(t.Context(), dbtest.OrgID, []checkinmgmt.NewCheckIn{
+		{Name: "ship", Settings: checkinmgmt.Settings{Cron: "10 * * * *"}}, {Name: "new-one", Settings: checkinmgmt.Settings{Cron: "@every 2h0m0s"}},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	r.to(dec(1, 13, 10))
@@ -359,6 +362,46 @@ func TestCheckInScheduleSetLater(t *testing.T) {
 	r.want("the two others", "missed ship")
 	if s := r.state("new-one"); s != domain.CheckInWaiting {
 		t.Fatalf("state = %s", s)
+	}
+}
+
+// A check-in answers to its name in any case, as its pings do.
+func TestCheckInNamesInAnyCase(t *testing.T) {
+	r := newCheckInRig(t, dec(1, 12, 0))
+	ctx := t.Context()
+	r.set("Backup-DB", "0 3 * * *")
+	r.ping("Backup-DB", "Web-1", 0)
+	if d, err := r.svc.Get(ctx, dbtest.OrgID, "Backup-DB", "Web-1"); err != nil || d.Name != "backup-db" {
+		t.Fatalf("get: %+v, %v", d.Name, err)
+	}
+	if ps, err := r.svc.Pings(ctx, dbtest.OrgID, "Backup-DB", domain.CheckInPingFilter{Host: "Web-1"}, 10); err != nil || len(ps) != 1 {
+		t.Fatalf("pings: %v, %v", ps, err)
+	}
+	if l := r.list(domain.CheckInFilter{Machine: "Web-1", Names: []string{"Backup-DB"}}); len(l.Rows) != 1 {
+		t.Fatalf("list: %+v", l.Rows)
+	}
+	if _, err := r.svc.Patch(ctx, dbtest.OrgID, "Backup-DB", checkinmgmt.Edit{Cron: new("0 4 * * *")}); err != nil {
+		t.Fatalf("patch: %v", err)
+	}
+	if err := r.svc.RemoveMachines(ctx, dbtest.OrgID, "Backup-DB", []string{"Web-1"}); err != nil {
+		t.Fatalf("remove machine: %v", err)
+	}
+	if err := r.svc.Delete(ctx, dbtest.OrgID, "Backup-DB"); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+}
+
+func TestCheckInRefused(t *testing.T) {
+	r := newCheckInRig(t, dec(1, 12, 0))
+	for what, in := range map[string][]checkinmgmt.NewCheckIn{
+		"twice in different case": {{Name: "a"}, {Name: "A"}},
+		"every second":            {{Name: "a", Settings: checkinmgmt.Settings{Cron: "* * * * * *"}}},
+		"every 30 seconds":        {{Name: "a", Settings: checkinmgmt.Settings{Cron: "@every 30s"}}},
+		"the station's own zone":  {{Name: "a", Settings: checkinmgmt.Settings{Cron: "0 3 * * *", Timezone: "Local"}}},
+	} {
+		if err := r.svc.Create(t.Context(), dbtest.OrgID, in); !errors.Is(err, checkinmgmt.ErrInvalid) {
+			t.Errorf("%s: err = %v, want ErrInvalid", what, err)
+		}
 	}
 }
 

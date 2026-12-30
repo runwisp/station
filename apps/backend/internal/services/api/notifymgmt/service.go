@@ -44,6 +44,7 @@ var (
 	ErrNotifierLimit        = errors.New("notifymgmt: too many channels")
 	ErrRouteLimit           = errors.New("notifymgmt: too many routing rules")
 	ErrInvalidMuteTarget    = errors.New("notifymgmt: mute target is not a task or runner")
+	ErrMuteTargetNotFound   = errors.New("notifymgmt: mute target not found")
 )
 
 // Bounds on an org's channels and routing rules: every list returns them
@@ -73,6 +74,9 @@ type Repo interface {
 	DeleteNotificationRoute(ctx context.Context, id string) error
 
 	ListNotificationMutes(ctx context.Context) ([]domain.NotificationMute, error)
+	// The mute targets, to refuse muting one that doesn't exist.
+	GetTaskByID(ctx context.Context, id string) (domain.Task, error)
+	GetRunnerByID(ctx context.Context, id string) (domain.Runner, error)
 	SetNotificationMute(ctx context.Context, m domain.NotificationMute, muted bool, at time.Time) error
 
 	// In-app inbox (read + read-state). Rows are written by the delivery

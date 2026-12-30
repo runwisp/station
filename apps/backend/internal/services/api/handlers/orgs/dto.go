@@ -21,7 +21,7 @@ func toOrganizationDTO(o domain.Organization) OrganizationDTO {
 // CreateOrgInput is the JSON body for POST /api/v1/orgs.
 type CreateOrgInput struct {
 	Body struct {
-		Name string `json:"name" minLength:"1" maxLength:"128"`
+		Name string `json:"name" minLength:"1" maxLength:"128" pattern:"\\S" patternDescription:"a name that isn't blank"`
 	}
 }
 
@@ -61,7 +61,7 @@ type GetOrgOutput struct {
 type UpdateOrgInput struct {
 	OrgID string `path:"orgId"`
 	Body  struct {
-		Name string `json:"name" minLength:"1" maxLength:"128"`
+		Name string `json:"name" minLength:"1" maxLength:"128" pattern:"\\S" patternDescription:"a name that isn't blank"`
 	}
 }
 

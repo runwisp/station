@@ -208,7 +208,8 @@ The ping address is `https://station.example.com/ping/<key>/<name>`. It takes `G
 | `machine` | The machine's name. Leave it out if it's different on every run, like the name of a Kubernetes pod. |
 
 A name Station doesn't know yet creates a check-in with no schedule. Names can have
-lowercase letters, digits, `.`, `_` and `-`, up to 64 characters.
+letters, digits, `.`, `_` and `-`, up to 64 characters. Capital letters are turned into
+lowercase.
 
 The answer is `OK`, or an error: `404` for a wrong key, `400` for a name that isn't
 allowed, `429` for more than 60 pings a minute from one machine to the same check-in.

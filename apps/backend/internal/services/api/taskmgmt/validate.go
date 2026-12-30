@@ -211,6 +211,12 @@ func validateTaskFields(f UpdateTaskInput) error {
 		if err := validateScheduleInputs(*f.Schedules); err != nil {
 			return err
 		}
+		// Not in validateScheduleInputs: a daemon older than 1.7 syncs "Local".
+		for _, s := range *f.Schedules {
+			if _, err := cron.LoadZone(s.Timezone); err != nil {
+				return fmt.Errorf("%w: %w", ErrInvalidTimezone, err)
+			}
+		}
 	}
 	if f.Triggers != nil {
 		if err := validateTriggerInputs(*f.Triggers); err != nil {

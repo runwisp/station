@@ -44,15 +44,11 @@ func (in *Settings) validate() error {
 	} else if err := cron.Validate(in.Cron); err != nil {
 		return fmt.Errorf("%w: schedule: %w", ErrInvalid, err)
 	}
-	if every, ok := strings.CutPrefix(in.Cron, "@every "); ok {
-		if d, err := time.ParseDuration(every); err != nil || d < time.Minute {
-			return fmt.Errorf("%w: a ping can be expected once a minute at most", ErrInvalid)
-		}
+	if cron.WithinMinute(in.Cron) {
+		return fmt.Errorf("%w: a ping can be expected once a minute at most", ErrInvalid)
 	}
-	if in.Timezone != "" {
-		if _, err := time.LoadLocation(in.Timezone); err != nil {
-			return fmt.Errorf("%w: unknown time zone %q", ErrInvalid, in.Timezone)
-		}
+	if _, err := cron.LoadZone(in.Timezone); err != nil {
+		return fmt.Errorf("%w: unknown time zone %q", ErrInvalid, in.Timezone)
 	}
 	if in.Late < 0 || in.Late > maxLate {
 		return fmt.Errorf("%w: a ping can be at most 7 days late", ErrInvalid)
@@ -195,19 +191,28 @@ func closeMachines(ctx context.Context, tx Repo, down map[string][]string, why s
 	return closed, nil
 }
 
+// NewCheckIn is a check-in to set up.
+type NewCheckIn struct {
+	Name string
+	Settings
+}
+
 // Create sets check-ins up ahead of their first ping. One that exists keeps
 // its settings, and takes the schedule only when it has none.
-func (s *Service) Create(ctx context.Context, orgID string, in map[string]Settings) error {
+func (s *Service) Create(ctx context.Context, orgID string, in []NewCheckIn) error {
 	cs := make([]domain.CheckIn, 0, len(in))
-	for raw, set := range in {
-		name, err := NormalizeName(raw)
+	for _, n := range in {
+		name, err := NormalizeName(n.Name)
 		if err != nil {
 			return err
 		}
-		if err := set.validate(); err != nil {
+		if slices.ContainsFunc(cs, func(c domain.CheckIn) bool { return c.Name == name }) {
+			return fmt.Errorf("%w: %s is listed twice", ErrInvalid, name)
+		}
+		if err := n.validate(); err != nil {
 			return err
 		}
-		cs = append(cs, set.of(name))
+		cs = append(cs, n.of(name))
 	}
 	now := s.clock.Now()
 	var (
@@ -264,7 +269,7 @@ func (s *Service) Put(ctx context.Context, orgID, name string, in Settings) (Row
 
 // Patch changes some of a check-in's settings.
 func (s *Service) Patch(ctx context.Context, orgID, name string, in Edit) (Row, error) {
-	return s.save(ctx, orgID, name, false, func(cur *Settings) *Settings {
+	return s.save(ctx, orgID, fold(name), false, func(cur *Settings) *Settings {
 		ptr.Set(&cur.Cron, in.Cron)
 		ptr.Set(&cur.Timezone, in.Timezone)
 		ptr.Set(&cur.Late, in.Late)
@@ -321,6 +326,7 @@ func (s *Service) save(ctx context.Context, orgID, name string, upsert bool, edi
 // Delete removes a check-in with its machines and pings. A machine that
 // pings it again creates it anew.
 func (s *Service) Delete(ctx context.Context, orgID, name string) error {
+	name = fold(name)
 	now := s.clock.Now()
 	var closed []msg.NotificationRaisedEvent
 	err := s.withRepo(ctx, orgID, func(repo Repo) error {
@@ -364,6 +370,7 @@ func (s *Service) Delete(ctx context.Context, orgID, name string) error {
 // name "", on every one. Their history stays, and a machine that pings again
 // is back.
 func (s *Service) RemoveMachines(ctx context.Context, orgID, name string, hosts []string) error {
+	name, hosts = fold(name), foldAll(hosts)
 	now := s.clock.Now()
 	var closed []msg.NotificationRaisedEvent
 	err := s.withRepo(ctx, orgID, func(repo Repo) error {

@@ -5,11 +5,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"io"
 	"net/http"
 
 	"github.com/runwisp/station-backend/internal/core"
+	"github.com/runwisp/station-backend/internal/platform/httpx"
 	"github.com/runwisp/station-backend/internal/platform/memstate"
 )
 
@@ -88,7 +88,7 @@ func Middleware(
 			switch state {
 			case memstate.BeginReplay:
 				if cached.Fingerprint != "" && cached.Fingerprint != fingerprint {
-					writeProblem(w, http.StatusUnprocessableEntity,
+					httpx.WriteProblem(w, http.StatusUnprocessableEntity,
 						"Idempotency-Key was already used for a different request")
 					return
 				}
@@ -99,7 +99,7 @@ func Middleware(
 				_, _ = w.Write(cached.Body)
 				return
 			case memstate.BeginInFlight:
-				writeProblem(w, http.StatusConflict,
+				httpx.WriteProblem(w, http.StatusConflict,
 					"a request with this Idempotency-Key is still in flight; retry shortly")
 				return
 			case memstate.BeginProceed:
@@ -136,16 +136,4 @@ func Middleware(
 
 func release(store *memstate.IdempotencyStore, scope, key string) {
 	store.Finish(scope, key, memstate.IdempotencyResponse{}, false)
-}
-
-// writeProblem emits the huma-style application/problem+json error envelope.
-func writeProblem(w http.ResponseWriter, status int, detail string) {
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(status)
-	body, _ := json.Marshal(map[string]any{
-		"title":  http.StatusText(status),
-		"status": status,
-		"detail": detail,
-	})
-	_, _ = w.Write(body)
 }

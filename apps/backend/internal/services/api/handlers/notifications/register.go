@@ -264,6 +264,8 @@ func mapErr(err error) error {
 		return huma.Error404NotFound("Routing rule not found.")
 	case errors.Is(err, notifymgmt.ErrNotificationNotFound):
 		return huma.Error404NotFound("Notification not found.")
+	case errors.Is(err, notifymgmt.ErrMuteTargetNotFound):
+		return huma.Error404NotFound("Task or runner not found.")
 	case errors.Is(err, notifymgmt.ErrInvalidType):
 		return huma.Error422UnprocessableEntity("Unknown channel type: " + d(notifymgmt.ErrInvalidType))
 	case errors.Is(err, notifymgmt.ErrMissingField):

@@ -8,6 +8,8 @@ test("matchesTaskGlob", () => {
     expect(matchesTaskGlob("db-*", "web-api")).toBe(false);
     expect(matchesTaskGlob("backup.v?", "backup.v2")).toBe(true);
     expect(matchesTaskGlob("backup.v?", "backupxv2")).toBe(false);
+    expect(matchesTaskGlob("billing*", "billing/nightly")).toBe(true);
+    expect(matchesTaskGlob("a?b", "a/b")).toBe(true);
 });
 
 test("a rule saved unchanged keeps its patterns", () => {

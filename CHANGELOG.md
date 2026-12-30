@@ -54,6 +54,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Resetting an override of a task on several runners no longer leaves the old value behind as an unsaved edit
 - An API update with an empty `inputDefinition` no longer marks the parameters of a `runwisp.toml` task without any as overridden
 - Links in the built-in docs to a heading with an apostrophe, like "A daemon doesn't connect", jump to it
+- Task patterns in notification rules match task names with a slash: `billing*` and `*` match `billing/nightly`
+- The check-in API finds a check-in by its name in any case, and setting up several refuses a name listed twice
+- A check-in's schedule can't expect more than one ping a minute, also when written with seconds
+- The time zone `Local`, which meant the station server's own zone, is refused. Schedules already saved with it keep running
+- Names of tasks, organizations, roles, API tokens and accounts can't be blank, task names can have up to 255 characters, and a task's `timeout` can't be negative
+- Text with a NUL character or an address with invalid characters gets a clear 400 from the API, instead of a server error or a task whose runs fail without an explanation
+- A line a script prints that starts with `[ERR]` is no longer taken for error output, with a daemon newer than 1.15.0
+- Rerunning a selection of runs that lists one twice reruns it once, and notifications can only be muted for a task or runner that exists
 
 ## [0.2.0] - 2026-12-23
 

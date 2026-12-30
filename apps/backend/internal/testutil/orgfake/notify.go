@@ -20,6 +20,8 @@ type NotifyRepo struct {
 	Notifiers     map[string]domain.Notifier
 	Routes        map[string]domain.NotificationRoute
 	Notifications map[string]domain.Notification
+	Tasks         map[string]domain.Task
+	Runners       map[string]domain.Runner
 }
 
 // NewNotifyRepo returns an empty NotifyRepo.
@@ -145,6 +147,20 @@ func (f *NotifyRepo) SetNotificationMute(_ context.Context, m domain.Notificatio
 		delete(f.Mutes, m)
 	}
 	return nil
+}
+
+func (f *NotifyRepo) GetTaskByID(_ context.Context, id string) (domain.Task, error) {
+	if t, ok := f.Tasks[id]; ok {
+		return t, nil
+	}
+	return domain.Task{}, core.ErrNotFound
+}
+
+func (f *NotifyRepo) GetRunnerByID(_ context.Context, id string) (domain.Runner, error) {
+	if r, ok := f.Runners[id]; ok {
+		return r, nil
+	}
+	return domain.Runner{}, core.ErrNotFound
 }
 
 // ListNotifications is newest first by id; before is an exclusive id cursor.

@@ -130,6 +130,7 @@ func row(c domain.CheckIn, hosts []domain.CheckInHost, now time.Time) Row {
 // List returns up to limit check-ins after the given one (nil for the first
 // page), most in need first.
 func (s *Service) List(ctx context.Context, orgID string, f domain.CheckInFilter, after *domain.CheckInRow, limit int) (List, error) {
+	f.Machine, f.Names = fold(f.Machine), foldAll(f.Names)
 	out := List{Rows: []Row{}, Matches: []string{}}
 	now := s.clock.Now()
 	err := s.withRepo(ctx, orgID, func(repo Repo) error {
@@ -246,6 +247,7 @@ type Detail struct {
 // Get returns one check-in with its machines and recent history, of one
 // machine when given.
 func (s *Service) Get(ctx context.Context, orgID, name, machine string) (Detail, error) {
+	name, machine = fold(name), fold(machine)
 	d := Detail{Slots: []time.Time{}, Strips: []Strip{}, Bad: []int{}}
 	now := s.clock.Now()
 	err := s.withRepo(ctx, orgID, func(repo Repo) error {
@@ -329,6 +331,7 @@ func strips(c domain.CheckIn, hosts []HostView, machine string, slots []time.Tim
 
 // Pings returns up to limit of a check-in's pings, newest first.
 func (s *Service) Pings(ctx context.Context, orgID, name string, f domain.CheckInPingFilter, limit int) ([]domain.CheckInPing, error) {
+	name, f.Host = fold(name), fold(f.Host)
 	return core.Query(ctx, s.repos, orgID, func(repo Repo) ([]domain.CheckInPing, error) {
 		if _, err := repo.GetCheckIn(ctx, name); err != nil {
 			return nil, core.NotFoundAs(err, ErrNotFound)

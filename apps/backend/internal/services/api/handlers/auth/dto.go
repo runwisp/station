@@ -73,7 +73,7 @@ type SignupInput struct {
 	Body struct {
 		Email       string `json:"email"                 format:"email"   doc:"User email address"`
 		Password    string `json:"password"              minLength:"8"    maxLength:"72" doc:"Plain-text password (8 to 72 bytes)"`
-		Name        string `json:"name"                  minLength:"1"    doc:"Display name"`
+		Name        string `json:"name"                  minLength:"1"    pattern:"\\S" patternDescription:"a name that isn't blank" doc:"Display name"`
 		InviteToken string `json:"inviteToken,omitempty"                  doc:"Optional invite token; required when signup mode is invite-only and the user table is non-empty"`
 		SetupToken  string `json:"setupToken,omitempty"                   doc:"Setup token from the link the station logs at boot; required for the first account"`
 	}

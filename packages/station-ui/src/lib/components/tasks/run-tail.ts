@@ -4,6 +4,8 @@ import type { LogEvent, LogSlice } from "@runwisp/ui/log-console/types.js";
 // even if a fetch for an earlier window delivers them.
 const TAIL_WINDOW = 20;
 const ERR_PREFIX = "[ERR] ";
+// Ahead of an output line that starts like one of the others.
+const OUT_PREFIX = /^\[OUT\] (?=(\[OUT\] )*(\[ERR\]|(\[[^\]]{19,}\] )?\[SYSTEM\]))/;
 // The runner's own notes; the run header already says the same in words.
 const SYSTEM_PREFIX = "[SYSTEM]";
 // eslint-disable-next-line no-control-regex -- matching ANSI escapes is the point
@@ -36,7 +38,7 @@ export class RunTail {
             const text = String(raw).replace(ANSI, "").trim();
             if (!text || text.startsWith(SYSTEM_PREFIX)) continue;
             const isErr = text.startsWith(ERR_PREFIX);
-            const line = { n, text: isErr ? text.slice(ERR_PREFIX.length).trim() : text };
+            const line = { n, text: isErr ? text.slice(ERR_PREFIX.length).trim() : text.replace(OUT_PREFIX, "") };
             if (!line.text) continue;
             if (isErr && (!this.err || n > this.err.n)) this.err = line;
             if (!this.any || n > this.any.n) this.any = line;

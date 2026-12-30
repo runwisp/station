@@ -92,6 +92,15 @@ func TestValidateInputValues(t *testing.T) {
 	}
 }
 
+func TestValidateScheduleZone(t *testing.T) {
+	for tz, ok := range map[string]bool{"": true, "Europe/Bratislava": true, "Local": false} {
+		err := validateTaskFields(UpdateTaskInput{Schedules: &[]ScheduleInput{{Cron: "0 3 * * *", Timezone: tz}}})
+		if ok != (err == nil) || !ok && !errors.Is(err, ErrInvalidTimezone) {
+			t.Errorf("%q: err = %v", tz, err)
+		}
+	}
+}
+
 func TestValidateFailures(t *testing.T) {
 	ok := [][]string{
 		nil,

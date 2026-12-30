@@ -107,8 +107,20 @@ func Visible(line string) string {
 
 // SplitStream reads a stored line's stream from its prefix and returns its
 // text without it, as the daemons do: the stderr prefix "[ERR] ", or a system
-// line's "[SYSTEM] " with the "[<timestamp>] " before it, is removed.
+// line's "[SYSTEM] " with the "[<timestamp>] " before it, is removed. "[OUT] "
+// is on a line of stdout that would otherwise read as another stream's; on any
+// other line it is what the program printed.
 func SplitStream(line string) (stream, text string) {
+	if rest, ok := strings.CutPrefix(line, "[OUT] "); ok {
+		inner := rest
+		for ok {
+			inner, ok = strings.CutPrefix(inner, "[OUT] ")
+		}
+		if stream, _ := SplitStream(inner); stream != "stdout" {
+			return "stdout", rest
+		}
+		return "stdout", line
+	}
 	if rest, ok := strings.CutPrefix(line, "[ERR] "); ok {
 		return "stderr", rest
 	}

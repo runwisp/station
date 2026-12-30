@@ -197,6 +197,7 @@ func New(deps Deps, cfg config.APIConfig) (chi.Router, huma.API) {
 	}
 	mux.Use(noStoreAPI)
 	mux.Use(gzipUsage)
+	mux.Use(httpx.ValidText)
 	mux.Use(httpx.CSRF)
 	clientIP := httpx.ClientIPResolver(deps.TrustedProxies, deps.Logger)
 	if deps.RateLimiter != nil {
@@ -225,6 +226,8 @@ func New(deps Deps, cfg config.APIConfig) (chi.Router, huma.API) {
 	// huma's docs page loads its renderer from a CDN, which the dashboard CSP
 	// blocks; the dashboard bundle serves a vendored copy at /api-docs/.
 	humaCfg.DocsPath = ""
+	asJSON := huma.Format{Marshal: huma.DefaultJSONFormat.Marshal, Unmarshal: httpx.UnmarshalJSON}
+	humaCfg.Formats = map[string]huma.Format{"application/json": asJSON, "json": asJSON}
 	api := humachi.New(mux, humaCfg)
 
 	// A nil *authsvc.Service must stay a nil interface, or ForOrg would call

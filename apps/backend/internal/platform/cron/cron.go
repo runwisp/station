@@ -8,6 +8,7 @@ package cron
 import (
 	"errors"
 	"fmt"
+	"math/bits"
 	"time"
 
 	gocron "github.com/netresearch/go-cron"
@@ -56,6 +57,28 @@ func Validate(expr string) error {
 		return fmt.Errorf("%w: %s never matches a date", ErrInvalid, expr)
 	}
 	return nil
+}
+
+// WithinMinute reports whether a valid expr can fire more than once a minute.
+func WithinMinute(expr string) bool {
+	sched, _ := parse(expr)
+	switch s := sched.(type) {
+	case *gocron.SpecSchedule:
+		const seconds = 1<<60 - 1 // the top bit marks a star
+		return bits.OnesCount64(s.Second&seconds) > 1
+	case gocron.ConstantDelaySchedule:
+		return s.Delay < time.Minute
+	}
+	return false
+}
+
+// LoadZone is time.LoadLocation for a zone someone picked. It refuses "Local":
+// that is whatever zone the station's host is in.
+func LoadZone(tz string) (*time.Location, error) {
+	if tz == "Local" {
+		return nil, fmt.Errorf("%w: %s", ErrInvalidTimezone, tz)
+	}
+	return time.LoadLocation(tz)
 }
 
 // Evaluator computes fire times. It holds no state; one may be shared across

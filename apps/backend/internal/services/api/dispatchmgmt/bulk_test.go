@@ -142,7 +142,7 @@ func TestBulkRerunInputsNeedScope(t *testing.T) {
 }
 
 // Disabling a task stops only its automatic runs: a rerun of one of its runs
-// starts, as Run now does.
+// starts, as Run now does. Listed twice, the run is rerun once.
 func TestBulkRerunDisabledTask(t *testing.T) {
 	exec := domain.Execution{ID: "e1", TaskID: "task1", RunnerID: "r1", Status: domain.ExecutionStatusErr}
 	repo := &fakeRepo{
@@ -154,9 +154,12 @@ func TestBulkRerunDisabledTask(t *testing.T) {
 	svc := New(Deps{Repo: fakeRepoFor{repo: repo}, Publisher: pub,
 		Clock: timex.NewFakeAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))})
 
-	res, err := svc.BulkRerun(context.Background(), "org1", []string{"e1"}, nil)
+	res, err := svc.BulkRerun(context.Background(), "org1", []string{"e1", "e1"}, nil)
 	if err != nil || res[0].Outcome != BulkOutcomeOK || pub.enqueues != 1 {
 		t.Fatalf("rerun of a disabled task: %+v, %v, enqueues=%d", res, err, pub.enqueues)
+	}
+	if len(res) != 2 || res[1].Outcome != BulkOutcomeSkipped {
+		t.Fatalf("the same run listed twice: %+v", res)
 	}
 }
 

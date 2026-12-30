@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/oklog/ulid/v2"
 
@@ -74,8 +75,13 @@ func (s *Service) BulkRerun(ctx context.Context, orgID string, ids []string, inp
 	cmds := map[int]msg.ExecutionEnqueueCmd{} // by index in results
 	if err := s.withRepo(ctx, orgID, func(repo Repo) error {
 		b := rerunBatch{s: s, orgID: orgID, repo: repo, inputs: inputs, tasks: map[string]*domain.Task{}, runnerOn: map[string]bool{}}
-		for _, id := range ids {
+		for i, id := range ids {
 			res := BulkItemResult{ExecutionID: id, Outcome: BulkOutcomeSkipped}
+			if slices.Contains(ids[:i], id) {
+				res.Reason = "listed twice"
+				results = append(results, res)
+				continue
+			}
 			cmd, err := b.plan(ctx, &res)
 			if err != nil {
 				return err

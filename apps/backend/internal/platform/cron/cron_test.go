@@ -188,6 +188,25 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+func TestWithinMinute(t *testing.T) {
+	for expr, want := range map[string]bool{
+		"": false, "* * * * *": false, "30 * * * * *": false, "@every 1m": false, "@hourly": false,
+		"* * * * * *": true, "*/30 * * * * *": true, "0,30 5 * * * *": true, "@every 59s": true,
+	} {
+		if got := WithinMinute(expr); got != want {
+			t.Errorf("WithinMinute(%q) = %v, want %v", expr, got, want)
+		}
+	}
+}
+
+func TestLoadZone(t *testing.T) {
+	for tz, ok := range map[string]bool{"": true, "UTC": true, "Europe/Bratislava": true, "Local": false, "Nowhere": false} {
+		if _, err := LoadZone(tz); (err == nil) != ok {
+			t.Errorf("LoadZone(%q) = %v", tz, err)
+		}
+	}
+}
+
 // DowOrDom: a restricted day-of-month and day-of-week match on either.
 func TestNext_DayFieldsORed(t *testing.T) {
 	// 2026-06-01 is a Monday; "1st or any Monday" from 2026-06-02 is Mon 06-08.

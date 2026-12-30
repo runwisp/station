@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/runwisp/station-backend/internal/domain"
 	"github.com/runwisp/station-backend/internal/testutil/orgfake"
 
 	"github.com/runwisp/station-backend/internal/platform/secretbox"
@@ -308,5 +309,25 @@ func TestUpdateNotifierDestinationChangeNeedsSecrets(t *testing.T) {
 	if _, err := svc.UpdateNotifier(ctx, UpdateNotifierInput{OrgID: "o", ID: hook.ID, Enabled: true,
 		Fields: map[string]string{"url": "", "header.Authorization": ""}}); err != nil {
 		t.Fatalf("unchanged webhook: %v", err)
+	}
+}
+
+func TestSetMuteNeedsItsTarget(t *testing.T) {
+	repo := orgfake.NewNotifyRepo()
+	repo.Tasks = map[string]domain.Task{"t1": {ID: "t1"}}
+	repo.Runners = map[string]domain.Runner{"r1": {ID: "r1"}}
+	svc := newService(t, repo)
+	for m, want := range map[domain.NotificationMute]error{
+		{Kind: domain.NotificationMuteTask, TargetID: "t1"}:   nil,
+		{Kind: domain.NotificationMuteRunner, TargetID: "r1"}: nil,
+		{Kind: domain.NotificationMuteTask, TargetID: "r1"}:   ErrMuteTargetNotFound,
+		{Kind: domain.NotificationMuteRunner, TargetID: "x"}:  ErrMuteTargetNotFound,
+	} {
+		if err := svc.SetMute(t.Context(), "org1", m, true); !errors.Is(err, want) {
+			t.Errorf("mute %+v: err = %v, want %v", m, err, want)
+		}
+		if err := svc.SetMute(t.Context(), "org1", m, false); err != nil {
+			t.Errorf("unmute %+v: %v", m, err)
+		}
 	}
 }

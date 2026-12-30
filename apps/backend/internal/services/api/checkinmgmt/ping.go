@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,10 +34,21 @@ var (
 	hostRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,252}$`)
 )
 
+// fold is how a name is stored: pings and people write it in any case.
+func fold(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
+
+func foldAll(names []string) []string {
+	out := slices.Clone(names)
+	for i, n := range out {
+		out[i] = fold(n)
+	}
+	return out
+}
+
 // NormalizeName lowercases a check-in name and checks it: letters, digits,
 // dots, dashes and underscores, at most 64.
 func NormalizeName(name string) (string, error) {
-	n := strings.ToLower(strings.TrimSpace(name))
+	n := fold(name)
 	if !nameRE.MatchString(n) {
 		return "", fmt.Errorf("%w: use letters, digits, dots, dashes and underscores, at most 64", ErrInvalidName)
 	}
@@ -49,7 +61,7 @@ func NormalizeName(name string) (string, error) {
 
 // normalizeHost lowercases a machine name ("" stays: the pings name none).
 func normalizeHost(host string) (string, error) {
-	h := strings.ToLower(strings.TrimSpace(host))
+	h := fold(host)
 	if h != "" && !hostRE.MatchString(h) {
 		return "", fmt.Errorf("%w: use letters, digits, dots, dashes and underscores", ErrInvalidHost)
 	}

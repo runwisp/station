@@ -47,11 +47,9 @@ func Register(api huma.API, deps Deps) {
 			"and takes the schedule only when it has none.",
 		Tags: []string{tag}, Metadata: edit, DefaultStatus: http.StatusNoContent,
 	}, func(ctx context.Context, in *CreateInput) (*emptyOutput, error) {
-		set := make(map[string]checkinmgmt.Settings, len(in.Body.CheckIns))
-		for _, c := range in.Body.CheckIns {
-			set[c.Name] = checkinmgmt.Settings{Cron: c.Cron, Timezone: c.Timezone}
-		}
-		return &emptyOutput{}, mapErr(deps.Service.Create(ctx, in.OrgID, set))
+		return &emptyOutput{}, mapErr(deps.Service.Create(ctx, in.OrgID, httpx.MapSlice(in.Body.CheckIns, func(c NewCheckIn) checkinmgmt.NewCheckIn {
+			return checkinmgmt.NewCheckIn{Name: c.Name, Settings: checkinmgmt.Settings{Cron: c.Cron, Timezone: c.Timezone}}
+		})))
 	})
 
 	huma.Register(api, huma.Operation{
