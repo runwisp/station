@@ -87,7 +87,7 @@ Continue at [First account](#first-account).
    and install it. Set `VERSION` to the newest one from that page:
 
    ```sh
-   VERSION=v0.2.0
+   VERSION=v0.3.0
    ARCH=amd64   # or arm64
    URL=https://github.com/runwisp/station/releases/download/$VERSION
    curl -fsSLO "$URL/runwisp-station-$VERSION-linux-$ARCH"

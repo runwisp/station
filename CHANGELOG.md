@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
 ### Added
 
 - Two-factor sign-in: turn it on from your profile page with an authenticator app, and signing in with your password also asks for a code. Ten one-time recovery codes cover a lost phone, and `station reset-two-factor <email>` turns it off for someone who lost those too. [Two-factor sign-in](docs/sign-in.md#two-factor-sign-in) covers how it goes with single sign-on
@@ -227,6 +229,7 @@ First public release. Station needs RunWisp daemon 1.13.0 or newer.
 - Changing an account's email tells the old address
 - Per-organization caps on invites, uploads, live log bandwidth, run updates and queued notifications, so one organization can't starve the others
 
-[Unreleased]: https://github.com/runwisp/station/compare/v0.2.0...main
+[Unreleased]: https://github.com/runwisp/station/compare/v0.3.0...main
+[0.3.0]: https://github.com/runwisp/station/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/runwisp/station/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/runwisp/station/releases/tag/v0.1.0

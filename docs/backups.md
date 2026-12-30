@@ -162,7 +162,7 @@ station.
 
 `compose.yml` uses `docker.io/runwisp/station:0`, which is the newest release before 1.0. If
 you'd rather choose the version yourself, write it there, like
-`docker.io/runwisp/station:0.2.0`, and change it when you want to upgrade. If your file is from
+`docker.io/runwisp/station:0.3.0`, and change it when you want to upgrade. If your file is from
 Station 0.1, it says `station:0.1`. Change that to `0`, or you won't get newer releases.
 
 ### Before 1.0
