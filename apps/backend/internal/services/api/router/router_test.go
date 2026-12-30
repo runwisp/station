@@ -1,15 +1,18 @@
 package router
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"runtime/pprof"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/runwisp/station-backend/internal/auth/middleware"
 	"github.com/runwisp/station-backend/internal/platform/config"
 )
 
@@ -87,6 +90,48 @@ func TestAPINoStoreDefault(t *testing.T) {
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if got := rec.Header().Get("Cache-Control"); got != want {
 			t.Errorf("GET %s Cache-Control = %q, want %q", path, got, want)
+		}
+	}
+}
+
+// Text the database can't store is the caller's mistake, not a server error.
+func TestBadTextRefused(t *testing.T) {
+	mux, api := New(Deps{}, config.APIConfig{})
+	huma.Register(api, huma.Operation{Method: http.MethodPost, Path: "/api/v1/echo", Metadata: middleware.Public()}, func(_ context.Context, in *struct {
+		Q    string `query:"q"`
+		Body struct {
+			Name string `json:"name" pattern:"\\S"`
+		}
+	}) (*struct{ Body string }, error) {
+		return &struct{ Body string }{in.Body.Name}, nil
+	})
+	for _, c := range []struct {
+		query, key, body string
+		want             int
+	}{
+		{"?q=caf%C3%A9", "k", `{"name":"a"}`, 200},
+		{"", "", `{"name":"a literal \\u0000"}`, 200},
+		{"", "", `{"name":"a\u0000b"}`, 400},
+		{"", "", `{"name":"\\\u0000"}`, 400},
+		{"", "", `{"name":"   "}`, 422},
+		{"?q=%00", "", `{"name":"a"}`, 400},
+		{"?q=%FF", "", `{"name":"a"}`, 400},
+		{"", "\xff", `{"name":"a"}`, 400},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/echo"+c.query, strings.NewReader(c.body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", c.key)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != c.want {
+			t.Errorf("%+v: %d %s", c, rec.Code, rec.Body)
+		}
+	}
+	for _, p := range []string{"/api/v1/orgs/%00", "/api/v1/orgs/%FF"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+		if rec.Code != 400 {
+			t.Errorf("GET %s = %d", p, rec.Code)
 		}
 	}
 }

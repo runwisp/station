@@ -12,6 +12,7 @@ import (
 
 	"github.com/runwisp/station-backend/internal/auth/middleware"
 	"github.com/runwisp/station-backend/internal/domain"
+	"github.com/runwisp/station-backend/internal/platform/cron"
 	"github.com/runwisp/station-backend/internal/platform/httpx"
 	"github.com/runwisp/station-backend/internal/rbac"
 	"github.com/runwisp/station-backend/internal/services/api/usagemgmt"
@@ -176,7 +177,7 @@ func Register(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *useInput) (*useOutput, error) {
 		q := in.query(ctx)
 		var err error
-		if q.Loc, err = time.LoadLocation(in.TimeZone); err != nil {
+		if q.Loc, err = cron.LoadZone(in.TimeZone); err != nil {
 			return nil, huma.Error422UnprocessableEntity("Unknown time zone.")
 		}
 		u, err := deps.Service.Usage(ctx, q)

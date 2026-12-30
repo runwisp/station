@@ -46,9 +46,12 @@ func eventNames(ev msg.NotificationRaisedEvent) []string {
 }
 
 // matchTaskGlobs reports whether taskName matches any of the comma-separated
-// globs ("web-*, db-*"). A malformed glob matches nothing.
+// globs ("web-*, db-*"). A malformed glob matches nothing. A task name is not a
+// path: * and ? match a slash in it too, so path.Match sees none.
 func matchTaskGlobs(globs, taskName string) bool {
-	for g := range strings.SplitSeq(globs, ",") {
+	noSlash := strings.NewReplacer("/", "\x00")
+	taskName = noSlash.Replace(taskName)
+	for g := range strings.SplitSeq(noSlash.Replace(globs), ",") {
 		if ok, err := path.Match(strings.TrimSpace(g), taskName); err == nil && ok {
 			return true
 		}

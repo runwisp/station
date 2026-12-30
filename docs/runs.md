@@ -21,7 +21,8 @@ Read the page from the top:
    after another task. **Runner** is the server it ran on.
 3. The log is what the script printed. Lines marked `[ERR]` were printed as errors (on
    stderr). Many programs print harmless messages there too, so the mark alone doesn't mean
-   that something is broken.
+   that something is broken. `[OUT]` is only on output that itself starts with a mark like
+   `[ERR]`, to tell the two apart.
 
 While a run is going, the log grows as the script prints. **Stop** ends the run early.
 

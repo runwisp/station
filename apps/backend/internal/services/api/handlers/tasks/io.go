@@ -59,7 +59,7 @@ type CreateTaskInput struct {
 	OrgID string `path:"orgId"`
 	Body  struct {
 		RunnerIDs           []string                                   `json:"runnerIds" minItems:"1" maxItems:"200" uniqueItems:"true" doc:"the runners to create the task on, one copy each; all or none are created"`
-		Name                string                                     `json:"name"                minLength:"1"`
+		Name                string                                     `json:"name"                minLength:"1" maxLength:"255" pattern:"\\S" patternDescription:"a name that isn't blank"`
 		Group               string                                     `json:"group,omitempty"     maxLength:"100"`
 		Description         string                                     `json:"description,omitempty"`
 		Distribution        string                                     `json:"distribution,omitempty" enum:"load-balanced,fan-out"`
@@ -70,7 +70,7 @@ type CreateTaskInput struct {
 		RetryDelay          *int                                       `json:"retryDelay,omitempty" minimum:"0"`
 		RetryBackoff        *string                                    `json:"retryBackoff,omitempty" enum:"linear,exponential"`
 		MaxRetries          *int                                       `json:"maxRetries,omitempty" minimum:"0"`
-		Timeout             *int                                       `json:"timeout,omitempty"`
+		Timeout             *int                                       `json:"timeout,omitempty" minimum:"0"`
 		WarnAfter           *int                                       `json:"warnAfter,omitempty" minimum:"0" doc:"one run.long_running notification for a run still going this many milliseconds after it started; the run keeps going"`
 		Env                 map[string]string                          `json:"env,omitempty"`
 		Secrets             map[string]*runnershandlers.SecretInputDTO `json:"secrets,omitempty" doc:"the task's secrets: name to {value} or, after copySecretsFrom, {copyFrom} or null to drop a copied one"`
@@ -131,7 +131,7 @@ type UpdateTaskInput struct {
 // UpdateTaskBody is a task update: omitted fields stay as they are.
 type UpdateTaskBody struct {
 	RunnerID            *string                                    `json:"runnerId,omitempty"`
-	Name                *string                                    `json:"name,omitempty"`
+	Name                *string                                    `json:"name,omitempty"      minLength:"1" maxLength:"255" pattern:"\\S" patternDescription:"a name that isn't blank"`
 	Group               *string                                    `json:"group,omitempty"     maxLength:"100"`
 	Description         *string                                    `json:"description,omitempty"`
 	Distribution        *string                                    `json:"distribution,omitempty" enum:"load-balanced,fan-out"`
@@ -142,7 +142,7 @@ type UpdateTaskBody struct {
 	RetryDelay          *int                                       `json:"retryDelay,omitempty" minimum:"0"`
 	RetryBackoff        *string                                    `json:"retryBackoff,omitempty" enum:"linear,exponential"`
 	MaxRetries          *int                                       `json:"maxRetries,omitempty" minimum:"0"`
-	Timeout             *int                                       `json:"timeout,omitempty"`
+	Timeout             *int                                       `json:"timeout,omitempty" minimum:"0"`
 	WarnAfter           *int                                       `json:"warnAfter,omitempty" minimum:"0" doc:"one run.long_running notification for a run still going this many milliseconds after it started; the run keeps going"`
 	Env                 *map[string]string                         `json:"env,omitempty"`
 	Secrets             map[string]*runnershandlers.SecretInputDTO `json:"secrets,omitempty" doc:"patches the task's secrets: a name left out keeps its value, null removes it, {copyFrom} takes another of its secrets' value (a rename)"`

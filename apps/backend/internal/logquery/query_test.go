@@ -228,6 +228,10 @@ func TestVisible(t *testing.T) {
 		{"\x1b[31mERROR\x1b[0m: disk full", "ERROR: disk full"},
 		{"[ERR] \x1b[1;33mWARN\x1b[m low", "WARN low"},
 		{"\x1b[31m[ERR] x", "[ERR] x"},
+		{"[OUT] [ERR] x", "[ERR] x"},
+		{"[OUT] [SYSTEM] x", "[SYSTEM] x"},
+		{"[OUT] [OUT] [ERR] x", "[OUT] [ERR] x"},
+		{"[OUT] plain", "[OUT] plain"},
 		{"\x1b]8;;https://x.test\x07link\x1b]8;;\x07", "link"},
 	} {
 		if got := Visible(c.in); got != c.want {

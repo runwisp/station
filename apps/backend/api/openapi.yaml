@@ -465,6 +465,8 @@ components:
         name:
           maxLength: 64
           minLength: 1
+          pattern: \S
+          patternDescription: a name that isn't blank
           type: string
         permissions:
           items:
@@ -525,6 +527,8 @@ components:
         name:
           maxLength: 128
           minLength: 1
+          pattern: \S
+          patternDescription: a name that isn't blank
           type: string
       required:
         - name
@@ -559,6 +563,8 @@ components:
         name:
           maxLength: 64
           minLength: 1
+          pattern: \S
+          patternDescription: a name that isn't blank
           type: string
         permissions:
           items:
@@ -750,7 +756,10 @@ components:
           minimum: 0
           type: integer
         name:
+          maxLength: 255
           minLength: 1
+          pattern: \S
+          patternDescription: a name that isn't blank
           type: string
         priority:
           format: int64
@@ -811,6 +820,7 @@ components:
           type: object
         timeout:
           format: int64
+          minimum: 0
           type: integer
         triggers:
           items:
@@ -4090,6 +4100,8 @@ components:
         name:
           description: Display name
           minLength: 1
+          pattern: \S
+          patternDescription: a name that isn't blank
           type: string
         password:
           description: Plain-text password (8 to 72 bytes)
@@ -4876,6 +4888,8 @@ components:
         name:
           maxLength: 128
           minLength: 1
+          pattern: \S
+          patternDescription: a name that isn't blank
           type: string
       required:
         - name
@@ -4910,6 +4924,8 @@ components:
         name:
           maxLength: 64
           minLength: 1
+          pattern: \S
+          patternDescription: a name that isn't blank
           type: string
         permissions:
           items:
@@ -5129,6 +5145,10 @@ components:
           minimum: 0
           type: integer
         name:
+          maxLength: 255
+          minLength: 1
+          pattern: \S
+          patternDescription: a name that isn't blank
           type: string
         priority:
           format: int64
@@ -5183,6 +5203,7 @@ components:
           type: object
         timeout:
           format: int64
+          minimum: 0
           type: integer
         triggers:
           items:
@@ -5354,6 +5375,10 @@ components:
           minimum: 0
           type: integer
         name:
+          maxLength: 255
+          minLength: 1
+          pattern: \S
+          patternDescription: a name that isn't blank
           type: string
         priority:
           format: int64
@@ -5415,6 +5440,7 @@ components:
           type: object
         timeout:
           format: int64
+          minimum: 0
           type: integer
         triggers:
           items:

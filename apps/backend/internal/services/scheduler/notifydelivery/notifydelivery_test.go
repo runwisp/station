@@ -85,6 +85,12 @@ func TestMatchRoute(t *testing.T) {
 		if matchRoute(r, failKind, domain.SevError, []string{"cron"}, "r1") {
 			t.Fatal("neither glob should match")
 		}
+		for glob, want := range map[string]bool{"*": true, "billing*": true, "billing/*": true, "billing?nightly": true, "web*": false} {
+			r.TaskGlob = glob
+			if got := matchRoute(r, failKind, domain.SevError, []string{"billing/nightly"}, "r1"); got != want {
+				t.Errorf("%q on billing/nightly = %v, want %v", glob, got, want)
+			}
+		}
 	})
 	t.Run("runner", func(t *testing.T) {
 		r := base

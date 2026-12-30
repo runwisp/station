@@ -24,7 +24,7 @@ func RequestContext(clientIP, origin, untrustedProxy func(*http.Request) string)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := httpx.WithClientIP(r.Context(), clientIP(r))
-			ctx = context.WithValue(ctx, uaKey{}, r.UserAgent())
+			ctx = context.WithValue(ctx, uaKey{}, strings.ToValidUTF8(r.UserAgent(), "\uFFFD"))
 			ctx = dashurl.WithRequestOrigin(ctx, origin(r))
 			ctx = context.WithValue(ctx, untrustedProxyKey{}, untrustedProxy(r))
 			next.ServeHTTP(w, r.WithContext(ctx))

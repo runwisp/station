@@ -56,7 +56,7 @@ type ListAPITokensOutput struct {
 type CreateAPITokenInput struct {
 	OrgID string `path:"orgId"`
 	Body  struct {
-		Name          string   `json:"name" minLength:"1" maxLength:"64"`
+		Name          string   `json:"name" minLength:"1" maxLength:"64" pattern:"\\S" patternDescription:"a name that isn't blank"`
 		Permissions   []string `json:"permissions" minItems:"1"`
 		ExpiresInDays int      `json:"expiresInDays,omitempty" minimum:"0" maximum:"3650"`
 	}

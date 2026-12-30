@@ -45,15 +45,17 @@ interface StreamStatusFrame {
     ts: number;
 }
 
+const LOOKS_PREFIXED = /^(\[OUT\] )*(\[ERR\] |(\[[^\]]{19,}\] )?\[SYSTEM\] )/;
+
 /**
  * Mirror of the daemon's logutil.FormatLine (sans trailing newline) so live
  * lines render identically to the archived log file:
- *   - stdout: text as-is
+ *   - stdout: text as-is, after "[OUT] " when it would read as another stream's
  *   - stderr: "[ERR] " prefix
  *   - anything else (system, custom): "[" + uppercase(stream) + "] " prefix
  */
 function formatLine(stream: string, text: string): string {
-    if (stream === "stdout") return text;
+    if (stream === "stdout") return LOOKS_PREFIXED.test(text) ? `[OUT] ${text}` : text;
     if (stream === "stderr") return `[ERR] ${text}`;
     return `[${stream.toUpperCase()}] ${text}`;
 }

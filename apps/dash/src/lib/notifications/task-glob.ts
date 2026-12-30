@@ -13,15 +13,15 @@ export const taskNameGlob = (name: string) => name.replace(/[,*?[\\]/g, "?");
 export const typedGlob = (q: string) => (/[*?]/.test(q) || !q.trim() ? q.trim() : `${q.trim()}*`);
 
 /** Whether a rule's task patterns (comma-separated globs) match a task name.
- * ponytail: * and ? only, like the station's path.Match minus [classes]. */
+ * ponytail: * and ? only, like the station's matchTaskGlobs minus [classes]. */
 export function matchesTaskGlob(glob: string, name: string): boolean {
     const parts = parseTaskGlobs(glob);
     if (parts.length === 0) return true;
     return parts.some((g) => {
         const re = g
             .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-            .replace(/\*/g, "[^/]*")
-            .replace(/\?/g, "[^/]");
-        return new RegExp(`^${re}$`).test(name);
+            .replace(/\*/g, ".*")
+            .replace(/\?/g, ".");
+        return new RegExp(`^${re}$`, "s").test(name);
     });
 }

@@ -56,7 +56,7 @@ type ListRolesOutput struct {
 type CreateRoleInput struct {
 	OrgID string `path:"orgId"`
 	Body  struct {
-		Name        string   `json:"name"        minLength:"1" maxLength:"64"`
+		Name        string   `json:"name"        minLength:"1" maxLength:"64" pattern:"\\S" patternDescription:"a name that isn't blank"`
 		Description string   `json:"description,omitempty"`
 		Permissions []string `json:"permissions"`
 	}
@@ -87,7 +87,7 @@ type UpdateRoleInput struct {
 	OrgID  string `path:"orgId"`
 	RoleID string `path:"roleId"`
 	Body   struct {
-		Name        string   `json:"name"        minLength:"1" maxLength:"64"`
+		Name        string   `json:"name"        minLength:"1" maxLength:"64" pattern:"\\S" patternDescription:"a name that isn't blank"`
 		Description string   `json:"description,omitempty"`
 		Permissions []string `json:"permissions"`
 	}

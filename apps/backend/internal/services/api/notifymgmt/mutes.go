@@ -3,6 +3,7 @@ package notifymgmt
 import (
 	"context"
 
+	"github.com/runwisp/station-backend/internal/core"
 	"github.com/runwisp/station-backend/internal/domain"
 )
 
@@ -26,6 +27,16 @@ func (s *Service) SetMute(ctx context.Context, orgID string, m domain.Notificati
 		return err
 	}
 	defer closeFn()
+	if muted { // unmuting one that is gone still tidies up
+		if m.Kind == domain.NotificationMuteTask {
+			_, err = repo.GetTaskByID(ctx, m.TargetID)
+		} else {
+			_, err = repo.GetRunnerByID(ctx, m.TargetID)
+		}
+		if err != nil {
+			return core.NotFoundAs(err, ErrMuteTargetNotFound)
+		}
+	}
 	if err := repo.SetNotificationMute(ctx, m, muted, s.now()); err != nil {
 		return err
 	}
