@@ -374,7 +374,7 @@ func TestUnseenConnections_CrashedAfterGraceLiveKept(t *testing.T) {
 	firstCycle := f.clock.Now().Add(-30 * time.Second)
 	u := &unseenConnections{
 		repos: f.repos, reg: testutil.LiveRegistry(domain.RunnerConnection{ID: "c-live", OrgID: dbtest.OrgID, RunnerID: "r2"}),
-		term: f.term, rn: newTestRunnerNotifier(&raised), grace: 30 * time.Second, clock: f.clock, log: slog.Default(),
+		term: f.term, rn: newTestRunnerNotifier(&raised), grace: 30 * time.Second, clock: f.clock, log: slog.Default(), started: firstCycle,
 	}
 	if err := u.sweep(context.Background(), dbtest.OrgID, firstCycle); err != nil {
 		t.Fatal(err)
@@ -401,6 +401,56 @@ func TestUnseenConnections_CrashedAfterGraceLiveKept(t *testing.T) {
 	}
 	if len(raised) != 1 || raised[0].Kind != string(domain.KindRunnerOffline) || raised[0].RunnerID != "r1" {
 		t.Errorf("raised = %+v, want one runner.offline for r1", raised)
+	}
+}
+
+// A connection this process had, dropped just before the org's sweep, is still
+// inside its own grace: its disconnect event reconciles it, so the sweep must
+// neither crash its runs nor call its runner offline. One that closed before
+// the first cycle is past its grace by now, and so is swept.
+func TestUnseenConnections_LeavesOwnConnectionItsGrace(t *testing.T) {
+	const grace = 30 * time.Second
+	for _, tc := range []struct {
+		name      string
+		connected time.Duration // from the start of the process
+		closed    any           // likewise; nil: the row isn't stamped yet
+		want      string
+	}{
+		{"closed just now", time.Second, 31 * time.Second, "running"},
+		{"closing, row not stamped yet", time.Second, nil, "running"},
+		{"closed before the first cycle", time.Second, 1500 * time.Millisecond, "crashed"},
+		{"another process's, stamped by a clock ahead", -time.Hour, 3 * time.Second, "crashed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLiveFixture(t)
+			dbtest.InsertExecution(t, f.db, map[string]any{"id": "e1", "status": "running", "runner_connection_id": "c1"})
+			firstCycle := f.clock.Now().Add(-grace)
+			started := firstCycle.Add(-2 * time.Second)
+			var closed any
+			if d, ok := tc.closed.(time.Duration); ok {
+				closed = started.Add(d).UnixMilli()
+			}
+			if _, err := f.db.ExecContext(t.Context(),
+				`INSERT INTO runner_connections (org_id, id, runner_id, connected_at, disconnected_at, last_heartbeat)
+				 VALUES ($1, 'c1', 'r1', $2, $3, $2)`,
+				dbtest.OrgID, started.Add(tc.connected).UnixMilli(), closed); err != nil {
+				t.Fatal(err)
+			}
+			var raised []msg.NotificationRaisedEvent
+			u := &unseenConnections{
+				repos: f.repos, reg: testutil.LiveRegistry(), term: f.term, rn: newTestRunnerNotifier(&raised),
+				grace: grace, clock: f.clock, log: slog.Default(), started: started,
+			}
+			if err := u.sweep(context.Background(), dbtest.OrgID, firstCycle); err != nil {
+				t.Fatal(err)
+			}
+			if st := f.status(t, "e1"); st != tc.want {
+				t.Errorf("status = %s, want %s", st, tc.want)
+			}
+			if tc.want == "running" && len(raised) != 0 {
+				t.Errorf("raised %+v for a runner inside its grace", raised)
+			}
+		})
 	}
 }
 

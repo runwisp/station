@@ -204,7 +204,7 @@ func TestUnseenConnections_ClosedBeforeRestart(t *testing.T) {
 			rn := newTestRunnerNotifier(&raised)
 			u := &unseenConnections{
 				repos: f.repos, reg: testutil.LiveRegistry(), term: f.term, rn: rn,
-				grace: 30 * time.Second, clock: f.clock, log: slog.Default(),
+				grace: 30 * time.Second, clock: f.clock, log: slog.Default(), started: firstCycle,
 			}
 			// A retried sweep (the worker reruns one that errored) must not
 			// alert twice.

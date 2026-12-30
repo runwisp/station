@@ -167,8 +167,8 @@ type Deps struct {
 	// FirstCycles holds that per-org memory. Nil uses a private in-memory one.
 	FirstCycles *memstate.FirstCycles
 	// SweepUnseenConnections reconciles the org's connections this process
-	// never saw, the ones made before firstCycle and not live now: each is
-	// handled like a disconnect past its grace. The worker calls it once per
+	// never saw, or saw close before firstCycle: each is handled like a
+	// disconnect past its grace. The worker calls it once per
 	// org, at the org's first cycle at or after firstCycle + DisconnectGrace,
 	// and again on the next cycle if it errors. Nil skips the sweep.
 	SweepUnseenConnections func(ctx context.Context, orgID string, firstCycle time.Time) error
