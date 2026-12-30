@@ -258,6 +258,15 @@ export function parseExecution(
     }
 }
 
+/**
+ * A saved script as the editor writes it, so that opening one saved with its
+ * keys in another order (through the API) isn't an edit.
+ */
+export function editorScript(script: Record<string, unknown>): string {
+    const parsed = parseExecution(JSON.stringify(script));
+    return JSON.stringify(parsed.ok ? parsed.data : script, null, 2);
+}
+
 /** The runners that say they can't run containers, named; "" when none. */
 export function containerRefusal(runners: TaskRunner[]): string {
     const ids = runners

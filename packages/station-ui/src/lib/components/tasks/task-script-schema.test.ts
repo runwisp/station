@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { EXECUTION_DEFAULTS, parseExecution, scriptProblem } from "./task-script-schema.js";
+import {
+    EXECUTION_DEFAULTS,
+    editorScript,
+    parseExecution,
+    scriptProblem,
+} from "./task-script-schema.js";
 
 const container = (patch: object) => JSON.stringify({ ...EXECUTION_DEFAULTS.container, ...patch });
 
@@ -36,4 +41,10 @@ test("a row still being filled in loads back into the editor", () => {
     expect(parsed.ok).toBe(true);
     if (parsed.ok && parsed.data.type === "container")
         expect(parsed.data.ports?.[0]?.host).toBeNaN();
+});
+
+test("a script loads the same whatever order its keys were saved in", () => {
+    const text = editorScript({ script: "echo hi", type: "shell" });
+    expect(text).toBe(JSON.stringify({ type: "shell", script: "echo hi" }, null, 2));
+    expect(JSON.parse(editorScript({ type: "later" }))).toEqual({ type: "later" });
 });

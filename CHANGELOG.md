@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Runs no longer show as crashed, and their runner as offline, when a server's RunWisp restarts about 30 seconds after the station starts or after an organization's first activity
+- Opening a task whose script was saved through the API no longer shows unsaved changes
 
 ## [0.3.0] - 2026-12-30
 
