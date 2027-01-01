@@ -204,3 +204,11 @@ test("patchSince keeps what changed after the save went out", () => {
     expect(patchSince(sent, sent)).toEqual({});
     expect(patchSince(sent, { ...sent, A: { value: "2" } })).toEqual({ A: { value: "2" } });
 });
+
+// A template's blank value with a note after it: the note must not become the value.
+test("a pasted blank value drops its comment", () => {
+    expect(parseDotenv("API_TOKEN= # ask the admin\nHOST=db # primary")).toEqual([
+        { key: "API_TOKEN", value: "" },
+        { key: "HOST", value: "db" },
+    ]);
+});

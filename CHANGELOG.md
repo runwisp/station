@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Runs no longer show as crashed, and their runner as offline, when a server's RunWisp restarts about 30 seconds after the station starts or after an organization's first activity
 - Opening a task whose script was saved through the API no longer shows unsaved changes
+- A notification that folds several late runs opens the run its title names, not the first one
+- Pasting a `.env` file with an empty value and a comment after it (`TOKEN= # ask the admin`) leaves the value empty instead of using the comment
+- Emails carry a `Date` header, so mail servers and apps no longer have to guess it
+- Jobs imported from a crontab always get different check-in names
+- The audit log describes renamed tasks and every check-in change in words instead of codes
 
 ## [0.3.0] - 2026-12-30
 

@@ -50,7 +50,7 @@ func TestResolveNotificationsReadsForEveryone(t *testing.T) {
 	}
 
 	// A repeat re-opens it for everyone; resolving again closes it.
-	if _, err := r.CoalesceNotification(ctx, "fail", at.Add(time.Hour), nil, "fail", ""); err != nil {
+	if _, err := r.CoalesceNotification(ctx, domain.Notification{ID: "fail", LastOccurredAt: at.Add(time.Hour), Title: "fail", TaskID: "t1", TaskName: "backup", RunnerID: "r1"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := unread("alice"); got != 3 {

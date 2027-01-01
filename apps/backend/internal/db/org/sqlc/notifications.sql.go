@@ -15,8 +15,12 @@ SET count = count + 1,
     last_occurred_at = $1,
     occurrences = $2,
     title = $3,
-    body = $4
-WHERE org_id = $6 AND id = $5
+    body = $4,
+    task_name = $5,
+    task_id = $6,
+    execution_id = $7,
+    runner_id = $8
+WHERE org_id = $9 AND id = $10
 RETURNING org_id, id, fingerprint, kind, severity, task_name, task_id, execution_id, title, body, count, occurrences, created_at, last_occurred_at, runner_id, resolved_at
 `
 
@@ -25,13 +29,18 @@ type CoalesceNotificationParams struct {
 	Occurrences    string
 	Title          string
 	Body           string
-	ID             string
+	TaskName       string
+	TaskID         string
+	ExecutionID    string
+	RunnerID       string
 	OrgID          string
+	ID             string
 }
 
 // Fold a repeat occurrence into an existing inbox row: bump the count, refresh
-// the activity timestamp, replace the (already-trimmed) occurrences ring, and
-// re-surface the row as unread (reads older than last_occurred_at no longer
+// the activity timestamp, replace the (already-trimmed) occurrences ring, make
+// the row about the newest occurrence (its text and the task and run it opens),
+// and re-surface it as unread (reads older than last_occurred_at no longer
 // count).
 func (q *Queries) CoalesceNotification(ctx context.Context, arg CoalesceNotificationParams) (Notification, error) {
 	row := q.db.QueryRowContext(ctx, coalesceNotification,
@@ -39,8 +48,12 @@ func (q *Queries) CoalesceNotification(ctx context.Context, arg CoalesceNotifica
 		arg.Occurrences,
 		arg.Title,
 		arg.Body,
-		arg.ID,
+		arg.TaskName,
+		arg.TaskID,
+		arg.ExecutionID,
+		arg.RunnerID,
 		arg.OrgID,
+		arg.ID,
 	)
 	var i Notification
 	err := row.Scan(

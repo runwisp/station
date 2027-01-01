@@ -1,6 +1,10 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import type { AuditEvent } from "./audit.js";
 import { groupChanges } from "./audit-groups.js";
+
+// audit.ts reaches SvelteKit's navigation, which only exists in a build.
+void mock.module("$app/navigation", () => ({ goto: () => {} }));
+const { actionText } = await import("./audit.js");
 
 const ev = (id: string, targetId: string, sec: number, fields = ["timeout"]): AuditEvent => ({
     id,
@@ -26,4 +30,16 @@ test("groupChanges folds one save across runners", () => {
         ["e2", ["b"]],
         ["e1", ["c"]],
     ]);
+});
+
+test.each([
+    "task.rename",
+    "check_in.create",
+    "check_in.update",
+    "check_in.delete",
+    "check_in.key_rotate",
+    "check_in.remove_machine",
+    "check_in.remove_machines",
+])("the audit log says %s in words", (action) => {
+    expect(actionText({ ...ev("e1", "a", 0), action })).not.toBe(action);
 });

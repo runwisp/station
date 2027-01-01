@@ -266,3 +266,14 @@ func TestEmailFromHeader(t *testing.T) {
 		}
 	}
 }
+
+// RFC 5322 requires a Date; without one mail is scored as spam or shows no time.
+func TestEmailHasDate(t *testing.T) {
+	m, err := mail.ReadMessage(bytes.NewReader(buildEmail("a@example.com", []string{"b@example.com"}, "S", "B", "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Header.Date(); err != nil {
+		t.Errorf("Date header: %v", err)
+	}
+}

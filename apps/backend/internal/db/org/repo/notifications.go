@@ -87,16 +87,21 @@ func (r *Repo) GetLatestNotificationByFingerprint(ctx context.Context, fp string
 }
 
 // CoalesceNotification folds a repeat occurrence into an existing row: the
-// caller supplies the already-trimmed occurrences ring, refreshed title/body,
-// and the new activity time. core.ErrNotFound when the row vanished.
-func (r *Repo) CoalesceNotification(ctx context.Context, id string, lastOccurredAt time.Time, occurrences []time.Time, title, body string) (domain.Notification, error) {
+// caller supplies n.ID, the already-trimmed occurrences ring, the new activity
+// time, and the title, body, task, run and runner of the newest occurrence.
+// core.ErrNotFound when the row vanished.
+func (r *Repo) CoalesceNotification(ctx context.Context, n domain.Notification) (domain.Notification, error) {
 	row, err := r.q.CoalesceNotification(ctx, orgsqlc.CoalesceNotificationParams{
 		OrgID:          r.orgID,
-		LastOccurredAt: timeToEpochMS(lastOccurredAt),
-		Occurrences:    encodeOccurrences(occurrences),
-		Title:          title,
-		Body:           body,
-		ID:             id,
+		LastOccurredAt: timeToEpochMS(n.LastOccurredAt),
+		Occurrences:    encodeOccurrences(n.Occurrences),
+		Title:          n.Title,
+		Body:           n.Body,
+		TaskName:       n.TaskName,
+		TaskID:         n.TaskID,
+		ExecutionID:    n.ExecutionID,
+		RunnerID:       n.RunnerID,
+		ID:             n.ID,
 	})
 	if err != nil {
 		return domain.Notification{}, mapNotFound(err)

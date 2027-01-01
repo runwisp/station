@@ -58,7 +58,7 @@ type Repo interface {
 	IsNotificationMuted(ctx context.Context, taskID, runnerID string) (bool, error)
 	ListNotifiers(ctx context.Context) ([]domain.Notifier, error)
 	GetLatestNotificationByFingerprint(ctx context.Context, fp string) (domain.Notification, error)
-	CoalesceNotification(ctx context.Context, id string, lastOccurredAt time.Time, occurrences []time.Time, title, body string) (domain.Notification, error)
+	CoalesceNotification(ctx context.Context, n domain.Notification) (domain.Notification, error)
 	InsertNotification(ctx context.Context, n domain.Notification) (domain.Notification, error)
 	RecordNotifierDelivery(ctx context.Context, id string, at time.Time, deliveryErr error) error
 	// ResolveNotifications marks the open inbox rows of kinds about the task
