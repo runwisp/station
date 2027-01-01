@@ -27,14 +27,17 @@ func (c *Consumer) deliverInApp(ctx context.Context, repo Repo, de deliveryEvent
 
 // upsertInbox folds n into the latest same-fingerprint row when that one is
 // inside the window (bumping Count and the occurrence ring), else inserts it
-// as a fresh row about de's task and run. After the write it publishes a
+// as a fresh row. Either way the row is about de's task and run. After the write it publishes a
 // best-effort inbox event so live SSE viewers update.
 func (c *Consumer) upsertInbox(ctx context.Context, repo Repo, de deliveryEvent, n domain.Notification) error {
 	now := c.clock.Now().UTC()
+	n.TaskName, n.TaskID, n.ExecutionID, n.RunnerID = de.TaskName, de.TaskID, de.ExecutionID, de.RunnerID
+	n.LastOccurredAt = now
 	latest, err := repo.GetLatestNotificationByFingerprint(ctx, n.Fingerprint)
 	if err == nil && now.Sub(latest.LastOccurredAt) < c.windowFor(de) {
+		n.ID, n.Occurrences = latest.ID, appendOccurrence(latest.Occurrences, now)
 		var updated domain.Notification
-		updated, err = repo.CoalesceNotification(ctx, latest.ID, now, appendOccurrence(latest.Occurrences, now), n.Title, n.Body)
+		updated, err = repo.CoalesceNotification(ctx, n)
 		if err == nil {
 			return c.publishInbox(ctx, de.OrgID, updated)
 		}
@@ -44,9 +47,8 @@ func (c *Consumer) upsertInbox(ctx context.Context, repo Repo, de deliveryEvent,
 		return err
 	}
 	n.ID = c.idFunc()
-	n.TaskName, n.TaskID, n.ExecutionID, n.RunnerID = de.TaskName, de.TaskID, de.ExecutionID, de.RunnerID
 	n.Count, n.Occurrences = 1, []time.Time{now}
-	n.CreatedAt, n.LastOccurredAt = now, now
+	n.CreatedAt = now
 	inserted, err := repo.InsertNotification(ctx, n)
 	if err != nil {
 		return err

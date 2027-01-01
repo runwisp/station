@@ -58,7 +58,7 @@ type TabLine = {
  * ping pass through untouched. CRON_TZ is the zone of the lines under it.
  */
 export function parseCrontab(text: string): TabLine[] {
-    const used = new Map<string, number>();
+    const used = new Set<string>();
     let timezone = "";
     return text.split("\n").map((raw): TabLine => {
         const line = raw.trim();
@@ -70,9 +70,10 @@ export function parseCrontab(text: string): TabLine[] {
         const cron = m && (MACROS[m[1]] ?? m[1].replace(/\s+/g, " "));
         if (!cron || !validCron(cron)) return { raw, bad: true };
         const base = nameFrom(m[2]);
-        const n = (used.get(base) ?? 0) + 1;
-        used.set(base, n);
-        return { raw, job: { cron, name: n > 1 ? `${base}-${n}` : base, timezone } };
+        let name = base;
+        for (let n = 2; used.has(name); n++) name = `${base}-${n}`;
+        used.add(name);
+        return { raw, job: { cron, name, timezone } };
     });
 }
 

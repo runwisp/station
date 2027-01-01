@@ -18,16 +18,21 @@ LIMIT 1;
 
 -- name: CoalesceNotification :one
 -- Fold a repeat occurrence into an existing inbox row: bump the count, refresh
--- the activity timestamp, replace the (already-trimmed) occurrences ring, and
--- re-surface the row as unread (reads older than last_occurred_at no longer
+-- the activity timestamp, replace the (already-trimmed) occurrences ring, make
+-- the row about the newest occurrence (its text and the task and run it opens),
+-- and re-surface it as unread (reads older than last_occurred_at no longer
 -- count).
 UPDATE notifications
 SET count = count + 1,
     last_occurred_at = $1,
     occurrences = $2,
     title = $3,
-    body = $4
-WHERE org_id = $6 AND id = $5
+    body = $4,
+    task_name = $5,
+    task_id = $6,
+    execution_id = $7,
+    runner_id = $8
+WHERE org_id = $9 AND id = $10
 RETURNING *;
 
 -- name: MarkNotificationUnread :exec

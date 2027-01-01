@@ -49,8 +49,13 @@ func TestNotificationReadStateIsPerUser(t *testing.T) {
 		}
 	}
 
-	if _, err := r.CoalesceNotification(ctx, "a", at.Add(time.Hour), nil, "a", ""); err != nil {
+	repeat := domain.Notification{ID: "a", LastOccurredAt: at.Add(time.Hour), Title: "a", TaskName: "new", TaskID: "t-new", ExecutionID: "x-new", RunnerID: "r-new"}
+	row, err := r.CoalesceNotification(ctx, repeat)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if row.TaskName != "new" || row.TaskID != "t-new" || row.ExecutionID != "x-new" || row.RunnerID != "r-new" {
+		t.Errorf("a repeat left the row about %s, run %s: want the newest", row.TaskID, row.ExecutionID)
 	}
 	if got := unread("alice"); got != 2 {
 		t.Fatalf("a repeat didn't re-surface the row for alice: unread %d", got)

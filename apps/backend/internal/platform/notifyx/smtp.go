@@ -206,6 +206,7 @@ func buildEmail(from string, to []string, subject, body, html string) []byte {
 	}
 	fmt.Fprintf(&b, "To: %s\r\n", strings.Join(to, ", "))
 	fmt.Fprintf(&b, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", subject))
+	fmt.Fprintf(&b, "Date: %s\r\n", time.Now().Format(time.RFC1123Z))
 	b.WriteString("MIME-Version: 1.0\r\n")
 	b.WriteString("Auto-Submitted: auto-generated\r\n")
 	if html == "" {

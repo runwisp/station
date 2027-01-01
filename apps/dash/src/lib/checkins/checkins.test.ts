@@ -180,3 +180,12 @@ describe("setup", () => {
         expect(testPing("url", url, ["a"]).code).toBe("https://s/ping/k/a");
     });
 });
+
+// The setup page blocks on a name used twice, so the import must not make one.
+test("imported crontab lines never share a name", () => {
+    const names = parseCrontab(
+        "0 1 * * * /opt/backup.sh\n0 2 * * * /srv/backup.sh\n0 3 * * * /opt/backup-2.sh",
+    ).map((l) => l.job?.name);
+    expect(names).not.toContain(undefined);
+    expect(new Set(names).size).toBe(3);
+});

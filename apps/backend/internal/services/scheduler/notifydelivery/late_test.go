@@ -3,6 +3,7 @@ package notifydelivery
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,5 +100,26 @@ func TestRunAlertTitles(t *testing.T) {
 		if got := ev.title(); got != want {
 			t.Errorf("%s: %q, want %q", kind, got, want)
 		}
+	}
+}
+
+// A folded entry is titled after the newest late run, so it must open that run
+// and not the first one's task.
+func TestHandleRunLate_FoldedEntryOpensTheRunItNames(t *testing.T) {
+	repo := &fakeRepo{
+		routes:    []domain.NotificationRoute{{Enabled: true, NotifierIDs: []string{"inapp1"}}},
+		notifiers: []domain.Notifier{{ID: "inapp1", Type: domain.NotifierInApp, Enabled: true}},
+	}
+	c, _, _ := newTestConsumer(t, repo)
+	for _, task := range []string{"backup", "report"} {
+		if err := c.handle(context.Background(), lateRun(task, "web-1", LateQueued), false, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(repo.inbox) != 1 || !strings.Contains(repo.inbox[0].Title, "report") {
+		t.Fatalf("inbox %+v, want one entry about report", repo.inbox)
+	}
+	if n := repo.inbox[0]; n.TaskID != "report" || n.ExecutionID != "x-report" {
+		t.Errorf("%q opens run %s of task %s, want x-report of report", n.Title, n.ExecutionID, n.TaskID)
 	}
 }

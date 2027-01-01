@@ -164,7 +164,7 @@ export function autoLock(row: EnvRow): EnvRow {
     return row;
 }
 
-const DOTENV_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/;
+const DOTENV_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/;
 const ESCAPES: Record<string, string> = { n: "\n", r: "\r", t: "\t" };
 
 // The index of the quote closing a quoted value, -1 when there is none.
@@ -186,7 +186,8 @@ export function parseDotenv(text: string): { key: string; value: string }[] | nu
     for (let i = 0; i < lines.length; i++) {
         const m = DOTENV_LINE.exec(lines[i]!);
         if (!m) continue;
-        const [, key, rest] = m as unknown as [string, string, string];
+        const [, key, raw] = m as unknown as [string, string, string];
+        const rest = raw.trimStart();
         const q = rest[0];
         let value: string | undefined;
         if (q === '"' || q === "'") {
@@ -205,7 +206,7 @@ export function parseDotenv(text: string): { key: string; value: string }[] | nu
             }
         }
         // Unquoted (or never closed): up to an inline " #" comment.
-        value ??= rest.replace(/\s+#.*$/, "").trim();
+        value ??= raw.replace(/\s+#.*$/, "").trim();
         out.push({ key, value });
     }
     return out.length ? out : null;

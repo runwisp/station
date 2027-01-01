@@ -91,15 +91,12 @@ func (r *fakeRepo) GetLatestNotificationByFingerprint(_ context.Context, fp stri
 	return domain.Notification{}, core.ErrNotFound
 }
 
-func (r *fakeRepo) CoalesceNotification(_ context.Context, id string, last time.Time, occ []time.Time, title, body string) (domain.Notification, error) {
-	for i := range r.inbox {
-		if r.inbox[i].ID == id {
-			r.inbox[i].Count++
-			r.inbox[i].LastOccurredAt = last
-			r.inbox[i].Occurrences = occ
-			r.inbox[i].Title = title
-			r.inbox[i].Body = body
-			return r.inbox[i], nil
+func (r *fakeRepo) CoalesceNotification(_ context.Context, n domain.Notification) (domain.Notification, error) {
+	for i, old := range r.inbox {
+		if old.ID == n.ID {
+			n.Count, n.CreatedAt = old.Count+1, old.CreatedAt
+			r.inbox[i] = n
+			return n, nil
 		}
 	}
 	return domain.Notification{}, core.ErrNotFound
